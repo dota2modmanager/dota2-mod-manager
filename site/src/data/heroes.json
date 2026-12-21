@@ -391,6 +391,17 @@
           "date": 1796576769
         },
         {
+          "name": "Invoker Adidas Red",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/invoker-adidas-red.webp","width":854,"height":480},
+          "author": "XIIIpsiblade",
+          "authorUrl": "https://t.me/XIIIpsibladeXIII",
+          "date": 1797880594
+        },
+        {
           "name": "Naga Siren All ItemRecolored",
           "categoryId": "heroes",
           "styleLabel": "Blue",
@@ -12301,6 +12312,288 @@
       ]
     },
     {
+      "id": "razor",
+      "name": "Razor",
+      "slug": "razor",
+      "mods": [
+        {
+          "name": "Warcraft 3 Razor",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","misc","weapon","belt","back"],
+          "image": {"src":"/mods/warcraft-3-razor.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1795593951
+        },
+        {
+          "name": "Dark Souls Razor",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","legs","misc","weapon"],
+          "image": {"src":"/mods/dark-souls-razor.webp","width":854,"height":480},
+          "author": "Kynomi",
+          "authorUrl": "https://vk.com/kynomi",
+          "date": 1773392449
+        },
+        {
+          "name": "Razor Arima Kisho",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","weapon","belt","arms","head"],
+          "image": {"src":"/mods/razor-arima-kisho.webp","width":1280,"height":320},
+          "author": "Anonymous",
+          "authorUrl": null,
+          "date": 1797880241
+        },
+        {
+          "name": "Razor Iron Martyr",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["weapon","arms","misc","head","belt"],
+          "image": {"src":"/mods/razor-iron-martyr.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Razor Slardars bastard",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","misc","head","weapon","belt"],
+          "image": {"src":"/mods/razor-slardars-bastard.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Razor THE GREAT INVENTOR",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","misc","head","weapon","belt"],
+          "image": {"src":"/mods/razor-the-great-inventor.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Razor Thunder bagua",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","misc","arms","weapon","belt"],
+          "image": {"src":"/mods/razor-thunder-bagua.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Razor Wyrmscale Acolyte",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","misc","weapon","tail"],
+          "image": {"src":"/mods/razor-wyrmscale-acolyte.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Razor Rainbow Statics",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","misc","weapon"],
+          "image": {"src":"/mods/razor-rainbow-statics.webp","width":854,"height":480},
+          "author": "Amir4an",
+          "authorUrl": "https://vk.com/amir4an",
+          "date": 1763042018
+        },
+        {
+          "name": "Razor Rizelencer",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","weapon","arms","misc"],
+          "image": {"src":"/mods/razor-rizelencer.webp","width":854,"height":480},
+          "author": "Defiree",
+          "authorUrl": "https://vk.com/defiree2mods",
+          "date": 1770175798
+        },
+        {
+          "name": "Razor Silver Rrevenant",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","misc","weapon"],
+          "image": {"src":"/mods/razor-silver-rrevenant.webp","width":854,"height":480},
+          "author": "hrdq",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
+          "date": 1766382657
+        },
+        {
+          "name": "Razor Stormlord",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","misc","weapon"],
+          "image": {"src":"/mods/razor-stormlord.webp","width":854,"height":480},
+          "author": "J0nathan550",
+          "authorUrl": "https://t.me/j0nvpk",
+          "date": 1791793109
+        },
+        {
+          "name": "Razor Voidstorm Asylum",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","misc","weapon"],
+          "image": {"src":"/mods/razor-voidstorm-asylum.webp","width":854,"height":480},
+          "author": "J0nathan550",
+          "authorUrl": "https://t.me/j0nvpk",
+          "date": 1791789358
+        },
+        {
+          "name": "Aghanim Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/aghanim-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Black Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/black-diretide-ranged-attack.webp","width":854,"height":480},
+          "author": "cursedseizures",
+          "authorUrl": "https://t.me/cvrsxdseizures",
+          "date": 1793953543
+        },
+        {
+          "name": "Blue Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/blue-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Green Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/green-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Nemestice Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/nemestice-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Pink Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/pink-diretide-ranged-attack.webp","width":854,"height":480},
+          "author": "cursedseizures",
+          "authorUrl": "https://t.me/cvrsxdseizures",
+          "date": 1794145496
+        },
+        {
+          "name": "Red Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/red-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "TI10 Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/ti10-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "TI12 Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/ti12-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "TI9 Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/ti9-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "White Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/white-diretide-ranged-attack.webp","width":854,"height":480},
+          "author": "cursedseizures",
+          "authorUrl": "https://t.me/cvrsxdseizures",
+          "date": 1794043573
+        },
+        {
+          "name": "Yellow Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/yellow-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        }
+      ]
+    },
+    {
       "id": "sven",
       "name": "Sven",
       "slug": "sven",
@@ -13284,277 +13577,6 @@
           "author": null,
           "authorUrl": null,
           "date": 1794152898
-        },
-        {
-          "name": "Blue Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/blue-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Green Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/green-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Nemestice Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/nemestice-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Pink Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/pink-diretide-ranged-attack.webp","width":854,"height":480},
-          "author": "cursedseizures",
-          "authorUrl": "https://t.me/cvrsxdseizures",
-          "date": 1794145496
-        },
-        {
-          "name": "Red Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/red-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "TI10 Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/ti10-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "TI12 Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/ti12-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "TI9 Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/ti9-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "White Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/white-diretide-ranged-attack.webp","width":854,"height":480},
-          "author": "cursedseizures",
-          "authorUrl": "https://t.me/cvrsxdseizures",
-          "date": 1794043573
-        },
-        {
-          "name": "Yellow Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/yellow-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        }
-      ]
-    },
-    {
-      "id": "razor",
-      "name": "Razor",
-      "slug": "razor",
-      "mods": [
-        {
-          "name": "Warcraft 3 Razor",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","misc","weapon","belt","back"],
-          "image": {"src":"/mods/warcraft-3-razor.webp","width":854,"height":480},
-          "author": "Fr0dech",
-          "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1795593951
-        },
-        {
-          "name": "Dark Souls Razor",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","legs","misc","weapon"],
-          "image": {"src":"/mods/dark-souls-razor.webp","width":854,"height":480},
-          "author": "Kynomi",
-          "authorUrl": "https://vk.com/kynomi",
-          "date": 1773392449
-        },
-        {
-          "name": "Razor Iron Martyr",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["weapon","arms","misc","head","belt"],
-          "image": {"src":"/mods/razor-iron-martyr.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Razor Slardars bastard",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","misc","head","weapon","belt"],
-          "image": {"src":"/mods/razor-slardars-bastard.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Razor THE GREAT INVENTOR",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","misc","head","weapon","belt"],
-          "image": {"src":"/mods/razor-the-great-inventor.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Razor Thunder bagua",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","misc","arms","weapon","belt"],
-          "image": {"src":"/mods/razor-thunder-bagua.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Razor Wyrmscale Acolyte",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","misc","weapon","tail"],
-          "image": {"src":"/mods/razor-wyrmscale-acolyte.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Razor Rainbow Statics",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","misc","weapon"],
-          "image": {"src":"/mods/razor-rainbow-statics.webp","width":854,"height":480},
-          "author": "Amir4an",
-          "authorUrl": "https://vk.com/amir4an",
-          "date": 1763042018
-        },
-        {
-          "name": "Razor Rizelencer",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","weapon","arms","misc"],
-          "image": {"src":"/mods/razor-rizelencer.webp","width":854,"height":480},
-          "author": "Defiree",
-          "authorUrl": "https://vk.com/defiree2mods",
-          "date": 1770175798
-        },
-        {
-          "name": "Razor Silver Rrevenant",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","misc","weapon"],
-          "image": {"src":"/mods/razor-silver-rrevenant.webp","width":854,"height":480},
-          "author": "hrdq",
-          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1766382657
-        },
-        {
-          "name": "Razor Stormlord",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","misc","weapon"],
-          "image": {"src":"/mods/razor-stormlord.webp","width":854,"height":480},
-          "author": "J0nathan550",
-          "authorUrl": "https://t.me/j0nvpk",
-          "date": 1791793109
-        },
-        {
-          "name": "Razor Voidstorm Asylum",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","misc","weapon"],
-          "image": {"src":"/mods/razor-voidstorm-asylum.webp","width":854,"height":480},
-          "author": "J0nathan550",
-          "authorUrl": "https://t.me/j0nvpk",
-          "date": 1791789358
-        },
-        {
-          "name": "Aghanim Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/aghanim-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Black Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/black-diretide-ranged-attack.webp","width":854,"height":480},
-          "author": "cursedseizures",
-          "authorUrl": "https://t.me/cvrsxdseizures",
-          "date": 1793953543
         },
         {
           "name": "Blue Diretide Ranged Attack",
@@ -14735,7 +14757,7 @@
           "image": {"src":"/mods/shadow-demon-devil-shaman.webp","width":854,"height":480},
           "author": "lunarwasdeleted",
           "authorUrl": "https://steamcommunity.com/id/lunarwasdeleted/",
-          "date": 1797762246
+          "date": 1797880256
         },
         {
           "name": "Shadow Shaman Charmer",
@@ -26098,6 +26120,156 @@
       ]
     },
     {
+      "id": "spirit_breaker",
+      "name": "Spirit Breaker",
+      "slug": "spirit-breaker",
+      "mods": [
+        {
+          "name": "Spirit Breaker Zhiguli",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["weapon","tail","shoulder","head","belt","arms","misc","wings","back"],
+          "image": {"src":"/mods/spirit-breaker-zhiguli.webp","width":1280,"height":914},
+          "author": "Ametist1337",
+          "authorUrl": "https:/t.me/ametist1337",
+          "date": 1797880241
+        },
+        {
+          "name": "Warcraft 3 Spirit Breaker",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","shoulder","tail","weapon","belt","misc","back","wings"],
+          "image": {"src":"/mods/warcraft-3-spirit-breaker.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1795593951
+        },
+        {
+          "name": "Cosmic Spirit Breaker",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","shoulder","tail","weapon"],
+          "image": {"src":"/mods/cosmic-spirit-breaker.webp","width":854,"height":480},
+          "author": "hrdq",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
+          "date": 1758256622
+        },
+        {
+          "name": "Spirit Breaker Crystal Colossus",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","shoulder","tail","weapon"],
+          "image": {"src":"/mods/spirit-breaker-crystal-colossus.webp","width":854,"height":480},
+          "author": "hrdq",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
+          "date": 1776242547
+        },
+        {
+          "name": "Spirit Breaker Elemental Imperator",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","shoulder","tail","weapon"],
+          "image": {"src":"/mods/spirit-breaker-elemental-imperator.webp","width":854,"height":480},
+          "author": "hrdq",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
+          "date": 1776169497
+        },
+        {
+          "name": "Spirit Breaker Frost Beast",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","shoulder","tail","weapon"],
+          "image": {"src":"/mods/spirit-breaker-frost-beast.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Spirit Breaker Ghost Monster",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","shoulder","tail","weapon"],
+          "image": {"src":"/mods/spirit-breaker-ghost-monster.webp","width":854,"height":480},
+          "author": "Defiree",
+          "authorUrl": "https://vk.com/defiree2mods",
+          "date": 1756539017
+        },
+        {
+          "name": "Spirit Breaker Lada 2107",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","shoulder","tail","weapon"],
+          "image": {"src":"/mods/spirit-breaker-lada-2107.webp","width":854,"height":480},
+          "author": "laskotdota",
+          "authorUrl": "https://t.me/laskotdota",
+          "date": 1795168005
+        },
+        {
+          "name": "Spirit Breaker Reality Piercer (2)",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","shoulder","tail","weapon"],
+          "image": {"src":"/mods/spirit-breaker-reality-piercer-2.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Spirit Breaker Bmw Vip 228",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["weapon"],
+          "image": {"src":"/mods/spirit-breaker-bmw-vip-228.webp","width":854,"height":480},
+          "author": "keeper",
+          "authorUrl": "https://t.me/meetmeattheriver",
+          "date": 1792965567
+        },
+        {
+          "name": "Spirit Breaker Iron Surge",
+          "categoryId": "hero-items",
+          "styleLabel": null,
+          "group": "spirit-breaker",
+          "slots": ["head"],
+          "image": {"src":"/mods/spirit-breaker-iron-surge.webp","width":854,"height":480},
+          "author": "hrdq",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
+          "date": 1787135218
+        },
+        {
+          "name": "Spirit Breaker Iron Surge",
+          "categoryId": "hero-items",
+          "styleLabel": "Tyrian",
+          "group": "spirit-breaker",
+          "slots": ["head"],
+          "image": {"src":"/mods/spirit-breaker-iron-surge-tyrian.webp","width":854,"height":480},
+          "author": "hrdq",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
+          "date": 1787135218
+        },
+        {
+          "name": "Spirit Breaker Savage Mettle",
+          "categoryId": "hero-items",
+          "styleLabel": null,
+          "group": "spirit-breaker",
+          "slots": ["weapon"],
+          "image": {"src":"/mods/spirit-breaker-savage-mettle.webp","width":854,"height":480},
+          "author": "hrdq",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
+          "date": 1776169497
+        }
+      ]
+    },
+    {
       "id": "ursa",
       "name": "Ursa",
       "slug": "ursa",
@@ -26811,145 +26983,6 @@
           "author": "Миша Талант",
           "authorUrl": "https://t.me/madberserker",
           "date": 1790118406
-        }
-      ]
-    },
-    {
-      "id": "spirit_breaker",
-      "name": "Spirit Breaker",
-      "slug": "spirit-breaker",
-      "mods": [
-        {
-          "name": "Warcraft 3 Spirit Breaker",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","shoulder","tail","weapon","belt","misc","back","wings"],
-          "image": {"src":"/mods/warcraft-3-spirit-breaker.webp","width":854,"height":480},
-          "author": "Fr0dech",
-          "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1795593951
-        },
-        {
-          "name": "Cosmic Spirit Breaker",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","shoulder","tail","weapon"],
-          "image": {"src":"/mods/cosmic-spirit-breaker.webp","width":854,"height":480},
-          "author": "hrdq",
-          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1758256622
-        },
-        {
-          "name": "Spirit Breaker Crystal Colossus",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","shoulder","tail","weapon"],
-          "image": {"src":"/mods/spirit-breaker-crystal-colossus.webp","width":854,"height":480},
-          "author": "hrdq",
-          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1776242547
-        },
-        {
-          "name": "Spirit Breaker Elemental Imperator",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","shoulder","tail","weapon"],
-          "image": {"src":"/mods/spirit-breaker-elemental-imperator.webp","width":854,"height":480},
-          "author": "hrdq",
-          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1776169497
-        },
-        {
-          "name": "Spirit Breaker Frost Beast",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","shoulder","tail","weapon"],
-          "image": {"src":"/mods/spirit-breaker-frost-beast.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Spirit Breaker Ghost Monster",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","shoulder","tail","weapon"],
-          "image": {"src":"/mods/spirit-breaker-ghost-monster.webp","width":854,"height":480},
-          "author": "Defiree",
-          "authorUrl": "https://vk.com/defiree2mods",
-          "date": 1756539017
-        },
-        {
-          "name": "Spirit Breaker Lada 2107",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","shoulder","tail","weapon"],
-          "image": {"src":"/mods/spirit-breaker-lada-2107.webp","width":854,"height":480},
-          "author": "laskotdota",
-          "authorUrl": "https://t.me/laskotdota",
-          "date": 1795168005
-        },
-        {
-          "name": "Spirit Breaker Reality Piercer (2)",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","shoulder","tail","weapon"],
-          "image": {"src":"/mods/spirit-breaker-reality-piercer-2.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Spirit Breaker Bmw Vip 228",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["weapon"],
-          "image": {"src":"/mods/spirit-breaker-bmw-vip-228.webp","width":854,"height":480},
-          "author": "keeper",
-          "authorUrl": "https://t.me/meetmeattheriver",
-          "date": 1792965567
-        },
-        {
-          "name": "Spirit Breaker Iron Surge",
-          "categoryId": "hero-items",
-          "styleLabel": null,
-          "group": "spirit-breaker",
-          "slots": ["head"],
-          "image": {"src":"/mods/spirit-breaker-iron-surge.webp","width":854,"height":480},
-          "author": "hrdq",
-          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1787135218
-        },
-        {
-          "name": "Spirit Breaker Iron Surge",
-          "categoryId": "hero-items",
-          "styleLabel": "Tyrian",
-          "group": "spirit-breaker",
-          "slots": ["head"],
-          "image": {"src":"/mods/spirit-breaker-iron-surge-tyrian.webp","width":854,"height":480},
-          "author": "hrdq",
-          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1787135218
-        },
-        {
-          "name": "Spirit Breaker Savage Mettle",
-          "categoryId": "hero-items",
-          "styleLabel": null,
-          "group": "spirit-breaker",
-          "slots": ["weapon"],
-          "image": {"src":"/mods/spirit-breaker-savage-mettle.webp","width":854,"height":480},
-          "author": "hrdq",
-          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1776169497
         }
       ]
     },
@@ -28566,6 +28599,101 @@
       ]
     },
     {
+      "id": "void_spirit",
+      "name": "Void Spirit",
+      "slug": "void-spirit",
+      "mods": [
+        {
+          "name": "Void Spirit Keqing",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","belt","head","misc","weapon"],
+          "image": {"src":"/mods/void-spirit-keqing.webp","width":854,"height":480},
+          "author": null,
+          "authorUrl": null,
+          "date": 1776801533
+        },
+        {
+          "name": "Void Spirit Dragon Soul",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","belt","head","weapon"],
+          "image": {"src":"/mods/void-spirit-dragon-soul.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Void Spirit Hidden Vector",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","belt","head","weapon"],
+          "image": {"src":"/mods/void-spirit-hidden-vector.webp","width":854,"height":480},
+          "author": "Haruma",
+          "authorUrl": "https://t.me/DotA_2_Mods",
+          "date": 1779111814
+        },
+        {
+          "name": "Void Spirit Korumite Artistry",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","belt","head","weapon"],
+          "image": {"src":"/mods/void-spirit-korumite-artistry.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Void Spirit Mysterious Stranger",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","belt","head","weapon"],
+          "image": {"src":"/mods/void-spirit-mysterious-stranger.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Void Spirit Will of the Shogun",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","belt","head","weapon"],
+          "image": {"src":"/mods/void-spirit-will-of-the-shogun.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Warcraft 3 Void Spirit",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","belt","head","weapon"],
+          "image": {"src":"/mods/warcraft-3-void-spirit.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1795593951
+        },
+        {
+          "name": "Void Spirit Ghoul",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","arms"],
+          "image": {"src":"/mods/void-spirit-ghoul.webp","width":1280,"height":427},
+          "author": "Ametist1337",
+          "authorUrl": "https:/t.me/ametist1337",
+          "date": 1797880241
+        }
+      ]
+    },
+    {
       "id": "chaos_knight",
       "name": "Chaos Knight",
       "slug": "chaos-knight",
@@ -28814,90 +28942,6 @@
           "author": null,
           "authorUrl": null,
           "date": 1768637892
-        }
-      ]
-    },
-    {
-      "id": "void_spirit",
-      "name": "Void Spirit",
-      "slug": "void-spirit",
-      "mods": [
-        {
-          "name": "Void Spirit Keqing",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","belt","head","misc","weapon"],
-          "image": {"src":"/mods/void-spirit-keqing.webp","width":854,"height":480},
-          "author": null,
-          "authorUrl": null,
-          "date": 1776801533
-        },
-        {
-          "name": "Void Spirit Dragon Soul",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","belt","head","weapon"],
-          "image": {"src":"/mods/void-spirit-dragon-soul.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Void Spirit Hidden Vector",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","belt","head","weapon"],
-          "image": {"src":"/mods/void-spirit-hidden-vector.webp","width":854,"height":480},
-          "author": "Haruma",
-          "authorUrl": "https://t.me/DotA_2_Mods",
-          "date": 1779111814
-        },
-        {
-          "name": "Void Spirit Korumite Artistry",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","belt","head","weapon"],
-          "image": {"src":"/mods/void-spirit-korumite-artistry.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Void Spirit Mysterious Stranger",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","belt","head","weapon"],
-          "image": {"src":"/mods/void-spirit-mysterious-stranger.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Void Spirit Will of the Shogun",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","belt","head","weapon"],
-          "image": {"src":"/mods/void-spirit-will-of-the-shogun.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Warcraft 3 Void Spirit",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","belt","head","weapon"],
-          "image": {"src":"/mods/warcraft-3-void-spirit.webp","width":854,"height":480},
-          "author": "Fr0dech",
-          "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1795593951
         }
       ]
     },

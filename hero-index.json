@@ -1,6 +1,6 @@
 {
   "heroes": 154,
-  "mods": 2582,
+  "mods": 2586,
   "byHero": {
     "abaddon": {
       "name": "Abaddon",
@@ -1049,6 +1049,7 @@
         {"name":"Chaos Invoker","categoryId":"heroes","styleLabel":null,"slots":["shoulder","arms","head","back","belt","misc"]},
         {"name":"Ice Invoker","categoryId":"heroes","styleLabel":null,"slots":["misc","arms","back","head","shoulder"]},
         {"name":"Inbossik Invoker","categoryId":"heroes","styleLabel":null,"slots":["misc","arms","back","head","shoulder"]},
+        {"name":"Invoker Adidas Red","categoryId":"heroes","styleLabel":null,"slots":[]},
         {"name":"Invoker Blackguard Magus","categoryId":"heroes","styleLabel":null,"slots":["shoulder","head","misc","back","arms"]},
         {"name":"Invoker Blood","categoryId":"heroes","styleLabel":"Style I","slots":["misc","arms","back","head","shoulder","belt"]},
         {"name":"Invoker Blood","categoryId":"heroes","styleLabel":"Style II","slots":["misc","arms","back","head","shoulder","belt"]},
@@ -2198,6 +2199,7 @@
         {"name":"Green Diretide Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
         {"name":"Nemestice Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
         {"name":"Pink Diretide Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
+        {"name":"Razor Arima Kisho","categoryId":"heroes","styleLabel":null,"slots":["misc","weapon","belt","arms","head"]},
         {"name":"Razor Iron Martyr","categoryId":"heroes","styleLabel":null,"slots":["weapon","arms","misc","head","belt"]},
         {"name":"Razor Rainbow Statics","categoryId":"heroes","styleLabel":null,"slots":["arms","head","misc","weapon"]},
         {"name":"Razor Rizelencer","categoryId":"heroes","styleLabel":null,"slots":["head","weapon","arms","misc"]},
@@ -2615,6 +2617,7 @@
         {"name":"Spirit Breaker Lada 2107","categoryId":"heroes","styleLabel":null,"slots":["arms","head","shoulder","tail","weapon"]},
         {"name":"Spirit Breaker Reality Piercer (2)","categoryId":"heroes","styleLabel":null,"slots":["arms","head","shoulder","tail","weapon"]},
         {"name":"Spirit Breaker Savage Mettle","categoryId":"hero-items","styleLabel":null,"slots":["weapon"]},
+        {"name":"Spirit Breaker Zhiguli","categoryId":"heroes","styleLabel":null,"slots":["weapon","tail","shoulder","head","belt","arms","misc","wings","back"]},
         {"name":"Warcraft 3 Spirit Breaker","categoryId":"heroes","styleLabel":null,"slots":["arms","head","shoulder","tail","weapon","belt","misc","back","wings"]}
       ]
     },
@@ -3064,6 +3067,7 @@
       "name": "Void Spirit",
       "mods": [
         {"name":"Void Spirit Dragon Soul","categoryId":"heroes","styleLabel":null,"slots":["arms","belt","head","weapon"]},
+        {"name":"Void Spirit Ghoul","categoryId":"heroes","styleLabel":null,"slots":["misc","arms"]},
         {"name":"Void Spirit Hidden Vector","categoryId":"heroes","styleLabel":null,"slots":["arms","belt","head","weapon"]},
         {"name":"Void Spirit Keqing","categoryId":"heroes","styleLabel":null,"slots":["arms","belt","head","misc","weapon"]},
         {"name":"Void Spirit Korumite Artistry","categoryId":"heroes","styleLabel":null,"slots":["arms","belt","head","weapon"]},
