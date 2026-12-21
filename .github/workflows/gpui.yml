@@ -1,0 +1,180 @@
+# The GPUI window (gpui/README.md) tested, built and started on Linux and macOS, for the people who
+# try it on a real desktop. Nothing is published: the builds are this run's artifacts.
+name: GPUI
+
+on:
+  push:
+    branches: [feat/gpui-port]
+    paths:
+      - 'gpui/**'
+      - '.github/workflows/gpui.yml'
+  workflow_dispatch:
+
+# The token reads the repository and nothing more.
+permissions:
+  contents: read
+
+concurrency:
+  group: gpui-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: gpui
+
+jobs:
+  linux:
+    name: Linux
+    # the oldest image: a program linked against its glibc starts on Mint 21 and everything newer
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Libraries to link, a screen and a software Vulkan
+        timeout-minutes: 10
+        run: |
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y libxkbcommon-x11-dev libxkbcommon-dev libwayland-dev \
+            libx11-xcb-dev libfontconfig-dev mesa-vulkan-drivers libvulkan1
+      - name: Tests
+        run: cargo test --release --workspace --no-fail-fast
+      - name: Build
+        run: cargo build --release -p mm-gpui -p mm-render
+      - name: The renderer finds Vulkan
+        run: ./target/release/mm-render gpu 2>&1 | tail -n 30
+      - name: Pack
+        run: |
+          mkdir -p out/mm-gpui-linux
+          cp target/release/mm-gpui ../LICENSE out/mm-gpui-linux/
+          # an artifact is a zip, which forgets that a file may be run
+          tar -C out -czf mm-gpui-linux-x64.tar.gz mm-gpui-linux
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mm-gpui-linux-x64
+          path: gpui/mm-gpui-linux-x64.tar.gz
+          if-no-files-found: error
+
+  linux-window:
+    name: Linux window
+    needs: linux
+    # a newer image on purpose: the software Vulkan of 22.04 (Mesa 23.2) shows any of GPUI's windows
+    # black, and this also starts the build on a system it was not made on
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: A screen and a software Vulkan
+        timeout-minutes: 10
+        run: |
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y libxkbcommon-x11-0 mesa-vulkan-drivers libvulkan1 \
+            xvfb openbox imagemagick x11-apps
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: mm-gpui-linux-x64
+      - name: Start the window and photograph it
+        run: |
+          set -euo pipefail
+          tar xzf mm-gpui-linux-x64.tar.gz
+          mkdir -p "$RUNNER_TEMP/user" shots
+          export MM_GPUI_USER_DATA="$RUNNER_TEMP/user" RUST_LOG=warn,mm_gpui=debug
+          xvfb-run -a -s '-screen 0 1500x950x24' bash -c '
+            openbox & sleep 1
+            ./mm-gpui-linux/mm-gpui "--write-jail=$MM_GPUI_USER_DATA" > shots/linux.log 2>&1 &
+            pid=$!
+            sleep 25
+            xwd -root | convert xwd:- shots/linux.png
+            kill -0 $pid && kill $pid'
+          grep -v "progress {" shots/linux.log || true
+          # a window that never drew leaves a few hundred colours of its frame
+          [ "$(identify -format %k shots/linux.png)" -gt 5000 ] || { echo "::error::the window is empty"; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: shots-linux
+          path: shots/
+          if-no-files-found: warn
+
+  macos:
+    name: macOS ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-15 }
+          - { arch: x64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+      MOLTENVK: v1.4.2
+      MOLTENVK_SHA256: f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Tests
+        run: cargo test --release --workspace --no-fail-fast
+      - name: Build
+        run: cargo build --release -p mm-gpui -p mm-render
+      # macOS has no Vulkan of its own; MoltenVK (Apache-2.0) is Khronos's, over Metal
+      - name: MoltenVK
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/moltenvk.tar" \
+            "https://github.com/KhronosGroup/MoltenVK/releases/download/$MOLTENVK/MoltenVK-macos.tar"
+          echo "$MOLTENVK_SHA256  $RUNNER_TEMP/moltenvk.tar" | shasum -a 256 -c
+          mkdir -p "$RUNNER_TEMP/moltenvk"
+          tar -xf "$RUNNER_TEMP/moltenvk.tar" -C "$RUNNER_TEMP/moltenvk"
+      - name: The app's bundle
+        run: |
+          set -euo pipefail
+          app="out/Dota 2 Mod Manager GPUI.app/Contents"
+          mkdir -p "$app/MacOS" "$app/Frameworks" "$app/Resources"
+          cp tools/macos/Info.plist "$app/"
+          set_="$RUNNER_TEMP/icon.iconset"
+          mkdir -p "$set_"
+          for n in 16 32 128 256 512; do
+            sips -z $n $n ../build/icon.png --out "$set_/icon_${n}x${n}.png" > /dev/null
+            sips -z $((n * 2)) $((n * 2)) ../build/icon.png --out "$set_/icon_${n}x${n}@2x.png" > /dev/null
+          done
+          iconutil -c icns -o "$app/Resources/icon.icns" "$set_"
+          cp target/release/mm-gpui "$app/MacOS/"
+          lib=$(find "$RUNNER_TEMP/moltenvk" -path '*macOS*' -name libMoltenVK.dylib | head -1)
+          cp "$lib" "$app/Frameworks/"
+          cp "$(find "$RUNNER_TEMP/moltenvk" -name LICENSE | head -1)" "$app/Resources/MoltenVK-LICENSE"
+          cp "$lib" target/release/
+          otool -l "$lib" | grep -A3 -E 'LC_BUILD_VERSION|LC_VERSION_MIN' || true
+          otool -l target/release/mm-gpui | grep -A3 -E 'LC_BUILD_VERSION|LC_VERSION_MIN' || true
+          # ad-hoc: an unsigned program does not start on Apple silicon
+          codesign --force --deep --sign - "out/Dota 2 Mod Manager GPUI.app"
+          codesign --verify --deep --strict "out/Dota 2 Mod Manager GPUI.app"
+      - name: The renderer finds Vulkan
+        # a runner's virtual GPU may lack what a Mac's has, which says nothing about the build
+        continue-on-error: true
+        run: ./target/release/mm-render gpu 2>&1 | tail -n 30
+      - name: Start the window and photograph it
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/user" shots
+          export MM_GPUI_USER_DATA="$RUNNER_TEMP/user" RUST_LOG=warn,mm_gpui=debug
+          "out/Dota 2 Mod Manager GPUI.app/Contents/MacOS/mm-gpui" "--write-jail=$MM_GPUI_USER_DATA" > shots/macos.log 2>&1 &
+          pid=$!
+          sleep 25
+          screencapture -x shots/macos.png || true
+          cat shots/macos.log
+          kill -0 $pid
+          kill $pid
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: shots-macos-${{ matrix.arch }}
+          path: gpui/shots/
+          if-no-files-found: warn
+      - name: Pack
+        run: ditto -c -k --keepParent "out/Dota 2 Mod Manager GPUI.app" "mm-gpui-macos-${{ matrix.arch }}.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mm-gpui-macos-${{ matrix.arch }}
+          path: gpui/mm-gpui-macos-${{ matrix.arch }}.zip
+          if-no-files-found: error

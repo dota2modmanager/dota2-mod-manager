@@ -1,0 +1,1094 @@
+//! The Mod Manager's window in GPUI (gpui/README.md). The pages call mm-core's Owner by channel
+//! name, as the web renderer called window.api, on the real app's user data.
+
+mod assets;
+mod backend;
+mod chrome;
+mod crash;
+mod data;
+mod dialog;
+mod game_pictures;
+pub mod i18n;
+mod icon_names;
+mod icons;
+mod effect_pictures;
+mod hero_paint;
+mod item_choice;
+mod item_drafts;
+mod item_gems;
+mod item_looks;
+mod items_data;
+mod match_dialog;
+mod match_pill;
+mod match_state;
+mod motion;
+mod pages;
+mod paint_canvas;
+mod previews;
+mod smooth_scroll;
+mod sound;
+mod scroll_test;
+mod start_offers;
+mod text_input;
+mod video;
+mod theme;
+mod theme_fx;
+mod tray;
+mod words;
+#[cfg(windows)]
+mod win_frame;
+
+use std::sync::Arc;
+
+use futures::StreamExt;
+use gpui::{
+    canvas, div, img, Entity, linear_color_stop, linear_gradient, prelude::*, px, size, AnyElement, App, Bounds, Context,
+    Decorations, HitboxBehavior, Image, MouseButton, ObjectFit, TitlebarOptions, Window, WindowBounds, WindowDecorations,
+    WindowOptions,
+};
+use gpui_platform::application;
+use serde_json::{json, Value};
+
+use backend::{Backend, Event};
+use data::{CatalogData, Installed, SettingsView};
+use previews::{Previews, Slot};
+use text_input::TextInput;
+use theme::*;
+
+gpui::actions!(mm_gpui, [Quit]);
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Page {
+    Home,
+    Catalog,
+    Items,
+    Workshop,
+    MyMods,
+    Presets,
+    Settings,
+    Profile,
+    Event,
+}
+
+pub struct Toast {
+    pub id: usize,
+    pub text: gpui::SharedString,
+    pub kind: chrome::ToastKind,
+    pub since: std::time::Instant,
+}
+
+/// The signed-in account, as settings.json keeps it.
+pub struct Account {
+    pub name: Option<String>,
+    pub avatar: Option<Arc<Image>>,
+}
+
+pub enum Status {
+    Loading,
+    Ready { stale: Option<String> },
+    Failed(String),
+}
+
+/// The bar over the status bar while the core works (renderer/shell/progress.ts).
+pub struct Progress {
+    pub label: String,
+    /// 0..1 when the core counts, None for a named step
+    pub fraction: Option<f32>,
+    pub stage: Option<String>,
+    /// "54 / 54", or the size downloaded
+    pub count: Option<String>,
+}
+
+pub struct Shell {
+    backend: Backend,
+    page: Page,
+    /// the catalog's category open, or None for the "All categories" front page
+    category: Option<String>,
+    status: Status,
+    catalog: CatalogData,
+    installed: Vec<Installed>,
+    /// game files that no mod in the library owns (mods:list's external)
+    external: Vec<data::External>,
+    slots: Option<(u64, u64)>,
+    /// My mods: ticked rows, open packs, its list and the rewards shelf
+    lib: pages::LibraryState,
+    /// the rewards shelf's gift code field, and the name a dialog asks for
+    gift_input: Entity<TextInput>,
+    prompt_input: Entity<TextInput>,
+    settings: SettingsView,
+    /// the Settings screen's own state, in one place (pages/settings.rs SettingsUi)
+    set_ui: pages::SettingsUi,
+    dota_path: Option<String>,
+    dota_running: bool,
+    /// all mods switched off at once (mods:setMaster)
+    master_off: bool,
+    progress: Option<Progress>,
+    /// the library row whose Delete was pressed once and waits for the second press
+    /// the mod window, over the page
+    modal: Option<pages::ModWindow>,
+    /// what the mod window keeps beyond its card (pages/mod_window_info.rs)
+    mod_info: pages::ModWindowInfo,
+    /// the title bar's search, across the catalog, and what it found
+    search_input: Entity<TextInput>,
+    query: String,
+    search_results: Vec<data::ModCard>,
+    /// My mods' own search
+    library_input: Entity<TextInput>,
+    library_query: String,
+    /// the presets as `presets:list` has them, the name field of a new one, and the one working
+    presets: Vec<Value>,
+    preset_input: Entity<TextInput>,
+    busy_preset: Option<String>,
+    preset_ui: pages::PresetUi,
+    /// MM_GPUI_PAGE=mod:<category>/<name>: the mod to open once the catalog is in
+    open_on_load: Option<(String, String)>,
+    previews: Previews,
+    /// game pictures asked for this frame, sent together after it (game_pictures.rs)
+    picture_queue: Vec<String>,
+    /// Items: the builder's answer, the hero open and what its page shows, the page's search, and
+    /// the item or set going on
+    items: Option<items_data::ItemsData>,
+    items_loading: bool,
+    items_hero: Option<String>,
+    items_view: pages::ItemView,
+    items_input: Entity<TextInput>,
+    items_query: String,
+    busy_item: Option<String>,
+    /// the Items section's rail pick, the hub's chip, and the hero window's choice and motion
+    items_ui: pages::ItemsUi,
+    hero3d: pages::Hero3d,
+    mod3d: pages::ModStage,
+    /// the 3D view's presses in the view itself (pages/pref3d.rs)
+    once3d: pages::pref3d::Once3d,
+    /// the hero window's own search
+    ward_input: Entity<TextInput>,
+    ward_query: String,
+    /// the digits of a gem's own colour
+    gem_input: Entity<TextInput>,
+    /// the hero recolour window and its colour picker's hex field (pages/paint.rs)
+    paint: pages::PaintUi,
+    paint_input: Entity<TextInput>,
+    /// the window's chrome: toasts, the help menu, the bar armed to move the window
+    toasts: Vec<Toast>,
+    toast_id: usize,
+    help_open: bool,
+    help_shut: Option<std::time::Instant>,
+    drag_armed: Option<gpui::Point<gpui::Pixels>>,
+    account: Option<Account>,
+    match_now: match_state::MatchState,
+    match_ui: match_dialog::MatchUi,
+    studio: pages::studio::StudioState,
+    motion: motion::Motion,
+    event_on: bool,
+    /// the Event tab (views/event.ts)
+    event: pages::EventUi,
+    studio_new: bool,
+    /// Home: the version, its notes, the stars and the game's patch state
+    home: pages::HomeData,
+    /// how many have each catalog mod (catalog:downloadCounts)
+    downloads: data::Downloads,
+    /// likes on catalog mods (social:state)
+    likes: data::Likes,
+    /// the catalog's toolbar and rail, the dropdown open anywhere, Heroes' search, the list shown
+    cat: pages::CatalogView,
+    open_dropdown: Option<&'static str>,
+    hero_input: Entity<TextInput>,
+    hero_query: String,
+    list_mods: Vec<data::ModCard>,
+    list_head: Option<pages::ListHead>,
+    /// the confirm, prompt or check box open over the window
+    dialog: Option<dialog::Dialog>,
+    /// the 18+ question, the statistics word or the support request, opened by the start
+    offer: Option<start_offers::Offer>,
+    /// whether this start already looked for them
+    offers_started: bool,
+    /// how many of MM_GPUI_OFFER_ANSWERS were used (start_offers.rs)
+    offers_answered: usize,
+    /// "Report a problem" (pages/report.rs)
+    report: pages::ReportUi,
+    /// files hanging over the window, waiting to drop (shell/drop.ts)
+    file_drag: bool,
+    /// the profile page and the person page over it (views/profile.ts, views/person.ts)
+    profile: pages::ProfileState,
+    /// the author's desk (pages/creator.rs)
+    creator: pages::CreatorUi,
+    /// the Dota-update notes of the mod window (pages/mod_patch.rs)
+    patch_marks: pages::mod_patch::PatchMarks,
+    /// monotonic guard for `mods:list` so an older read cannot overwrite newer library state
+    lib_gen: u64,
+    /// cached user custom packs (pages/custom_packs.rs), loaded and saved off the UI thread
+    custom_packs: Vec<pages::custom_packs::CustomPack>,
+    /// the in-memory install queue and its overlay (pages/queue.rs)
+    queue: pages::QueueUi,
+    /// the mascot's right-button menu, at the click (pages/theme_menu.rs)
+    mascot_menu: Option<(f32, f32)>,
+    /// the card under the pointer, while the theme has a backlight to light it with (theme_fx.rs)
+    glow_hot: Option<String>,
+}
+
+impl Shell {
+    fn new(cx: &mut Context<Self>) -> Self {
+        let (backend, mut events) = Backend::start();
+        cx.spawn(async move |this, cx| {
+            while let Some(event) = events.next().await {
+                if this.update(cx, |this, cx| this.on_event(event, cx)).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
+
+        // the core's start sends no word when its warm-ups end: hand memory back after it, twice
+        cx.spawn(async move |_, cx| {
+            for secs in [10, 30] {
+                cx.background_executor().timer(std::time::Duration::from_secs(secs)).await;
+                cx.background_executor().spawn(async { give_back_freed_memory() }).await;
+            }
+        })
+        .detach();
+
+        let search_input = cx.new(|cx| TextInput::new(L!("Поиск модов…"), cx));
+        cx.subscribe(&search_input, |this, input, _: &text_input::Changed, cx| {
+            this.query = input.read(cx).text().trim().to_string();
+            this.search_results = data::search(&this.catalog, &this.query);
+            // a search is a catalog's page, wherever it was typed
+            if !this.query.is_empty() {
+                this.page = Page::Catalog;
+            }
+            cx.notify();
+        })
+        .detach();
+        let library_input = cx.new(|cx| TextInput::new(L!("Поиск среди своих модов…"), cx));
+        cx.subscribe(&library_input, |this, input, _: &text_input::Changed, cx| {
+            this.library_query = input.read(cx).text().trim().to_string();
+            cx.notify();
+        })
+        .detach();
+
+        let hero_input = cx.new(|cx| TextInput::new(L!("Поиск…"), cx));
+        cx.subscribe(&hero_input, |this, input, _: &text_input::Changed, cx| {
+            this.hero_query = input.read(cx).text().trim().to_string();
+            cx.notify();
+        })
+        .detach();
+        let preset_input = cx.new(|cx| TextInput::new(L!("Название пресета (напр. «Анимешный», «Минимал»)"), cx));
+        let gift_input = cx.new(|cx| TextInput::new("XXXX-XXXX-XXXX-XXXX", cx).with_size(13.));
+        cx.subscribe(&gift_input, |_, _, _: &text_input::Changed, cx| cx.notify()).detach();
+        let prompt_input = cx.new(|cx| TextInput::new(L!("напр. «Анимешный сет»"), cx));
+        let items_input = cx.new(|cx| TextInput::new(L!("Поиск…"), cx));
+        let ward_input = cx.new(|cx| TextInput::new(L!("Поиск…"), cx));
+        cx.subscribe(&ward_input, |this, input, _: &text_input::Changed, cx| {
+            this.ward_query = input.read(cx).text().trim().to_string();
+            cx.notify();
+        })
+        .detach();
+        let gem_input = cx.new(|cx| TextInput::new("#FFAF00", cx));
+        cx.subscribe(&gem_input, |this, input, _: &text_input::Changed, cx| {
+            let text = input.read(cx).text().to_string();
+            this.gem_typed(&text, cx);
+        })
+        .detach();
+        let paint_input = cx.new(|cx| TextInput::new("#7F5AF0", cx));
+        cx.subscribe(&paint_input, |this, input, _: &text_input::Changed, cx| {
+            let text = input.read(cx).text().to_string();
+            this.paint_hex_typed(&text, cx);
+        })
+        .detach();
+        cx.subscribe(&items_input, |this, input, _: &text_input::Changed, cx| {
+            this.items_query = input.read(cx).text().trim().to_string();
+            cx.notify();
+        })
+        .detach();
+
+        let mut me = Shell {
+            backend,
+            presets: vec![],
+            preset_input,
+            busy_preset: None,
+            preset_ui: Default::default(),
+            search_input,
+            query: String::new(),
+            search_results: vec![],
+            library_input,
+            library_query: String::new(),
+            page: Page::Home,
+            category: None,
+            status: Status::Loading,
+            catalog: CatalogData::default(),
+            installed: vec![],
+            external: vec![],
+            slots: None,
+            lib: pages::LibraryState::default(),
+            gift_input,
+            prompt_input,
+            settings: SettingsView::default(),
+            set_ui: pages::SettingsUi::default(),
+            dota_path: None,
+            dota_running: false,
+            master_off: false,
+            progress: None,
+            modal: None,
+            mod_info: Default::default(),
+            open_on_load: None,
+            previews: Previews::new(),
+            picture_queue: vec![],
+            items: None,
+            items_loading: false,
+            items_hero: None,
+            items_view: pages::ItemView::Sets,
+            items_input,
+            items_query: String::new(),
+            busy_item: None,
+            items_ui: pages::ItemsUi::default(),
+            hero3d: pages::Hero3d::default(),
+            mod3d: pages::ModStage::default(),
+            once3d: Default::default(),
+            ward_input,
+            gem_input,
+            paint: pages::PaintUi::default(),
+            paint_input,
+            ward_query: String::new(),
+            toasts: vec![],
+            toast_id: 0,
+            help_open: false,
+            help_shut: None,
+            drag_armed: None,
+            account: None,
+            match_now: Default::default(),
+            match_ui: Default::default(),
+            studio: Default::default(),
+            motion: Default::default(),
+            event_on: pages::event_season_on(),
+            event: Default::default(),
+            studio_new: false,
+            home: pages::HomeData::default(),
+            downloads: data::Downloads::default(),
+            likes: data::Likes::default(),
+            cat: pages::CatalogView::default(),
+            open_dropdown: None,
+            hero_input,
+            hero_query: String::new(),
+            list_mods: vec![],
+            list_head: None,
+            dialog: None,
+            offer: None,
+            offers_started: false,
+            offers_answered: 0,
+            report: Default::default(),
+            file_drag: false,
+            profile: pages::ProfileState::default(),
+            creator: Default::default(),
+            patch_marks: Default::default(),
+            lib_gen: 0,
+            custom_packs: vec![],
+            queue: Default::default(),
+            mascot_menu: None,
+            glow_hot: None,
+        };
+        // MM_GPUI_PAGE=mymods | settings | map | cat:<category id> | mod:<category id>/<name> | fx:<particle path>: where the window opens
+        match std::env::var("MM_GPUI_PAGE").as_deref() {
+            Ok("catalog") => me.page = Page::Catalog,
+            Ok("mymods") => me.page = Page::MyMods,
+            Ok("settings") => me.page = Page::Settings,
+            Ok("presets") => me.page = Page::Presets,
+            Ok("profile") => me.page = Page::Profile,
+            Ok("items") => me.page = Page::Items,
+            Ok("event") => me.page = Page::Event,
+            Ok("map") => me.studio_open(pages::studio::StudioTool::Map, cx),
+            Ok(p) if p.starts_with("hero:") => {
+                me.page = Page::Items;
+                me.items_hero = Some(p[5..].to_string());
+            }
+            Ok(p) if p.starts_with("paint:") => {
+                me.page = Page::Items;
+                me.paint.open_on_load = Some(p[6..].to_string());
+            }
+            Ok(p) if p.starts_with("cat:") => {
+                me.page = Page::Catalog;
+                me.category = Some(p[4..].to_string());
+            }
+            Ok(p) if p.starts_with("fx:") => {
+                let path = p[3..].to_string();
+                me.open_effects(cx);
+                me.fx_load(path, cx);
+            }
+            Ok(p) if p.starts_with("mod:") => {
+                me.page = Page::Catalog;
+                if let Some((cat, name)) = p[4..].split_once('/') {
+                    me.category = Some(cat.to_string());
+                    me.open_on_load = Some((cat.to_string(), name.to_string()));
+                }
+            }
+            _ => {}
+        }
+        // Chromium's mark of a running Electron app (a symlink, dangling when it died): both
+        // writing the same library and game at once is the one way to break them
+        if data::real_user_data().join("SingletonLock").symlink_metadata().is_ok() {
+            me.toast("The Electron app seems to be open: close it before changing mods here", chrome::ToastKind::Error, cx);
+        }
+        // MM_GPUI_SEARCH=<words>: the title bar's search filled in at start
+        if let Ok(q) = std::env::var("MM_GPUI_SEARCH") {
+            me.search_input.update(cx, |input, cx| input.set_text(&q, cx));
+        }
+        me.load_catalog(false, cx);
+        me.load_settings(cx);
+        me.start_themes(cx);
+        me.offer_crash_report(cx);
+        me.scroll_test(cx);
+        me.pick_test(cx);
+        if me.page == Page::Settings {
+            me.load_settings_screen(cx);
+        }
+        me.call("mods:masterState", vec![], cx, |this, r, _| {
+            this.master_off = r.ok().and_then(|v| v["off"].as_bool()).unwrap_or(false);
+        });
+        me.refresh_match(true, cx);
+        me.call("event:state", vec![], cx, |this, r, _| {
+            // the tab is there while an event runs (views/event.ts, ui/season.ts)
+            let live = r.ok().is_some_and(|v| v["on"].as_bool() == Some(true) || v["active"].as_bool() == Some(true));
+            this.event_on = pages::event_season_on() || live;
+        });
+        me.event_start(cx);
+        me.load_home(cx);
+        if me.page == Page::Profile {
+            me.profile_visit(cx);
+        }
+        me
+    }
+
+    /// Same as `call`, keeping `{ error, code, state }` payloads as `Ok(Value)` for handlers that
+    /// read extra fields alongside an error.
+    pub fn call_raw(
+        &mut self,
+        channel: &'static str,
+        args: Vec<Value>,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, Result<Value, String>, &mut Context<Self>) + 'static,
+    ) {
+        let backend = self.backend.clone();
+        cx.spawn(async move |this, cx| {
+            let answer = cx.background_executor().spawn(async move { backend.call_raw(channel, args) }).await;
+            let _ = this.update(cx, |this, cx| {
+                if let Err(e) = &answer {
+                    log::warn!("{channel}: {e}");
+                }
+                then(this, answer, cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// `window.api` in the web renderer: the channel answered off the window's thread, `then`
+    /// run on it with the answer, and the window drawn again. A failure is kept for the status bar.
+    pub fn call(
+        &mut self,
+        channel: &'static str,
+        args: Vec<Value>,
+        cx: &mut Context<Self>,
+        then: impl FnOnce(&mut Self, Result<Value, String>, &mut Context<Self>) + 'static,
+    ) {
+        let backend = self.backend.clone();
+        cx.spawn(async move |this, cx| {
+            let answer = cx.background_executor().spawn(async move { backend.call(channel, args) }).await;
+            let _ = this.update(cx, |this, cx| {
+                if let Err(e) = &answer {
+                    log::warn!("{channel}: {e}");
+                }
+                then(this, answer, cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
+        let first = event.args.into_iter().next().unwrap_or(Value::Null);
+        // the encode of the own background and music: a part of one window, not the bottom bar
+        if event.channel == "progress" && first["type"] == "media" {
+            self.studio_media_progress(&first);
+            cx.notify();
+            return;
+        }
+        match event.channel.as_str() {
+            "progress" => {
+                log::debug!("progress {first}");
+                let label = first["label"].as_str().unwrap_or("").to_string();
+                self.progress = match first["type"].as_str() {
+                    Some("done") => {
+                        // a build or an install just let go of what it parsed
+                        cx.background_executor().spawn(async { give_back_freed_memory() }).detach();
+                        None
+                    }
+                    Some("error") => {
+                        if let Some(m) = first["message"].as_str() {
+                            self.toast(m.to_string(), chrome::ToastKind::Error, cx);
+                        }
+                        None
+                    }
+                    Some("download") => Some(Progress {
+                        label,
+                        fraction: first["total"].as_f64().filter(|t| *t > 0.).map(|t| {
+                            (first["loaded"].as_f64().unwrap_or(0.) / t) as f32
+                        }),
+                        stage: None,
+                        count: first["total"].as_f64().filter(|t| *t > 0.).map(|t| {
+                            let mb = |b: f64| b / 1024. / 1024.;
+                            format!("{:.1} / {:.1} MB", mb(first["loaded"].as_f64().unwrap_or(0.)), mb(t))
+                        }),
+                    }),
+                    Some("count") => Some(Progress {
+                        label,
+                        fraction: first["total"].as_f64().filter(|t| *t > 0.).map(|t| {
+                            (first["done"].as_f64().unwrap_or(0.) / t) as f32
+                        }),
+                        stage: None,
+                        count: first["total"].as_u64().map(|t| format!("{} / {t}", first["done"].as_u64().unwrap_or(0))),
+                    }),
+                    _ => Some(Progress { label, fraction: None, stage: first["stage"].as_str().map(str::to_string), count: None }),
+                };
+            }
+            "match:changed" => self.match_said(&first, cx),
+            "match:built" => {
+                if let Some(words) = match_pill::built_words(&first) {
+                    self.toast(words, chrome::ToastKind::Ok, cx);
+                }
+            }
+            "game:running" => self.dota_running = first.as_bool().unwrap_or(false),
+            "patch-repair" => {
+                self.lib.banners.repair = first;
+                self.lib.banners.rev = self.lib.banners.rev.wrapping_add(1);
+            }
+            // the web window dispatches mm:account after a sign-in or out (shell/titlebar.ts)
+            "account:changed" => {
+                self.load_settings(cx);
+                self.profile_visit(cx);
+                self.event_ask(cx);
+                self.refresh_community_account(cx);
+            }
+            other => log::debug!("event {other}: {first}"),
+        }
+        cx.notify();
+    }
+
+    pub fn load_catalog(&mut self, force: bool, cx: &mut Context<Self>) {
+        self.status = Status::Loading;
+        let backend = self.backend.clone();
+        cx.spawn(async move |this, cx| {
+            let (r, packs) = cx
+                .background_executor()
+                .spawn(async move { (backend.call("catalog:load", vec![json!(force)]), pages::custom_packs::load()) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                match r {
+                    Ok(v) => {
+                        this.catalog = data::parse_catalog(&v);
+                        this.custom_packs = packs;
+                        pages::custom_packs::apply(&mut this.catalog, &this.custom_packs);
+                        this.search_results = data::search(&this.catalog, &this.query);
+                        this.status = Status::Ready { stale: v["stale"].as_str().map(str::to_string) };
+                        this.load_library(cx);
+                        this.start_offers(cx);
+                        this.call("social:state", vec![], cx, |this, r, _| {
+                            if let Ok(v) = r {
+                                this.likes = data::Likes::from(&v);
+                                this.profile.social = v;
+                            }
+                        });
+                        this.call("catalog:downloadCounts", vec![], cx, |this, r, _| {
+                            if let Ok(v) = r {
+                                this.downloads = data::Downloads::from(&v);
+                            }
+                        });
+                        if let Some((cat, name)) = this.open_on_load.take() {
+                            let card = this.catalog.category(&cat).and_then(|c| c.mods.iter().find(|m| m.name.as_ref() == name)).cloned();
+                            if let Some(card) = card {
+                                this.open_mod(card, cx);
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        log::warn!("catalog:load: {e}");
+                        this.status = Status::Failed(e);
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn load_library(&mut self, cx: &mut Context<Self>) {
+        self.lib_gen = self.lib_gen.wrapping_add(1);
+        let seq = self.lib_gen;
+        self.call("mods:list", vec![], cx, move |this, r, cx| {
+            if this.lib_gen != seq {
+                return;
+            }
+            if let Ok(v) = r {
+                let (mods, external, slots) = data::installed_from(&v, &this.catalog);
+                this.lib.note_list(&v);
+                // selection.ts pruneSelection: a member key is "pack/member", pruned by its pack
+                this.lib.sel.retain(|id| match id.split_once('/') {
+                    Some((p, x)) => mods.iter().any(|m| m.id == p && m.members.iter().any(|mm| mm.id == x)),
+                    None => mods.iter().any(|m| &m.id == id),
+                });
+                this.external = external;
+                this.installed = mods;
+                this.note_picks(&v);
+                this.slots = slots;
+                // a preset is told apart by what is on, so it is read again with the library
+                this.load_presets(cx);
+            }
+        });
+    }
+
+    pub fn load_settings(&mut self, cx: &mut Context<Self>) {
+        self.call("settings:get", vec![], cx, |this, r, _| {
+            if let Ok(v) = r {
+                this.settings = data::settings_from(&v);
+                this.event_read_winter(&v["winter"]);
+                this.lib.labels = pages::labels_from(&v["modLabels"]);
+                this.items_ui.looks = v["itemLooks"].as_array().cloned().unwrap_or_default();
+                this.dota_path = this.settings.game_path.clone();
+                tray::settings_read(&v);
+                theme::set_theme(&this.settings.theme);
+                i18n::set_lang(&this.settings.ui_lang);
+                // titlebar.ts: no chip at all in a build without a Discord app, "Войти" signed out
+                let acc = v["account"].as_object();
+                this.account = v["discordConfigured"].as_bool().unwrap_or(false).then(|| Account {
+                    name: acc.and_then(|a| a.get("username")).and_then(Value::as_str).map(str::to_string),
+                    avatar: acc.and_then(|a| a.get("avatar")).and_then(Value::as_str).and_then(previews::from_data_uri),
+                });
+                this.profile.settings_raw = v.clone();
+                this.lib.banners.settings = v;
+                this.lib.banners.rev = this.lib.banners.rev.wrapping_add(1);
+            }
+        });
+    }
+
+    /// The catalog's rail stands left of the page: the progress card starts after it.
+    pub fn page_has_rail(&self) -> bool {
+        matches!(self.page, Page::Catalog | Page::Items)
+    }
+
+    /// The picture for a catalog path at card size: there now, or asked for and drawn when it comes.
+    pub fn picture(&mut self, rel: &str, cx: &mut Context<Self>) -> Option<Arc<Image>> {
+        self.picture_as(rel, rel.to_string(), previews::fetch, cx)
+    }
+
+    /// The same picture whole, for the mod window.
+    pub fn picture_full(&mut self, rel: &str, cx: &mut Context<Self>) -> Option<Arc<Image>> {
+        self.picture_as(rel, format!("full:{rel}"), previews::fetch_full, cx)
+    }
+
+    /// A picture by full HTTPS URL (event reward previews), cached in `previews.slots`.
+    pub fn picture_url(&mut self, url: &str, cx: &mut Context<Self>) -> Option<Arc<Image>> {
+        let key = format!("url:{url}");
+        match self.previews.slots.get(&key) {
+            Some(Slot::Ready(i)) => return Some(i.clone()),
+            Some(_) => return None,
+            None => {}
+        }
+        self.previews.slots.insert(key.clone(), Slot::Loading);
+        let store = self.previews.store.clone();
+        let net = self.previews.net.clone();
+        let url = url.to_string();
+        cx.spawn(async move |this, cx| {
+            let got = cx.background_executor().spawn(async move { previews::fetch_url(&store, &net, &url) }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.previews.slots.insert(key, Slot::arrived(got));
+                cx.notify();
+            });
+        })
+        .detach();
+        None
+    }
+
+    fn picture_as(
+        &mut self,
+        rel: &str,
+        key: String,
+        fetch: fn(&Arc<mm_core::preview_cache::PreviewStore>, &str) -> Option<Arc<Image>>,
+        cx: &mut Context<Self>,
+    ) -> Option<Arc<Image>> {
+        match self.previews.slots.get(&key) {
+            Some(Slot::Ready(i)) => return Some(i.clone()),
+            Some(_) => return None,
+            None => {}
+        }
+        self.previews.slots.insert(key.clone(), Slot::Loading);
+        let store = self.previews.store.clone();
+        let rel = rel.to_string();
+        cx.spawn(async move |this, cx| {
+            let got = cx.background_executor().spawn(async move { fetch(&store, &rel) }).await;
+            let _ = this.update(cx, |this, cx| {
+                this.previews.slots.insert(key, Slot::arrived(got));
+                cx.notify();
+            });
+        })
+        .detach();
+        None
+    }
+
+    /// A picture filling its box, or the box's own colour until it arrives.
+    pub fn cover(&mut self, rel: Option<&str>, cx: &mut Context<Self>) -> AnyElement {
+        self.cover_in(rel, 0., cx)
+    }
+
+    /// A picture across the top of a rounded card: its top corners rounded, less the border.
+    pub fn cover_top(&mut self, rel: Option<&str>, cx: &mut Context<Self>) -> AnyElement {
+        let r = px(RADIUS_LG - 1.);
+        let image = rel.and_then(|rel| self.picture(rel, cx));
+        if image.is_none() && let Some(none) = self.no_picture(rel) {
+            return none;
+        }
+        cover_of(image, gpui::Corners { top_left: r, top_right: r, bottom_left: px(0.), bottom_right: px(0.) })
+    }
+
+    /// The same inside a rounded box. GPUI clips a box's children to its rectangle, not to its
+    /// rounded corners, so the picture is rounded itself: `radius` is the box's, less its border.
+    pub fn cover_in(&mut self, rel: Option<&str>, radius: f32, cx: &mut Context<Self>) -> AnyElement {
+        let image = rel.and_then(|r| self.picture(r, cx));
+        if image.is_none() && let Some(none) = self.no_picture(rel) {
+            return none;
+        }
+        cover_of(image, gpui::Corners::all(px(radius)))
+    }
+
+    /// Media.tsx `.noimg`: the glyph of a picture that could not be had, or that there never was.
+    fn no_picture(&self, rel: Option<&str>) -> Option<AnyElement> {
+        match rel {
+            None => Some(pages::noimg("image")),
+            Some(rel) => matches!(self.previews.slots.get(rel), Some(Slot::Missing)).then(|| pages::noimg("image_not_supported")),
+        }
+    }
+
+    /// What is on show, for its cards to come in when it changes (motion.rs).
+    fn motion_for_frame(&mut self, window: &mut Window) {
+        let (page, hero_window) = (self.page, self.items_hero.is_some());
+        let what = match page {
+            Page::Catalog => format!(
+                "{:?} {:?} {} {} {}",
+                self.category,
+                self.cat.hero,
+                self.cat.all_recent,
+                self.cat.hero_list,
+                self.catalog.categories.is_empty()
+            ),
+            Page::Items => format!("{:?} {}", self.items_ui.world, self.items.is_none()),
+            Page::MyMods => self.installed.is_empty().to_string(),
+            Page::Presets => self.presets.is_empty().to_string(),
+            _ => self.catalog.recent.is_empty().to_string(),
+        };
+        self.motion.page.show(format!("{page:?} {what}"));
+        if hero_window {
+            let key = format!("{:?} {:?} {:?}", self.items_hero, self.items_view, self.items_ui.slot_tab);
+            self.motion.ward.show(key);
+        } else {
+            self.motion.ward.close();
+        }
+        self.motion.progress = self.progress.as_ref().map(|_| self.motion.progress.unwrap_or_else(std::time::Instant::now));
+        if self.motion.under_way() {
+            window.request_animation_frame();
+        }
+    }
+
+    /// The entrance of the cards in front: the hero's window's, or the page's.
+    fn cards_in(&self) -> motion::CardIn {
+        if self.items_hero.is_some() { self.motion.ward.cards() } else { self.motion.page.cards() }
+    }
+
+    fn go(&mut self, page: Page, cx: &mut Context<Self>) {
+        self.page = page;
+        self.help_open = false;
+        self.profile.menu_open = false;
+        if page != Page::Items {
+            self.set_choosing(false, cx);
+        }
+        if page == Page::Home {
+            self.load_home(cx);
+        }
+        if page == Page::Settings {
+            self.load_settings_screen(cx);
+        }
+        if page == Page::Profile {
+            self.profile.person = None;
+            self.profile_visit(cx);
+        }
+        if page == Page::Event {
+            self.event_visit(cx);
+        }
+        cx.notify();
+    }
+}
+
+impl Render for Shell {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        pages::forget_cards();
+        self.motion_for_frame(window);
+        self.sky_frame(window, cx);
+        let body = match self.page {
+            Page::Home => self.home_page(window, cx).into_any_element(),
+            Page::Catalog => self.catalog_page(window, cx).into_any_element(),
+            Page::MyMods => self.my_mods_page(cx).into_any_element(),
+            Page::Settings => self.settings_page(window, cx).into_any_element(),
+            Page::Items => self.items_page(window, cx),
+            Page::Workshop => self.studio_page(window, cx).into_any_element(),
+            Page::Presets => self.presets_page(window, cx).into_any_element(),
+            Page::Profile => self.profile_page(window, cx),
+            Page::Event => self.event_page(cx),
+        };
+        let p = theme::palette();
+        let client = !cfg!(target_os = "macos") && matches!(window.window_decorations(), Decorations::Client { .. });
+        let titlebar = self.titlebar(window, cx).into_any_element();
+        div()
+            .id("app")
+            .size_full()
+            .relative()
+            .overflow_hidden()
+            .flex()
+            .flex_col()
+            .bg(linear_gradient(155., linear_color_stop(bg_base(), 0.), linear_color_stop(bg_deep(), 1.)))
+            .font_family(FONT)
+            .line_height(gpui::relative(1.5))
+            .text_size(px(TEXT_BASE))
+            .text_color(text())
+            // shell/drop.ts: files dropped anywhere on the window, routed by what they are
+            .on_drag_move(cx.listener(|this, _: &gpui::DragMoveEvent<gpui::ExternalPaths>, _, cx| {
+                if !this.file_drag {
+                    this.file_drag = true;
+                    cx.notify();
+                }
+            }))
+            .on_file_drop_exit(cx.listener(|this, _, _, cx| {
+                this.file_drag = false;
+                cx.notify();
+            }))
+            .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, _, cx| {
+                this.file_drag = false;
+                this.files_dropped(paths.paths(), cx);
+            }))
+            // base.css .ambient: two soft blobs of the theme's colours in the corners, still
+            // the wheel's glide listens first, before any pane takes the notch
+            .child(canvas(|_, _, _| {}, |_, _, window, _| smooth_scroll::listen(window)).absolute().size_0())
+            .children(self.theme_backdrop())
+            .children(theme_fx::backlight_patches(p))
+            .child(blob(p.accent).top(px(-180.)).right(px(-120.)))
+            .child(blob(p.primary_container).bottom(px(-220.)).left(px(-160.)))
+            .child(titlebar)
+            // index.html #gripTop and #gripBottom: the bars' resize strips, 6 px each
+            .child(grip_h("gripTop"))
+            .child(div().flex_1().min_h_0().flex().child(body))
+            .child(grip_h("gripBottom"))
+            .child(self.statusbar(cx))
+            // styles/winter.css .wsn: over the bars' edge (z-bar + 5) and under modals and dialogs
+            .children(self.winter_layer(window, cx))
+            .children(self.progress_bar())
+            .children(self.mod_window(window, cx))
+            .children(self.queue_layer(window, cx))
+            .children(self.hero_window_layer(window, cx))
+            .children(self.paint_window_layer(window, cx))
+            .children(self.preset_menu_layer(cx))
+            .children(self.mascot_menu_layer(cx))
+            .children(self.preset_share_layer(cx))
+            .children(self.preset_table_layer(cx))
+            // over the windows: a look is named in a prompt over the hero's
+            .children(self.lib_overlay_layer(cx))
+            .children(self.studio_layer(window, cx))
+            .children(self.creator_layer(cx))
+            .children(self.report_layer(cx))
+            .children(self.offer_layer(cx))
+            .children(self.dialog_layer(cx))
+            .children(self.toasts(cx))
+            // feedback.css body.dropping: the hint over everything while files hang over the window
+            .children(self.drop_hint(cx))
+            // a frameless window resizes from its edges
+            .when(client, |d| {
+                d.child(
+                    canvas(
+                        |_, window, _| {
+                            window.insert_hitbox(
+                                Bounds::new(gpui::point(px(0.), px(0.)), window.window_bounds().get_bounds().size),
+                                HitboxBehavior::Normal,
+                            )
+                        },
+                        |_, hitbox, window, _| {
+                            let size = window.window_bounds().get_bounds().size;
+                            if let Some(edge) = chrome::resize_edge(window.mouse_position(), size) {
+                                window.set_cursor_style(chrome::edge_cursor(edge), &hitbox);
+                            }
+                        },
+                    )
+                    .size_full()
+                    .absolute(),
+                )
+                .on_mouse_move(|_, window, _| window.refresh())
+                .on_mouse_down(MouseButton::Left, |e, window, cx| {
+                    let size = window.window_bounds().get_bounds().size;
+                    if !window.is_maximized()
+                        && let Some(edge) = chrome::resize_edge(e.position, size)
+                    {
+                        cx.stop_propagation();
+                        window.start_window_resize(edge);
+                    }
+                })
+            })
+    }
+}
+
+/// A picture filling its box with the corners given, or the box's colour without one.
+pub fn cover_of(image: Option<Arc<Image>>, corners: gpui::Corners<gpui::Pixels>) -> AnyElement {
+    match image {
+        Some(image) => {
+            let shown = motion::picture_shown(image.id());
+            img(image).size_full().object_fit(ObjectFit::Cover).corners(corners).opacity(shown).into_any_element()
+        }
+        None => {
+            div().size_full().bg(bg_deep()).corners(corners).into_any_element()
+        }
+    }
+}
+
+/// Each corner of a box rounded as given.
+pub trait CornersExt: gpui::Styled + Sized {
+    fn corners(self, c: gpui::Corners<gpui::Pixels>) -> Self {
+        self.rounded_tl(c.top_left).rounded_tr(c.top_right).rounded_bl(c.bottom_left).rounded_br(c.bottom_right)
+    }
+}
+impl<T: gpui::Styled> CornersExt for T {}
+
+/// base.css `.blob`: what it was before it became a gradient, a 640 px circle of a colour under
+/// a 110 px blur, at 16%. GPUI draws the blur as the circle's shadow.
+fn blob(colour: gpui::Rgba) -> gpui::Div {
+    div().absolute().size(px(640.)).rounded_full().shadow(vec![theme::shadow_of(theme::alpha(colour, 0.16), 0., 0., 110.)])
+}
+
+/// glibc keeps what a thread freed in that thread's arena: the core's start parses the game's
+/// tables on many threads, about 2 GB allocated for 330 MB kept, and the freed rest stayed
+/// resident (950 MB). Two arenas, and the free memory handed back once the start is over.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+fn limit_malloc_arenas() {
+    // M_ARENA_MAX
+    unsafe { libc::mallopt(-8, 2) };
+}
+
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+pub fn give_back_freed_memory() {
+    unsafe { libc::malloc_trim(0) };
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+pub fn give_back_freed_memory() {}
+
+/// The app's own fonts (theme.rs FONT, HEAD and the icons), from the Electron app's.
+/// `.panel-grip.grip-h`: a strip between a bar and the body, lit under the pointer.
+fn grip_h(id: &'static str) -> impl IntoElement {
+    div().id(id).h(px(6.)).flex_none().hover(|s| s.bg(primary_dim()))
+}
+
+fn load_fonts(cx: &mut App) {
+    let fonts: Vec<std::borrow::Cow<'static, [u8]>> = vec![
+        include_bytes!("../assets/fonts/Inter-Regular.ttf").as_slice().into(),
+        include_bytes!("../assets/fonts/Inter-Medium.ttf").as_slice().into(),
+        include_bytes!("../assets/fonts/Inter-SemiBold.ttf").as_slice().into(),
+        include_bytes!("../assets/fonts/Inter-Bold.ttf").as_slice().into(),
+        include_bytes!("../assets/fonts/Exo2-SemiBold.ttf").as_slice().into(),
+        include_bytes!("../assets/fonts/Exo2-Bold.ttf").as_slice().into(),
+        include_bytes!("../assets/fonts/Exo2-ExtraBold.ttf").as_slice().into(),
+        include_bytes!("../assets/fonts/MaterialSymbolsRounded-Outlined.ttf").as_slice().into(),
+        include_bytes!("../assets/fonts/MaterialSymbolsRounded-Filled.ttf").as_slice().into(),
+    ];
+    if let Err(e) = cx.text_system().add_fonts(fonts) {
+        log::warn!("fonts: {e}");
+    }
+}
+
+/// The theme and the language before the first frame, straight from settings.json, so the window
+/// does not open in the default and change a moment later.
+fn wear_settings() -> Value {
+    let file = data::real_user_data().join("settings.json");
+    let v: Value = std::fs::read_to_string(file).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null);
+    if v["theme"].as_str() == Some("custom")
+        && let Some(t) = pages::load_stored_theme()
+    {
+        theme::set_custom_palette(Some(t.palette));
+    }
+    theme::set_theme(v["theme"].as_str().unwrap_or("ursa"));
+    i18n::set_lang(v["uiLang"].as_str().unwrap_or("en"));
+    v
+}
+
+fn main() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    limit_malloc_arenas();
+    if std::env::args().any(|a| a == pages::PROBE) {
+        std::process::exit(i32::from(mm_render::Gpu::open().is_err()));
+    }
+    // --write-jail=<folders>, as the Tauri shell had it: a test run writes nowhere else, and its
+    // settings and library have to be inside too (MM_GPUI_USER_DATA), or they are the real app's
+    let argv: Vec<String> = std::env::args().collect();
+    mm_core::write_jail::install(&mm_core::write_jail::from_argv(&argv));
+    if let Err(e) = mm_core::write_jail::refuse_outside("user data", &data::real_user_data()) {
+        eprintln!("{e}");
+        std::process::exit(2);
+    }
+    let saved = wear_settings();
+    // Windows started it at sign-in: only the tray, the window comes on its click
+    let hidden = tray::started_hidden() && tray::wanted_in(&saved);
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,mm_gpui=info")).init();
+    application().with_assets(assets::Assets).run(move |cx: &mut App| {
+        load_fonts(cx);
+        text_input::bind_keys(cx);
+        cx.on_action(|_: &Quit, cx| cx.quit());
+        // macOS: Cmd+Q and the app menu must always quit completely, even with runInBackground on
+        // (matching Electron's before-quit -> app.quit() in src/main.ts and src/tray.ts).
+        if cfg!(target_os = "macos") {
+            cx.bind_keys([gpui::KeyBinding::new("cmd-q", Quit, None)]);
+            cx.set_menus(vec![gpui::Menu {
+                name: "Dota 2 Mod Manager".into(),
+                items: vec![gpui::MenuItem::action(L!("Выйти"), Quit)],
+                disabled: false,
+            }]);
+        }
+        // Closing the only window quits cleanly; on macOS GPUI otherwise keeps a windowless app
+        // alive in the Dock with no tray or reopen handler.
+        cx.on_window_closed(|cx, _| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
+        let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
+        cx.open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                titlebar: Some(TitlebarOptions {
+                    title: Some("Dota 2 Mod Manager (GPUI)".into()),
+                    appears_transparent: true,
+                    traffic_light_position: cfg!(target_os = "macos").then(|| gpui::point(px(14.), px(16.))),
+                }),
+                // the window draws its own bar and buttons, as the Electron one does
+                window_decorations: Some(WindowDecorations::Client),
+                app_owns_titlebar_drag: true,
+                window_min_size: Some(size(px(900.), px(560.))),
+                app_id: Some("dota2-mod-manager-gpui".into()),
+                show: !hidden,
+                ..Default::default()
+            },
+            |window, cx| {
+                let shell = cx.new(Shell::new);
+                shell.update(cx, |shell, cx| shell.follow_window(window, cx));
+                shell.update(cx, |shell, cx| shell.lib_follow_window(window, cx));
+                shell.update(cx, |shell, cx| shell.paint_follow_window(window, cx));
+                shell.update(cx, |shell, cx| shell.preset_ui.init(cx));
+                shell.update(cx, |shell, cx| shell.creator.init(cx));
+                shell.update(cx, |shell, cx| shell.creator_follow_blur(window, cx));
+                tray::attach(&shell, window, cx);
+                shell
+            },
+        )
+        .detach_and_log_err(cx);
+        cx.activate(true);
+    });
+}

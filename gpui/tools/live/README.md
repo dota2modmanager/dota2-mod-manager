@@ -1,0 +1,116 @@
+# Live tools: the 3D map in the window, and Dota driven by console
+
+Two benches for matching the 3D map to the game by the game's own numbers, not by eye:
+
+- **map/**: the app's window in the map's live mode. Ctrl+click a point and the window writes what
+  lies under it (material, draw, copy, game coordinates). Shaders reload on the fly, and a Rust
+  change rebuilds in seconds.
+- **dota/**: Dota 2 running behind the other windows, driven only through its console over TCP.
+  No mouse, keyboard or focus is used, so it can run while you work. It takes reference shots of
+  any map point to set beside our frame of the same point.
+
+Python 3 with Pillow, Windows for the window and input helpers. Paths come from `common.py` and
+can be overridden:
+
+| Variable | Default | What |
+| --- | --- | --- |
+| `MM_TEST_GAME` | Steam's `dota 2 beta/game` | the game folder |
+| `MM_SANDBOX` | `../sandbox/gpuigame` | a test run's folder: `userdata/` and the jailed game copy |
+| `MM_MAP_LIVE` | `target/live-map` | the live window's pid, log and picks |
+| `MM_DOTA_LIVE` | `target/live-dota` | Dota's pid and the `ours/` frames |
+| `CARGO` | `cargo` | a cargo wrapper that sets the toolchain |
+| `GLSLANG` | `glslangValidator` | the GLSL compiler |
+
+Two helpers sit beside them: `sheet.py out.png a.png b.png [--cols N]` puts shots into one
+captioned picture, and `ents.py <dump.txt> <gx> <gy> [radius]` lists the map's entities near a game
+point. Where the game's numbers come from is in [../../docs/game-data.md](../../docs/game-data.md).
+
+## The fast build: `[profile.live]`
+
+`cargo build --profile live -p mm-gpui` is a release build without LTO, with 256 codegen units
+and incremental compilation. After a small change it links in 5-20 s instead of the release
+build's 8-10 minutes, and it still runs at release speed. Binaries land in `target/live/`.
+
+## map/: the live window
+
+```
+python tools/live/map/start.py     # open the jailed window (target/live) in live mode
+bash tools/live/map/restart.sh     # after a Rust change: close, build (live profile), open on the map
+bash tools/live/map/glsl.sh [map.frag ...]   # compile the map's shaders, the window reloads them in ~2 s
+python tools/live/map/drive.py <prefix> < steps   # post clicks/keys/wheel to the window and grab it
+```
+
+`start.py` sets `MM_MAP_LIVE=<folder>`. With it:
+
+- **Ctrl+click** on the map writes `pick.json` and adds a line to `picks.jsonl` in that folder.
+  Each holds the material path, the draw and copy numbers, the point in metres and in game units,
+  the camera and the weather. `pick-<n>.png` (and `pick.png`, the newest) is the frame with a
+  cross, and the window shows a popup.
+  Someone clicks and describes the problem, and the person (or agent) fixing it reads the exact
+  material and game point from `picks.jsonl`.
+- `MM_MAP_SHADERS=<dir>` makes the map read its `.spv` from that folder and rebuild its
+  pipelines when one changes, so a shader edit shows without a restart.
+- `tune.json` in the folder is read again on change: `"lit": {...}` overrides fields of the
+  light (sun, ambient, fog, clouds, shadow, spec), and `"hide": ["word"]` hides materials whose
+  path holds the word.
+- The map stays open while the window is not looked at.
+
+A change to the View uniform's layout needs the matching Rust. Compile such shaders into another
+folder first and point `SH=` (below) at it until the window runs the new build.
+
+## dota/: Dota behind the windows
+
+`-tools -vconsole` opens VConsole2 on TCP 127.0.0.1:29000. Every console command goes in over it
+and everything the console prints comes back, with no focus. A retail launch without `-tools`
+does not open the port.
+
+```
+python tools/live/dota/launch.py -tools -vconsole -novid -nosound -condebug -windowed -noborder -w 960 -h 540 -insecure
+python tools/live/dota/win.py -4000 0          # both windows off screen; it keeps rendering
+python tools/live/dota/vc.py --wait 40 "engine_no_focus_sleep 0" "sv_cheats 1" "map dota"
+python tools/live/dota/vc.py --wait 15 "dota_select_hero npc_dota_hero_axe" "dota_dev forcegamestart" "dota_all_vision 1" "dota_camera_lock 0"
+```
+
+Steam must be running. `-insecure` turns VAC off and matchmaking with it, so use it for tests
+only.
+
+| Script | Does |
+| --- | --- |
+| `vc.py [--wait S] "cmd" ...` | sends commands, prints what the game prints (`find`, `help` and cvars too) |
+| `shot.py out.png [cmd ...]` | commands, then `screenshot`, the `.tga` turned into a png (window may be off screen) |
+| `look.py out.png <gx> <gy> [distance]` | a clean shot of one game point: no fog of war, HUD, health bars, cursor or creeps |
+| `win.py <x> <y> [w h]` | moves or resizes the game's windows without focus |
+| `ours.sh <name> <gx> <gy> [zoom] [flags]` | our `mm-render map` frame of the same point, from the window's newest map export |
+| `pair.sh <name> <gx> <gy> [flags]` | both of the above with one camera, by day, side by side in `pair/<name>.png` |
+
+`pair.sh x gx gy` is the comparison. Both frames take the player's camera: the game at distance
+1200 and its own fov, ours at zoom 0.5, the same picture. Our other zooms narrow or widen the fov as
+well as the distance (`map.rs` `fov_at`), so a game shot at another distance does not line up with
+them. `look.py` holds the day and turns on everyone's vision, as ours is drawn by day. `ours.sh` passes extra flags
+on to `mm-render map`: `--hide <word>` hides materials whose path holds the word, and
+`--pick x,y` prints the material and game point under a pixel. `SH=<dir>` takes the shaders from
+another folder.
+
+Console commands worth knowing:
+
+- `fow_client_visibility 1`: no fog-of-war darkening (half the map is grey without it).
+- `dota_hud_hide_mainhud|minimap|topbar 1`, `dota_hud_healthbars 0`, `dota_hide_cursor 1`: a frame
+  without the HUD.
+- `dota_camera_distance N` (1200 as a player, 700 close, 2000+ overview),
+  `dota_camera_set_lookatpos gx gy`, `dota_camera_get_lookatpos`.
+- `dota_creeps_no_spawning 1`, `dota_kill_creeps`: creeps out of the frame.
+- `fog_enable 0`: no atmospheric fog, for the materials' plain colour.
+- `dota_daynightcycle_toggle`, `dota_daynightcycle_pause 1`: day and night.
+- `world_layer_set_visible <layer> 0|1`: the map's world layers, which shows what the game hides
+  by default.
+- `dota_create_unit <npc>`: a unit in the frame. `dota_show_heightmap 1`: the height grid.
+- `cl_ent_skeleton`, `dota_unit_show_*`: skeleton and hitboxes under the cursor.
+
+Not reachable from the console: turning the camera (`dota_camera_disable_yaw 0` with
+`cam_idealyaw` does nothing) and `dota_toggle_free_camera` outside replays.
+
+If `screenshot` keeps returning the same frame while `dota_camera_get_lookatpos` reports the new
+point, the game's rendering has stalled. Restart the game.
+
+The game's files are read here, never written. Matching the map means reading numbers from them:
+entity lumps, materials, shader bytecode, and RenderDoc captures for shader constants.

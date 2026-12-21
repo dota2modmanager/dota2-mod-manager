@@ -1,0 +1,354 @@
+//! Where the 3D view opens by itself, where on a press, and where never (the `preview3d` setting).
+//!
+//! One switch turns 3D off everywhere: no stage is drawn, so hero3d.rs closes the GPU and its
+//! memory goes back (GONE_AFTER). Under it each place has its own way of opening. A press in the
+//! view itself (hide, or show) holds for the one mod or hero it was pressed on and is forgotten
+//! when another is opened, so the setting stays what the player chose.
+
+use gpui::{div, prelude::*, AnyElement, Context, Div, Window};
+use serde_json::{json, Value};
+
+use crate::icons::icon;
+use crate::{Shell, L};
+
+use super::settings::{row, row_first, section};
+use super::widgets::{btn, seg_button, seg_group, toggle_sw, Btn, Choice, Size};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Place {
+    /// the mod window's stage
+    Catalog,
+    /// the hero on the Items screen
+    Hero,
+    /// the hero in the recolour window
+    Paint,
+    /// the map of the workshop's own map
+    Map,
+    /// the effects editor's stage
+    Effects,
+}
+
+impl Place {
+    pub const ALL: [Place; 5] = [Place::Catalog, Place::Hero, Place::Paint, Place::Map, Place::Effects];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Place::Catalog => "catalog",
+            Place::Hero => "hero",
+            Place::Paint => "paint",
+            Place::Map => "map",
+            Place::Effects => "effects",
+        }
+    }
+
+    pub fn label(self) -> String {
+        match self {
+            Place::Catalog => L!("Окно мода в каталоге"),
+            Place::Hero => L!("Герой в «Предметах»"),
+            Place::Paint => L!("Перекраска героя"),
+            Place::Map => L!("Своя карта"),
+            Place::Effects => L!("Редактор эффектов"),
+        }
+    }
+
+    fn index(self) -> usize {
+        self as usize
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Open {
+    /// as soon as the place is opened
+    Auto,
+    /// on the place's "3D" button
+    Button,
+    /// never: no button either
+    Off,
+}
+
+impl Open {
+    pub const ALL: [Open; 3] = [Open::Auto, Open::Button, Open::Off];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Open::Auto => "auto",
+            Open::Button => "button",
+            Open::Off => "off",
+        }
+    }
+
+    fn parse(s: &str) -> Option<Open> {
+        Open::ALL.into_iter().find(|o| o.key() == s)
+    }
+
+    pub fn label(self) -> String {
+        match self {
+            Open::Auto => L!("Сразу"),
+            Open::Button => L!("По кнопке"),
+            Open::Off => L!("Выкл"),
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Prefs3d {
+    /// 3D anywhere at all
+    pub on: bool,
+    open: [Open; 5],
+}
+
+impl Default for Prefs3d {
+    fn default() -> Self {
+        Prefs3d { on: true, open: [Open::Auto; 5] }
+    }
+}
+
+impl Prefs3d {
+    /// Out of `settings:get`. Before this setting there was only `modPreview3d`, the mod
+    /// window's switch, which the Electron app still reads and writes: it stands for the catalog.
+    pub fn from_settings(v: &Value) -> Prefs3d {
+        let mut p = Prefs3d::default();
+        let saved = &v["preview3d"];
+        if saved.is_object() {
+            p.on = saved["on"].as_bool().unwrap_or(true);
+            for place in Place::ALL {
+                if let Some(o) = saved[place.key()].as_str().and_then(Open::parse) {
+                    p.open[place.index()] = o;
+                }
+            }
+        } else if v["modPreview3d"] == false {
+            p.open[Place::Catalog.index()] = Open::Off;
+        }
+        p
+    }
+
+    pub fn to_json(&self) -> Value {
+        let mut o = serde_json::Map::new();
+        o.insert("on".into(), json!(self.on));
+        for place in Place::ALL {
+            o.insert(place.key().into(), json!(self.open[place.index()].key()));
+        }
+        Value::Object(o)
+    }
+
+    /// How the place opens as set, whatever the main switch says.
+    pub fn chosen(&self, place: Place) -> Open {
+        self.open[place.index()]
+    }
+
+    /// How the place opens now.
+    pub fn open(&self, place: Place) -> Open {
+        if self.on {
+            self.chosen(place)
+        } else {
+            Open::Off
+        }
+    }
+
+    pub fn set(&mut self, place: Place, open: Open) {
+        self.open[place.index()] = open;
+    }
+}
+
+/// The presses made in the views themselves.
+#[derive(Default)]
+pub struct Once3d {
+    /// per place: the subject pressed on, and whether it is shown
+    pressed: Vec<(Place, String, bool)>,
+    /// the place and subject on the stage now, for its tools
+    pub on_stage: Option<(Place, String)>,
+}
+
+impl Once3d {
+    fn get(&self, place: Place, subject: &str) -> Option<bool> {
+        self.pressed.iter().find(|p| p.0 == place && p.1 == subject).map(|p| p.2)
+    }
+
+    fn set(&mut self, place: Place, subject: &str, shown: bool) {
+        // one subject per place is remembered: opening another forgets the press
+        self.pressed.retain(|p| p.0 != place);
+        self.pressed.push((place, subject.to_string(), shown));
+    }
+}
+
+/// The id of the "Show in 3D" button of each place, for the window's drivers and tests.
+fn open_id(place: Place) -> (&'static str, usize) {
+    ("preview3dOpen", place.index())
+}
+
+impl Shell {
+    /// Whether `place` draws `subject` in 3D now.
+    pub(super) fn show3d(&self, place: Place, subject: &str) -> bool {
+        match self.settings.preview3d.open(place) {
+            Open::Off => false,
+            open => self.once3d.get(place, subject).unwrap_or(open == Open::Auto),
+        }
+    }
+
+    /// The stage a place draws: the 3D view from `stage` when it is to be shown, else the
+    /// picture, with the button that shows it in 3D unless 3D is off there.
+    pub(super) fn gate3d(
+        &mut self,
+        place: Place,
+        subject: &str,
+        picture: AnyElement,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        stage: impl FnOnce(&mut Self, AnyElement, &mut Window, &mut Context<Self>) -> AnyElement,
+    ) -> AnyElement {
+        if self.show3d(place, subject) {
+            self.once3d.on_stage = Some((place, subject.to_string()));
+            return stage(self, picture, window, cx);
+        }
+        if self.settings.preview3d.open(place) == Open::Off {
+            return picture;
+        }
+        let subject = subject.to_string();
+        let show = btn(open_id(place), Btn::Primary, Size::Sm, Some("view_in_ar"), L!("Показать в 3D")).on_click(cx.listener(
+            move |this, _, _, cx| {
+                this.once3d.set(place, &subject, true);
+                cx.notify();
+            },
+        ));
+        div()
+            .size_full()
+            .relative()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(picture)
+            .child(div().absolute().left_3().right_3().bottom_3().flex().justify_center().child(show))
+            .into_any_element()
+    }
+
+    /// The stage's own 3D switch: hides the view for this subject, and its menu sets how the
+    /// place opens from now on, or turns 3D off everywhere.
+    pub(super) fn tools3d(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (place, subject) = self.once3d.on_stage.clone()?;
+        let hide = btn("preview3dHide", Btn::Ghost, Size::Sm, None, "")
+            .px_2()
+            .child(icon("visibility_off", 16.))
+            .on_click(cx.listener({
+                let subject = subject.clone();
+                move |this, _, _, cx| {
+                    this.once3d.set(place, &subject, false);
+                    cx.notify();
+                }
+            }));
+        let now = self.settings.preview3d.chosen(place);
+        let choices = vec![
+            Choice { value: "auto".into(), label: L!("Открывать сразу") },
+            Choice { value: "button".into(), label: L!("Открывать по кнопке") },
+            Choice { value: "off".into(), label: L!("Не показывать здесь") },
+            Choice { value: "all".into(), label: L!("Выключить 3D везде") },
+        ];
+        let pick = move |this: &mut Self, value: String, cx: &mut Context<Self>| {
+            let mut prefs = this.settings.preview3d.clone();
+            match value.as_str() {
+                "all" => prefs.on = false,
+                v => prefs.set(place, Open::parse(v).unwrap_or(Open::Auto)),
+            }
+            this.set_prefs3d(prefs, cx);
+        };
+        let menu = self.dropdown(MENU, "view_in_ar", now.key(), None, Some("3D".into()), choices, pick, cx);
+        Some(div().flex().gap_1().child(menu).child(hide).into_any_element())
+    }
+
+    /// Keep the new way 3D opens, and `modPreview3d` beside it for the Electron app.
+    pub(super) fn set_prefs3d(&mut self, prefs: Prefs3d, cx: &mut Context<Self>) {
+        let before = std::mem::replace(&mut self.settings.preview3d, prefs.clone());
+        let catalog = prefs.open(Place::Catalog) != Open::Off;
+        if let Some(t) = self.settings.toggles.iter_mut().find(|t| t.key == "modPreview3d") {
+            t.on = catalog;
+        }
+        cx.notify();
+        self.call("settings:set", vec![json!("preview3d"), prefs.to_json()], cx, move |this, r, cx| match r {
+            Ok(_) => {
+                this.call("settings:set", vec![json!("modPreview3d"), json!(catalog)], cx, |_, _, _| {});
+            }
+            Err(e) => {
+                this.settings.preview3d = before;
+                this.toast(e, crate::chrome::ToastKind::Error, cx);
+            }
+        });
+    }
+}
+
+const MENU: &str = "preview3dMenu";
+
+impl Shell {
+    /// Settings, "3D-превью": the main switch, then how each place opens.
+    pub fn settings_3d(&mut self, cx: &mut Context<Self>) -> Div {
+        let prefs = self.settings.preview3d.clone();
+        let main = div().id("preview3dToggle").cursor_pointer().child(toggle_sw(prefs.on, false)).on_click(cx.listener({
+            let prefs = prefs.clone();
+            move |this, _, _, cx| {
+                let mut p = prefs.clone();
+                p.on = !p.on;
+                this.set_prefs3d(p, cx);
+            }
+        }));
+        let hint = L!("Выключено: нигде нет 3D, вместо него картинки, и видеокарта с памятью (около 1 ГБ) свободны. «По кнопке»: картинка и кнопка «Показать в 3D». В самом 3D есть кнопка, чтобы скрыть его один раз, и меню, чтобы поменять это здесь.");
+        let mut s = section("view_in_ar", L!("3D-превью")).child(row_first(L!("3D-превью"), hint).child(main));
+        for place in Place::ALL {
+            let now = prefs.chosen(place);
+            let group = Open::ALL.into_iter().fold(seg_group(), |g, open| {
+                let ic = match open {
+                    Open::Auto => "play_arrow",
+                    Open::Button => "touch_app",
+                    Open::Off => "block",
+                };
+                let id = ("preview3dOpenAs", place as usize * 3 + open as usize);
+                let b = seg_button(id, ic, open.label(), now == open);
+                g.child(b.when(prefs.on, |b| {
+                    let prefs = prefs.clone();
+                    b.on_click(cx.listener(move |this, _, _, cx| {
+                        let mut p = prefs.clone();
+                        p.set(place, open);
+                        this.set_prefs3d(p, cx);
+                    }))
+                }))
+            });
+            let group = div().when(!prefs.on, |d| d.opacity(0.45)).child(group);
+            s = s.child(row(place.label(), "").child(group));
+        }
+        s
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_old_switch_stands_for_the_catalog() {
+        let p = Prefs3d::from_settings(&json!({ "modPreview3d": false }));
+        assert!(p.on);
+        assert_eq!(p.open(Place::Catalog), Open::Off);
+        assert_eq!(p.open(Place::Hero), Open::Auto);
+        // once the new setting is there it wins
+        let p = Prefs3d::from_settings(&json!({ "modPreview3d": false, "preview3d": { "catalog": "button" } }));
+        assert_eq!(p.open(Place::Catalog), Open::Button);
+    }
+
+    #[test]
+    fn the_main_switch_turns_every_place_off_and_keeps_them() {
+        let mut p = Prefs3d::default();
+        p.set(Place::Paint, Open::Button);
+        p.on = false;
+        assert!(Place::ALL.iter().all(|&pl| p.open(pl) == Open::Off));
+        assert_eq!(p.chosen(Place::Paint), Open::Button);
+        let back = Prefs3d::from_settings(&json!({ "preview3d": p.to_json() }));
+        assert_eq!(back, p);
+    }
+
+    #[test]
+    fn a_press_holds_for_one_subject() {
+        let mut once = Once3d::default();
+        once.set(Place::Hero, "npc_dota_hero_axe", false);
+        assert_eq!(once.get(Place::Hero, "npc_dota_hero_axe"), Some(false));
+        once.set(Place::Hero, "npc_dota_hero_lina", true);
+        assert_eq!(once.get(Place::Hero, "npc_dota_hero_axe"), None);
+        assert_eq!(once.get(Place::Catalog, "npc_dota_hero_lina"), None);
+    }
+}
