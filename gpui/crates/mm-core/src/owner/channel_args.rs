@@ -386,6 +386,7 @@ pub fn window_settings() -> &'static HashMap<&'static str, Check> {
         ]);
         HashMap::from([
             ("discordPresence", bool_()),
+            ("compilerValve", bool_()),
             ("countDownloads", bool_()),
             ("telemetry", bool_()),
             ("telemetryNoticeSeen", bool_()),

@@ -31,6 +31,7 @@ pub fn handle(o: &Owner, channel: &str, args: &[Value]) -> Option<R> {
 pub fn compiler(c: &Core) -> ResourceCompiler {
     let chosen = c.settings.get("resourceCompilerPath").filter(|v| crate::js::truthy(v)).map(crate::js::string);
     let mut rc = ResourceCompiler::new(&c.user_data, c.game(), chosen.map(PathBuf::from));
+    rc.valve_first = c.settings.get("compilerValve").is_some_and(|v| v.as_bool() == Some(true));
     if rc.needs_wine {
         let var = |k: &str| std::env::var(k).ok();
         rc.wine = crate::wine::find_wine(

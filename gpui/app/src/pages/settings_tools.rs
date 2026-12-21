@@ -93,7 +93,7 @@ impl Shell {
         if chosen {
             buttons = buttons.child(btn("compilerForgetBtn", Btn::Plain, Size::Sm, None, L!("Сбросить")).on_click(cx.listener(|this, _, _, cx| this.compiler_action("compiler:forget", cx))));
         }
-        let mut about = L!("Звуки, музыку, текстуры, частицы и интерфейс приложение собирает своим компилятором. Компилятор из Dota 2 Workshop Tools нужен только для моделей и эффектов аркан, для которых ещё нет готовой основы. Workshop Tools ставятся в Steam как бесплатное дополнение к Windows-версии игры: свойства Dota 2, вкладка «Доп. контент», галочка Dota 2 Workshop Tools.");
+        let mut about = L!("«Свой»: звуки, музыку, текстуры, частицы и интерфейс приложение собирает само, за доли секунды и без Workshop Tools. «Valve»: сначала работает компилятор из Dota 2 Workshop Tools. Он пригодится, если после обновления Dota что-то из собранного своим перестанет работать. Workshop Tools ставятся в Steam как бесплатное дополнение к Windows-версии игры: свойства Dota 2, вкладка «Доп. контент», галочка Dota 2 Workshop Tools.");
         if needs_wine {
             about = format!(
                 "{about}\n\n{}\n\n{}",
@@ -101,9 +101,23 @@ impl Shell {
                 L!("На Linux Workshop Tools ставятся, только когда Dota запущена через Proton (Свойства → Совместимость). Компилятор запускается через Wine в отдельном префиксе приложения, твой ~/.wine не трогается."),
             );
         }
+        let valve_first = c["valveFirst"].as_bool().unwrap_or(false);
+        let which = div()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .pb(px(10.))
+            .child(
+                btn("compilerOwnBtn", if valve_first { Btn::Plain } else { Btn::Primary }, Size::Sm, None, L!("Свой"))
+                    .when(valve_first, |d| d.on_click(cx.listener(|this, _, _, cx| this.pick_compiler(false, cx)))),
+            )
+            .child(
+                btn("compilerValveBtn", if valve_first { Btn::Primary } else { Btn::Plain }, Size::Sm, None, "Valve")
+                    .when(!valve_first, |d| d.on_click(cx.listener(|this, _, _, cx| this.pick_compiler(true, cx)))),
+            );
         let more = self.more("compilerMore", about, cx);
         let head = if is_first { row_wide_first(L!("Компилятор ресурсов"), "") } else { row_wide(L!("Компилятор ресурсов"), "") };
-        s = s.child(head.child(path_row).child(buttons).child(more));
+        s = s.child(head.child(which).child(path_row).child(buttons).child(more));
 
         if needs_wine {
             let wine = c["wine"].as_str().unwrap_or("");
@@ -178,6 +192,18 @@ impl Shell {
     }
 
     /// views/settings.ts compiler actions: each answers with the state it left.
+    /// Which compiler builds first: the app's own, or Valve's from the Workshop Tools.
+    fn pick_compiler(&mut self, valve: bool, cx: &mut Context<Self>) {
+        self.call("settings:set", vec![json!("compilerValve"), json!(valve)], cx, move |this, r, cx| match r {
+            Ok(_) => this.call("compiler:state", vec![], cx, |this, r, _| {
+                if let Ok(v) = r {
+                    this.set_ui.compiler = Some(v);
+                }
+            }),
+            Err(e) => this.toast(e, ToastKind::Error, cx),
+        });
+    }
+
     fn compiler_action(&mut self, channel: &'static str, cx: &mut Context<Self>) {
         if self.set_ui.compiler_busy {
             return;

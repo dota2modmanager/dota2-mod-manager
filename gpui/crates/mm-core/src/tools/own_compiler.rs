@@ -103,7 +103,7 @@ pub fn compile(job: &CompileJob, log: &mut dyn FnMut(String)) -> Result<Vec<Entr
                 }
                 made(compiled_of(rel), style(rel, &search, &css, &out)?, &mut out);
             }
-            Kind::Script => made(compiled_of(rel), panorama_text(rel, &search, data, true)?, &mut out),
+            Kind::Script => made(compiled_of(rel), script(rel, &search, data)?, &mut out),
             Kind::Layout => made(compiled_of(rel), layout(rel, &search, data, &out)?, &mut out),
             Kind::Picture => {
                 let stem = rel.rsplit_once('.').map_or(rel.as_str(), |(s, _)| s);
@@ -453,7 +453,7 @@ fn layout(rel: &str, search: &str, source: &[u8], made: &[Entry]) -> Result<Vec<
 }
 
 /// A Panorama script: its text as DATA, version 4, as the game's own are stored now.
-fn panorama_text(rel: &str, search: &str, text: &[u8], _script: bool) -> Result<Vec<u8>, String> {
+fn script(rel: &str, search: &str, text: &[u8]) -> Result<Vec<u8>, String> {
     let red2 = block(edit_info(rel, search, text, &SCRIPT, &[], None))?;
     Ok(resource(4, &[("RED2", red2), ("DATA", text.to_vec())]))
 }
@@ -849,7 +849,10 @@ mod panorama_in_the_game {
         let (Ok(game), Ok(list)) = (std::env::var("MM_TEST_GAME"), std::env::var("MM_TEST_FILES")) else { return };
         let pak = crate::vpk_shared::shared_index(&std::path::Path::new(&game).join("dota/pak01_dir.vpk")).unwrap();
         for p in list.split(',') {
-            let f = pak.read(p).unwrap().unwrap();
+            let Some(f) = pak.read(p).unwrap() else {
+                println!("==== {p}: not in the game");
+                continue;
+            };
             println!("==== {p} v{}", u16::from_le_bytes([f[6], f[7]]));
             for b in crate::resource::blocks(&f).unwrap() {
                 let d = &f[b.at..b.at + b.size];

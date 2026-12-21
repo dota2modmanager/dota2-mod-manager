@@ -216,6 +216,9 @@ pub struct ResourceCompiler {
     pub needs_wine: bool,
     /// the Wine found here (wine.rs find_wine), when it needs one
     pub wine: Option<PathBuf>,
+    /// Valve's compiler first, the app's own only where Valve's is not installed (Settings, for
+    /// when a Dota update breaks something the app's own writes); else the app's own first
+    pub valve_first: bool,
 }
 
 fn io(e: std::io::Error) -> String {
@@ -224,7 +227,14 @@ fn io(e: std::io::Error) -> String {
 
 impl ResourceCompiler {
     pub fn new(user_data: &Path, game: Option<PathBuf>, chosen: Option<PathBuf>) -> Self {
-        ResourceCompiler { user_data: user_data.to_path_buf(), game, chosen, needs_wine: !cfg!(windows), wine: None }
+        ResourceCompiler {
+            user_data: user_data.to_path_buf(),
+            game,
+            chosen,
+            needs_wine: !cfg!(windows),
+            wine: None,
+            valve_first: false,
+        }
     }
 
     pub fn prefix(&self) -> PathBuf {
@@ -300,6 +310,7 @@ impl ResourceCompiler {
             "prefixReady": made,
             "ready": found.is_some() && (!self.needs_wine || (wine.is_some() && made)),
             "check": self.last_check(exe.as_deref()),
+            "valveFirst": self.valve_first,
         })
     }
 
@@ -365,8 +376,14 @@ impl ResourceCompiler {
             return Err(format!("{c} is to be compiled and is not among the sources"));
         }
         // the app's own compiler first: no Workshop Tools, no Wine, no scratch addon in the game
-        if crate::own_compiler::knows(job) {
-            return crate::own_compiler::compile(job, log);
+        // a source it cannot read goes to Valve's where the Workshop Tools are installed; without
+        // them the person is told what ours found wrong
+        if crate::own_compiler::knows(job) && (!self.valve_first || self.locate(keeper, log).is_none()) {
+            match crate::own_compiler::compile(job, log) {
+                Ok(made) => return Ok(made),
+                Err(e) if self.locate(keeper, log).is_none() => return Err(e),
+                Err(e) => log(format!("own compiler: {} left to Valve's: {e}", job.id)),
+            }
         }
         // one compile at a time in the whole app: each writes the install's asset list and an addon
         // of its job's name, and the channels now run their compiles with the core's lock let go
@@ -597,7 +614,7 @@ mod tests {
     fn a_crashed_compile_returns_the_hint_and_logs_the_raw_output() {
         let (dir, exe) = crash_tree("crash");
         let rc =
-            ResourceCompiler { user_data: dir.clone(), game: None, chosen: Some(exe), needs_wine: false, wine: None };
+            ResourceCompiler { user_data: dir.clone(), game: None, chosen: Some(exe), needs_wine: false, wine: None, valve_first: false };
         let mut run = |_: &str,
                        _: &[String],
                        _: Option<&Path>,
@@ -617,7 +634,7 @@ mod tests {
     fn an_ordinary_failure_keeps_the_tail_in_the_error() {
         let (dir, exe) = crash_tree("refusal");
         let rc =
-            ResourceCompiler { user_data: dir.clone(), game: None, chosen: Some(exe), needs_wine: false, wine: None };
+            ResourceCompiler { user_data: dir.clone(), game: None, chosen: Some(exe), needs_wine: false, wine: None, valve_first: false };
         let mut run = |_: &str,
                        _: &[String],
                        _: Option<&Path>,

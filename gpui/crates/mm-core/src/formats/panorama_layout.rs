@@ -183,6 +183,7 @@ fn unescape(v: &str) -> String {
     out
 }
 
+#[cfg(test)]
 fn escape(v: &str) -> String {
     v.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;").replace('>', "&gt;")
 }
@@ -333,7 +334,8 @@ pub fn tree(root: &Element) -> Result<(Node, Vec<String>), String> {
     Ok((Node::new(Value::Object(top)), refs))
 }
 
-/// A compiled layout's tree written back as XML, for reading it and for the round trip.
+/// A compiled layout's tree written back as XML, for the round trip of the tests.
+#[cfg(test)]
 pub fn to_xml(kv: &crate::kv3::Block) -> Result<String, String> {
     fn kids(n: &Node) -> Vec<&Node> {
         if let Some(c) = n.get("child") {
