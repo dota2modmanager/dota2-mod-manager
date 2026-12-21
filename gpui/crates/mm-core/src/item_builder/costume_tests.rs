@@ -69,3 +69,14 @@ fn an_item_with_a_model_of_its_own_does_not_reskin_the_stock_items() {
     let p = item_effect_patch(table.as_bytes(), "18314", &[], Some("100"), None, None).unwrap();
     assert!(!p.assets.asset_copies.iter().any(|c| matches!(c, AssetCopy::Hero { .. })), "{:?}", p.assets.asset_copies);
 }
+
+/// An arcana in the hero's base slot with no model (Voth Domosh, set 1) puts the body alone in its
+/// set: the stock items' set 1 is another one (Legion Commander's are her Diretide colours).
+#[test]
+fn an_arcana_in_the_base_slot_leaves_the_stock_items_in_their_own_set() {
+    let table = std::str::from_utf8(TABLE).unwrap().replace("\"item_slot\"  \"costume\"", "\"item_slot\"  \"hero_base\"");
+    let p = item_effect_patch(table.as_bytes(), "18314", &[], Some("100"), None, None).unwrap();
+    let copies = &p.assets.asset_copies;
+    assert!(copies.iter().any(|c| matches!(c, AssetCopy::Hero { skin: Some(1), .. })), "{copies:?}");
+    assert!(!copies.iter().any(|c| matches!(c, AssetCopy::Path { skin: Some(1), .. })), "{copies:?}");
+}

@@ -243,10 +243,28 @@ pub fn game_base_entries(
             0 => None,
             n => with_skin(&data, n).filter(|w| *w != data),
         };
+        // the effects the piece hangs on itself (particle_create): the game puts them on the piece's
+        // entity, and at the stock path the entity is the stock item's, whose block has none of
+        // them. Voth Domosh's swords are drawn by one (the polearm's ambient, made the swords'),
+        // the second sword in the other hand all of it
+        let own_fx: Vec<String> = match item_visuals(text, &part.id) {
+            Ok(Some(v)) => v
+                .modifiers
+                .into_iter()
+                .filter(|m| m.ty == "particle_create" && !m.modifier.is_empty() && in_style(&m.style, style))
+                .map(|m| normalize_asset_path(&m.modifier))
+                .collect(),
+            _ => Vec::new(),
+        };
         if refit.is_none() && worn.is_none() {
             continue;
         }
         let data = worn.clone().unwrap_or(data);
+        let refs: Vec<&str> = own_fx.iter().map(String::as_str).collect();
+        let data = match refs.is_empty() {
+            true => data,
+            false => crate::model_particles::with_more_particles(&data, &refs).unwrap_or(data),
+        };
         for stock in stock_models(text, &items, &hero, slot_of(&part.slot))? {
             put(compiled_asset_path(&stock), data.clone());
         }
@@ -767,5 +785,23 @@ mod tests {
     fn the_extension_only_comes_off_the_file() {
         assert_eq!(without_extension("models/heroes/a/a.vmdl"), "models/heroes/a/a");
         assert_eq!(without_extension("models/he.roes/a/a"), "models/he.roes/a/a");
+    }
+
+    /// On the game's own files (MM_TEST_PAK01): Voth Domosh puts its swords at Legion Commander's
+    /// stock weapon, and they carry the effect that draws their blades, the second sword with it.
+    #[test]
+    fn voth_domosh_swords_carry_their_blades() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let base = crate::data::arcana_bases().iter().find(|b| b.hero == "legion_commander" && b.game == Some(true));
+        let Some(base) = base else { return };
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let text = read("scripts/items/items_game.txt").unwrap();
+        let out = game_base_entries(base, &text, &read).unwrap();
+        let at = "models/heroes/legion_commander/legion_commander_weapon.vmdl_c";
+        let weapon = out.iter().find(|e| e.path().eq_ignore_ascii_case(at)).expect("the swords at the stock weapon");
+        let fx: Vec<String> =
+            crate::model_particles::model_particle_entries(Some(&weapon.data)).into_iter().map(|l| l.path).collect();
+        assert!(fx.iter().any(|p| p.contains("legion_arcana_polearm_ambient")), "{fx:?}");
     }
 }

@@ -445,7 +445,12 @@ pub fn worn_item_patch(
                 skin: Some(skin),
             });
         }
-        for model in crate::item_builder_slots::stock_models(base, &heroes).map_err(err)? {
+        // the stock items wear the set with the body only for a costume: an arcana in the hero's
+        // base slot (Voth Domosh's set 1) puts the body alone in it, and the stock items' set of
+        // that number is another one (Legion Commander's Diretide colours)
+        let costume = field(&source_fields, "item_slot").is_some_and(|s| s.eq_ignore_ascii_case("costume"));
+        let stock = if costume { crate::item_builder_slots::stock_models(base, &heroes).map_err(err)? } else { Vec::new() };
+        for model in stock {
             assets.asset_copies.push(AssetCopy::Path {
                 from: model.clone(),
                 to: model,

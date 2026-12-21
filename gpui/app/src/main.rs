@@ -435,6 +435,7 @@ impl Shell {
         me.start_themes(cx);
         me.offer_crash_report(cx);
         me.scroll_test(cx);
+        me.pick_test(cx);
         if me.page == Page::Settings {
             me.load_settings_screen(cx);
         }

@@ -53,3 +53,49 @@ impl Shell {
         .detach();
     }
 }
+
+impl Shell {
+    /// MM_GPUI_PICK=<slot>=<item id>;...: once the items are read, each pick put on as a click on its
+    /// card would, one after the other, so a sandbox run can build a look to try in the game.
+    pub fn pick_test(&mut self, cx: &mut Context<Self>) {
+        let Ok(all) = std::env::var("MM_GPUI_PICK") else { return };
+        let picks: Vec<(String, String)> =
+            all.split(';').filter_map(|p| p.split_once('=')).map(|(s, i)| (s.trim().to_string(), i.trim().to_string())).collect();
+        cx.spawn(async move |this, cx| {
+            for _ in 0..60 {
+                let ready = this.update(cx, |this, _| this.items.is_some()).unwrap_or(false);
+                if ready {
+                    break;
+                }
+                cx.background_executor().timer(Duration::from_secs(1)).await;
+            }
+            for (slot, id) in picks {
+                let known = this
+                    .update(cx, |this, cx| {
+                        let Some(s) = this.items.as_ref().and_then(|d| d.slots.iter().find(|s| s.slot == slot)) else {
+                            let near: Vec<_> = this
+                                .items
+                                .iter()
+                                .flat_map(|d| d.slots.iter().map(|s| s.slot.clone()))
+                                .filter(|s| s.split(':').nth(1) == slot.split(':').nth(1))
+                                .collect();
+                            log::warn!("pick test: no slot {slot}; the hero's: {near:?}");
+                            return false;
+                        };
+                        let name = s.options.iter().find(|o| o.id == id).map(|o| o.name.to_string()).unwrap_or_default();
+                        log::info!("pick test: {slot} = {id} {name}");
+                        this.call("cosmetics:pick", vec![serde_json::json!(slot), serde_json::json!(id), serde_json::json!(name), serde_json::json!("")], cx, |_, r, _| {
+                            log::info!("pick test: answer {r:?}");
+                        });
+                        true
+                    })
+                    .unwrap_or(false);
+                if known {
+                    cx.background_executor().timer(Duration::from_secs(8)).await;
+                }
+            }
+            log::info!("pick test: done");
+        })
+        .detach();
+    }
+}
