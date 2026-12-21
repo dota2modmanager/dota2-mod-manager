@@ -19,13 +19,13 @@ import { references } from './resource.ts';
 import { mapParticleGroup } from './map-lights.ts';
 import { mapWalkability, sharedBushModels, blocksPathing, isWalkableClutter, type MapWalk } from './map-walk.ts';
 import { MATERIAL, PARTICLE, type Fill } from './map-optimize-files.ts';
-import { sharpFow, FOW_MATERIAL } from './map-fow.ts';
+import { aghanimFow, sharpFow, FOW_MATERIAL } from './map-fow.ts';
 import { graphSteps, inUse } from './fx-in-use.ts';
 import type { VpkIndex } from './vpk.ts';
 
 /** Every group, in the order the window lists them; the trees' two last, the whole map's winning. */
 export const GROUPS = ['critters', 'grass', 'stains', 'smallRocks', 'rocks', 'waterfalls', 'river', 'mapFx', 'rays', 'fires',
-  'towerFx', 'courierFx', 'eventFx', 'weather', 'fowEdge', 'treesSimple', 'trees', 'dusk', 'dark'] as const;
+  'towerFx', 'courierFx', 'eventFx', 'weather', 'fowEdge', 'fowAghanim', 'treesSimple', 'trees', 'dusk', 'dark'] as const;
 /** One of the steps. */
 export type Group = (typeof GROUPS)[number];
 
@@ -205,6 +205,8 @@ export function* planSteps(map: VpkIndex, pak: VpkIndex, pakDir: string, names?:
   }
   // the fog of war's edge, sharp: one material of the game's, whatever the map
   try { add('fowEdge', FOW_MATERIAL, { kind: 'bytes', data: sharpFow(pak) }); } catch { /* not this version of the game */ }
+  // The second fog step overwrites the sharp edge at the same path, like dark over dusk.
+  try { add('fowAghanim', FOW_MATERIAL, { kind: 'bytes', data: aghanimFow(pak) }); } catch { /* unavailable in this build */ }
   for (const [g, list] of out) {
     list.sort(byPath);
     out.set(g, list.filter((x, i) => i === 0 || x[0] !== list[i - 1][0]));

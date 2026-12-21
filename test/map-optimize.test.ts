@@ -8,7 +8,7 @@ import { expand, isDestruction, isTree, materialGroup, pakParticleGroup, resolve
 import { mapParticleGroup } from '../src/map-lights.ts';
 import { blocksPathing, isWalkableClutter, type MapWalk, type WalkStats } from '../src/map-walk.ts';
 import { darkenMaterial, hideModelMaterial, sameFill, silentFrom, silentParticle, SHARED_BUSH_MATERIAL, tintMaterial } from '../src/map-optimize-files.ts';
-import { sharpFow, FOW_FLOATS, FOW_FROM, FOW_TEXTURES } from '../src/map-fow.ts';
+import { aghanimFow, sharpFow, FOW_FLOATS, FOW_FROM, FOW_TEXTURES } from '../src/map-fow.ts';
 import { readKv3, numberOf } from '../src/kv3.ts';
 import { references, resourceBlock } from '../src/resource.ts';
 import { encodeKv3, resource, rerl, at, type V } from './helpers/kv3-build.ts';
@@ -211,4 +211,15 @@ test('the fog of war\'s edge is the Aghanim pass with its blur at 0, named as th
   assert.throws(() => sharpFow(fakePak({ [FOW_FROM]: aghanim() })), /no materials\/dev\/primary_black/);
   assert.throws(() => sharpFow(fakePak({ [black]: Buffer.from('black') })), /no materials\/dev\/deferred/);
   assert.throws(() => sharpFow(fakePak({ [FOW_FROM]: aghanim(['g_flFOWSoftness']), [black]: Buffer.from('b') })), /1 numbers and 2 pictures/);
+});
+
+test('Aghanim Battle Pass keeps its stars, nebula and animation parameters', () => {
+  const source = aghanim();
+  const textures = Object.fromEntries(references(source).map((p) => [p + '_c', Buffer.from('texture')]));
+  const out = aghanimFow(fakePak({ [FOW_FROM]: source, ...textures }));
+  assert.deepEqual(references(out), references(source));
+  const kv = kvOf(out);
+  assert.equal((at(kv.root, 'm_materialName') as { value: string }).value, 'materials/dev/deferred_post_process.vmat');
+  assert.equal(numberOf(kv, at(kv.root, 'm_floatParams', 0, 'm_flValue') as never), 3);
+  assert.throws(() => aghanimFow(fakePak({ [FOW_FROM]: source })), /Missing Aghanim/);
 });

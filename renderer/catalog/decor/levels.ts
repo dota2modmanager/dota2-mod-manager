@@ -18,18 +18,18 @@ export const SLIDER_GROUPS: Record<SliderId, DecorGroup[]> = {
   courierFx: ['courierFx'],
   eventFx: ['eventFx'],
   weather: ['weather'],
-  fowEdge: ['fowEdge'],
+  fowEdge: ['fowEdge', 'fowAghanim'],
   dark: ['dusk', 'dark'],
 };
 
 /** How the fog of war looks, not what it costs: a level of detail keeps it as it was. */
-export const KEPT_GROUPS: DecorGroup[] = ['fowEdge'];
+export const KEPT_GROUPS: DecorGroup[] = ['fowEdge', 'fowAghanim'];
 
 /** The look of the map, not what it costs: a level of detail leaves it as it is. */
 export const LOOK_GROUPS: DecorGroup[] = ['dusk', 'dark'];
 
 export const ALL_GROUPS: DecorGroup[] = ['critters', 'grass', 'stains', 'smallRocks', 'rocks', 'waterfalls', 'river', 'mapFx', 'rays', 'fires',
-  'courierFx', 'eventFx', 'weather', 'fowEdge', 'dusk', 'dark'];
+  'courierFx', 'eventFx', 'weather', 'fowEdge', 'fowAghanim', 'dusk', 'dark'];
 
 /** Each level as a step per slider (a slider left out stays at 0). */
 const STEPS: Record<LevelId, Partial<Record<SliderId, number>>> = {

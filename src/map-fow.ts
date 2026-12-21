@@ -11,6 +11,17 @@ import type { VpkIndex } from './vpk.ts';
 export const FOW_MATERIAL = 'materials/dev/deferred_post_process.vmat_c';
 /** The game's material on the pass that draws the fog's edge as a line (the Aghanim's Labyrinth's). */
 export const FOW_FROM = 'materials/dev/deferred_post_process_aghanim.vmat_c';
+// Keep the event material's original textures, colours and motion.
+export function aghanimFow(pak: VpkIndex): Buffer {
+  const file = pak.read(FOW_FROM);
+  if (!file || references(file).some((path) => !pak.has(path + '_c'))) throw new Error('Missing Aghanim fog assets');
+  const data = resourceBlock(file, 'DATA');
+  const kv = readKv3(data.data);
+  const name = member(kv.root, 'm_materialName');
+  if (name?.kind === 'string') name.value = FOW_MATERIAL.replace(/_c$/, '');
+  return data.replace(writeKv3(kv));
+}
+
 /** Its numbers for a fog that looks like the game's own: dark, no stars, no vignette, a thin line at
  * its edge, the blur and the line's wobble at 0 (benched in main, 2026-12-11). */
 export const FOW_FLOATS: [string, number][] = [

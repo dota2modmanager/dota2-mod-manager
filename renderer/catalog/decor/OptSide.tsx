@@ -35,7 +35,7 @@ export const SECTIONS: { title: () => string; sliders: SliderText[] }[] = [
     { id: 'weather', name: () => L`Погода`, steps: [() => L`Как в игре`, () => L`Без дождя, снега и прочей погоды`] },
   ] },
   { title: () => L`Туман войны`, sliders: [
-    { id: 'fowEdge', name: () => L`Граница тумана`, steps: [() => L`Как в игре`, () => L`Чёткая: без размытия и колебаний, с тонкой линией`] },
+    { id: 'fowEdge', name: () => L`Граница тумана`, steps: [() => L`Как в игре`, () => L`Чёткая: без размытия и колебаний, с тонкой линией`, () => 'Aghanim Battle Pass'] },
   ] },
 ];
 
@@ -65,7 +65,7 @@ export function Slider({ s, m, actions }: { s: SliderText; m: DecorModalModel; a
   const step = stepOf(s.id, m.groups);
   const groups = SLIDER_GROUPS[s.id];
   // the dark's steps are the same files done more: count the step, not the sum
-  const same = s.id === 'dark';
+  const same = s.id === 'dark' || s.id === 'fowEdge';
   const files = same ? m.counts?.[groups[Math.max(step, 1) - 1]] ?? 0 : groups.slice(0, Math.max(step, 1)).reduce((n, g) => n + (m.counts?.[g] ?? 0), 0);
   const empty = m.counts !== null && groups.every((g) => !m.counts?.[g]);
   return (

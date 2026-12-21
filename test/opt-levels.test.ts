@@ -1,7 +1,7 @@
 /* The Optimization window's levels of detail and sliders (renderer/catalog/decor/levels.ts). */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ALL_GROUPS, KEPT_GROUPS, LEVELS, fromRecord, groupsOf, levelOf, lookOfRecord, stepOf, withStep } from '../renderer/catalog/decor/levels.ts';
+import { ALL_GROUPS, KEPT_GROUPS, LEVELS, withLevel, fromRecord, groupsOf, levelOf, lookOfRecord, stepOf, withStep } from '../renderer/catalog/decor/levels.ts';
 
 test('each level takes out more than the one before, and the last takes out everything', () => {
   for (let i = 1; i < LEVELS.length; i++) {
@@ -51,4 +51,12 @@ test('the debris slider keeps every rock on its middle step and opens old record
   assert.equal(stepOf('debris', fromRecord(['stains', 'rocks'])), 3);
   assert.deepEqual(fromRecord(['stains', 'smallRocks']), ['stains', 'smallRocks']);
   assert.equal(stepOf('debris', fromRecord(['stains', 'smallRocks'])), 2);
+});
+
+test('Aghanim fog survives saved groups, a different level and an unrelated slider', () => {
+  const saved = fromRecord(withStep([], 'fowEdge', 2));
+  assert.deepEqual(saved, ['fowEdge', 'fowAghanim']);
+  assert.equal(stepOf('fowEdge', withStep(withLevel('low', saved), 'water', 0)), 2);
+  assert.deepEqual(withStep(saved, 'fowEdge', 1), ['fowEdge']);
+  assert.deepEqual(withStep(saved, 'fowEdge', 0), []);
 });
