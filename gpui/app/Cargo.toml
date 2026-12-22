@@ -37,8 +37,9 @@ rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "a
 [target.'cfg(windows)'.dependencies]
 # the window's handle, for what GPUI does not do to a window on Windows (win_frame.rs)
 raw-window-handle = "0.6"
-# match mode's reminder (match_note.rs); the version GPUI is built with
-windows = { version = "0.62", features = ["Data_Xml_Dom", "Foundation_Collections", "UI_Notifications"] }
+# match mode's reminder (match_note.rs) and a preview's sound and picture (sound.rs,
+# video/system.rs); the version GPUI is built with
+windows = { version = "0.62", features = ["Data_Xml_Dom", "Foundation_Collections", "Media_Core", "Media_Playback", "UI_Notifications", "Win32_Media_MediaFoundation", "Win32_System_Com_StructuredStorage", "Win32_System_Variant"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"

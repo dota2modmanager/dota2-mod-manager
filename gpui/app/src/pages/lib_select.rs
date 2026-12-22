@@ -87,6 +87,7 @@ impl Shell {
             || self.queue.open
             || self.lib.menu.is_some()
             || self.modal.is_some()
+            || self.clip.is_some()
             || self.match_ui.open
             || self.help_open
             || self.open_dropdown.is_some()

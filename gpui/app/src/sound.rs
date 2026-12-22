@@ -146,6 +146,105 @@ fn start(path: &Path) -> Result<Option<Child>, String> {
         .map_err(|e| e.to_string())
 }
 
+/// The sound of a clip, with a place in it: paused, moved, silenced, going round. Windows' own media
+/// player, which also reads an mp4's sound; dropping it lets go of the file.
+#[cfg(windows)]
+pub struct Track(windows::Media::Playback::MediaPlayer);
+
+#[cfg(windows)]
+impl Track {
+    pub fn open(path: &Path) -> Result<Track, String> {
+        use windows::Foundation::Uri;
+        use windows::Media::Core::MediaSource;
+        let made = || -> windows::core::Result<Track> {
+            let player = windows::Media::Playback::MediaPlayer::new()?;
+            // no tile of its own among the system's media keys
+            player.CommandManager()?.SetIsEnabled(false)?;
+            player.SetIsLoopingEnabled(true)?;
+            player.SetAutoPlay(false)?;
+            let url = format!("file:///{}", path.to_string_lossy().replace('\\', "/").replace('%', "%25").replace('#', "%23"));
+            player.SetSource(&MediaSource::CreateFromUri(&Uri::CreateUri(&url.into())?)?)?;
+            Ok(Track(player))
+        };
+        made().map_err(|e| e.message())
+    }
+
+    pub fn play(&self, on: bool) {
+        let _ = if on { self.0.Play() } else { self.0.Pause() };
+    }
+
+    pub fn mute(&self, on: bool) {
+        let _ = self.0.SetIsMuted(on);
+    }
+
+    pub fn seek(&self, to: f64) {
+        let _ = self.0.PlaybackSession().and_then(|s| s.SetPosition(windows::Foundation::TimeSpan { Duration: (to * 1e7) as i64 }));
+    }
+
+    /// In seconds; None until the file is open.
+    pub fn at(&self) -> Option<f64> {
+        self.length()?;
+        Some(self.0.PlaybackSession().ok()?.Position().ok()?.Duration as f64 / 1e7)
+    }
+
+    pub fn length(&self) -> Option<f64> {
+        let long = self.0.PlaybackSession().ok()?.NaturalDuration().ok()?.Duration;
+        (long > 0).then_some(long as f64 / 1e7)
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Track {
+    fn drop(&mut self) {
+        let _ = self.0.Pause();
+        let _ = self.0.Close();
+    }
+}
+
+/// Elsewhere the system's players only play and stop: a pause starts the sound over, and the bar
+/// follows the picture.
+#[cfg(not(windows))]
+pub struct Track(PathBuf);
+
+#[cfg(not(windows))]
+impl Track {
+    pub fn open(path: &Path) -> Result<Track, String> {
+        pick_player(&on_path, PLAYERS).ok_or("no sound player installed")?;
+        Ok(Track(path.to_path_buf()))
+    }
+
+    pub fn play(&self, on: bool) {
+        if !on {
+            stop();
+        } else if let Err(e) = play_file("clip", &self.0) {
+            log::warn!("preview sound: {e}");
+        }
+    }
+
+    pub fn mute(&self, on: bool) {
+        if on {
+            stop();
+        }
+    }
+
+    pub fn seek(&self, _: f64) {}
+
+    pub fn at(&self) -> Option<f64> {
+        None
+    }
+
+    pub fn length(&self) -> Option<f64> {
+        None
+    }
+}
+
+#[cfg(not(windows))]
+impl Drop for Track {
+    fn drop(&mut self) {
+        stop();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

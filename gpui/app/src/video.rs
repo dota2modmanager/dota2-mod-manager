@@ -1,7 +1,8 @@
 //! A clip played inside the window, with no player of the system's and no codec of ours: the
 //! FFmpeg 4.x libraries every Dota carries (game/bin/win64/libavcodec-58.dll and its three
 //! neighbours) are loaded at run time, and the clip is decoded on a thread of its own. They decode
-//! H.264, HEVC, VP8, VP9 and GIF; there is no encoder in them and none is needed.
+//! HEVC, VP8, VP9 and GIF. Their H.264 opens for the game alone, so on Windows a clip they turn down
+//! goes to the system instead (video/system.rs).
 //!
 //! Only the start of each FFmpeg struct is written out below, by the 4.4 headers (libavformat 58.76,
 //! libavcodec 58.134, libavutil 56.70, libswscale 5.9). Any 4.x build of the same majors shares
@@ -20,6 +21,9 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use libloading::Library;
+
+#[cfg(windows)]
+mod system;
 
 /// The widest picture asked of the decoder, whatever the clip is.
 pub const MAX_WIDTH: u32 = 1280;
@@ -249,6 +253,12 @@ struct Shared {
     made: AtomicU64,
     frame: Mutex<Option<Picture>>,
     failed: Mutex<Option<String>>,
+    paused: AtomicBool,
+    /// where to go on from, in seconds from the clip's start
+    seek: Mutex<Option<f64>>,
+    /// the place of the newest picture and the clip's length, seconds as bits
+    at: AtomicU64,
+    length: AtomicU64,
 }
 
 /// A clip playing on its thread. Dropping it stops the thread and frees everything it opened.
@@ -259,12 +269,20 @@ pub struct Player {
 }
 
 impl Player {
-    /// Starts the clip at `path`, looping, scaled down to `max_w` wide at most.
-    pub fn start(lib: &'static Libav, path: &Path, max_w: u32) -> Player {
+    /// Starts the clip at `path`, looping, scaled down to `max_w` wide at most. Without the game's
+    /// libraries there is still the system.
+    pub fn start(lib: Option<&'static Libav>, path: &Path, max_w: u32) -> Player {
         let shared = Arc::new(Shared::default());
         let (s, p) = (shared.clone(), path.to_path_buf());
         let thread = std::thread::Builder::new().name("clip".into()).spawn(move || {
-            if let Err(e) = run(lib, &p, max_w.clamp(64, MAX_WIDTH), &s) {
+            let max_w = max_w.clamp(64, MAX_WIDTH);
+            let done = lib.map_or(Err("no decoder".into()), |lib| run(lib, &p, max_w, &s));
+            #[cfg(windows)]
+            let done = done.or_else(|e| match s.made.load(Ordering::Relaxed) {
+                0 => system::run(&p, max_w, &s).map_err(|own| format!("{e}; the system: {own}")),
+                _ => Err(e),
+            });
+            if let Err(e) = done {
                 *s.failed.lock().unwrap_or_else(|e| e.into_inner()) = Some(e);
             }
         });
@@ -286,6 +304,25 @@ impl Player {
         }
         self.seen = made;
         self.shared.frame.lock().unwrap_or_else(|e| e.into_inner()).take()
+    }
+
+    pub fn pause(&self, on: bool) {
+        self.shared.paused.store(on, Ordering::Release);
+    }
+
+    /// Goes on from `to` seconds; paused, it shows the picture there and waits.
+    pub fn seek(&self, to: f64) {
+        *self.shared.seek.lock().unwrap_or_else(|e| e.into_inner()) = Some(to.max(0.));
+    }
+
+    /// Where the picture is, in seconds.
+    pub fn at(&self) -> f64 {
+        f64::from_bits(self.shared.at.load(Ordering::Relaxed))
+    }
+
+    /// In seconds; 0 when the file does not say.
+    pub fn length(&self) -> f64 {
+        f64::from_bits(self.shared.length.load(Ordering::Relaxed))
     }
 
     /// Why it stopped, if it did.
@@ -377,6 +414,9 @@ fn run(lib: &Libav, path: &Path, max_w: u32, shared: &Shared) -> Result<(), Stri
         }
         let tb = stream.time_base;
         let tb = if tb[0] > 0 && tb[1] > 0 { tb[0] as f64 / tb[1] as f64 } else { 1e-3 };
+        if stream.duration > 0 {
+            shared.length.store((stream.duration as f64 * tb).to_bits(), Ordering::Relaxed);
+        }
         let fr = stream.avg_frame_rate;
         let frame_len = if fr[0] > 0 && fr[1] > 0 { fr[1] as f64 / fr[0] as f64 } else { 1. / 30. };
         o.codec = (lib.avcodec_alloc_context3)(decoder);
@@ -393,7 +433,23 @@ fn run(lib: &Libav, path: &Path, max_w: u32, shared: &Shared) -> Result<(), Stri
         let mut start = Instant::now();
         let (mut lap, mut first, mut last) = (0f64, None::<f64>, 0f64);
         let mut index = 0u64;
+        // the clip's first stamp, and the place a seek is on its way to
+        let (mut origin, mut wanted) = (None::<f64>, None::<f64>);
         while !shared.stop.load(Ordering::Acquire) {
+            let to = shared.seek.lock().unwrap_or_else(|e| e.into_inner()).take();
+            if let (Some(to), Some(o0)) = (to, origin) {
+                // back to a picture that stands on its own; the ones up to the place are only decoded
+                if (lib.av_seek_frame)(o.fmt, ix, ((to + o0) / tb) as i64, AVSEEK_FLAG_BACKWARD) >= 0 {
+                    (lib.avcodec_flush_buffers)(o.codec);
+                    (lap, first, last, wanted) = (0., Some(o0), o0, Some(to));
+                }
+            }
+            if shared.paused.load(Ordering::Acquire) && wanted.is_none() && shared.made.load(Ordering::Relaxed) > 0 {
+                let since = Instant::now();
+                std::thread::sleep(Duration::from_millis(15));
+                start += since.elapsed();
+                continue;
+            }
             let got = (lib.av_read_frame)(o.fmt, o.packet);
             if got < 0 {
                 if got != AVERROR_EOF && got != AVERROR_EAGAIN {
@@ -401,7 +457,7 @@ fn run(lib: &Libav, path: &Path, max_w: u32, shared: &Shared) -> Result<(), Stri
                 }
                 // the end: round again, the next lap starting where this one's last picture ends
                 lap += last - first.unwrap_or(0.) + frame_len;
-                (first, last) = (None, 0.);
+                (first, last, wanted) = (None, 0., None);
                 if (lib.av_seek_frame)(o.fmt, ix, 0, AVSEEK_FLAG_BACKWARD) < 0 {
                     return Err("the clip cannot go round".into());
                 }
@@ -421,7 +477,17 @@ fn run(lib: &Libav, path: &Path, max_w: u32, shared: &Shared) -> Result<(), Stri
                 let stamp = if f.pts == AV_NOPTS_VALUE { index as f64 * frame_len } else { f.pts as f64 * tb };
                 index += 1;
                 let base = *first.get_or_insert(stamp);
+                origin.get_or_insert(base);
                 last = stamp;
+                if let Some(to) = wanted {
+                    if stamp - base + frame_len <= to {
+                        continue;
+                    }
+                    // from here on the clip's time is counted from this picture
+                    wanted = None;
+                    let now = Instant::now();
+                    start = now.checked_sub(Duration::from_secs_f64(stamp - base)).unwrap_or(now);
+                }
                 let due = start + Duration::from_secs_f64((lap + stamp - base).max(0.));
                 let now = Instant::now();
                 if now > due + Duration::from_millis(250) {
@@ -436,6 +502,7 @@ fn run(lib: &Libav, path: &Path, max_w: u32, shared: &Shared) -> Result<(), Stri
                 }
                 if let Some(pic) = scale(&mut o, max_w) {
                     *shared.frame.lock().unwrap_or_else(|e| e.into_inner()) = Some(pic);
+                    shared.at.store((stamp - base).to_bits(), Ordering::Relaxed);
                     shared.made.fetch_add(1, Ordering::Release);
                 }
             }
@@ -512,7 +579,7 @@ mod layout_tests {
         let lib = libav(Some(&game)).expect("the libraries load");
         let mut seen = 0;
         for round in 0..50 {
-            let mut p = Player::start(lib, Path::new(&clip), 640);
+            let mut p = Player::start(Some(lib), Path::new(&clip), 640);
             let until = Instant::now() + Duration::from_secs(if round == 0 { 4 } else { 1 });
             let mut first = None;
             while Instant::now() < until && first.is_none() {

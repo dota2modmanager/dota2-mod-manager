@@ -249,6 +249,10 @@ pub struct Shell {
     kept: kept::Kept,
     /// the search field of a long dropdown, one for them all as one is open at a time
     drop_input: Entity<TextInput>,
+    /// the preview player (pages/clip_player.rs)
+    clip: Option<pages::Clip>,
+    /// the sets' toolbar, the same for every hero (pages/set_filters.rs)
+    set_filters: pages::SetFilters,
     /// the news the signed config brought, and which were put away (pages/notice.rs)
     news: pages::notice::News,
     /// whether this start already told of followed authors' mods
@@ -415,6 +419,8 @@ impl Shell {
             sections: Default::default(),
             drop_input,
             news: Default::default(),
+            clip: None,
+            set_filters: pages::SetFilters::load(&kept),
             follow_told: false,
             help_open: false,
             help_shut: None,
@@ -914,6 +920,7 @@ impl Render for Shell {
         hands::frame();
         pages::forget_cards();
         self.section_shown(cx);
+        pages::drop_let_go(window);
         self.motion_for_frame(window);
         self.sky_frame(window, cx);
         let body = match self.page {
@@ -989,6 +996,7 @@ impl Render for Shell {
             .children(self.lib_overlay_layer(cx))
             .children(self.studio_layer(window, cx))
             .children(self.creator_layer(cx))
+            .children(self.clip_layer(window, cx))
             // feedback.css z-index 250: over the windows, under the questions
             .children(self.update_layer(cx))
             .children(self.hunt_layer(window, cx))

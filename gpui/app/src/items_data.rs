@@ -63,7 +63,7 @@ pub struct ItemHero {
     pub all: Vec<usize>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct ItemSet {
     pub id: String,
     pub name: SharedString,
@@ -74,6 +74,18 @@ pub struct ItemSet {
     /// slot and item of each piece it can put on
     pub wears: Vec<(String, String)>,
     pub rarity: Option<String>,
+    /// when it came out, "2019-05-01"; "" when the game does not say
+    pub date: String,
+    pub event: String,
+    pub event_name: String,
+    /// how many looks its richest piece has
+    pub styles: usize,
+}
+
+impl ItemSet {
+    pub fn year(&self) -> &str {
+        self.date.get(..4).unwrap_or("")
+    }
 }
 
 #[derive(Default)]
@@ -281,7 +293,11 @@ pub fn parse_items(v: &Value) -> ItemsData {
             fit: st["fit"].as_u64().map_or(pieces, |n| n as usize),
             pieces,
             wears,
-            rarity: st["rarity"].as_str().map(str::to_string),
+            rarity: st["rarity"].as_str().filter(|r| !r.is_empty()).map(str::to_string),
+            date: st["date"].as_str().unwrap_or("").to_string(),
+            event: st["event"].as_str().unwrap_or("").to_string(),
+            event_name: st["eventName"].as_str().unwrap_or("").to_string(),
+            styles: st["styles"].as_u64().unwrap_or(1) as usize,
         });
     }
     data

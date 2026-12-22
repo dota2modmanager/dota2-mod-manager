@@ -45,6 +45,10 @@ impl Kept {
         self.values.get(key).and_then(Value::as_str).unwrap_or("")
     }
 
+    pub fn value(&self, key: &str) -> Value {
+        self.values.get(key).cloned().unwrap_or(Value::Null)
+    }
+
     pub fn flag(&self, key: &str) -> bool {
         self.values.get(key).and_then(Value::as_bool).unwrap_or(false)
     }

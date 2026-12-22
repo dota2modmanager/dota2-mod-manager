@@ -336,6 +336,8 @@ impl Shell {
                 anchored().snap_to_window_with_margin(px(8.)).child(
                     div()
                         .id((id, 1usize))
+                        // a choice is not also a click on the card under it
+                        .occlude()
                         .mt_1()
                         .min_w(px(160.))
                         .max_w(px(290.))

@@ -807,7 +807,9 @@ impl Shell {
             .child(div().size(px(7.)).flex_none().rounded_full().bg(dot).when(dot == success(), |d| {
                 d.shadow(vec![shadow_of(gpui::rgba(0x34d39980), 0., 0., 8.)])
             }))
-            .child(div().min_w_0().truncate().child(label))
+            .child(div().id("statusWords").min_w_0().truncate().child(label).when(self.dota_running, |d| {
+                d.tooltip(crate::pages::tip(L!("Пока игра открыта, она держит свои файлы, и моды не ставятся и не переключаются. Каталог, избранное и пресеты работают.")))
+            }))
             .child(
                 div()
                     .ml_auto()

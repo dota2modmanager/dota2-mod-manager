@@ -112,12 +112,12 @@ impl Shell {
         }
     }
 
-    fn travel(&mut self, way: NavigationDirection, _window: &mut Window, cx: &mut Context<Self>) {
+    fn travel(&mut self, way: NavigationDirection, window: &mut Window, cx: &mut Context<Self>) {
         let over = self.over_page();
         let page = match way {
             // back closes what is open on top first, the way it does on a phone
             NavigationDirection::Back if over => {
-                if !self.preset_escape(cx) {
+                if !self.close_clip(window, cx) && !self.preset_escape(cx) {
                     self.escape(cx);
                 }
                 None

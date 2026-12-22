@@ -86,6 +86,8 @@ pub struct ModCard {
     pub date: f64,
     /// one of the user's own packs (pages/custom_packs.rs)
     pub custom: bool,
+    /// catalog/preview.ts playablePreview: the clip or sound the preview player opens, whole address
+    pub playable: Option<String>,
     /// `type == "pack"` in mods.json (ModCard.tsx isPack)
     pub is_pack: bool,
     /// `type == "guide"` in mods.json (queueing.ts canQueue)
@@ -242,6 +244,17 @@ fn encode(s: &str) -> String {
         }
     }
     out
+}
+
+/// catalog/preview.ts playablePreview: the first preview link that is a clip or a sound, a path in
+/// the catalog made a whole address (ui/media.ts resolveUrl).
+fn playable_preview(m: &Value) -> Option<String> {
+    let url = m["links"].as_array()?.iter().filter(|l| l["type"] == "preview").filter_map(|l| l["url"].as_str()).find(|u| crate::pages::is_clip(u))?;
+    let low = url.to_ascii_lowercase();
+    if low.starts_with("https://") || low.starts_with("http://") {
+        return Some(url.to_string());
+    }
+    Some(format!("{}/{}", mm_core::RAW_BASE, url.split('/').map(encode).collect::<Vec<_>>().join("/")))
 }
 
 /// A catalog picture's path as `PreviewStore` takes it (preview_cache::pictures_in).
@@ -443,6 +456,7 @@ pub fn parse_catalog(v: &Value) -> CatalogData {
                     date: m["meta"]["date"].as_f64().unwrap_or(0.0),
                     custom: false,
                     is_pack: m["type"] == "pack",
+                    playable: playable_preview(m),
                     is_guide: m["type"] == "guide",
                     guide_id: m["guideId"].as_str().map(str::to_string),
                     has_source_code: m["links"].as_array().into_iter().flatten().any(|l| l["type"] == "source-code"),
@@ -1005,6 +1019,15 @@ mod tests {
         assert_eq!(catalog_word(&keyed, "shaders", "zh-CN"), Some("着色器"));
         assert_eq!(catalog_word(&keyed, "new", "ru"), Some("New"));
         assert_eq!(catalog_word(&keyed, "none", "ru"), None);
+    }
+
+    #[test]
+    fn a_clip_in_the_catalog_gets_its_whole_address_and_a_video_site_is_no_clip() {
+        let of = |url: &str| playable_preview(&serde_json::json!({ "links": [{ "type": "author", "url": "a.mp4" }, { "type": "preview", "url": url }] }));
+        assert_eq!(of("assets/previews/huds/My HUD.mp4"), Some(format!("{}/assets/previews/huds/My%20HUD.mp4", mm_core::RAW_BASE)));
+        assert_eq!(of("https://x.dev/a.webm").as_deref(), Some("https://x.dev/a.webm"));
+        assert_eq!(of("https://youtu.be/abc"), None);
+        assert_eq!(playable_preview(&serde_json::json!({})), None);
     }
 
     #[test]
