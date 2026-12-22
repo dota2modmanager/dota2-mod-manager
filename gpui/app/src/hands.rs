@@ -23,10 +23,9 @@ use gpui::{
 
 use crate::backend::Backend;
 pub use crate::hands_steps::Mark;
-use crate::hands_steps::{Next, Run, Screen};
+use crate::hands_steps::{Next, Run, Screen, LOOK};
 
 const STEPS: &str = "MM_GPUI_HANDS";
-const LOOK: Duration = Duration::from_millis(50);
 /// Past the run's own limit the window's thread is taken for stuck.
 const STUCK: Duration = Duration::from_secs(15);
 /// The exit codes of a run the window did not end: steps that cannot be read, and a stuck window.
