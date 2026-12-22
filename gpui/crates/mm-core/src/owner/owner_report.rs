@@ -6,8 +6,8 @@
 //! (`reports-sent.json` in the app's data), so they can see what became of a report or take it back.
 //!
 //! Nothing leaves without the button: no report is ever sent on its own. The words go to the
-//! service as the user typed them; the report itself has the home folder taken out of every path,
-//! as the saved one has.
+//! service as the user typed them; the report itself has the home folder, Steam IDs and the Discord
+//! account taken out of every file, as the saved one has (app/report_privacy.rs).
 
 use base64::Engine;
 use serde_json::{json, Value};
@@ -112,7 +112,24 @@ fn refused(status: u16, body: &[u8]) -> String {
     }
 }
 
+/// A report ready to go: the zip's files, the header, and the words `reports-sent.json` keeps.
+struct Packed {
+    entries: Vec<(String, Vec<u8>)>,
+    header: String,
+    first_line: String,
+}
+
 fn send(o: &Owner, a: &Value) -> Result<Value, String> {
+    let p = pack(o, a)?;
+    let zip = crate::safe_zip::write_zip(&p.entries)?;
+    if zip.len() > MAX_ZIP {
+        return Err("big".into());
+    }
+    let id = post(o, &zip, &p.header, &p.first_line)?;
+    Ok(json!({ "ok": true, "id": id }))
+}
+
+fn pack(o: &Owner, a: &Value) -> Result<Packed, String> {
     let lang =
         o.core().settings.get("uiLang").and_then(|v| v.as_str().map(String::from)).unwrap_or_else(|| "en".into());
     if o.core().remote.feature("report", &lang).0 {
@@ -138,16 +155,11 @@ fn send(o: &Owner, a: &Value) -> Result<Value, String> {
     for (i, (ext, bytes)) in shots.iter().enumerate() {
         entries.push((format!("screenshots/{}.{ext}", i + 1), bytes.clone()));
     }
-    let zip = crate::safe_zip::write_zip(&entries)?;
-    if zip.len() > MAX_ZIP {
-        return Err("big".into());
-    }
 
     let header =
         meta(&o.opts.app_version, &crate::owner_support::platform(), &lang, &note, discord.as_deref(), shots.len());
     let first_line: String = note.lines().next().unwrap_or("").chars().take(120).collect();
-    let id = post(o, &zip, &header, &first_line)?;
-    Ok(json!({ "ok": true, "id": id }))
+    Ok(Packed { entries, header, first_line })
 }
 
 /// One zip to the service; the number and secret it answers are kept in `reports-sent.json`.
@@ -176,31 +188,53 @@ fn post(o: &Owner, zip: &[u8], header: &str, first_line: &str) -> Result<String,
 /// Lines of the app's log a crash report carries: the end, where the crash is.
 const CRASH_LOG_LINES: usize = 50;
 
-/// The short report a crash sends on its own (on by default, Settings → Privacy): the crashes as
-/// written, the same anonymous facts the day's statistics carry (version, system, which catalog
-/// mods are on), and the end of the app's log with the home folder taken out. Not the full support
-/// report: the game path, the settings and the screenshots go only on the user's button.
+/// The short report a crash sends on its own (on by default, Settings → Privacy): the crashes,
+/// the same anonymous facts the day's statistics carry (version, system, which catalog mods are
+/// on), and the end of the app's log, with every path and the user's own mods taken out of the
+/// crashes and the log. Not the full support report: the game path, the settings and the
+/// screenshots go only on the user's button.
 fn send_crash(o: &Owner) -> Result<Value, String> {
+    let Some(p) = pack_crash(o)? else { return Ok(json!({ "ok": false })) };
+    let id = post(o, &crate::safe_zip::write_zip(&p.entries)?, &p.header, &p.first_line)?;
+    crate::crash_log::mark_seen(&o.opts.user_data);
+    Ok(json!({ "ok": true, "id": id }))
+}
+
+fn pack_crash(o: &Owner) -> Result<Option<Packed>, String> {
     let lang =
         o.core().settings.get("uiLang").and_then(|v| v.as_str().map(String::from)).unwrap_or_else(|| "en".into());
     if o.core().remote.feature("report", &lang).0 {
         return Err("off".into());
     }
-    let crashes = crate::crash_log::unseen_full(&o.opts.user_data);
-    let Some(last) = crashes.last() else { return Ok(json!({ "ok": false })) };
-    let text = last["text"].as_str().unwrap_or("").to_string();
-    let entries = vec![
+    let mut crashes = crate::crash_log::unseen_full(&o.opts.user_data);
+    let Some(last) = crashes.last() else { return Ok(None) };
+    let raw = last["text"].as_str().unwrap_or("").to_string();
+    let private = crate::owner_support::private(o);
+    let own = crate::telemetry::own_names(&crate::owner::owner_telemetry::facts(o));
+    let clean = |t: &str| strict(&private, &own, t);
+    for c in crashes.iter_mut() {
+        c["text"] = json!(crate::crash_log::clean_text(c["text"].as_str().unwrap_or(""), &clean));
+        if let Some(f) = c.get("frames").and_then(Value::as_str).map(crate::crash_log::clean_frames) {
+            c["frames"] = json!(f);
+        }
+    }
+    let text = crashes.last().and_then(|c| c["text"].as_str()).unwrap_or("").to_string();
+    let entries = private.entries(vec![
         ("CRASH.json".to_string(), crate::js::stringify(&json!(crashes), "  ").into_bytes()),
         ("facts.json".to_string(), crate::js::stringify(&crash_facts(o), "  ").into_bytes()),
-        ("log-tail.txt".to_string(), log_tail(o).into_bytes()),
-    ];
-    let zip = crate::safe_zip::write_zip(&entries)?;
+        ("log-tail.txt".to_string(), clean(&log_tail(o)).into_bytes()),
+    ]);
     let note = format!("[app crash] {}", text.lines().next().unwrap_or("panic"));
-    let header = crash_meta(&o.opts.app_version, &crate::owner_support::platform(), &lang, &note, &signature(&text));
+    let sig = crash_signature(&raw, &text);
+    let header = crash_meta(&o.opts.app_version, &crate::owner_support::platform(), &lang, &note, &sig);
     let first_line: String = note.chars().take(120).collect();
-    let id = post(o, &zip, &header, &first_line)?;
-    crate::crash_log::mark_seen(&o.opts.user_data);
-    Ok(json!({ "ok": true, "id": id }))
+    Ok(Some(Packed { entries, header, first_line }))
+}
+
+/// Every absolute path and the names of the user's own mods taken out on top of the rest: the
+/// notice promises neither ever leaves in a report that goes on its own.
+fn strict(private: &crate::report_privacy::Private, own: &[String], text: &str) -> String {
+    crate::crash_log::scrub_names(&crate::crash_log::scrub_paths(&private.text(text)), own)
 }
 
 /// The statistics' facts without the install number: a crash report is not tied to the day's pings.
@@ -213,15 +247,20 @@ fn crash_facts(o: &Owner) -> Value {
     f
 }
 
-/// The end of the app's log with every absolute path and the names of the user's own mods taken
-/// out: the notice promises neither ever leaves, and a log line can hold both.
+/// The end of the app's log, as written.
 fn log_tail(o: &Owner) -> String {
     let log = std::fs::read_to_string(o.opts.user_data.join("logs").join(crate::app_log::LOG_FILE)).unwrap_or_default();
     let lines: Vec<&str> = log.lines().collect();
     let from = lines.len().saturating_sub(CRASH_LOG_LINES);
-    let own = crate::telemetry::own_names(&crate::owner::owner_telemetry::facts(o));
-    let text = crate::crash_log::scrub(&lines[from..].join("\n"), None);
-    crate::crash_log::scrub_names(&crate::crash_log::scrub_paths(&text), &own)
+    lines[from..].join("\n")
+}
+
+/// The signature of a crash from its text as recorded and as sent. The line of code is hashed as
+/// recorded, so the crashes the service already knows keep their numbers; without one the message
+/// is, and that has to be the cleaned one, or a path in it would make each machine's crash its own.
+fn crash_signature(raw: &str, clean: &str) -> String {
+    let code = raw.lines().find(|l| crate::crash_log::is_code_line(l));
+    signature(code.unwrap_or(clean))
 }
 
 /// The same crash from two machines gets the same signature: the line of our code it came from,
@@ -306,6 +345,10 @@ fn forget(o: &Owner, id: &str) -> Result<Value, String> {
 }
 
 #[cfg(test)]
+#[path = "owner_report_tests.rs"]
+mod archive_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -342,6 +385,21 @@ mod tests {
         assert_ne!(a, signature("boom\n  at crates/mm-core/src/y.rs:3"));
         assert_eq!(signature("no location"), signature("no location"));
         assert_eq!(a.len(), 16);
+    }
+
+    #[test]
+    fn a_crash_signature_survives_the_cleaning() {
+        let sig = |t: &str| crash_signature(t, &crate::crash_log::clean_text(t, &crate::crash_log::scrub_paths));
+        // what the service has on record: the hash of the line as it was written
+        for known in [
+            "cannot open D:\\a.vpk\n  at crates/mm-core/src/x.rs:3",
+            "boom\n  at C:\\Users\\runneradmin\\.cargo\\registry\\src\\index-1\\gpui-0.2.2\\src\\app.rs:9",
+            "native exception 0xC0000005 (access violation) at foo.dll+0x1a2b",
+        ] {
+            assert_eq!(sig(known), signature(known), "{known}");
+        }
+        assert_eq!(sig("cannot open D:\\Ann\\a.vpk: denied"), sig("cannot open E:\\Bob\\Games\\b.vpk: denied"));
+        assert_eq!(sig("js\n  at D:\\Ann\\a.js:1\n  at src/x.rs:3"), sig("js\n  at E:\\Bob\\a.js:1\n  at src/x.rs:3"));
     }
 
     #[test]

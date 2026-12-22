@@ -25,8 +25,9 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
     match channel {
         "diag:rendererError" => {
             // fire-and-forget: a crash the window cannot recover from still lands in the log
-            let text: String =
-                crate::js::string(&if crate::js::truthy(&a0) { a0 } else { json!("") }).chars().take(2000).collect();
+            // the home folder goes before the cut: half of it left at the end is not recognised later
+            let said = crate::js::string(&if crate::js::truthy(&a0) { a0 } else { json!("") });
+            let text: String = crate::crash_log::scrub(&said, None).chars().take(2000).collect();
             o.diag(&format!("renderer: {text}"));
             if o.telemetry_on.load(std::sync::atomic::Ordering::SeqCst) {
                 o.telemetry.count_renderer_error(&text);
@@ -258,8 +259,17 @@ fn export(o: &Owner) -> Result<Value, String> {
 }
 
 /// What the archive holds, saved by the button above or sent by "Report a problem"
-/// (owner/owner_report.rs).
+/// (owner/owner_report.rs), with what must not leave taken out of every file (app/report_privacy.rs).
 pub fn report_entries(o: &Owner) -> Vec<(String, Vec<u8>)> {
+    private(o).entries(gathered(o))
+}
+
+/// What is taken out of a report sent from here.
+pub fn private(o: &Owner) -> crate::report_privacy::Private {
+    crate::report_privacy::Private::new(o.core().settings.get("account"))
+}
+
+fn gathered(o: &Owner) -> Vec<(String, Vec<u8>)> {
     let (report, files) = crate::diagnostics::build_report(inputs(o));
     let mut entries: Vec<(String, Vec<u8>)> = vec![
         ("SUMMARY.txt".into(), crate::diagnostics::render_summary(&report).into_bytes()),
@@ -270,7 +280,7 @@ pub fn report_entries(o: &Owner) -> Vec<(String, Vec<u8>)> {
     if let Ok(manifest) = std::fs::read(o.opts.user_data.join("manifest.json")) {
         entries.push(("manifest.json".into(), manifest));
     }
-    // the app's own last crashes, home folder already taken out (app/crash_log.rs)
+    // the app's own last crashes (app/crash_log.rs)
     if let Ok(crashes) = std::fs::read(o.opts.user_data.join(crate::crash_log::FILE)) {
         entries.push((crate::crash_log::FILE.into(), crashes));
     }

@@ -188,34 +188,83 @@ fn message(info: &std::panic::PanicHookInfo) -> String {
     }
 }
 
+/// How the home folder is written once it is taken out.
+const HOME_MARK: &str = if cfg!(windows) { "%USERPROFILE%" } else { "~" };
+
+fn is_sep(c: char) -> bool {
+    c == '\\' || c == '/'
+}
+
+/// The length of `folder` at the start of `text`, in any case and with any slashes: `C:/Users/me`
+/// and the `C:\\Users\\me` of a string printed with its escapes are the same folder.
+fn folder_at(text: &str, folder: &str) -> Option<usize> {
+    let mut rest = text;
+    let mut want = folder.chars().peekable();
+    while let Some(w) = want.next() {
+        let c = rest.chars().next()?;
+        if is_sep(w) {
+            while want.next_if(|c| is_sep(*c)).is_some() {}
+            if !is_sep(c) {
+                return None;
+            }
+            rest = rest.trim_start_matches(is_sep);
+        } else {
+            if c != w && !c.to_lowercase().eq(w.to_lowercase()) {
+                return None;
+            }
+            rest = &rest[c.len_utf8()..];
+        }
+    }
+    Some(text.len() - rest.len())
+}
+
+/// The length of a short 8.3 name at the start of `text` (`CD06~1`, `MISHA~1.PET`): what Windows
+/// gives old programs, and TEMP, in place of a profile name that is long or not Latin.
+fn short_name_at(text: &str) -> Option<usize> {
+    let tilde = text.find('~').filter(|i| (1..=6).contains(&text[..*i].chars().count()))?;
+    if text[..tilde].contains(|c: char| is_sep(c) || c.is_whitespace() || c == '"') {
+        return None;
+    }
+    let digits = text[tilde + 1..].bytes().take_while(u8::is_ascii_digit).count();
+    let end = tilde + 1 + digits;
+    let ext = text[end..].strip_prefix('.').map_or(0, |e| e.bytes().take_while(u8::is_ascii_alphanumeric).count());
+    (digits > 0).then_some(if (1..=3).contains(&ext) { end + 1 + ext } else { end })
+}
+
 /// The home folder written as %USERPROFILE% (or ~) wherever it appears in the text.
 pub fn scrub(text: &str, home: Option<&str>) -> String {
     let Some(home) = home.map(String::from).or_else(crate::diagnostics::home_dir) else { return text.into() };
+    let home = home.trim_end_matches(is_sep);
     if home.len() < 3 {
         return text.into();
     }
-    let mark = if cfg!(windows) { "%USERPROFILE%" } else { "~" };
+    // `C:\Users\`, where the short name stands; a home right under the root has no such folder
+    let users = home.rfind(is_sep).map(|i| &home[..=i]).filter(|p| p.len() > 3);
     let mut out = String::with_capacity(text.len());
-    let (hay, needle) = (text.to_lowercase(), home.to_lowercase());
-    // lowercasing keeps byte offsets only for ASCII-length-preserving text: fall back to exact case
-    if hay.len() != text.len() {
-        return text.replace(&home, mark);
+    let mut rest = text;
+    while let Some(c) = rest.chars().next() {
+        let short = || {
+            let at = folder_at(rest, users?)?;
+            Some(at + short_name_at(&rest[at..])?)
+        };
+        if let Some(n) = folder_at(rest, home).or_else(short) {
+            out.push_str(HOME_MARK);
+            rest = &rest[n..];
+        } else {
+            out.push(c);
+            rest = &rest[c.len_utf8()..];
+        }
     }
-    let mut at = 0;
-    while let Some(i) = hay[at..].find(&needle) {
-        out.push_str(&text[at..at + i]);
-        out.push_str(mark);
-        at += i + needle.len();
-    }
-    out.push_str(&text[at..]);
     out
 }
 
 /// Every absolute path in the text written as `<path>`: a drive letter (`D:\\Games\\...`), a UNC
-/// share, or a Unix home or mount. A path runs to the end of the line, a quote, or a `: ` / `, ` /
-/// `; ` after it, so a folder with spaces in its name goes whole.
+/// share, a Unix home or mount, or the home folder `scrub` has already marked. A path runs to the
+/// end of the line, a quote, or a `: ` / `, ` / `; ` after it, so a folder with spaces in its name
+/// goes whole.
 pub fn scrub_paths(text: &str) -> String {
     let chars: Vec<char> = text.chars().collect();
+    let mark: Vec<char> = HOME_MARK.chars().collect();
     let mut out = String::with_capacity(text.len());
     let mut i = 0;
     let starts_path = |i: usize| -> bool {
@@ -227,7 +276,8 @@ pub fn scrub_paths(text: &str) -> String {
         let unc = i + 1 < chars.len() && chars[i] == '\\' && chars[i + 1] == '\\';
         let rest: String = chars[i..chars.len().min(i + 8)].iter().collect();
         let unix = ["/home/", "/Users/", "/mnt/", "/media/", "/run/"].iter().any(|p| rest.starts_with(p));
-        before_ok && (drive || unc || unix)
+        let home = chars[i..].starts_with(&mark) && chars.get(i + mark.len()).is_some_and(|c| is_sep(*c));
+        before_ok && (drive || unc || unix || home)
     };
     while i < chars.len() {
         if starts_path(i) {
@@ -261,6 +311,57 @@ pub fn scrub_names(text: &str, names: &[String]) -> String {
         out = out.replace(n.as_str(), "<own mod>");
     }
     out
+}
+
+/// Where in our code a crash was raised: the `at <file>.rs:<line>` line `message` ends with. The
+/// folders a build machine kept a dependency in are cut off, the crate and the line stay.
+fn code_place(line: &str) -> Option<String> {
+    let place = line.trim().strip_prefix("at ")?;
+    let (file, n) = place.rsplit_once(':')?;
+    if !file.ends_with(".rs") || n.is_empty() || !n.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    if scrub_paths(place) == place {
+        return (!place.contains(' ')).then(|| place.to_string());
+    }
+    let place = place.replace('\\', "/");
+    let tail = place
+        .split_once("/registry/src/")
+        .and_then(|(_, t)| t.split_once('/'))
+        .or_else(|| place.split_once("/git/checkouts/"))
+        .or_else(|| place.rsplit_once('/'))
+        .map_or(place.as_str(), |(_, t)| t);
+    Some(format!("<path>/{tail}"))
+}
+
+pub fn is_code_line(line: &str) -> bool {
+    code_place(line).is_some()
+}
+
+/// A crash's text for the report that goes on its own: `clean` over everything but the line of our
+/// code, which is what the crash is recognised by.
+pub fn clean_text(text: &str, clean: &dyn Fn(&str) -> String) -> String {
+    let line = |l: &str| code_place(l).map_or_else(|| clean(l), |p| format!("  at {p}"));
+    text.lines().map(line).collect::<Vec<_>>().join("\n")
+}
+
+/// The stack's `module+0xoffset` frames with a module's folder cut off, should one ever get in.
+pub fn clean_frames(frames: &str) -> String {
+    let mut out: Vec<String> = Vec::new();
+    let mut frame = String::new();
+    // a folder's name can hold spaces, so a frame ends at its offset and not at a space
+    for part in frames.split(' ') {
+        frame.push_str(part);
+        if part.rsplit_once("+0x").is_some_and(|(_, n)| n.bytes().all(|b| b.is_ascii_hexdigit())) {
+            out.push(module_file_name(&std::mem::take(&mut frame)).to_string());
+        } else {
+            frame.push(' ');
+        }
+    }
+    if !frame.trim().is_empty() {
+        out.push(module_file_name(frame.trim()).to_string());
+    }
+    out.join(" ")
 }
 
 fn path(dir: &Path) -> PathBuf {
@@ -514,6 +615,52 @@ mod tests {
         let out = scrub(&text, Some(home));
         assert!(!out.to_lowercase().contains(&home.to_lowercase()), "{out}");
         assert_eq!(scrub("no paths here", Some(home)), "no paths here");
+    }
+
+    #[test]
+    fn the_home_folder_goes_in_every_spelling() {
+        let home = r"C:\Users\Миша";
+        for text in [
+            r"C:\Users\Миша\a",
+            "C:/Users/Миша/a",
+            r"c:\\users\\МИША\\a",
+            r"\\?\C:\Users\Миша\a",
+            r"C:\Users\CD06~1\a",
+            "C:/USERS/CD06~1.PET/a",
+        ] {
+            // a letter whose lower case is longer once sent the whole text past the search
+            let out = scrub(&format!("İ open {text}: denied"), Some(home));
+            assert!(out.contains(HOME_MARK) && out.ends_with("a: denied"), "{text} -> {out}");
+            for gone in ["users", "миша", "cd06", ".pet"] {
+                assert!(!out.to_lowercase().contains(gone), "{gone} stayed: {text} -> {out}");
+            }
+        }
+        for kept in [r"C:\Users\Public\a", r"D:\Games\PROGRA~1\a", r"C:\Users\Public\b~1"] {
+            assert_eq!(scrub(kept, Some(home)), kept);
+        }
+    }
+
+    #[test]
+    fn a_marked_home_is_a_path_like_any_other() {
+        let out = scrub_paths(&format!("cannot open {HOME_MARK}/Documents/My Secret/x.vpk: denied"));
+        assert_eq!(out, "cannot open <path>: denied");
+    }
+
+    #[test]
+    fn a_crash_keeps_its_line_of_code_and_no_folder() {
+        for (from, to) in [
+            ("  at crates/mm-core/src/x.rs:3", "  at crates/mm-core/src/x.rs:3"),
+            ("  at /rustc/abc/library/core/src/option.rs:7", "  at /rustc/abc/library/core/src/option.rs:7"),
+            (
+                r"  at C:\Users\runneradmin\.cargo\registry\src\index.crates.io-1\gpui-0.2.2\src\app.rs:9",
+                "  at <path>/gpui-0.2.2/src/app.rs:9",
+            ),
+            (r"  at D:\Misha Games\src\x.rs:4", "  at <path>/x.rs:4"),
+            (r"  at D:\Misha Games\x.js:4", "  at <path>"),
+        ] {
+            assert_eq!(clean_text(&format!("boom D:\\Secret\\a\n{from}"), &scrub_paths), format!("boom <path>\n{to}"));
+        }
+        assert_eq!(clean_frames(r"app.exe+0x10 D:\Misha Games\a b.dll+0x2f ?+0x0"), "app.exe+0x10 a b.dll+0x2f ?+0x0");
     }
 
     #[test]
