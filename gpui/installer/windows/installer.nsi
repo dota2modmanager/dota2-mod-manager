@@ -893,6 +893,8 @@ Section "Uninstall"
       ${If} $0 == "${PROG_ID}"
         DeleteRegValue HKCU "Software\Classes\.d2mm" ""
       ${EndIf}
+      ; the 4.x installer kept what the type was before it under this name
+      DeleteRegValue HKCU "Software\Classes\.d2mm" "${PROG_ID}_backup"
       DeleteRegKey /ifempty HKCU "Software\Classes\.d2mm"
     ${EndIf}
     ReadRegStr $0 HKCU "Software\Classes\d2mm\shell\open\command" ""

@@ -124,7 +124,11 @@ function Uninstall([string]$dir) {
     Check (-not (Test-Path -LiteralPath (Join-Path $dir $name))) "no $name"
   }
   foreach ($link in $desktopLink, $menuLink) { Check (-not (Test-Path -LiteralPath $link)) "no $link" }
-  foreach ($key in 'd2mm', '.d2mm', "$product preset") { Check (-not (Test-Path -LiteralPath "$classes\$key")) "no $key in the registry" }
+  foreach ($key in 'd2mm', '.d2mm', "$product preset") {
+    # what kept the key, for the log
+    if (Test-Path -LiteralPath "$classes\$key") { Get-Item -LiteralPath "$classes\$key" | Format-List | Out-String | Write-Host }
+    Check (-not (Test-Path -LiteralPath "$classes\$key")) "no $key in the registry"
+  }
   Check ($null -eq (Read-Value 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' $product)) 'no sign-in line'
   Test-Data
 }
@@ -190,7 +194,8 @@ switch ($PSCmdlet.ParameterSetName) {
     Check (Test-Path -LiteralPath (Join-Path $usual "Uninstall $product.exe")) 'with its uninstaller'
     Check (-not (Test-Path -LiteralPath (Join-Path $usual 'uninstall.exe'))) 'and without ours'
     Test-OneEntry ''
-    Check ((Read-Value "$list\$guid" 'DisplayVersion') -ne $Version) 'the list names the old version'
+    # by the uninstaller and not by the version: until the next release both are the same one
+    Check ("$(Read-Value "$list\$guid" 'UninstallString')" -like "*Uninstall $product.exe*") 'the list holds the old version'
     foreach ($link in $desktopLink, $menuLink) { Check (Test-Path -LiteralPath $link) "shortcut $link" }
     Test-Data
   }
