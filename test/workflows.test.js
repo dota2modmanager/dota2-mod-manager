@@ -316,7 +316,8 @@ test('every file a release must carry is put on the draft by some job', () => {
   const kept = [...text.matchAll(/^ {12}dist\/(\S.*)$/gm)].flatMap((m) => (m[1].includes('matrix.arch') ? ['arm64', 'x64'] : ['']).map((a) => m[1].replace('${{ matrix.arch }}', a)));
   assert.deepEqual([...kept].sort(), [...list('FILES')].sort());
   assert.deepEqual(list('SIGNED').filter((n) => !kept.includes(n)), []);
-  const missing = REQUIRED_ASSETS.filter((n) => !new RegExp(`(^|[\\s/])${n.replace(/\./g, '\\.')}(?=\\s|$)`, 'm').test(uploads));
+  const words = new Set(uploads.split(/[\s/]+/));
+  const missing = REQUIRED_ASSETS.filter((n) => !words.has(n));
   assert.deepEqual(missing, [], `no step uploads: ${missing.join(', ')}`);
 });
 

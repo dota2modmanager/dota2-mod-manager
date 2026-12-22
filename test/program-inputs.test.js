@@ -46,7 +46,7 @@ function taken(rel, text) {
   const lineOf = (at) => `${rel}:${text.slice(0, at).split('\n').length}`;
   const code = text.replace(/^\s*\/\/.*$/gm, (line) => ' '.repeat(line.length));
   const firstTests = code.search(/#\[cfg\(test\)\]\s*(pub(\([a-z]+\))? )?mod \w+ \{/);
-  const inTests = (at) => /(^|\/)tests\/|_tests\.rs$/.test(rel) || (firstTests >= 0 && at > firstTests);
+  const inTests = (at) => rel.split('/').includes('tests') || rel.endsWith('_tests.rs') || (firstTests >= 0 && at > firstTests);
   const add = (list, at) => {
     if (!list.length) unread.push(`${lineOf(at)} takes in something that is not in the repository`);
     for (const file of list) found.push({ file, by: lineOf(at), tests: inTests(at) });
