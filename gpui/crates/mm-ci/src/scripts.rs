@@ -4,6 +4,7 @@
 
 use std::path::Path;
 
+use mm_core::item_builder_assets::AssetCopy;
 use mm_core::vpk::{self, entry_at, Entry, Index};
 use mm_core::{
     data, file_tx, gamelang, installer, item_builder_slots, item_effect_patch, net_fetch, patcher, patcher_gameinfo, schema,
@@ -68,8 +69,11 @@ fn builder_files(table: &[u8], names: &[&str], effects: &[Vec<String>], want: &m
                     want.add(r);
                 }
                 for c in &built.assets.asset_copies {
-                    want.compiled(&c.from);
-                    want.compiled(&c.to);
+                    // a hero's own model has no paths here: it is found in the hero's script
+                    if let AssetCopy::Unit { from, to, .. } | AssetCopy::Path { from, to, .. } = c {
+                        want.compiled(from);
+                        want.compiled(to);
+                    }
                 }
             }
         }
@@ -186,14 +190,9 @@ pub fn strip_patch(file: &Path) -> Result<Value, String> {
     Ok(json!({ "stripped": after != before }))
 }
 
-/// game-path <dir>: whether the app takes this folder for the game's.
-pub fn game_path(dir: &Path) -> Value {
-    json!({ "valid": installer::validate_game_path(dir) })
-}
-
 /// catalog <user data>: the catalog as the app has it, brought down now.
 pub fn catalog(user_data: &Path) -> Result<Value, String> {
-    let catalog = Catalog::new(user_data, None, None, net_fetch::now_ms);
+    let catalog = Catalog::new(user_data, None, None, Box::new(net_fetch::now_ms));
     let all = catalog.load(&net_fetch::Net::new(net_fetch::now_ms), true)?;
     Ok(json!({ "source": RAW_BASE, "mods": all["mods"]["modsData"] }))
 }
@@ -224,5 +223,13 @@ pub fn patch_state(game: &Path, heal: Option<&Path>) -> Result<Value, String> {
         patcher::apply(game, patcher::FOLDER, backups)?;
         st = patcher::state(game, Some(patcher::FOLDER))?;
     }
-    Ok(json!({ "folder": patcher::FOLDER, "patched": st.patched, "signed": st.signed, "signable": st.signable, "outdated": st.outdated }))
+    let signatures = patcher::paths(game).signatures.display().to_string();
+    Ok(json!({ "folder": patcher::FOLDER, "patched": st.patched, "signed": st.signed, "signable": st.signable,
+        "outdated": st.outdated, "signatures": signatures }))
+}
+
+/// patch-apply <game> <backups>: the app's search path put into the game, as with safe mode off.
+pub fn patch_apply(game: &Path, backups: &Path) -> Result<Value, String> {
+    patcher::apply(game, patcher::FOLDER, backups)?;
+    patch_state(game, None)
 }

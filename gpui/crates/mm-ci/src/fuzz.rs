@@ -79,7 +79,7 @@ const VPK_CALLS: [Call; 3] = [
     ("list_entries", |b| drop(vpk::list_entries(b))),
 ];
 const ZIP_CALLS: [Call; 1] = [("open_zip", |b| {
-    if let Ok(mut zip) = OpenedZip::open(Source::Bytes(b), Some("fuzz.zip"), None) {
+    if let Ok(mut zip) = OpenedZip::open(Source::Bytes(b.to_vec()), Some("fuzz.zip"), None) {
         for f in zip.files.clone() {
             let _ = zip.read(&f);
         }

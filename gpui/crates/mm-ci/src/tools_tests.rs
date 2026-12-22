@@ -137,3 +137,18 @@ fn a_base_model_is_told_by_its_materials() {
     assert_eq!(bases::kind_of(&s(&["a"]), &s(&["a", "b"])), "stock");
     assert_eq!(bases::kind_of(&s(&["a", "c"]), &s(&["a", "b"])), "own");
 }
+
+#[test]
+fn a_gem_is_asked_for_by_its_name_and_a_wrong_one_lists_the_games() {
+    let dir = temp("gem");
+    let table = "\"items_game\"\n{\n\t\"colors\"\n\t{\n\t\t\"unusual_rubiline\"\n\t\t{\n\t\t\t\"color_name\"\t\t\"UnusualRubiline\"\n\t\t\t\"hex_color\"\t\t\"#D11FA1\"\n\t\t}\n\t}\n}\n";
+    put(dir.0.join("dota/pak01_dir.vpk"), pak(&[("scripts/items/items_game.txt", table)]));
+    let args = ["--gem", "Midas Gold", "--game", dir.0.to_str().unwrap()].map(String::from);
+    let e = crate::tools::recolor(&args, &mut Vec::new()).unwrap_err();
+    assert!(e.contains("no gem \"Midas Gold\"; the game has: Rubiline"), "{e}");
+    // the gem is found, and printed, before the build finds this game has nothing to recolour
+    let args = ["--gem", "rubiline", "--out", dir.0.join("out.vpk").to_str().unwrap(), "--game", dir.0.to_str().unwrap()].map(String::from);
+    let mut said = Vec::new();
+    let _ = crate::tools::recolor(&args, &mut said);
+    assert!(String::from_utf8_lossy(&said).starts_with("Rubiline: #d11fa1"));
+}

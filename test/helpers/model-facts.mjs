@@ -1,5 +1,5 @@
 /**
- * What a compiled model says about itself, for the pick audit (tools/pick-audit.mjs): the name it
+ * What a compiled model says about itself, for the tests of the pick audit: the name it
  * was compiled under, the files it names, its body groups and the choice of each it shows by
  * default, its material sets, and the materials its own meshes draw with.
  *

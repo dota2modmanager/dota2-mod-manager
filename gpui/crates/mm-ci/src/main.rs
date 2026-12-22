@@ -54,7 +54,7 @@ for tools/, answers in JSON:
   hero-names         stdin: one hero folder id a line; {id: {canon, name, key}}
   toolchain-pins     the pinned tools and their names in the bucket
   config check       stdin: {cmp, normalize, idHash, verify}; answers each, and the constants
-  game-path <dir>, strip-patch <file>, patch-state <game> [<backups>], catalog <user data>,
+  strip-patch <file>, patch-state <game> [<backups>], patch-apply <game> <backups>, catalog <user data>,
   sandbox-pak <game> <out>, sandbox-item <pak01> <game> <name>...,
   bench-install <vpk> <game> <language>";
 
@@ -94,10 +94,10 @@ fn run(args: &[String], input: &mut dyn BufRead, out: Out) -> Result<(), String>
         ["hero-names"] => commands::hero_names(&text(input)?),
         ["toolchain-pins"] => commands::toolchain_pins(),
         ["config", "check"] => commands::config_check(&request(input)?)?,
-        ["game-path", dir] => scripts::game_path(Path::new(dir)),
         ["strip-patch", file] => scripts::strip_patch(Path::new(file))?,
         ["patch-state", game] => scripts::patch_state(Path::new(game), None)?,
         ["patch-state", game, backups] => scripts::patch_state(Path::new(game), Some(Path::new(backups)))?,
+        ["patch-apply", game, backups] => scripts::patch_apply(Path::new(game), Path::new(backups))?,
         ["catalog", user_data] => scripts::catalog(Path::new(user_data))?,
         ["sandbox-pak", game, file] => scripts::sandbox_pak(Path::new(game), Path::new(file))?,
         ["sandbox-item", pak, game, names @ ..] if !names.is_empty() => {

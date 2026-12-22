@@ -7,12 +7,13 @@
 //! whose meshes, morphs, physics and the rest stay. Built for the Necrophos "Scream" set, where
 //! each of the repairs below was a hero standing in its bind pose or turning its head backwards.
 
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use mm_core::kv3::{self, Block, Kv3Error, Node, Value};
 use mm_core::{js, resource};
-use serde_json::{json, Value as Json};
+use serde_json::json;
 
 use super::parts::Opts;
 use crate::game::{pak01, read_file, read_game, write_file, RUN};
@@ -305,7 +306,7 @@ fn restore_poses(valve: &Block, ours: &mut Block, from_valve: &dyn Fn(&str) -> b
                 };
                 for r in list.iter_mut() {
                     let from = number(valve, r)?;
-                    if !moved.contains_key(&from) {
+                    if let Entry::Vacant(place) = moved.entry(from) {
                         let segment = usize::try_from(from).ok().and_then(|i| valve_segments.get(i));
                         let mut segment = valve.detached(segment.ok_or_else(|| format!("no segment #{from} in Valve's model"))?);
                         unique += 1;
@@ -314,7 +315,7 @@ fn restore_poses(valve: &Block, ours: &mut Block, from_valve: &dyn Fn(&str) -> b
                         }
                         let ours = items_mut(root, "m_segmentArray")?;
                         ours.push(segment);
-                        moved.insert(from, ours.len() as i64 - 1);
+                        place.insert(ours.len() as i64 - 1);
                     }
                     let to = moved[&from];
                     if !set_raw(r, to) {

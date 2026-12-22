@@ -776,7 +776,7 @@ mod tests {
     #[test]
     fn a_file_the_release_tool_wrote_reads_back_here() {
         // written by tools/release/uploader-token.mjs; test/uploader-token.test.ts reads it with the tool's key
-        let raw = include_bytes!("../../../../../test/fixtures/uploader-token.bin");
+        let raw = include_bytes!("../../tests/fixtures/uploader-token.bin");
         assert_eq!(decode_embedded_token(raw).as_deref(), Some("d2pfx_test_0123456789abcdef"));
 
         let root = std::env::temp_dir().join(format!("mm-upload-token-{}", uuid::Uuid::new_v4().simple()));

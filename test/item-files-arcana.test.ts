@@ -14,7 +14,7 @@ import { itemFilesSteps } from '../src/item-files.ts';
 import { arcanaChoices } from '../src/item-files-arcana.ts';
 import { drain } from '../src/steps.ts';
 import { encodeKv3, resource, rerl, type V } from './helpers/kv3-build.ts';
-import { modelFacts, shownChoice } from '../tools/pick-audit/model-facts.mjs';
+import { modelFacts, shownChoice } from './helpers/model-facts.mjs';
 
 const ES = 'models/heroes/earthshaker';
 // a mask of 1 as the game's refit holds it, its type alone with no bytes

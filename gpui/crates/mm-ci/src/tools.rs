@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use mm_core::vpk::Index;
-use mm_core::{arcana, data, gem_colors, item_visuals, js, mod_doctor, recolor, schema, tower_looks, tree_sets};
+use mm_core::{data, gem_colors, item_visuals, js, mod_doctor, recolor, schema, tower_looks, tree_sets};
 
 use crate::game::{items_game, pak01, pak01_of, resolve, write_file, RUN};
 use crate::modkit::parts::{parse_args, parse_color};
@@ -130,7 +130,7 @@ pub fn recolor(args: &[String], out: Out) -> Result<u8, String> {
     let mark = if as_mod { "-mod" } else { "" };
     let file = resolve(opts.text("out").unwrap_or(&format!("{set}{mark}-{hex}_dir.vpk")));
     let (vpk, files, changed, skipped, failed) = if as_mod {
-        let r = arcana::build_arcana(&index, set, target, &|_| false, &[])?;
+        let r = mm_core::build_arcana(&index, set, target, &|_| false, &[])?;
         (r.vpk, r.files, r.changed, 0, r.failed)
     } else {
         let (vpk, r) = recolor::build_recolor(&index, set, target, |_| false)?;

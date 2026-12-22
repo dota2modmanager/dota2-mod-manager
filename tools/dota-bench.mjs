@@ -51,6 +51,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { mmCi } from './lib/mm-ci.mjs';
 import { attackVerdict, readDiffs } from './dota-bench/verdict.mjs';
 import { placeSchema } from './dota-bench/schema.mjs';
 import { hear } from './dota-bench/hear.mjs';
@@ -141,17 +142,7 @@ async function until(test, ms, what) {
 }
 
 /** The mod into a free slot of the language folder, through the app's installer; its file. */
-async function install(vpk, game, lang) {
-  const { Installer } = await import('../src/installer.ts');
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'd2mm-bench-'));
-  const inst = new Installer({ userDataDir: scratch, getGamePath: () => game, getLangSuffix: () => lang, onProgress: () => {} });
-  inst.ensureLangFolder();
-  const pak = inst.allocatePak(inst.usedPakNames(), true);
-  const to = path.join(inst.langFolder(), pak);
-  inst.writeInto(fs.readFileSync(vpk), to);
-  fs.rmSync(scratch, { recursive: true, force: true });
-  return to;
-}
+const install = (vpk, game, lang) => mmCi(['bench-install', vpk, game, lang]).file;
 
 async function main() {
   const hero = arg('--hero', 'terrorblade');
@@ -179,7 +170,7 @@ async function main() {
   const log = path.join(game, 'dota', 'console.log');
   // a failed spawn is an 'error' event the finally below never sees, so it left the mod installed
   if (!fs.existsSync(STEAM)) throw new Error(`bench: no Steam at ${STEAM}; set STEAM to steam.exe`);
-  const placed = vpk ? await install(path.resolve(vpk), game, settings.langSuffix || 'russian') : null;
+  const placed = vpk ? install(path.resolve(vpk), game, settings.langSuffix || 'russian') : null;
   if (placed) console.log(`bench: mod in ${placed}`);
   const table = arg('--schema');
   let unplace = null;

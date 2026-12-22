@@ -26,6 +26,7 @@ seo-state.json
 
 # The catalog download counter's token, written into a release build by tools/stats-token.mjs
 # from a repository secret. A copy in git would hand it to every scraper.
+build/stats/
 src/download-stats.token
 src/uploader-token.bin
 
@@ -37,7 +38,7 @@ catalog-key.pem
 credentials-status.json
 # screenshots, window results and the app log of tools/e2e.mjs
 e2e-output/
-# inputs tools/fuzz-parsers.mjs kept because a parser mishandled them; the seed reproduces them
+# inputs mm-ci fuzz kept because a parser mishandled them; the seed reproduces them
 fuzz-output/
 
 # The window page Vite builds (npm run build:ui); main.js loads it from here.

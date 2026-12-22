@@ -33,7 +33,7 @@ use mm_core::item_builder_assets::{compiled_asset_path, hero_model_path};
 use mm_core::item_builder_refits::{pick_models, refits_of};
 use mm_core::schema_build::{Built, TableBuild};
 use mm_core::vpk::{self, Entry, Index};
-use mm_core::{data, item_builder, item_builder_slots, item_builder_styles, item_files, item_skin, js, kv, schema};
+use mm_core::{data, item_builder_slots, item_builder_styles, item_files, item_skin, js, kv, schema};
 use serde_json::Value;
 use sha1::{Digest, Sha1};
 
@@ -46,6 +46,8 @@ mod checks;
 mod facts;
 mod picks;
 mod report;
+#[cfg(test)]
+mod tests;
 
 use checks::{judge_arcana_group, judge_own_path, judge_skin, unresolved, OwnPath};
 use facts::{model_facts, ModelFacts};
@@ -144,7 +146,7 @@ struct Wears {
 
 fn wears(text: &[u8], pick: &Pick) -> Result<Option<Wears>, kv::KvError> {
     let Some((start, _)) = schema::find_item(text, &pick.item, None)? else { return Ok(None) };
-    let visuals = item_builder::item_visuals(text, start)?.unwrap_or_else(|| b"\"visuals\"\r\n{\r\n}".to_vec());
+    let visuals = mm_core::item_visuals(text, start)?.unwrap_or_else(|| b"\"visuals\"\r\n{\r\n}".to_vec());
     let (styled, model, _) = item_builder_styles::with_style(&visuals, pick.style)?;
     let own = || -> Result<String, kv::KvError> {
         let fields = schema::item_fields(text, start)?;
