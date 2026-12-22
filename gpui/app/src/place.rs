@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 
 use mm_core::app_files::Built;
 use mm_core::portable_update;
+use mm_core::update_install::built_by_cargo;
 
 /// The build's own files (build.rs), handed to mm-core before the owner starts.
 static BUILT: &[Built] = include!(concat!(env!("OUT_DIR"), "/built_files.rs"));
@@ -48,12 +49,6 @@ fn is_dev(exe: &Path) -> bool {
     cfg!(debug_assertions) || built_by_cargo(exe)
 }
 
-/// Lying where cargo left it: under a `target` folder, or beside the dependency list (`mm-gpui.d`)
-/// cargo writes next to a program, for a target folder named otherwise (CARGO_TARGET_DIR).
-pub fn built_by_cargo(exe: &Path) -> bool {
-    exe.components().any(|c| c.as_os_str() == "target") || exe.with_extension("d").is_file()
-}
-
 /// The folder the build's own files are read from when they are not built in: a checkout's root,
 /// or the program's own folder (a bundle's Resources on macOS).
 pub fn app_root() -> PathBuf {
@@ -83,8 +78,11 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let exe = dir.join("mm-gpui.exe");
         assert!(!built_by_cargo(&exe));
-        std::fs::write(dir.join("mm-gpui.d"), "").unwrap();
-        assert!(built_by_cargo(&exe), "a target folder of another name");
+        for left in ["mm-gpui.d", ".cargo-lock"] {
+            std::fs::write(dir.join(left), "").unwrap();
+            assert!(built_by_cargo(&exe), "a target folder of another name: {left}");
+            std::fs::remove_file(dir.join(left)).unwrap();
+        }
         assert!(built_by_cargo(Path::new("/src/gpui/target/release/mm-gpui")));
         let _ = std::fs::remove_dir_all(&dir);
     }
