@@ -245,10 +245,13 @@ test('AppRun ends at once for an update made on quit, and otherwise hands its ar
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.mkdirSync(path.join(dir, 'usr', 'bin'), { recursive: true });
   fs.mkdirSync(path.join(dir, 'usr', 'lib', 'libb.so.1'), { recursive: true });
-  fs.writeFileSync(path.join(dir, 'AppRun'), APP_RUN, { mode: 0o755 });
-  // stands in for the program and for the loader's answer about it
+  // The program here is a script, and on Linux the loader's own variable would stop the `sh` that runs
+  // it before its first line. Under another name it reaches the script, which answers for the loader.
+  const asked = 'LD_TRACE_LOADED_OBJECTS=1 "$program"';
+  assert.ok(APP_RUN.includes(asked));
+  fs.writeFileSync(path.join(dir, 'AppRun'), APP_RUN.replace(asked, 'TRACED=1 "$program"'), { mode: 0o755 });
   fs.writeFileSync(path.join(dir, 'usr', 'bin', 'dota2-mod-manager'), `#!/bin/sh
-if [ -n "$LD_TRACE_LOADED_OBJECTS" ]; then
+if [ -n "$TRACED" ]; then
   printf '\\tlibc.so.6 => /lib/libc.so.6 (0x0)\\n\\tliba.so.1 => not found\\n'
   case "$LD_LIBRARY_PATH" in *libb*) ;; *) printf '\\tlibb.so.1 => not found\\n' ;; esac
   exit 0
