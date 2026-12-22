@@ -38,7 +38,11 @@ pub(crate) use app::{
     app_info, app_log, diagnostics, discord_auth, discord_presence, disk_space, folder_size, mod_doctor, notice_text,
     presence_status, settings, settings_view, support_prompt, telemetry, ui_lang, usage_stats,
 };
-pub use app::{cli, crash_log, host_env, i18n, main_window, media_plugins, portable_update, tray, updater, write_jail};
+pub(crate) use app::{update_feed, update_http};
+pub use app::{
+    cli, crash_log, host_env, i18n, main_window, media_plugins, portable_update, tray, update_fetch, update_install,
+    updater, write_jail,
+};
 pub use arcana::build_arcana;
 pub use arcana::game_base;
 pub(crate) use arcana::{
