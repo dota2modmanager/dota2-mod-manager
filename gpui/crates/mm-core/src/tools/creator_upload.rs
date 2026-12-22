@@ -419,7 +419,7 @@ pub fn decode_embedded_token(raw: &[u8]) -> Option<String> {
 /// tools/release/uploader-token.mjs from the repository secret. A source checkout has none, so sending
 /// is unavailable there; a fork's build has none either.
 pub fn embedded_upload_token(app_root: &Path) -> Option<String> {
-    let raw = std::fs::read(app_root.join("build").join("stats").join("uploader-token.bin")).ok()?;
+    let raw = crate::app_files::read(app_root, "build/stats/uploader-token.bin")?;
     decode_embedded_token(&raw)
 }
 
