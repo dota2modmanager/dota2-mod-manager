@@ -177,9 +177,9 @@ like the hero. Cloth: specular 4 / 0.2, rim 0.3. A glowing blade: `F_MASKS_1` wi
 ## 7. Compile and pack
 
 ```
-npm run modkit -- compile <addon>
-npm run modkit -- pack "<install>/game/dota_addons/<addon>" --out work/<mod>.vpk
-npm run doctor -- work/<mod>.vpk
+mm-ci modkit compile <addon>
+mm-ci modkit pack "<install>/game/dota_addons/<addon>" --out work/<mod>.vpk
+mm-ci doctor work/<mod>.vpk
 ```
 
 Then render it the way the game draws it before the game ([testing.md](testing.md)).

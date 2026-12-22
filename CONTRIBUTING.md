@@ -199,9 +199,10 @@ fits neither would report noise instead of mistakes.
 ## Fuzzing the parsers
 
 ```bash
-npm run fuzz
-npm run fuzz -- --target zip
-npm run fuzz -- --seed 20260916 --iterations 500000
+cd gpui
+cargo run --release -p mm-ci -- fuzz
+cargo run --release -p mm-ci -- fuzz --target zip
+cargo run --release -p mm-ci -- fuzz --seed 20260916 --iterations 500000
 ```
 
 A mod's VPK index is written by whoever made the mod, and the app reads it on every start. The

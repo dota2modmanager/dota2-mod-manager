@@ -101,7 +101,7 @@ have become TypeScript themselves (below), and the count of what is left, per fi
 `.github/typecheck-baseline.json`, is zero; `tools/typecheck.mjs` refuses a run where it grows.
 
 `fast-check` was added on 2026-09-20, and it replaces something written here rather than adding a
-habit. The parsers were already fuzzed with generators of our own (`tools/fuzz-parsers.mjs`,
+habit. The parsers were already fuzzed with generators of our own (`mm-ci fuzz`,
 `test/safe-zip-fuzz.test.js`), and those have one flaw that cannot be written around cheaply: when
 they find something they hand over the four kilobytes of rubbish that broke it instead of the two
 bytes that mattered. fast-check shrinks a failure to the smallest input that still fails, which is
@@ -394,7 +394,7 @@ to vouch for; J0nathan550 compiles them and holds this one. Pinning a commit in 
 other way, and was turned down because every fix would then wait for a release.
 
 *Check:* `BASES_PUBLIC_KEY` in `src/arcana-base-store.ts`, `test/arcana-base-store.test.ts`, and
-`tools/arcana-bases-manifest.mjs`, which writes and signs the manifest in one step and refuses a
+`mm-ci arcana-bases-manifest`, which writes and signs the manifest in one step and refuses a
 key that is not the pinned one's pair.
 
 ### Anonymous usage statistics, on by default, with the switch and the JSON in plain sight
