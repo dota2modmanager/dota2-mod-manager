@@ -821,7 +821,17 @@ impl Shell {
             .children(filter)
             .when(shuffles, |d| {
                 // "Shuffle all" means the whole category, whatever the search leaves
-                d.child(div().flex_1()).children(self.shuffle_all_button(&group, every, true, cx)).child(self.shuffle_switch(&group, hint, true, cx))
+                // the two go to the next line together in a narrow window
+                d.child(
+                    div()
+                        .ml_auto()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
+                        .children(self.shuffle_all_button(&group, every, true, cx))
+                        .child(self.shuffle_switch(&group, hint, true, cx)),
+                )
             });
         div()
             .flex_1()
