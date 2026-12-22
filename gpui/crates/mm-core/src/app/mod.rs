@@ -18,6 +18,7 @@ pub mod mod_doctor;
 pub mod notice_text;
 pub mod portable_update;
 pub mod presence_status;
+pub mod report_privacy;
 pub mod settings;
 pub mod settings_view;
 pub mod support_prompt;
