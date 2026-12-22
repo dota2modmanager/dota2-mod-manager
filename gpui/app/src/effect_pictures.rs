@@ -9,7 +9,7 @@ use gpui::{Image, ImageFormat};
 
 macro_rules! pictures {
     ($($id:literal),+ $(,)?) => {
-        [$(($id, include_bytes!(concat!("../../../renderer/public/assets/effects/", $id, ".webp")).as_slice())),+]
+        [$(($id, include_bytes!(concat!("../assets/effects/", $id, ".webp")).as_slice())),+]
     };
 }
 
