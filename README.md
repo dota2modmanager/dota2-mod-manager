@@ -307,7 +307,7 @@ is loading a tracker, and nothing has to be committed for the picture to move.
 |---|---|
 | [Tests](.github/workflows/test.yml) | On every pull request and in the merge queue: eslint and the script and document tests with Node, on Linux and on Windows. The version and both changelogs agree, and `DECISIONS.md` still matches the repository |
 | [Rust](.github/workflows/rust.yml) | The program's own tests on Linux and Windows, and clippy: on a pull request that changes something they read, and with the Macs every night and in every release |
-| [CodeQL](.github/workflows/codeql.yml) | Security and quality analysis of the scripts and the site on every change, and of [the program's Rust](.github/workflows/codeql-rust.yml) every night |
+| [CodeQL](.github/workflows/codeql.yml) | Security and quality analysis of the program's Rust, the scripts and the site on every change |
 | [GPUI](.github/workflows/gpui.yml) | Builds the program and packs it for Windows and Linux, or takes the one `main` built when nothing in it changed. Starts the AppImage against the sandbox, photographs the first window and reads its log for a crash. On both systems installs a mod, switches it off and on and removes it by clicking in the window, checking the game folder on disk after each launch, offline, with a fixture catalog. Installing over older versions and the Linux packages run every night, and on a pull request that touches them |
 | [Main cache](.github/workflows/main-cache.yml) | Checks nothing: keeps the program `main` builds, for the pull requests after it |
 | [macOS](.github/workflows/macos.yml) | The same for both Macs, every night and on a pull request that changes how the Mac build is packed |

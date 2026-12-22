@@ -190,7 +190,7 @@ Shorthand used below: **repo** is `https://github.com/dota2modmanager/dota2-mod-
 | `static_analysis` | Met: CodeQL for Rust and JavaScript, plus clippy and ESLint | repo .github/workflows/codeql.yml |
 | `static_analysis_common_vulnerabilities` | Met: CodeQL's security queries for Rust, JavaScript and TypeScript | repo security code scanning |
 | `static_analysis_fixed` | Met | repo security code scanning |
-| `static_analysis_often` | Met: the scripts and the site on every pull request and every push to main, the program every night | repo .github/workflows/codeql.yml |
+| `static_analysis_often` | Met: the program, the scripts and the site on every pull request and every push to main | repo .github/workflows/codeql.yml |
 | `dynamic_analysis` | Met | repo .github/workflows/gpui.yml |
 | `dynamic_analysis_unsafe` | N/A: the project's own code is Rust and JavaScript; no C or C++ is written here | repo |
 | `dynamic_analysis_enable_assertions` | Met with a note | repo test/ |

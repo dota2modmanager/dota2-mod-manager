@@ -771,7 +771,10 @@ test('every workflow is YAML GitHub can read', () => {
 });
 
 test('the program is analysed as well, and its crates are kept up to date without a new range', () => {
-  const rust = jobOf('codeql-rust.yml', 'analyze-rust');
+  /* In codeql.yml, so on every pull request: the code scanning rule holds one that lacks an analysis
+     main has. #1221 moved this one to the night and could not enter the merge queue. */
+  const rust = jobOf('codeql.yml', 'analyze-rust');
+  assert.doesNotMatch(rust, /\n {4}if:/, 'a pull request without it cannot merge');
   assert.match(rust, /languages: rust\n\s+build-mode: none\n/);
   assert.match(rust, /security-events: write/);
   const cargo = fs.readFileSync(path.join(ROOT, '.github', 'dependabot.yml'), 'utf8').replace(/\r\n/g, '\n')
