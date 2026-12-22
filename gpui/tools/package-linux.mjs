@@ -193,16 +193,23 @@ export function packageFiles(exe, kind) {
  * 5.x registered it with update-alternatives, and its removal script takes it down whatever is being
  * done: on Debian before our script runs, with rpm after our %post, so only %posttrans is late
  * enough. The registration is dropped here as well, for a copy whose script failed. The menu and the
- * file types are refreshed by the distributions' own triggers. Electron's chrome-sandbox and its
+ * file types are read again here too, as 5.x did it: not every distribution does that by itself. Electron's chrome-sandbox and its
  * AppArmor profile have nothing to do here, and the 5.x script removes the profile.
  */
+const READ_AGAIN = `if command -v update-mime-database >/dev/null 2>&1; then
+  update-mime-database /usr/share/mime >/dev/null 2>&1 || true
+fi
+if command -v update-desktop-database >/dev/null 2>&1; then
+  update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
+fi
+`;
 const PUT_LINK = `if command -v update-alternatives >/dev/null 2>&1; then
   update-alternatives --remove ${APP_ID} '${PROGRAM}' >/dev/null 2>&1 || true
 fi
 ln -sfn '${PROGRAM}' ${LINK}
-`;
+${READ_AGAIN}`;
 const DROP_LINK = `if [ "$(readlink ${LINK})" = '${PROGRAM}' ]; then rm -f ${LINK}; fi
-`;
+${READ_AGAIN}`;
 
 /** The members of the .deb's control.tar. */
 export function debControl({ files, needs, version, pkg }) {
@@ -280,7 +287,7 @@ find '${FOLDER}' -mindepth 1 -type d -empty -delete 2>/dev/null || true
 ${PUT_LINK}
 %postun
 if [ "$1" = 0 ]; then
-  ${DROP_LINK.trim()}
+${DROP_LINK.trim()}
 fi
 `;
 }
