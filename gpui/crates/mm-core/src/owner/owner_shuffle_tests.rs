@@ -4,7 +4,7 @@
 //! the bar is up.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::*;
@@ -16,13 +16,17 @@ const COURIER: &str = "slot:courier";
 const AXE: &str = "item:axe:";
 const HERO: &str = "hero:item:axe:";
 
+/// What the window was told, and how many times it was told of a build's start or end.
 #[derive(Default)]
-struct Told(Mutex<Vec<String>>);
+struct Told(Mutex<Vec<String>>, AtomicUsize);
 impl Shell for Told {
     fn event(&self, channel: &str, args: Vec<Value>) {
         if channel == "shuffle:changed" {
             let what = args.first().and_then(Value::as_str).unwrap_or("looks");
             self.0.lock().unwrap().push(what.to_string());
+            if what == "refusal" {
+                self.1.fetch_add(1, Ordering::SeqCst);
+            }
         }
     }
     fn request(&self, _: &str, _: Vec<Value>) -> Result<Value, String> {
@@ -152,9 +156,8 @@ fn stand_with(more: Value) -> Stand {
         },
         told.clone(),
     );
-    o.settled();
     let s = Stand { o, told, running, game, root };
-    s.told();
+    s.quiet();
     s
 }
 
@@ -249,6 +252,18 @@ impl Stand {
     fn written(&self) {
         let out = self.call("schema:refresh", &[]);
         assert!(out["ok"] == json!(true) && out.get("error").is_none(), "{out}");
+        self.quiet();
+    }
+    /// No build runs, and the window has heard of the last one's end, which is told just after
+    /// whoever waited for it goes on. Each start has its end, so an odd count is one still to come.
+    fn quiet(&self) {
+        self.o.settled();
+        for _ in 0..500 {
+            if self.told.1.load(Ordering::SeqCst).is_multiple_of(2) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
         self.told();
     }
     /// `action` with its build held open; `during` happens while the bar is up; then its end.
@@ -504,13 +519,14 @@ fn reshuffle_rolls_everything_that_shuffles_in_one_build_and_answers_with_the_li
     s.list(COURIER, &["10", "11"]);
     s.list(WEATHER, &["20", "21"]);
     let before = s.builds();
-    s.told();
+    s.quiet();
     let r = s.call("shuffle:roll", &[]);
     let lists = json!({ COURIER: listed(&["10", "11"], true), WEATHER: listed(&["20", "21"], true) });
     assert_eq!(r, json!({ "ok": true, "rolled": 2, "groups": lists, "refusal": null }));
     assert_eq!((s.on("courier"), s.on("weather")), ("11".into(), "21".into()));
     assert_eq!(s.builds(), before + 1);
-    assert_eq!(s.told(), ["looks", "refusal", "refusal"], "the looks, the build starting, and its end");
+    // the looks, the build starting, and its end
+    wait_told(&s, &["looks", "refusal", "refusal"]);
     // one category's own button
     let r = s.call("shuffle:roll", &[json!(WEATHER)]);
     assert_eq!(r["rolled"], json!(1), "{r}");
@@ -567,7 +583,8 @@ fn what_refuses_reshuffle_is_said_in_every_language() {
 fn the_window_is_told_when_a_build_starts_and_ends_whoever_asked_for_it() {
     let s = stand();
     s.ending(Ends::Written, equip("weather", "20"), |s| {
-        assert_eq!(s.told(), ["refusal"], "it started");
+        // it started
+        wait_told(s, &["refusal"]);
         drop(s.o.refresh_schema_in_background());
         assert_eq!(s.told(), Vec::<String>::new(), "a second build behind the first is the same wait");
     });
@@ -862,7 +879,7 @@ fn a_reshuffle_not_written_puts_the_old_look_back_and_the_shuffle_stays_on() {
         assert_eq!(r["refusal"], Value::Null, "{how:?}");
         assert_eq!(s.library(), rows, "{how:?}");
         assert_eq!(s.group(WEATHER), listed(&["20", "21"], true), "{how:?}");
-        assert!(s.told().contains(&"lists".to_string()), "{how:?}: the window is told");
+        wait_for_lists(&s);
         // and it still shuffles at the next close
         close(&s.o);
         assert_eq!(s.on("weather"), "21", "{how:?}");
@@ -973,7 +990,7 @@ fn a_look_put_on_by_hand_switches_the_shuffle_off_and_a_cancel_switches_it_back_
         assert_eq!(s.group(WEATHER)["on"], json!(false), "off while it is on its way");
     });
     assert_eq!((s.on("weather"), s.group(WEATHER)), ("20".into(), listed(&["20", "21"], true)));
-    assert!(s.told().contains(&"lists".to_string()));
+    wait_for_lists(&s);
     // a build that fails keeps the look for the next one
     s.ending(Ends::Failed, equip("weather", "22"), |_| {});
     assert_eq!((s.on("weather"), s.group(WEATHER)), ("22".into(), listed(&["20", "21"], false)));
