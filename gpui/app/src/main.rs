@@ -6,6 +6,7 @@
 
 mod assets;
 mod backend;
+mod catalog_watch;
 mod chrome;
 mod command_line;
 mod crash;
@@ -70,6 +71,7 @@ use gpui_platform::application;
 use serde_json::{json, Value};
 
 use backend::{Backend, Event};
+use catalog_watch::How;
 use data::{CatalogData, Installed, SettingsView};
 use previews::{Previews, Slot};
 use text_input::TextInput;
@@ -505,6 +507,7 @@ impl Shell {
             me.search_input.update(cx, |input, cx| input.set_text(&q, cx));
         }
         me.load_catalog(false, cx);
+        me.watch_catalog(cx);
         me.load_settings(cx);
         me.start_themes(cx);
         me.offer_crash_report(cx);
@@ -673,6 +676,10 @@ impl Shell {
 
     pub fn load_catalog(&mut self, force: bool, cx: &mut Context<Self>) {
         self.status = Status::Loading;
+        self.fetch_catalog(force, How::Shown, cx);
+    }
+
+    pub fn fetch_catalog(&mut self, force: bool, how: How, cx: &mut Context<Self>) {
         let backend = self.backend.clone();
         cx.spawn(async move |this, cx| {
             let (r, packs) = cx
@@ -681,7 +688,12 @@ impl Shell {
                 .await;
             let _ = this.update(cx, |this, cx| {
                 match r {
+                    Ok(v) if how != How::Shown && !catalog_watch::came(&v) => log::info!("catalog:load: kept the old one, {}", v["stale"]),
                     Ok(v) => {
+                        if how == How::Told {
+                            this.toast(L!("Каталог обновлён"), chrome::ToastKind::Info, cx);
+                        }
+                        let old = !force && catalog_watch::is_old(&v, catalog_watch::now_ms());
                         this.catalog = data::parse_catalog(&v);
                         this.custom_packs = packs;
                         pages::custom_packs::apply(&mut this.catalog, &this.custom_packs);
@@ -711,9 +723,15 @@ impl Shell {
                         if let Some(link) = this.link_waiting.take() {
                             this.open_mod_link(link, cx);
                         }
+                        if old {
+                            this.fetch_catalog(true, How::Behind, cx);
+                        }
                     }
                     Err(e) => {
                         log::warn!("catalog:load: {e}");
+                        if how != How::Shown {
+                            return;
+                        }
                         this.status = Status::Failed(e);
                     }
                 }
