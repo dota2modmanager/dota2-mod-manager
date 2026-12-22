@@ -740,13 +740,14 @@ impl Shell {
         )
     }
 
-    pub fn statusbar(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub fn statusbar(&mut self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (dot, label) = match (&self.dota_path, self.dota_running) {
             (Some(_), true) => (warning(), L!("Dota 2 открыта: закрой её, чтобы ставить моды")),
             (Some(_), false) => (success(), L!("Dota 2 найдена")),
             (None, _) => (danger(), L!("Dota 2 не найдена — укажи путь в настройках")),
         };
         let mods_on = !self.master_off;
+        let reshuffle = self.reshuffle_button(f32::from(window.viewport_size().width), cx);
         let match_pill = self.match_pill(cx);
         let group = || {
             div()
@@ -800,6 +801,8 @@ impl Shell {
                     .flex_none()
                     .items_center()
                     .gap_2()
+                    // while something is shuffling (pages/shuffle.rs)
+                    .children(reshuffle)
                     .child(match_pill)
                     .child(
                         group()
@@ -835,6 +838,7 @@ impl Shell {
                                                     this.open_match_dialog(false, cx);
                                                 }
                                                 this.master_off = mods_on;
+                                                this.follow_shuffle(cx);
                                                 this.load_library(cx);
                                             }
                                         });

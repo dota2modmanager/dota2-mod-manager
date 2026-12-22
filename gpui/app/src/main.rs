@@ -33,6 +33,7 @@ mod paint_canvas;
 mod place;
 mod previews;
 mod single;
+mod shuffle;
 mod smooth_scroll;
 mod sound;
 mod scroll_test;
@@ -203,6 +204,8 @@ pub struct Shell {
     account: Option<Account>,
     match_now: match_state::MatchState,
     match_ui: match_dialog::MatchUi,
+    /// the shuffle lists as the core last told them (shuffle.rs)
+    shuffle: shuffle::Shuffle,
     studio: pages::studio::StudioState,
     motion: motion::Motion,
     event_on: bool,
@@ -383,6 +386,7 @@ impl Shell {
             account: None,
             match_now: Default::default(),
             match_ui: Default::default(),
+            shuffle: Default::default(),
             studio: Default::default(),
             motion: Default::default(),
             event_on: pages::event_season_on(),
@@ -466,6 +470,7 @@ impl Shell {
             this.master_off = r.ok().and_then(|v| v["off"].as_bool()).unwrap_or(false);
         });
         me.refresh_match(true, cx);
+        me.refresh_shuffle(cx);
         me.call("event:state", vec![], cx, |this, r, _| {
             // the tab is there while an event runs (views/event.ts, ui/season.ts)
             let live = r.ok().is_some_and(|v| v["on"].as_bool() == Some(true) || v["active"].as_bool() == Some(true));
@@ -582,13 +587,20 @@ impl Shell {
             "preset-link" => self.preset_arrived(&first, cx),
             "mod-link" => self.open_mod_link(first, cx),
             "match:focus-restart" => self.restart_called(first.as_bool().unwrap_or(false), cx),
-            "match:changed" => self.match_said(&first, cx),
+            "match:changed" => {
+                self.match_said(&first, cx);
+                self.follow_shuffle(cx);
+            }
+            "shuffle:changed" => self.shuffle_told(&first, cx),
             "match:built" => {
                 if let Some(words) = match_pill::built_words(&first) {
                     self.toast(words, chrome::ToastKind::Ok, cx);
                 }
             }
-            "game:running" => self.dota_running = first.as_bool().unwrap_or(false),
+            "game:running" => {
+                self.dota_running = first.as_bool().unwrap_or(false);
+                self.follow_shuffle(cx);
+            }
             "patch-repair" => {
                 self.lib.banners.repair = first;
                 self.lib.banners.rev = self.lib.banners.rev.wrapping_add(1);
@@ -673,6 +685,9 @@ impl Shell {
                 this.external = external;
                 this.installed = mods;
                 this.note_picks(&v);
+                if this.shuffle.looks_moved(&v) {
+                    this.refresh_shuffle(cx);
+                }
                 this.slots = slots;
                 // a preset is told apart by what is on, so it is read again with the library
                 this.load_presets(cx);
@@ -686,7 +701,7 @@ impl Shell {
                 this.settings = data::settings_from(&v);
                 this.event_read_winter(&v["winter"]);
                 this.lib.labels = pages::labels_from(&v["modLabels"]);
-                this.items_ui.looks = v["itemLooks"].as_array().cloned().unwrap_or_default();
+                this.set_looks(v["itemLooks"].as_array().cloned().unwrap_or_default());
                 this.dota_path = this.settings.game_path.clone();
                 tray::settings_read(&v);
                 theme::set_theme(&this.settings.theme);
@@ -918,7 +933,7 @@ impl Render for Shell {
             .child(grip_h("gripTop"))
             .child(div().flex_1().min_h_0().flex().child(body))
             .child(grip_h("gripBottom"))
-            .child(self.statusbar(cx))
+            .child(self.statusbar(window, cx))
             // styles/winter.css .wsn: over the bars' edge (z-bar + 5) and under modals and dialogs
             .children(self.winter_layer(window, cx))
             .children(self.progress_bar())

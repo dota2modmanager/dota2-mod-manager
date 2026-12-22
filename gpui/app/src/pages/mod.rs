@@ -82,6 +82,7 @@ mod settings_themes;
 pub use settings_themes::load_stored_theme;
 mod theme_menu;
 mod settings_tools;
+mod shuffle;
 pub mod studio;
 mod studio_arcana;
 mod studio_background;

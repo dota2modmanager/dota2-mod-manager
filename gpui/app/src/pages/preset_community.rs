@@ -420,6 +420,7 @@ impl Shell {
                 }
             });
             this.load_library(cx);
+            this.refresh_shuffle(cx);
         });
     }
 
@@ -936,7 +937,7 @@ impl Shell {
                     .as_ref()
                     .and_then(|l| l["presets"].as_array())
                     .and_then(|a| a.get(raw_ix))
-                    .map(|p| this.community_inside_entries(p))
+                    .map(|p| (this.community_inside_entries(p), Value::Null))
                     .unwrap_or_default()
             },
             avail_w,
