@@ -42,4 +42,4 @@ mod's file and Valve's are the same bytes, and when the kept original is the mod
 - `gpui/crates/mm-core/src/install/overlays_tests.rs` "a_file_the_app_wrote_itself_is_not_taken_for_one_a_verify_put_back"
 - `gpui/crates/mm-core/src/install/overlays_tests.rs` "a_file_holding_valves_bytes_again_is_taken_back_by_a_verify"
 - `gpui/crates/mm-core/src/install/installer_write.rs` "a_font_over_the_games_own_gives_it_back_on_removal"
-- `.github/workflows/test.yml` "Rust tests on Linux": runs these on every pull request.
+- `.github/workflows/rust.yml` "Rust tests on Linux": runs these on every pull request.

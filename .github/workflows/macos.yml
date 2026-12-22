@@ -4,52 +4,18 @@
 # They are ad-hoc signed and not notarized, so they cannot update themselves. This builds both, each on
 # a runner of its own kind, checks what is inside the image, and runs the clicks gpui/tools/e2e.mjs makes
 # on every pull request with the app from inside it, natively rather than under Rosetta, so a change that
-# breaks either Mac is seen here rather than by the people using it.
+# breaks either Mac is seen here the next morning rather than by the people using it.
 #
-# A macOS runner is slow to get and costs ten Linux minutes a minute, so this runs where the Mac can
-# be broken (what goes into the program, the packaging, this file) and every night, rather than on every
-# change. The program is kept in the cache as in gpui.yml, so a night with nothing new builds nothing.
+# A macOS runner is slow to get and there are few, so this runs every night, and on a pull request only
+# when it changes how the Mac build is packed. The program is kept in the cache as in gpui.yml, so a night
+# with nothing new builds nothing.
 name: macOS
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'gpui/app/**'
-      - 'gpui/crates/**'
-      - 'gpui/Cargo.toml'
-      - 'gpui/Cargo.lock'
-      - 'gpui/rust-toolchain.toml'
-      - 'gpui/.cargo/**'
-      - '.cargo/**'
-      - 'package.json'
-      - 'CHANGELOG.md'
-      - 'CHANGELOG.ru.md'
-      - 'build/icon.ico'
-      - 'build/icon.png'
-      - 'gpui/tools/package-mac.mjs'
-      - 'gpui/tools/macos/**'
-      - 'gpui/tools/lib/**'
-      - 'gpui/tools/e2e.mjs'
-      - '.github/workflows/macos.yml'
   pull_request:
     paths:
-      - 'gpui/app/**'
-      - 'gpui/crates/**'
-      - 'gpui/Cargo.toml'
-      - 'gpui/Cargo.lock'
-      - 'gpui/rust-toolchain.toml'
-      - 'gpui/.cargo/**'
-      - '.cargo/**'
-      - 'package.json'
-      - 'CHANGELOG.md'
-      - 'CHANGELOG.ru.md'
-      - 'build/icon.ico'
-      - 'build/icon.png'
       - 'gpui/tools/package-mac.mjs'
       - 'gpui/tools/macos/**'
-      - 'gpui/tools/lib/**'
-      - 'gpui/tools/e2e.mjs'
       - '.github/workflows/macos.yml'
   schedule:
     - cron: '30 2 * * *'
@@ -164,33 +130,3 @@ jobs:
           name: dmg-${{ matrix.arch }}
           path: dist/*.dmg
           if-no-files-found: error
-
-  # Beside the build, not after it: on the Intel runner the tests alone are the longest thing here.
-  tests:
-    name: Rust tests on macOS (${{ matrix.arch }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { arch: arm64, runner: macos-15 }
-          - { arch: x64, runner: macos-15-intel }
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
-    env:
-      MACOSX_DEPLOYMENT_TARGET: '12.0'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      # what is kept is only the word that they passed, under the hash of all they read
-      - name: Whether this tree's passed already
-        id: passed
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: gpui/target/tests-passed
-          key: rust-tests-macos-12-${{ matrix.arch }}-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'config/**') }}
-      - name: Tests
-        if: steps.passed.outputs.cache-hit != 'true'
-        # in the folder, so rustup takes its rust-toolchain.toml
-        working-directory: gpui
-        run: |
-          cargo test --release --locked --workspace --no-fail-fast
-          echo "$GITHUB_SHA" > target/tests-passed

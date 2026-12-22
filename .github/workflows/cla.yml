@@ -4,9 +4,9 @@ name: CLA
 # GitHub keeps pull_request_target off on public repositories, so nothing here runs with a token
 # that can write on a pull request's own code:
 #
-#   check  on pull_request, read-only: every commit author has signed. In the merge queue and on
-#          main it passes without work, so a tagged commit carries the check the release gate
-#          looks for.
+#   check  on pull_request, read-only: every commit author has signed. In the merge queue it
+#          passes without work, so the commit that lands carries the check the release gate looks
+#          for.
 #
 # Signing lives in cla-sign.yml, so a comment never adds a skipped run of this check to main.
 
@@ -14,8 +14,6 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
   merge_group:
-  push:
-    branches: [main]
 
 permissions:
   contents: read
@@ -26,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Nothing to sign in the merge queue or on main
+      - name: Nothing to sign in the merge queue
         if: github.event_name != 'pull_request'
         run: echo "The pull request was checked before it was queued."
 

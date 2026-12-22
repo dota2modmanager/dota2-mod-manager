@@ -31,6 +31,6 @@ test or sandbox had ever built the way Valve ships it.
 - `gpui/crates/mm-core/tests/patcher.rs` "an_install_that_ships_no_signature_list_is_still_patched"
 - `gpui/crates/mm-core/tests/patcher.rs` "an_install_with_no_list_reports_that_rather_than_an_unsigned_patch"
 - `gpui/crates/mm-core/tests/patcher.rs` "reverting_puts_both_files_back_exactly_as_they_were"
-- `.github/workflows/test.yml` "Rust tests on Linux": runs these on every pull request.
+- `.github/workflows/rust.yml` "Rust tests on Linux": runs these on every pull request.
 - `tools/sandbox.js` "Linux install in the world that had one": the sandbox writes the list only
   where the platform it runs on keeps one.

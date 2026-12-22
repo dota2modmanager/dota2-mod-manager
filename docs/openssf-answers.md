@@ -101,11 +101,11 @@ Shorthand used below: **repo** is `https://github.com/dota2modmanager/dota2-mod-
 | `test` | Met: `cargo test --workspace` in gpui/ and `npm test`, more than 40 test files on node:test | repo CONTRIBUTING.md |
 | `test_invocation` | Met: `cargo test --workspace`, `npm test` | repo CONTRIBUTING.md |
 | `test_most` | Unmet: coverage is not measured today | none needed |
-| `test_continuous_integration` | Met: the suite runs on Linux and Windows for every push and every pull request | repo .github/workflows/test.yml |
+| `test_continuous_integration` | Met: the suites run on Linux and Windows for every pull request that changes what they read, and every night | repo .github/workflows/rust.yml |
 | `test_policy` | Met | repo CONTRIBUTING.md |
 | `tests_are_added` | Met | repo pull requests |
 | `tests_documented_added` | Met | repo CONTRIBUTING.md |
-| `warnings` | Met: clippy with warnings as errors, and ESLint | repo .github/workflows/test.yml |
+| `warnings` | Met: clippy with warnings as errors, and ESLint | repo .github/workflows/rust.yml |
 | `warnings_fixed` | Met: both run in CI | repo .github/workflows/test.yml |
 | `warnings_strict` | Met with a note | repo eslint.config.js |
 
@@ -190,7 +190,7 @@ Shorthand used below: **repo** is `https://github.com/dota2modmanager/dota2-mod-
 | `static_analysis` | Met: CodeQL for Rust and JavaScript, plus clippy and ESLint | repo .github/workflows/codeql.yml |
 | `static_analysis_common_vulnerabilities` | Met: CodeQL's security queries for Rust, JavaScript and TypeScript | repo security code scanning |
 | `static_analysis_fixed` | Met | repo security code scanning |
-| `static_analysis_often` | Met: every pull request, every push to main, and weekly | repo .github/workflows/codeql.yml |
+| `static_analysis_often` | Met: the program, the scripts and the site on every pull request and every push to main | repo .github/workflows/codeql.yml |
 | `dynamic_analysis` | Met | repo .github/workflows/gpui.yml |
 | `dynamic_analysis_unsafe` | N/A: the project's own code is Rust and JavaScript; no C or C++ is written here | repo |
 | `dynamic_analysis_enable_assertions` | Met with a note | repo test/ |

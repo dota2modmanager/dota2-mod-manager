@@ -33,7 +33,7 @@ serves, and that the published list described either of them.
 ## What catches it now
 
 - `gpui/crates/mm-core/src/catalog/net_fetch.rs` "a_file_with_another_hash_than_the_published_one_is_refused_and_leaves_nothing"
-- `.github/workflows/test.yml` "Rust tests on Linux": runs these on every pull request.
+- `.github/workflows/rust.yml` "Rust tests on Linux": runs these on every pull request.
 - `tools/mirror-plan.js`: the two decisions the mirror job was missing. It measures each file
   against the published hash before copying it, and copies again an object whose size no longer
   matches the source.

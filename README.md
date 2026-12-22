@@ -15,10 +15,10 @@
 </p>
 
 <p>
-  <a href="https://github.com/dota2modmanager/dota2-mod-manager/actions/workflows/test.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/dota2modmanager/dota2-mod-manager/test.yml?style=flat-square&label=tests&labelColor=211f26&color=2bffa3" alt="Test status"></a>
+  <a href="https://github.com/dota2modmanager/dota2-mod-manager/actions/workflows/rust.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/dota2modmanager/dota2-mod-manager/rust.yml?branch=main&style=flat-square&label=tests&labelColor=211f26&color=2bffa3" alt="Test status"></a>
   <a href="https://github.com/dota2modmanager/dota2-mod-manager/actions/workflows/codeql.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/dota2modmanager/dota2-mod-manager/codeql.yml?style=flat-square&label=codeql&labelColor=211f26&color=2bffa3" alt="CodeQL status"></a>
+    <img src="https://img.shields.io/github/actions/workflow/status/dota2modmanager/dota2-mod-manager/codeql.yml?branch=main&style=flat-square&label=codeql&labelColor=211f26&color=2bffa3" alt="CodeQL status"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/dota2modmanager/dota2-mod-manager">
     <img src="https://img.shields.io/ossf-scorecard/github.com/dota2modmanager/dota2-mod-manager?style=flat-square&label=openssf%20scorecard&labelColor=211f26" alt="OpenSSF Scorecard"></a>
   <a href="https://www.bestpractices.dev/en/projects/14721">
@@ -301,14 +301,16 @@ Drawn from this repository's own `git log` when [the site](https://dota2modmanag
 which it does daily and after every release. No third-party widget, so nobody reading this page
 is loading a tracker, and nothing has to be committed for the picture to move.
 
-**What runs on every push:**
+**What runs, and when:**
 
 | | |
 |---|---|
-| [Tests](.github/workflows/test.yml) | eslint and the script and document tests with Node, on Linux and on Windows, and the Rust tests and clippy. The version and both changelogs agree, and `DECISIONS.md` still matches the repository |
-| [CodeQL](.github/workflows/codeql.yml) | Security and quality analysis, plus a weekly scheduled run |
-| [GPUI](.github/workflows/gpui.yml) | Builds the program and packs it for Windows and Linux, or takes the one `main` built when nothing in it changed. Starts the AppImage against the sandbox, photographs the first window and reads its log for a crash. On both systems installs a mod, switches it off and on and removes it by clicking in the window, checking the game folder on disk after each launch, offline, with a fixture catalog |
-| [macOS](.github/workflows/macos.yml) | The same for both Macs, where the program or its packing changed, and every night |
+| [Tests](.github/workflows/test.yml) | On every pull request and in the merge queue: eslint and the script and document tests with Node, on Linux and on Windows. The version and both changelogs agree, and `DECISIONS.md` still matches the repository |
+| [Rust](.github/workflows/rust.yml) | The program's own tests on Linux and Windows, and clippy: on a pull request that changes something they read, and with the Macs every night and in every release |
+| [CodeQL](.github/workflows/codeql.yml) | Security and quality analysis of the program's Rust, the scripts and the site on every change |
+| [GPUI](.github/workflows/gpui.yml) | Builds the program and packs it for Windows and Linux, or takes the one `main` built when nothing in it changed. Starts the AppImage against the sandbox, photographs the first window and reads its log for a crash. On both systems installs a mod, switches it off and on and removes it by clicking in the window, checking the game folder on disk after each launch, offline, with a fixture catalog. Installing over older versions and the Linux packages run every night, and on a pull request that touches them |
+| [Main cache](.github/workflows/main-cache.yml) | Checks nothing: keeps the program `main` builds, for the pull requests after it |
+| [macOS](.github/workflows/macos.yml) | The same for both Macs, every night and on a pull request that changes how the Mac build is packed |
 | [Release](.github/workflows/release.yml) | On a tag only: builds the Windows installer, the portable build and the Linux AppImage from that commit into a draft release, installs the installer and the AppImage from the draft and clicks a mod through each, and publishes the release with its changelog section only when both pass |
 | [Site](.github/workflows/site.yml) | Rebuilds the documentation site so its counts, its version and this card stay true. On a pull request it only builds the site and checks the output |
 | [Mirror](.github/workflows/mirror.yml) | Pushes the same history to [GitLab](https://gitlab.com/TheFleece/dota2-mod-manager), so the code outlives this repository |
@@ -317,7 +319,7 @@ is loading a tracker, and nothing has to be committed for the picture to move.
 | [Pull request rules](.github/workflows/pull-request.yml) | On every pull request: a change that fixes something changes a test too, or says in a `No-Test-Because:` line why it cannot |
 | [Labels](.github/workflows/labels.yml) | Keeps the repository's labels equal to `.github/labels.json` |
 | [Dependency updates](.github/workflows/dependency-updates.yml) | On Dependabot's pull requests: a minor or patch update queues itself to merge, and goes in once every required check passes; anything bigger gets a label and waits for the maintainer |
-| [Scorecard](.github/workflows/scorecard.yml) | Weekly and on every change to main: OpenSSF Scorecard grades how the repository is kept (pinned actions, token permissions, branch protection, signed releases) and publishes the score behind the badge above |
+| [Scorecard](.github/workflows/scorecard.yml) | Weekly: OpenSSF Scorecard grades how the repository is kept (pinned actions, token permissions, branch protection, signed releases) and publishes the score behind the badge above |
 
 Nothing here commits back to `main`. Workflows that need to remember something between runs
 keep it in the Actions cache, or, for the weekly report, at the end of its own comment, because

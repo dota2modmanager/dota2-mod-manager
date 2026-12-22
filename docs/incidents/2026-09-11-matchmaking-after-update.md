@@ -33,4 +33,4 @@ list the game has on disk, minus our one line, is by construction the list this 
 - `gpui/crates/mm-core/tests/patcher.rs` "the_patch_is_signed_into_the_list_the_installed_build_shipped_not_an_older_one"
 - `gpui/crates/mm-core/tests/patcher.rs` "a_backup_from_an_older_build_is_replaced_or_reverting_would_put_the_old_build_back"
 - `gpui/crates/mm-core/tests/patcher.rs` "a_signature_line_is_the_path_sha1_and_little_endian_crc_the_game_expects"
-- `.github/workflows/test.yml` "Rust tests on Linux": runs these on every pull request.
+- `.github/workflows/rust.yml` "Rust tests on Linux": runs these on every pull request.

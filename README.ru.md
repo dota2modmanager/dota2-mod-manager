@@ -15,10 +15,10 @@
 </p>
 
 <p>
-  <a href="https://github.com/dota2modmanager/dota2-mod-manager/actions/workflows/test.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/dota2modmanager/dota2-mod-manager/test.yml?style=flat-square&label=%D1%82%D0%B5%D1%81%D1%82%D1%8B&labelColor=211f26&color=2bffa3" alt="Статус тестов"></a>
+  <a href="https://github.com/dota2modmanager/dota2-mod-manager/actions/workflows/rust.yml">
+    <img src="https://img.shields.io/github/actions/workflow/status/dota2modmanager/dota2-mod-manager/rust.yml?branch=main&style=flat-square&label=%D1%82%D0%B5%D1%81%D1%82%D1%8B&labelColor=211f26&color=2bffa3" alt="Статус тестов"></a>
   <a href="https://github.com/dota2modmanager/dota2-mod-manager/actions/workflows/codeql.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/dota2modmanager/dota2-mod-manager/codeql.yml?style=flat-square&label=codeql&labelColor=211f26&color=2bffa3" alt="Статус CodeQL"></a>
+    <img src="https://img.shields.io/github/actions/workflow/status/dota2modmanager/dota2-mod-manager/codeql.yml?branch=main&style=flat-square&label=codeql&labelColor=211f26&color=2bffa3" alt="Статус CodeQL"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/dota2modmanager/dota2-mod-manager">
     <img src="https://img.shields.io/ossf-scorecard/github.com/dota2modmanager/dota2-mod-manager?style=flat-square&label=openssf%20scorecard&labelColor=211f26" alt="Оценка OpenSSF Scorecard"></a>
   <a href="https://www.bestpractices.dev/en/projects/14721">
@@ -296,14 +296,16 @@ v1.14rc7 проверяет принадлежность перед чистко
 Никакого стороннего виджета: тот, кто открыл эту страницу, не грузит ничей трекер, и чтобы
 картинка изменилась, коммитить ничего не надо.
 
-**Что запускается на каждый пуш:**
+**Что и когда запускается:**
 
 | | |
 |---|---|
-| [Тесты](.github/workflows/test.yml) | eslint и тесты скриптов и документов на Node, на Linux и на Windows, тесты на Rust и clippy. Версия и оба чейнджлога сходятся, а `DECISIONS.md` соответствует репозиторию |
-| [CodeQL](.github/workflows/codeql.yml) | Анализ на безопасность и качество, плюс прогон раз в неделю |
-| [GPUI](.github/workflows/gpui.yml) | Собирает программу и пакеты для Windows и Linux или берёт собранную на `main`, если в ней ничего не менялось. Запускает AppImage на песочнице, снимает первое окно и ищет в логе падение. На обеих системах кликами в окне ставит мод, выключает, включает и удаляет его, сверяя папку игры на диске после каждого запуска, без сети, на тестовом каталоге |
-| [macOS](.github/workflows/macos.yml) | То же для обоих Mac, когда менялась программа или её упаковка, и каждую ночь |
+| [Тесты](.github/workflows/test.yml) | На каждом pull request и в очереди слияния: eslint и тесты скриптов и документов на Node, на Linux и на Windows. Версия и оба чейнджлога сходятся, а `DECISIONS.md` соответствует репозиторию |
+| [Rust](.github/workflows/rust.yml) | Тесты самой программы на Linux и Windows и clippy: на pull request, который меняет то, что они читают, а вместе с Mac каждую ночь и в каждом релизе |
+| [CodeQL](.github/workflows/codeql.yml) | Анализ на безопасность и качество: Rust программы, скрипты и сайт на каждом изменении |
+| [GPUI](.github/workflows/gpui.yml) | Собирает программу и пакеты для Windows и Linux или берёт собранную на `main`, если в ней ничего не менялось. Запускает AppImage на песочнице, снимает первое окно и ищет в логе падение. На обеих системах кликами в окне ставит мод, выключает, включает и удаляет его, сверяя папку игры на диске после каждого запуска, без сети, на тестовом каталоге. Установка поверх старых версий и пакеты Linux проверяются каждую ночь и на pull request, который их трогает |
+| [Кэш main](.github/workflows/main-cache.yml) | Ничего не проверяет: хранит собранную на `main` программу для следующих pull request |
+| [macOS](.github/workflows/macos.yml) | То же для обоих Mac: каждую ночь и на pull request, который меняет упаковку для Mac |
 | [Релиз](.github/workflows/release.yml) | Только на тег: собирает установщик, портативную сборку и AppImage из того самого коммита в черновик релиза, ставит установщик и AppImage из черновика и прокликивает мод в каждом, а публикует релиз с секцией чейнджлога, только когда оба прошли |
 | [Сайт](.github/workflows/site.yml) | Пересобирает сайт, чтобы его счётчики, версия и эта картинка оставались правдой. На pull request только собирает сайт и проверяет результат |
 | [Зеркало](.github/workflows/mirror.yml) | Толкает ту же историю на [GitLab](https://gitlab.com/TheFleece/dota2-mod-manager), чтобы код пережил этот репозиторий |
@@ -312,7 +314,7 @@ v1.14rc7 проверяет принадлежность перед чистко
 | [Правила PR](.github/workflows/pull-request.yml) | На каждом pull request: изменение, которое что-то чинит, меняет и тест или объясняет строкой `No-Test-Because:`, почему не может |
 | [Метки](.github/workflows/labels.yml) | Держит метки репозитория равными `.github/labels.json` |
 | [Обновления зависимостей](.github/workflows/dependency-updates.yml) | На PR от Dependabot: minor и patch сами встают в очередь на слияние и сливаются, когда прошли все обязательные проверки и мейнтейнер поставил апрув; всё крупнее получает метку и ждёт мейнтейнера |
-| [Scorecard](.github/workflows/scorecard.yml) | Раз в неделю и на каждое изменение main: OpenSSF Scorecard оценивает, как содержится репозиторий (закреплённые actions, права токенов, защита ветки, подписанные релизы), и публикует оценку за значком выше |
+| [Scorecard](.github/workflows/scorecard.yml) | Раз в неделю: OpenSSF Scorecard оценивает, как содержится репозиторий (закреплённые actions, права токенов, защита ветки, подписанные релизы), и публикует оценку за значком выше |
 
 Ничто из этого не коммитит обратно в `main`. То, что воркфлоу нужно помнить между запусками,
 лежит в кеше Actions, а у еженедельного отчёта в конце его же комментария: коммит от бота на каждый

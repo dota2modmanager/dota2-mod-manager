@@ -12,6 +12,8 @@ name: CodeQL
 # JavaScript and TypeScript in one language pass: the tools are plain JS, the site is Astro and
 # TypeScript, and CodeQL reads both from the same setup. Rust, which the program is written in, is a
 # job of its own: CodeQL reads it without building it, and the first job's name is a required check.
+# It runs on every pull request too: the code scanning rule on main holds one that lacks an analysis
+# main has, so a nightly one of its own would block every merge (#1221).
 
 on:
   push:

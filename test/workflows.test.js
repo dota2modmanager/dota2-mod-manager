@@ -121,7 +121,7 @@ test('release.yml signs and releases nothing before the gate says the commit pas
   };
   assert.doesNotMatch(text.split(/\njobs:\n/)[0], /: write/);
   const early = [...jobs.keys()].filter((n) => n !== 'gate' && !before(n).has('gate'));
-  assert.deepEqual(early, ['windows', 'linux', 'macos'], 'only the builds may start without the gate');
+  assert.deepEqual(early, ['windows', 'linux', 'macos', 'rust', 'program'], 'only the builds and the checks may start without the gate');
   for (const name of [...early, 'gate']) {
     const body = jobs.get(name).text;
     assert.doesNotMatch(body, /: write\b|write-all/, `${name} can write before the commit passed`);
@@ -149,7 +149,7 @@ test('no job of the release passes for a check the release waits for', () => {
 test('one job signs and opens the draft, once every build is there', () => {
   const { jobs } = releaseJobs();
   const draft = jobs.get('draft').text;
-  assert.deepEqual([...jobs.get('draft').needs].sort(), ['gate', 'linux', 'macos', 'windows']);
+  assert.deepEqual([...jobs.get('draft').needs].sort(), ['gate', 'linux', 'macos', 'program', 'rust', 'windows']);
   assert.deepEqual([...jobs].filter(([, j]) => /secrets\.TAURI_SIGNING_PRIVATE_KEY/.test(j.text)).map(([n]) => n), ['draft'], 'the key is handed to one job');
   const steps = stepsOf(draft);
   const order = [/actions\/download-artifact@/, /no build brought/, /signer sign[\s\S]*tauri-release\.mjs verify \$SIGNED/, /gh release create/, /gh release upload "\$TAG" \$FILES/, /releases carry the tag/]
@@ -209,6 +209,23 @@ const jobOf = (file, name) => (new RegExp(`\\n {2}${name}:\\n([\\s\\S]*?)(?=\\n 
 const stepsOf = (body) => (body.split(/\n {4}steps:\n/)[1] || '').split(/\n?^ {6}- (?=name:|uses:|run:)/m).slice(1);
 
 const BUILDERS = [['windows', 'package-win.mjs'], ['linux', 'package-linux.mjs'], ['macos', 'package-mac.mjs']];
+
+test('a release runs by itself every check a pull request leaves to the night', () => {
+  /* The night's checks say nothing of a commit tagged in the afternoon. The release calls the same files,
+     and the draft waits for them (above). */
+  const { jobs } = releaseJobs();
+  for (const [job, file] of [['rust', 'rust.yml'], ['program', 'gpui.yml']]) {
+    const body = jobs.get(job).text;
+    assert.match(body, new RegExp(`\\n {4}uses: \\./\\.github/workflows/${file.replace('.', '\\.')}\\n`));
+    assert.doesNotMatch(body, /secrets|permissions|continue-on-error/, `${job} is handed more than it needs, or may fail`);
+    assert.match(read(file), /\n {2}workflow_call:\n/, `${file} cannot be called`);
+    // the draft takes every artifact of the run whose name starts with release-
+    assert.doesNotMatch(read(file), /name: release-/, `${file} would put its own build on the draft`);
+  }
+  assert.match(jobOf('rust.yml', 'macos-tests'), /\n {4}if: github\.event_name != 'pull_request'\n/);
+  // the Macs' .dmg is built and tried by the release itself
+  assert.match(jobs.get('macos').text, /node gpui\/tools\/e2e\.mjs --app/);
+});
 
 test('each release job gives the program its tokens before it builds it, and packs what it built as the tag says', () => {
   /* gpui/app/build.rs builds both tokens in. A token written after cargo ran is in no copy of the
@@ -412,8 +429,9 @@ test('the required checks of the program start on every change, whatever it touc
   const text = read('gpui.yml');
   const on = text.slice(text.indexOf('\non:\n'), text.indexOf('\npermissions:\n'));
   assert.doesNotMatch(on, /paths(-ignore)?:/);
-  for (const event of [/push:\n {4}branches: \[main\]/, /pull_request:/, /merge_group:/]) assert.match(on, event);
-  // the release gate waits for them on the tagged commit: a merge after it must not cancel them
+  // and every night, with the installs a pull request mostly leaves out
+  for (const event of [/pull_request:/, /merge_group:/, /schedule:/]) assert.match(on, event);
+  // the release gate reads them on the tagged commit: a merge after it must not cancel them
   assert.match(text, /group: gpui-[^\n]*github\.sha/);
   assert.match(text, /cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/);
   const names = new Map([['linux', 'Build the AppImage'], ['linux-start', 'Start it against the sandbox'],
@@ -423,6 +441,17 @@ test('the required checks of the program start on every change, whatever it touc
     assert.match(`\n${jobOf('gpui.yml', job)}`, new RegExp(`\\n {4}name: ${name}\\n`));
     assert.ok(required.includes(name), name);
   }
+});
+
+test('nothing that the merge queue checked is run again on main', () => {
+  /* The queue checks the very commit that lands, and its answers stay on it. Running all of it again
+     on the push was a third of every change's jobs. */
+  const required = json('.github/required-checks.json').release;
+  const again = workflows.filter((f) => f !== 'codeql.yml' && /\n {2}merge_group:/.test(read(f)) && /\n {2}push:/.test(read(f)));
+  assert.deepEqual(again, [], 'codeql.yml alone reads main as well, for the list of findings');
+  // and so the queue has to give the release gate every check it asks for
+  const queued = workflows.filter((f) => /\n {2}merge_group:/.test(read(f))).map(read).join('\n');
+  for (const name of required) assert.ok(queued.includes(`name: ${name}\n`) || queued.includes(`\n  ${name}:\n`), name);
 });
 
 test('a required check that waits for a build fails when the build does, and is not skipped', () => {
@@ -461,11 +490,13 @@ test('the checks click through what they packed, and look at the start for a cra
 
 test('the crates are tested on every system and read with clippy, beside each other', () => {
   // the word that they passed is written by the step that ran them, after they passed
-  for (const [file, job] of [['test.yml', 'rust-tests'], ['gpui.yml', 'windows-tests'], ['macos.yml', 'tests']]) {
+  for (const [file, job] of [['rust.yml', 'rust-tests'], ['rust.yml', 'windows-tests'], ['rust.yml', 'macos-tests']]) {
     assert.match(jobOf(file, job), /cargo test [^\n]*--workspace[^\n]*\n\s+echo "\$GITHUB_SHA" > target\/tests-passed/, `${file} ${job}`);
     assert.doesNotMatch(jobOf(file, job), /\n {4}needs:/);
+    // whatever a pull request leaves out, the night does not
+    assert.match(read(file), /\n {2}schedule:\n(?: {4}#[^\n]*\n)* {4}- cron: '\d+ \d+ \* \* \*'/, file);
   }
-  const clippy = jobOf('test.yml', 'rust-clippy');
+  const clippy = jobOf('rust.yml', 'rust-clippy');
   assert.match(clippy, /cargo clippy [^\n]*--workspace --all-targets -- -D warnings\n\s+echo "\$GITHUB_SHA" > target\/clippy-passed/);
   assert.doesNotMatch(clippy, /\n {4}needs:/);
 });
@@ -740,7 +771,10 @@ test('every workflow is YAML GitHub can read', () => {
 });
 
 test('the program is analysed as well, and its crates are kept up to date without a new range', () => {
+  /* In codeql.yml, so on every pull request: the code scanning rule holds one that lacks an analysis
+     main has. #1221 moved this one to the night and could not enter the merge queue. */
   const rust = jobOf('codeql.yml', 'analyze-rust');
+  assert.doesNotMatch(rust, /\n {4}if:/, 'a pull request without it cannot merge');
   assert.match(rust, /languages: rust\n\s+build-mode: none\n/);
   assert.match(rust, /security-events: write/);
   const cargo = fs.readFileSync(path.join(ROOT, '.github', 'dependabot.yml'), 'utf8').replace(/\r\n/g, '\n')
