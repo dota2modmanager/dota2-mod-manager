@@ -77,7 +77,12 @@ fn offline(e: &str) -> bool {
 fn sign_in(o: &Owner) -> Result<Value, String> {
     let net = o.core().net.clone();
     // the wait for the browser runs without the lock: it can take a minute
-    let open = |url: &str| o.shell.request("shell.openExternal", vec![json!(url)]).map(|_| ());
+    let open = |url: &str| {
+        o.shell.request("shell.openExternal", vec![json!(url)])?;
+        // the window says so only now: a sign-in may be refused before the browser is needed
+        o.shell.event("account:browser", vec![]);
+        Ok(())
+    };
     let at = crate::discord_auth::Endpoints::default();
     // through the catalog's account service once the config names it: the same Discord account,
     // and a session for likes and follows (catalog/social.rs)

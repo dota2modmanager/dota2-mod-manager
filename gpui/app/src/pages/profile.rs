@@ -532,8 +532,9 @@ impl Shell {
             }
             this.profile_load_submissions(cx);
         });
-        self.call("community:list", vec![json!(false)], cx, |this, r, _| {
-            if let Ok(v) = r && v["error"].is_null() {
+        // with an error beside it, the list is the last one kept
+        self.call_raw("community:list", vec![json!(true)], cx, |this, r, _| {
+            if let Ok(v) = r && v["presets"].is_array() {
                 this.profile.community = Some(v);
             }
         });
@@ -656,7 +657,6 @@ impl Shell {
             return;
         }
         self.profile.signing_in = true;
-        self.toast(L!("Открыл Discord в браузере — подтверди вход там"), crate::chrome::ToastKind::Ok, cx);
         self.call("account:signIn", vec![], cx, |this, r, cx| {
             this.profile.signing_in = false;
             match r {
@@ -670,6 +670,7 @@ impl Shell {
                         (None, None) => L!("Роли обновлены"),
                     };
                     this.toast(words, crate::chrome::ToastKind::Ok, cx);
+                    this.profile_account_arrived(&v["account"]);
                     // the chip and the profile are read again from the settings at once
                     this.load_settings(cx);
                     this.profile_visit(cx);
@@ -680,6 +681,17 @@ impl Shell {
             cx.notify();
         });
         cx.notify();
+    }
+
+    /// Another account than the one on the page: what the service said of that one goes, the
+    /// moderation tab too. The same one signing in again keeps it until the new answers come.
+    pub fn profile_account_arrived(&mut self, account: &Value) {
+        if self.profile.settings_raw["account"]["id"] != account["id"] {
+            self.profile.mine = None;
+            self.profile.claims = None;
+            self.profile.community = None;
+            self.profile.submissions = None;
+        }
     }
 
     /// titlebar.ts signOut: asked once, in a dialog.
