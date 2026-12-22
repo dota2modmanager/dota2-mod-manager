@@ -59,10 +59,12 @@ pub fn name_list(names: &[String]) -> String {
 }
 
 #[derive(Clone, Copy)]
-enum Kind {
+pub(super) enum Kind {
     Off,
     Info,
     Warn,
+    /// `.banner.note`: advice, not news
+    Quiet,
 }
 
 /// Which banners are up, in the order they stand (also what the check window reads).
@@ -96,7 +98,7 @@ impl Shell {
         self.call("config:state", vec![], cx, |this, r, cx| match r {
             Ok(v) => {
                 this.lib.banners.issues = v["issues"].as_array().cloned().unwrap_or_default();
-                this.lib.banners.rev = this.lib.banners.rev.wrapping_add(1);
+                this.news_said(&v);
             }
             Err(e) => this.toast(e, ToastKind::Error, cx),
         });
@@ -155,11 +157,12 @@ impl Shell {
     }
 
     /// Banner.tsx: an icon, what it says, at most one button.
-    fn banner_box(&self, kind: Kind, glyph: &'static str, body: Vec<AnyElement>, action: Option<AnyElement>) -> AnyElement {
+    pub(super) fn banner_box(&self, kind: Kind, glyph: &'static str, body: Vec<AnyElement>, action: Option<AnyElement>) -> AnyElement {
         let (bg, bd, ic) = match kind {
             Kind::Warn => (alpha(gpui::rgb(0xfbbf24), 0.11), alpha(gpui::rgb(0xfbbf24), 0.32), warning()),
             Kind::Off => (alpha(gpui::rgb(0xfb7185), 0.1), alpha(gpui::rgb(0xfb7185), 0.3), danger()),
             Kind::Info => (primary_dim(), primary(), primary()),
+            Kind::Quiet => (gpui::rgba(0), border(), muted()),
         };
         div()
             .flex()
@@ -180,11 +183,11 @@ impl Shell {
             .into_any_element()
     }
 
-    fn bold(s: impl Into<SharedString>) -> AnyElement {
+    pub(super) fn bold(s: impl Into<SharedString>) -> AnyElement {
         div().font_weight(FontWeight::BOLD).text_color(text()).child(s.into()).into_any_element()
     }
 
-    fn plain(s: impl Into<SharedString>) -> AnyElement {
+    pub(super) fn plain(s: impl Into<SharedString>) -> AnyElement {
         div().child(s.into()).into_any_element()
     }
 
@@ -195,7 +198,8 @@ impl Shell {
     pub(crate) fn lib_banners(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         self.ask_banners(cx);
         let b = self.banner_model();
-        let mut out = vec![];
+        // the notice first, as LibraryScreen.tsx has it
+        let mut out: Vec<AnyElement> = self.news_banner(cx).into_iter().collect();
         if b.master_off {
             out.push(self.banner_box(
                 Kind::Off,

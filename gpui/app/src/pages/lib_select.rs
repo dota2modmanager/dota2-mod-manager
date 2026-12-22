@@ -78,25 +78,33 @@ impl Shell {
     /// row-select.ts bindRowSelect: the keys, heard once for the window. A text field that used the
     /// key keeps it (its action is set); a window over the list blocks them all. Escape lives in
     /// `Shell::escape` (match_dialog.rs) so one press closes strictly one layer.
+    /// Whether a window, a menu or a question is open over the page: the keyboard is its own then.
+    pub fn over_page(&self) -> bool {
+        self.lib_overlay_open()
+            || self.dialog.is_some()
+            || self.offer.is_some()
+            || self.report.open
+            || self.queue.open
+            || self.lib.menu.is_some()
+            || self.modal.is_some()
+            || self.match_ui.open
+            || self.help_open
+            || self.open_dropdown.is_some()
+            || self.items_hero.is_some()
+            || self.studio.tool.is_some()
+            || self.preset_ui.table_ask.is_some()
+            || self.preset_ui.share.is_some()
+            || self.preset_ui.menu.is_some()
+            || self.profile.menu_open
+            || self.creator.open
+            || self.paint.hero.is_some()
+            || self.event.reveal.is_some()
+    }
+
     pub fn lib_follow_window(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         cx.observe_keystrokes(|this, e, window, cx| {
             let mods = &e.keystroke.modifiers;
-            let busy = this.lib_overlay_open()
-                || this.dialog.is_some()
-                || this.lib.menu.is_some()
-                || this.modal.is_some()
-                || this.match_ui.open
-                || this.match_ui.choosing
-                || this.help_open
-                || this.open_dropdown.is_some()
-                || this.items_hero.is_some()
-                || this.studio.tool.is_some()
-                || this.preset_ui.table_ask.is_some()
-                || this.preset_ui.share.is_some()
-                || this.profile.menu_open
-                || this.creator.open
-                || this.paint.hero.is_some()
-                || this.event.reveal.is_some();
+            let busy = this.over_page() || this.match_ui.choosing;
             let mine = this.page == Page::MyMods && !busy && e.action.is_none();
             match e.keystroke.key.as_str() {
                 "a" if mine && (mods.control || mods.platform) && !mods.alt && !mods.shift => {

@@ -128,6 +128,8 @@ pub struct CatalogData {
     pub queue_allowed_mods: HashMap<String, Vec<String>>,
     /// `guides.json`: inline how-tos keyed by guideId (ui/guide.ts)
     pub guides: HashMap<String, Value>,
+    /// `constants.categoryNotes`: what its maintainer says over a category
+    pub notes: HashMap<String, String>,
 }
 
 /// core/social.ts: the mods liked, by the downloads' key, and how many liked each; `enabled`
@@ -307,8 +309,27 @@ pub fn mod_authors(m: &Value) -> Vec<String> {
     out
 }
 
+/// core/catalog-translation.ts: a category's name out of the catalog's translations, keyed by the
+/// language ({ "en": { "shaders": ... } }) or in the old flat map; the window's language first.
+fn catalog_word<'a>(translations: &'a Value, id: &str, lang: &str) -> Option<&'a str> {
+    let word = |v: &'a Value| v.as_str().filter(|w| !w.trim().is_empty());
+    let base = lang.split('-').next().unwrap_or(lang);
+    [lang, base, "en"].into_iter().find_map(|l| word(&translations[l][id])).or_else(|| word(&translations[id]))
+}
+
+/// catalog/category-note.ts: the catalog maintainer's notes, HTML by category, those switched on.
+fn category_notes(v: &Value) -> HashMap<String, String> {
+    let on = |n: &Value| n["enabled"] != false && n["text"].as_str().is_some_and(|t| !t.trim().is_empty());
+    v.as_object().into_iter().flatten().filter(|(_, n)| on(n)).map(|(id, n)| (id.clone(), n["text"].as_str().unwrap_or("").to_string())).collect()
+}
+
 pub fn parse_catalog(v: &Value) -> CatalogData {
     let tr = &v["constants"]["translations"];
+    let ui_lang = match crate::i18n::lang() {
+        crate::i18n::Lang::Ru => "ru",
+        crate::i18n::Lang::En => "en",
+        crate::i18n::Lang::Zh => "zh-CN",
+    };
     let guides = v["guides"].as_object();
     let heroes: Vec<String> =
         v["constants"]["HEROES_LIST"].as_array().into_iter().flatten().filter_map(|h| h.as_str().map(str::to_string)).collect();
@@ -353,7 +374,7 @@ pub fn parse_catalog(v: &Value) -> CatalogData {
         .flatten()
         .map(|(k, val)| (k.clone(), val.clone()))
         .collect();
-    let label = |id: &str| -> SharedString { crate::words::cat_name(id, tr[id].as_str()).into() };
+    let label = |id: &str| -> SharedString { crate::words::cat_name(id, catalog_word(tr, id, ui_lang)).into() };
     let Some(data) = v["mods"]["modsData"].as_object() else { return CatalogData::default() };
     let meta: Vec<&Value> = v["constants"]["categories"].as_array().map(|a| a.iter().collect()).unwrap_or_default();
 
@@ -492,6 +513,7 @@ pub fn parse_catalog(v: &Value) -> CatalogData {
         queue_hidden_cats,
         queue_allowed_mods,
         guides: guides_map,
+        notes: category_notes(&v["constants"]["categoryNotes"]),
     }
 }
 
@@ -972,6 +994,28 @@ mod tests {
         assert!(f.dup && f.splittable && f.adopt.is_none());
         assert_eq!(f.size.as_deref(), Some("2.0 MB"));
         assert!(f.tags.iter().any(|t| matches!(t.kind, TagKind::Dup)));
+    }
+
+    #[test]
+    fn a_category_is_named_from_either_shape_of_the_translations() {
+        let flat = serde_json::json!({ "shaders": "Shaders" });
+        assert_eq!(catalog_word(&flat, "shaders", "ru"), Some("Shaders"));
+        let keyed = serde_json::json!({ "en": { "shaders": "Shaders", "new": "New" }, "ru": { "shaders": "Шейдеры" }, "zh": { "shaders": "着色器" } });
+        assert_eq!(catalog_word(&keyed, "shaders", "ru"), Some("Шейдеры"));
+        assert_eq!(catalog_word(&keyed, "shaders", "zh-CN"), Some("着色器"));
+        assert_eq!(catalog_word(&keyed, "new", "ru"), Some("New"));
+        assert_eq!(catalog_word(&keyed, "none", "ru"), None);
+    }
+
+    #[test]
+    fn only_a_note_switched_on_and_not_empty_is_shown() {
+        let notes = category_notes(&serde_json::json!({
+            "emblems": { "text": "Type <code>x</code>" },
+            "parts": { "enabled": false, "text": "off" },
+            "huds": { "enabled": true, "text": "  " }
+        }));
+        assert_eq!(notes.len(), 1);
+        assert!(notes.contains_key("emblems"));
     }
 
     #[test]

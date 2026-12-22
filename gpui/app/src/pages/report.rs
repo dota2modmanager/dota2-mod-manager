@@ -30,7 +30,7 @@ struct Shot {
 
 #[derive(Default)]
 pub struct ReportUi {
-    open: bool,
+    pub open: bool,
     note: Option<Entity<TextInput>>,
     shots: Vec<Shot>,
     discord: bool,
@@ -46,7 +46,7 @@ pub struct ReportUi {
 }
 
 /// The service's refusals (owner_report.rs `refused`) in the user's language.
-fn send_error(code: &str) -> String {
+pub fn send_error(code: &str) -> String {
     match code {
         "off" => L!("Отправка отчётов сейчас выключена. Сохрани отчёт файлом и пришли его в Discord."),
         "note" => L!("Напиши хотя бы пару слов о том, что случилось."),

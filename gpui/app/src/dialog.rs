@@ -85,6 +85,12 @@ impl Dialog {
         self
     }
 
+    /// What yes does, for a box of lines that has one.
+    pub fn on_yes(mut self, then: impl Fn(&mut Shell, &mut Context<Shell>) + 'static) -> Self {
+        self.then = Box::new(move |s, _, cx| then(s, cx));
+        self
+    }
+
     pub fn on_closed(mut self, closed: impl Fn(&mut Shell, &mut Context<Shell>) + 'static) -> Self {
         self.closed = Some(Box::new(closed));
         self

@@ -316,7 +316,14 @@ fn highlight_of(st: SpanStyle) -> HighlightStyle {
 }
 
 impl Shell {
-    fn guide_rich_text(&self, id: SharedString, html: &str, cx: &Context<Self>) -> AnyElement {
+    /// The catalog's HTML drawn as text; `on_link` is what its links do.
+    pub(super) fn guide_rich_text(
+        &self,
+        id: SharedString,
+        html: &str,
+        cx: &Context<Self>,
+        on_link: impl Fn(&mut Self, &str, &mut Context<Self>) + 'static,
+    ) -> AnyElement {
         let rich = parse_guide_html(html);
         let highlights: Vec<(Range<usize>, HighlightStyle)> = rich.runs.into_iter().map(|(r, st)| (r, highlight_of(st))).collect();
         let styled = StyledText::new(rich.text).with_highlights(highlights);
@@ -329,7 +336,7 @@ impl Shell {
         InteractiveText::new(id, styled)
             .on_click(ranges, move |ix, _, cx| {
                 if let Some(url) = urls.get(ix).cloned() {
-                    let _ = weak.update(cx, |this, cx| this.open_external(&url, cx));
+                    let _ = weak.update(cx, |this, cx| on_link(this, &url, cx));
                 }
             })
             .into_any_element()
@@ -365,7 +372,7 @@ impl Shell {
                     .text_color(ic_color)
                     .child(icon(name, 20.))
             }))
-            .child(div().flex_1().min_w_0().child(self.guide_rich_text(SharedString::from(format!("{id_prefix}-t")), html, cx)))
+            .child(div().flex_1().min_w_0().child(self.guide_rich_text(SharedString::from(format!("{id_prefix}-t")), html, cx, Self::open_external)))
             .into_any_element()
     }
 
@@ -405,7 +412,7 @@ impl Shell {
                                 .gap_2()
                                 .pl_2()
                                 .child(div().flex_none().w(px(18.)).text_color(faint()).child(format!("{step_no}.")))
-                                .child(div().flex_1().min_w_0().child(self.guide_rich_text(SharedString::from(format!("{id_prefix}-s{si}")), html, cx)))
+                                .child(div().flex_1().min_w_0().child(self.guide_rich_text(SharedString::from(format!("{id_prefix}-s{si}")), html, cx, Self::open_external)))
                                 .into_any_element(),
                         );
                     }

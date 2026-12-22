@@ -9,6 +9,7 @@ mod backend;
 mod chrome;
 mod command_line;
 mod crash;
+mod crash_hunt;
 mod data;
 mod dialog;
 mod game_pictures;
@@ -22,6 +23,7 @@ mod item_drafts;
 mod item_gems;
 mod item_looks;
 mod items_data;
+mod kept;
 mod links;
 mod match_dialog;
 mod match_note;
@@ -30,9 +32,11 @@ mod match_state;
 mod motion;
 mod pages;
 mod paint_canvas;
+mod patch_news;
 mod place;
 mod previews;
 mod single;
+mod section_keys;
 mod smooth_scroll;
 mod sound;
 mod scroll_test;
@@ -43,6 +47,7 @@ mod text_input;
 mod video;
 mod theme;
 mod theme_fx;
+mod toast_help;
 mod tray;
 mod uninstall_window;
 mod update;
@@ -100,6 +105,11 @@ pub struct Toast {
     pub text: gpui::SharedString,
     pub kind: chrome::ToastKind,
     pub since: std::time::Instant,
+    /// what can be done about it from here (toast_help.rs)
+    pub acts: Vec<toast_help::Act>,
+    /// how long it stays once nothing points at it, and which of its waits is the running one
+    pub ms: u64,
+    pub wait: u32,
 }
 
 /// The signed-in account, as settings.json keeps it.
@@ -122,6 +132,8 @@ pub struct Progress {
     pub stage: Option<String>,
     /// "54 / 54", or the size downloaded
     pub count: Option<String>,
+    /// the item table's build: Cancel puts back the change that started it (build_undo.rs)
+    pub cancel: bool,
 }
 
 pub struct Shell {
@@ -227,6 +239,18 @@ pub struct Shell {
     dialog: Option<dialog::Dialog>,
     /// the bar about a new version (update.rs)
     update: update::Ui,
+    /// the bar about a game that closed right after Play (crash_hunt.rs)
+    hunt: crash_hunt::Ui,
+    /// the sections visited (section_keys.rs)
+    sections: section_keys::Sections,
+    /// what the window remembers of itself between runs (kept.rs)
+    kept: kept::Kept,
+    /// the search field of a long dropdown, one for them all as one is open at a time
+    drop_input: Entity<TextInput>,
+    /// the news the signed config brought, and which were put away (pages/notice.rs)
+    news: pages::notice::News,
+    /// whether this start already told of followed authors' mods
+    follow_told: bool,
     /// the 18+ question, the statistics word or the support request, opened by the start
     offer: Option<start_offers::Offer>,
     /// whether this start already looked for them
@@ -329,6 +353,10 @@ impl Shell {
         })
         .detach();
 
+        let drop_input = cx.new(|cx| TextInput::new(L!("Поиск…"), cx).with_size(13.));
+        cx.subscribe(&drop_input, |_, _, _: &text_input::Changed, cx| cx.notify()).detach();
+        let kept = kept::Kept::load();
+
         let mut me = Shell {
             backend,
             presets: vec![],
@@ -381,6 +409,11 @@ impl Shell {
             toasts: vec![],
             toast_id: 0,
             update: update::Ui::default(),
+            hunt: Default::default(),
+            sections: Default::default(),
+            drop_input,
+            news: Default::default(),
+            follow_told: false,
             help_open: false,
             help_shut: None,
             drag_armed: None,
@@ -391,11 +424,11 @@ impl Shell {
             motion: Default::default(),
             event_on: pages::event_season_on(),
             event: Default::default(),
-            studio_new: false,
+            studio_new: kept.studio_dot(),
             home: pages::HomeData::default(),
             downloads: data::Downloads::default(),
             likes: data::Likes::default(),
-            cat: pages::CatalogView::default(),
+            cat: pages::CatalogView::remembered(&kept),
             open_dropdown: None,
             hero_input,
             hero_query: String::new(),
@@ -415,6 +448,7 @@ impl Shell {
             queue: Default::default(),
             mascot_menu: None,
             glow_hot: None,
+            kept,
         };
         // MM_GPUI_PAGE=mymods | settings | map | cat:<category id> | mod:<category id>/<name> | fx:<particle path>: where the window opens
         match std::env::var("MM_GPUI_PAGE").as_deref() {
@@ -461,6 +495,8 @@ impl Shell {
         me.load_settings(cx);
         me.start_themes(cx);
         me.offer_crash_report(cx);
+        me.hunt_resume(cx);
+        me.switch_off_stale_terrains(cx);
         me.scroll_test(cx);
         me.pick_test(cx);
         if me.page == Page::Settings {
@@ -568,6 +604,7 @@ impl Shell {
                             let mb = |b: f64| b / 1024. / 1024.;
                             format!("{:.1} / {:.1} MB", mb(first["loaded"].as_f64().unwrap_or(0.)), mb(t))
                         }),
+                        cancel: false,
                     }),
                     Some("count") => Some(Progress {
                         label,
@@ -576,8 +613,9 @@ impl Shell {
                         }),
                         stage: None,
                         count: first["total"].as_u64().map(|t| format!("{} / {t}", first["done"].as_u64().unwrap_or(0))),
+                        cancel: first["cancel"] == "schema",
                     }),
-                    _ => Some(Progress { label, fraction: None, stage: first["stage"].as_str().map(str::to_string), count: None }),
+                    _ => Some(Progress { label, fraction: None, stage: first["stage"].as_str().map(str::to_string), count: None, cancel: false }),
                 };
             }
             // another copy was started, or a link came (links.rs)
@@ -595,10 +633,9 @@ impl Shell {
                 }
             }
             "game:running" => self.dota_running = first.as_bool().unwrap_or(false),
-            "patch-repair" => {
-                self.lib.banners.repair = first;
-                self.lib.banners.rev = self.lib.banners.rev.wrapping_add(1);
-            }
+            "patch-repair" => self.repair_said(first, cx),
+            "game:quickExit" => self.dota_closed_early(&first, cx),
+            "game:bisect" => self.hunt_said(&first, cx),
             // the web window dispatches mm:account after a sign-in or out (shell/titlebar.ts)
             "account:changed" => {
                 self.load_settings(cx);
@@ -629,10 +666,11 @@ impl Shell {
                         this.status = Status::Ready { stale: v["stale"].as_str().map(str::to_string) };
                         this.load_library(cx);
                         this.start_offers(cx);
-                        this.call("social:state", vec![], cx, |this, r, _| {
+                        this.call("social:state", vec![], cx, |this, r, cx| {
                             if let Ok(v) = r {
                                 this.likes = data::Likes::from(&v);
                                 this.profile.social = v;
+                                this.tell_follow_news(cx);
                             }
                         });
                         this.call("catalog:downloadCounts", vec![], cx, |this, r, _| {
@@ -852,6 +890,9 @@ impl Shell {
         if page == Page::Home {
             self.load_home(cx);
         }
+        if page == Page::Catalog {
+            self.ask_news(cx);
+        }
         if page == Page::Settings {
             self.load_settings_screen(cx);
         }
@@ -869,6 +910,7 @@ impl Shell {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         pages::forget_cards();
+        self.section_shown(cx);
         self.motion_for_frame(window);
         self.sky_frame(window, cx);
         let body = match self.page {
@@ -915,6 +957,10 @@ impl Render for Shell {
             // base.css .ambient: two soft blobs of the theme's colours in the corners, still
             // the wheel's glide listens first, before any pane takes the notch
             .child(canvas(|_, _, _| {}, |_, _, window, _| smooth_scroll::listen(window)).absolute().size_0())
+            .child({
+                let shell = cx.entity();
+                canvas(|_, _, _| {}, move |_, _, window, _| section_keys::listen(shell, window)).absolute().size_0()
+            })
             .children(self.theme_backdrop())
             .children(theme_fx::backlight_patches(p))
             .child(blob(p.accent).top(px(-180.)).right(px(-120.)))
@@ -927,7 +973,7 @@ impl Render for Shell {
             .child(self.statusbar(cx))
             // styles/winter.css .wsn: over the bars' edge (z-bar + 5) and under modals and dialogs
             .children(self.winter_layer(window, cx))
-            .children(self.progress_bar())
+            .children(self.progress_bar(cx))
             .children(self.mod_window(window, cx))
             .children(self.queue_layer(window, cx))
             .children(self.hero_window_layer(window, cx))
@@ -942,6 +988,7 @@ impl Render for Shell {
             .children(self.creator_layer(cx))
             // feedback.css z-index 250: over the windows, under the questions
             .children(self.update_layer(cx))
+            .children(self.hunt_layer(window, cx))
             .children(self.report_layer(cx))
             .children(self.offer_layer(cx))
             .children(self.dialog_layer(cx))
@@ -1209,6 +1256,7 @@ fn main() {
                 let shell = cx.new(Shell::new);
                 shell.update(cx, |shell, cx| shell.follow_window(window, cx));
                 shell.update(cx, |shell, cx| shell.lib_follow_window(window, cx));
+                shell.update(cx, |shell, cx| shell.keys_follow_window(cx));
                 shell.update(cx, |shell, cx| shell.paint_follow_window(window, cx));
                 shell.update(cx, |shell, cx| shell.preset_ui.init(cx));
                 shell.update(cx, |shell, cx| shell.creator.init(cx));

@@ -21,7 +21,7 @@ use crate::icons::icon;
 use crate::match_pill::{self, Act, Flag, MAX_PLAN};
 use crate::match_state::{short, MatchState};
 use crate::theme::*;
-use crate::{Page, Shell, L};
+use crate::{kept, Page, Shell, L};
 
 /// The launch option Dota needs to report the match.
 const LAUNCH_FLAG: &str = "-gamestateintegration";
@@ -33,6 +33,8 @@ pub struct MatchUi {
     pub open: bool,
     open_gen: u64,
     busy: bool,
+    /// "Plan to play as" says "New" while this opening of the dialog lasts
+    plan_fresh: bool,
     /// the match notification brought the window here for the restart button
     called: bool,
     /// the dialog's sections opened by the player, kept while the app runs
@@ -124,6 +126,11 @@ impl Shell {
             return;
         }
         self.match_ui.open = open;
+        if open {
+            // new until the dialog that holds it was opened once (shell/match-new.ts)
+            self.match_ui.plan_fresh = !self.kept.flag(kept::PLAN_SEEN);
+            self.kept.set(kept::PLAN_SEEN, json!(true));
+        }
         self.match_ui.open_gen = self.match_ui.open_gen.wrapping_add(1);
         let seq = self.match_ui.open_gen;
         cx.notify();
@@ -216,8 +223,11 @@ impl Shell {
 
     /// The status bar's group: the words, the button when there is one, the switch.
     pub fn match_pill(&mut self, cx: &mut Context<Self>) -> Div {
-        let m = match_pill::pill(&self.match_now);
+        let mut m = match_pill::pill(&self.match_now);
         let mods_off = self.master_off;
+        let plan_new = !self.kept.flag(kept::PLAN_SEEN);
+        // with the plan still new, the switch opens the dialog that holds it before it turns on
+        m.explain |= plan_new && !m.on;
         let open = self.match_ui.open;
         let face = m.hero.as_deref().and_then(|h| self.portrait(h, cx));
         let part = |id: &'static str| {
@@ -296,6 +306,8 @@ impl Shell {
             .relative()
             .child(group)
             .child(canvas(move |b, _, _| at.set(b), |_, _, _, _| {}).absolute().size_full())
+            // shell.css .match-new-dot
+            .when(plan_new && !mods_off, |d| d.child(div().absolute().top(px(-3.)).right(px(-2.)).child(crate::chrome::new_dot())))
             .when(open && !mods_off, |d| d.child(deferred(self.match_dialog(cx)).with_priority(1)))
     }
 
@@ -321,6 +333,7 @@ impl Shell {
                             .font_weight(FontWeight::BOLD)
                             .child(icon(if open { "expand_more" } else { "chevron_right" }, 18.).text_color(muted()))
                             .child(div().min_w_0().child(title))
+                            .when(key == "plan" && self.match_ui.plan_fresh, |d| d.child(crate::pages::widgets::new_tag().ml_1()))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 if !this.match_ui.unfolded.remove(key) {
                                     this.match_ui.unfolded.insert(key);
@@ -578,7 +591,7 @@ impl Shell {
         .detach();
     }
 
-    fn escape(&mut self, cx: &mut Context<Self>) {
+    pub fn escape(&mut self, cx: &mut Context<Self>) {
         if self.dialog.is_some() {
             self.close_dialog(false, cx);
         } else if self.event_escape() {
