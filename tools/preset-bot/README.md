@@ -7,7 +7,7 @@ that opens it. `/preset link:<link>` does the same for a link you paste.
 
 It runs on Discord's HTTP interactions, so it is a Cloudflare Worker with nothing to keep running.
 It cannot read the channel by itself and only answers when asked. `worker.mjs` decodes the link the way
-the app does (`src/preset-link.ts`), and `test/preset-bot.test.ts` holds the two to the same answers.
+the app does (`gpui/crates/mm-core/src/presets/preset_link.rs`), and `test/preset-bot.test.ts` holds the two to the same answers.
 Names, covers and mod pages come from the site's public `/catalog/data.json`.
 
 ## What it runs on

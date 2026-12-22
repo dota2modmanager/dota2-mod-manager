@@ -1,7 +1,7 @@
 # Problem reports
 
 A Cloudflare Worker at `https://report.dota2modmanager.com` that takes the reports the app's
-*Report a problem* window sends (`src/ipc-report.ts`). What it does and why is
+*Report a problem* window sends (`gpui/crates/mm-core/src/owner/owner_report.rs`). What it does and why is
 at the top of `worker.mjs`; what it means for users is in `docs/PRIVACY.md`, *Reporting a problem*.
 
 ## What it runs on

@@ -590,7 +590,7 @@ whoever asks.
 
 ### One advisory in the build tools has no fix, and is accepted until a date
 
-*Since 2026-12-23 `electron-builder` is gone and `sprintf-js` with it; the line in `osv-scanner.toml` has nothing left to accept.*
+*Since 2026-12-23 `electron-builder` is gone and `sprintf-js` with it; `osv-scanner.toml` accepts nothing today.*
 
 `sprintf-js` (GHSA-hp3w-g68c-fv3c, moderate) has no fixed version: 1.1.3 is the newest and is
 affected. It reaches this repository only through the build: `electron-builder` asks for
@@ -609,7 +609,7 @@ with its test in `test/radar.test.js`.
 
 ### A second advisory in the build tools, fixed only in a major they do not take
 
-*Since 2026-12-23 `electron-builder` is gone; what still brings `minimatch` is `eslint`.*
+*Since 2026-12-23 `electron-builder` is gone; `eslint` brings `minimatch` 11, which has the fix, so the acceptance is gone.*
 
 `minimatch` (GHSA-g3hv-75wg-m249, moderate) is fixed in 11.0.1 and in no older line. Every tool
 here that uses it asks for one: `electron-builder` 26 and 27-alpha bring 3.x, 5.x, 9.x and 10.x

@@ -191,8 +191,11 @@ mod tests {
         text.lines().filter(|l| !l.trim_start().starts_with("//")).collect::<Vec<_>>().join("\n")
     }
 
+    /// The file a text stands in, and the text.
+    type Said = Vec<(String, String)>;
+
     /// Every text given to `L!`, `tr` or `trf` as it stands in the code, and every last form of a `plural`.
-    fn said() -> (Vec<(String, String)>, Vec<(String, String)>) {
+    fn said() -> (Said, Said) {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut files = Vec::new();
         sources(&root, &mut files);

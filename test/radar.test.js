@@ -318,9 +318,9 @@ test('an advisory accepted in osv-scanner.toml is settled until its date, the ch
       'something-else': { name: 'something-else', severity: 'high', isDirect: false, via: [{ title: 'Not accepted', url: 'https://github.com/advisories/GHSA-1111-1111-1111' }], fixAvailable: true },
     },
   };
-  const toml = fs.readFileSync(path.join(ROOT, 'osv-scanner.toml'), 'utf8');
+  const toml = '# why\n[[IgnoredVulns]]\nid = "GHSA-hp3w-g68c-fv3c"\nignoreUntil = 2027-01-08\nreason = "Build-time only."\n';
   const accepted = acceptedAdvisories(toml);
-  assert.ok(accepted.some((a) => a.id === 'GHSA-hp3w-g68c-fv3c' && a.until && a.reason), 'the repository\'s own file names sprintf-js, with a date and a reason');
+  assert.deepEqual(accepted, [{ id: 'GHSA-hp3w-g68c-fv3c', until: '2027-01-08', reason: 'Build-time only.' }]);
 
   const before = evaluate({ audit: { app: report }, accepted: { app: accepted } }, Date.parse('2026-10-08'));
   assert.deepEqual(before.decide.map((x) => x.title), [
