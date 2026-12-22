@@ -6,8 +6,8 @@
  * The token is not a secret in the strong sense, since anybody can unpack a release and find the
  * key that decrypts it, but it must not sit in a public repository where every scraper reads it. So
  * it lives in the repository secret UPLOADER_APP_TOKEN, and release.yml runs this just before
- * electron-builder: it writes src/uploader-token.bin, which .gitignore keeps out of git and
- * electron-builder packs with the rest of src/. The bytes are AES-256-GCM encrypted with the key
+ * cargo: it writes src/uploader-token.bin, which .gitignore keeps out of git and gpui/app/build.rs
+ * builds into the program. The bytes are AES-256-GCM encrypted with the key
  * src/creator-upload.ts derives (main's creator_upload.rs, the same key and format), so the token
  * is not readable with `strings`.
  *

@@ -157,20 +157,16 @@ fn open_lib(path: &Path) -> Result<Library, String> {
 impl Libav {
     /// The game's own copies first, then (anywhere but Windows) the system's.
     pub fn load(game: Option<&Path>) -> Result<Libav, String> {
-        let mut why = String::new();
-        if let Some(game) = game {
-            let dir = game_bin(game);
-            match Libav::from_paths(&NAMES.map(|n| dir.join(n))) {
+        let of_game = game.map(game_bin).map(|dir| NAMES.map(|n| dir.join(n)));
+        let of_system = (!cfg!(windows)).then(|| NAMES.map(PathBuf::from));
+        let mut why = String::from("no game folder");
+        for paths in of_game.iter().chain(&of_system) {
+            match Libav::from_paths(paths) {
                 Ok(l) => return Ok(l),
                 Err(e) => why = e,
             }
         }
-        #[cfg(not(windows))]
-        match Libav::from_paths(&NAMES.map(PathBuf::from)) {
-            Ok(l) => return Ok(l),
-            Err(e) => why = e,
-        }
-        Err(if why.is_empty() { "no game folder".into() } else { why })
+        Err(why)
     }
 
     /// Loads the four and checks their majors against the layouts above.

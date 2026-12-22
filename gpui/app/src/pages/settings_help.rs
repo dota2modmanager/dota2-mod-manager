@@ -256,7 +256,7 @@ impl Shell {
 
     /// views/settings.ts whatsNew: opens the release notes dialog for the current version.
     fn open_whats_new(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
-        let points = super::home::all_note_points(&self.home.notes_raw);
+        let points = super::home::full_notes(&self.home.notes_raw);
         if !points.is_empty() {
             let ver = if !self.set_ui.version.is_empty() { self.set_ui.version.clone() } else { self.home.version.clone() };
             self.show_notes_dialog(ver, points, window, cx);
@@ -270,7 +270,7 @@ impl Shell {
         self.call("app:notes", vec![json!(code)], cx, move |this, r, cx| {
             let raw = r.as_ref().ok().and_then(|v| v["notes"].as_str().map(str::to_string)).unwrap_or_default();
             let ver = r.as_ref().ok().and_then(|v| v["version"].as_str().map(str::to_string)).unwrap_or_else(|| this.set_ui.version.clone());
-            let pts = super::home::all_note_points(&raw);
+            let pts = super::home::full_notes(&raw);
             if pts.is_empty() {
                 this.open_external(RELEASES_URL, cx);
                 return;
@@ -346,7 +346,7 @@ impl Shell {
     }
 }
 
-fn notes_dialog(ver: String, points: Vec<String>) -> Dialog {
+pub fn notes_dialog(ver: String, points: Vec<String>) -> Dialog {
     let title = if ver.is_empty() { L!("Что нового") } else { L!("Что нового в {0}", ver) };
     let body = Body::Check {
         icon: "auto_awesome",

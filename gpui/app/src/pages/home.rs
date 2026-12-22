@@ -35,25 +35,48 @@ pub fn latest_news(notices: &[Value]) -> Vec<Value> {
     out
 }
 
-/// All changelog points in a version's section (untruncated, for the full "What's new" view).
-pub fn all_note_points(section: &str) -> Vec<String> {
-    let plain = |s: &str| -> String {
-        // a link keeps its words
-        let mut out = String::new();
-        let mut rest = s;
-        while let Some(open) = rest.find('[') {
-            match rest[open..].find("](").and_then(|m| rest[open + m..].find(')').map(|c| (m, c))) {
-                Some((mid, close)) => {
-                    out.push_str(&rest[..open]);
-                    out.push_str(&rest[open + 1..open + mid]);
-                    rest = &rest[open + mid + close + 1..];
-                }
-                None => break,
+/// A changelog's line without its markdown.
+fn plain(s: &str) -> String {
+    // a link keeps its words
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(open) = rest.find('[') {
+        match rest[open..].find("](").and_then(|m| rest[open + m..].find(')').map(|c| (m, c))) {
+            Some((mid, close)) => {
+                out.push_str(&rest[..open]);
+                out.push_str(&rest[open + 1..open + mid]);
+                rest = &rest[open + mid + close + 1..];
             }
+            None => break,
         }
-        out.push_str(rest);
-        out.chars().filter(|c| !matches!(c, '*' | '_' | '`')).collect::<String>().trim().to_string()
-    };
+    }
+    out.push_str(rest);
+    out.chars().filter(|c| !matches!(c, '*' | '_' | '`')).collect::<String>().trim().to_string()
+}
+
+/// Everything the changelog lists, for the "What's new" window: each item whole, the lines it was
+/// wrapped into joined again. Its headings alone ("Fixed", "New") say nothing there.
+pub fn full_notes(section: &str) -> Vec<String> {
+    let mut items: Vec<String> = Vec::new();
+    let mut open = false;
+    for line in section.lines() {
+        if let Some(item) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) {
+            items.push(item.trim().to_string());
+            open = true;
+        } else if open && line.starts_with(' ') && !line.trim().is_empty() {
+            if let Some(item) = items.last_mut() {
+                item.push(' ');
+                item.push_str(line.trim());
+            }
+        } else {
+            open = false;
+        }
+    }
+    if items.is_empty() { all_note_points(section) } else { items.iter().map(|i| plain(i)).collect() }
+}
+
+/// All changelog points in a version's section: its headings, or its items when it has none.
+fn all_note_points(section: &str) -> Vec<String> {
     let lines: Vec<&str> = section.lines().collect();
     let heads: Vec<String> = lines.iter().filter_map(|l| l.strip_prefix("### ")).map(plain).collect();
     let items: Vec<String> = if heads.is_empty() {
@@ -390,7 +413,7 @@ impl Shell {
                                         }
                                     })
                                     .child(ghost_button("homeNotesAll", None, L!("Все изменения")).on_click(cx.listener(|this, _, window, cx| {
-                                        let points = all_note_points(&this.home.notes_raw);
+                                        let points = full_notes(&this.home.notes_raw);
                                         if points.is_empty() {
                                             let _ = crate::backend::open_with_system("https://github.com/dota2modmanager/dota2-mod-manager/releases");
                                             return;
@@ -516,5 +539,8 @@ mod tests {
     fn a_changelog_section_reads_as_its_headings_then_its_items() {
         assert_eq!(note_points("### One [link](http://x)\ntext\n### Two\n### One [link](http://y)"), vec!["One link", "Two"]);
         assert_eq!(note_points("- a *b*\n- c"), vec!["a b", "c"]);
+        let wrapped = "### Fixed\n\n- **One** and\n  its [end](http://x).\n- Two\n\nwords\n\n### New\n- Three";
+        assert_eq!(full_notes(wrapped), vec!["One and its end.", "Two", "Three"]);
+        assert_eq!(full_notes("### One\ntext"), vec!["One"]);
     }
 }
