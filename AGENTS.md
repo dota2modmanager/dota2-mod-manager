@@ -142,6 +142,36 @@ Four of them check the project against itself rather than checking code:
 
 If one of these fails, the fix is almost never the test.
 
+## The GPUI window and the 3D renderer (`gpui/`)
+
+The native window (`gpui/app`) and its Vulkan renderer (`gpui/crates/mm-render`) have their own
+guides. Read them in this order:
+
+1. `gpui/README.md`: building, test runs, the 3D view's speed.
+2. `gpui/PLAN.md` and `gpui/MAP3D.md`: where the port and its 3D map stand and what is next.
+3. `gpui/tools/live/README.md`: the live window and the game driven over its console.
+4. `gpui/docs/game-data.md`: where each of the game's numbers is read from.
+5. `gpui/ai/README.md`: the agent setup (subagents, a delegation hook, a headless worker) and the method this port is built with.
+
+How work on the renderer is done:
+
+- **Numbers come from the game.** A colour, a radius or a formula is read from the material, the
+  entity lump, the shader's bytecode or a RenderDoc capture, and the commit or comment names
+  where. A value tuned until it looks right is replaced at the first comparison that disagrees.
+- **Compare with the game at the same point.** `look.py` takes the game's shot, `ours.sh` our
+  frame, and `sheet.py` puts them side by side. One sheet is cheaper to read than many pictures.
+- **Clicks are the bug report.** In the live window a Ctrl+click appends the material, draw and
+  game point to `picks.jsonl`. A report like "pick 5 stands in a T-pose" maps to line 5.
+- **The game folder is read-only.** Test runs use `MM_GPUI_USER_DATA` with `--write-jail`. A
+  sandbox's game files may be hard links to the real game, so nothing writes into them by hand.
+  Running the game for a comparison is fine. Writing into its files is not.
+- **Iterate with the `live` profile, check with the full one.** `cargo build --profile live`
+  rebuilds in seconds. Before a commit run `cargo test -p mm-core -p mm-render` and
+  `cargo clippy --workspace --all-targets -- -D warnings`. A release build takes minutes, so run
+  it in the background.
+- **A changed export gets a new cache name.** When the map's light copy changes, raise
+  `LIGHT_FILE` in `map_scene.rs` so every user's cache is made again.
+
 ## House style
 
 - **Comments say why, not what.** A comment that restates the line below it is noise; a comment

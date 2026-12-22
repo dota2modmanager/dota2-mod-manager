@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4aa8ff"/><stop offset=".55" stop-color="#1f63c8"/><stop offset="1" stop-color="#10306e"/></linearGradient>
+    <linearGradient id="ed" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eaf6ff"/><stop offset=".5" stop-color="#7cc4ff"/><stop offset="1" stop-color="#2a5fb0"/></linearGradient>
+    <radialGradient id="gl" cx=".5" cy=".42" r=".5"><stop offset="0" stop-color="#ffffff" stop-opacity=".55"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient>
+    <clipPath id="c"><path d="M50 3 L90 17 V52 C90 75 72 91 50 98 C28 91 10 75 10 52 V17 Z"/></clipPath>
+  </defs>
+  <path d="M50 3 L90 17 V52 C90 75 72 91 50 98 C28 91 10 75 10 52 V17 Z" fill="url(#bg)" stroke="url(#ed)" stroke-width="4" stroke-linejoin="round"/>
+  <g clip-path="url(#c)">
+    <circle cx="50" cy="46" r="34" fill="url(#gl)"/>
+    <path d="M10 17 L50 3 L90 17 V30 C70 22 30 22 10 30 Z" fill="#ffffff" opacity=".14"/>
+  </g>
+  <circle cx="50" cy="50" r="23" fill="#0c2a63" fill-opacity=".55" stroke="#bfe4ff" stroke-width="2.4"/>
+  <path d="M38 50.5 L47 59.5 L63 41" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M71 21 l1.6 4.2 4.2 1.6 -4.2 1.6 -1.6 4.2 -1.6 -4.2 -4.2 -1.6 4.2 -1.6 Z" fill="#ffffff" opacity=".9"/>
+</svg>

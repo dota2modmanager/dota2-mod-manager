@@ -1,0 +1,828 @@
+//! The particles of a dressed hero: each effect on what wears it, its control points where the file
+//! puts them, its cards in the scene.
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::rc::Rc;
+
+use mm_core::hero_preview_fx::PlannedFx;
+use mm_core::loadout_sheet::loadout_sheet;
+use mm_core::model_hitboxes::{surface_boxes, SurfaceBox};
+use mm_core::particle_spec::{model_attachments_with, model_hitbox_sets_with};
+use mm_core::particle_surface::PICK_SET;
+use serde_json::{Map, Value};
+
+use crate::animation::Stand;
+use crate::assembly::{Assembly, Files};
+use crate::blob::Blob;
+use crate::cards::Spot;
+use crate::cable::Cable;
+use crate::flock::{self, Carved, Flock};
+use crate::gems::{gem_point, Gem};
+use crate::prop::{made, widened, Box3};
+use crate::model::{Bone, Model};
+use crate::particle::card::{renderers, Card};
+use crate::particle::layer::Texture;
+use crate::particle::math::{v3, Place, Quat, V3};
+use crate::particle::sheet::Sheet;
+use crate::particle::state::{place, through, Body, HitBox, Worn, MESH_SET};
+use crate::particle::value::{Def, Reading};
+use crate::particle::{Effect, VisibilityRequest};
+use crate::pose::{joined, resting, rows, undone, Rows};
+use crate::renderer::Probe;
+use crate::scene::Scene;
+use crate::{Renderer, Result};
+
+/// The control points of a gem: its colour, and whether there is one.
+const GEM: [i32; 2] = [15, 16];
+
+/// One bone an attachment hangs on.
+pub(crate) struct Influence {
+    pub(crate) bone: String,
+    pub(crate) at: Rows,
+    pub(crate) weight: f64,
+}
+
+pub(crate) struct Attachment {
+    pub(crate) name: String,
+    pub(crate) influences: Vec<Influence>,
+    pub(crate) unturned: bool,
+}
+
+/// What of a model the effects on it need.
+#[derive(Default)]
+pub struct Wearer {
+    attachments: Vec<Attachment>,
+    bones: HashMap<String, usize>,
+    /// the way back from where each bone was when the model was made
+    inverse: Vec<Rows>,
+    /// how far its meshes reached then
+    reach: Option<Box3>,
+}
+
+fn numbers<const N: usize>(v: &Value) -> Option<[f32; N]> {
+    let list: Vec<f32> = v.as_array()?.iter().filter_map(Value::as_f64).map(|n| n as f32).collect();
+    list.try_into().ok()
+}
+
+fn vector(v: &Value) -> V3 {
+    let [x, y, z] = numbers::<3>(v).unwrap_or_default().map(f64::from);
+    v3(x, y, z)
+}
+
+pub(crate) fn attachment(v: &Value) -> Attachment {
+    let influence = |(i, bone): (usize, &Value)| {
+        let position = numbers(&v["offsets"][i]).unwrap_or_default();
+        let rotation = numbers(&v["rotations"][i]).unwrap_or([0.0, 0.0, 0.0, 1.0]);
+        Some(Influence {
+            bone: bone.as_str()?.to_lowercase(),
+            at: rows(&Stand { position, rotation, scale: 1.0 }),
+            weight: v["weights"][i].as_f64().unwrap_or(if i == 0 { 1.0 } else { 0.0 }),
+        })
+    };
+    Attachment {
+        name: v["name"].as_str().unwrap_or_default().to_lowercase(),
+        influences: v["bones"].as_array().into_iter().flatten().enumerate().filter_map(influence).collect(),
+        unturned: v["ignoreRotation"].as_bool().unwrap_or(false),
+    }
+}
+
+fn by_name(bones: &[Bone]) -> HashMap<String, usize> {
+    bones.iter().enumerate().map(|(i, b)| (b.name.to_lowercase(), i)).collect()
+}
+
+impl Wearer {
+    pub fn read(file: &[u8], model: &Model, mut read: impl FnMut(&str) -> Option<Vec<u8>>) -> Wearer {
+        Wearer {
+            attachments: model_attachments_with(Some(file), &mut read).iter().map(attachment).collect(),
+            bones: by_name(&model.bones),
+            reach: made(&model.meshes),
+            inverse: resting(&model.bones).iter().map(undone).collect(),
+        }
+    }
+}
+
+/// Everyone effects may be on: the hero, then the items.
+pub struct Wearers<'a>(pub Vec<&'a Wearer>);
+
+pub(crate) fn eval_attachment<'a>(a: &Attachment, bone: impl Fn(&str) -> Option<&'a Rows>) -> Option<Place> {
+    let at = |i: &Influence| Some(place(&joined(bone(&i.bone)?, &i.at)));
+    if a.influences.len() == 1 && !a.unturned {
+        return at(&a.influences[0]);
+    }
+    let (mut sum, mut turn, mut total) = (V3::default(), [0.0; 4], 0.0);
+    for (p, weight) in a.influences.iter().filter(|i| i.weight > 0.0).filter_map(|i| Some((at(i)?, i.weight))) {
+        let along: f64 = turn.iter().zip(p.turn.0).map(|(a, b)| a * b).sum();
+        let sign = if along < 0.0 { -weight } else { weight };
+        sum += p.at * weight;
+        turn.iter_mut().zip(p.turn.0).for_each(|(a, b)| *a += b * sign);
+        total += weight;
+    }
+    if total <= 0.0 {
+        return at(a.influences.first()?);
+    }
+    let turn = if a.unturned { Quat::default() } else { Quat(turn).unit() };
+    Some(Place { at: sum * (1.0 / total), turn })
+}
+
+impl Wearers<'_> {
+    /// Where an attachment is now. `by` is who wears the effect; a bone the hero has and the item
+    /// does not is the hero's.
+    fn attached(&self, stands: &[Vec<Rows>], name: &str, by: usize, entity: &str) -> Option<Place> {
+        let named = |i: usize| Some((i, self.0.get(i)?.attachments.iter().find(|a| a.name == name)?));
+        let (owner, a) = match entity {
+            "parent" => named(0),
+            "self_with_wearables" => named(by).or_else(|| (1..self.0.len()).find_map(named)).or_else(|| named(0)),
+            _ => named(by).or_else(|| named(0)),
+        }?;
+        eval_attachment(a, |bn| {
+            let of = |i: usize| stands.get(i)?.get(*self.0.get(i)?.bones.get(bn)?);
+            of(owner).or_else(|| of(0))
+        })
+    }
+}
+
+/// What a file says of where one of its control points is.
+struct Driver {
+    point: i32,
+    kind: String,
+    attachment: String,
+    entity: String,
+    offset: V3,
+    /// Where it was when the effect began, for one that stays there.
+    fixed: Option<Option<Place>>,
+}
+
+impl Driver {
+    fn read(v: &Value) -> Driver {
+        let text = |key: &str| v[key].as_str().unwrap_or_default();
+        let (named, attachment) = (text("m_iAttachType").to_uppercase(), text("m_attachmentName").to_lowercase());
+        let kind = match named.as_str() {
+            "" if attachment.is_empty() => "ABSORIGIN_FOLLOW",
+            "" => "POINT_FOLLOW",
+            named => named.strip_prefix("PATTACH_").unwrap_or(named),
+        };
+        Driver {
+            point: v["m_iControlPoint"].as_i64().unwrap_or(0) as i32,
+            kind: kind.into(),
+            attachment,
+            entity: text("m_entityName").into(),
+            offset: vector(&v["m_vecOffset"]),
+            fixed: None,
+        }
+    }
+
+    /// On an attachment it names, not on the model's origin.
+    fn hangs(&self) -> bool {
+        !self.attachment.is_empty() && (self.kind.contains("POINT") || self.kind.contains("CENTER"))
+    }
+
+    /// Where it is now; None when what it names is nowhere.
+    fn now(&self, all: &Wearers, stands: &[Vec<Rows>], by: usize, origin: Place) -> Option<Place> {
+        if self.kind == "WORLDORIGIN" {
+            // often a value, not a place, so the hero's turn is not for it
+            return Some(Place { at: origin.at + self.offset, ..origin });
+        }
+        let at = if self.hangs() { all.attached(stands, &self.attachment, by, &self.entity)? } else { origin };
+        Some(Place { at: at.at + at.turn.turn(self.offset), ..at })
+    }
+
+    fn place(&mut self, all: &Wearers, stands: &[Vec<Rows>], by: usize, origin: Place) -> Option<Place> {
+        if self.kind.contains("FOLLOW") || self.kind == "WORLDORIGIN" {
+            return self.now(all, stands, by, origin);
+        }
+        if self.fixed.is_none() {
+            self.fixed = Some(self.now(all, stands, by, origin));
+        }
+        self.fixed.flatten()
+    }
+}
+
+/// The control points a system's file sets up for being looked at.
+fn drivers(tree: &Map<String, Value>) -> Vec<Driver> {
+    let all = || tree.get("m_controlPointConfigurations").and_then(Value::as_array).into_iter().flatten();
+    let wanted = all().find(|c| c["m_name"] == "preview").or_else(|| all().next());
+    wanted.and_then(|c| c["m_drivers"].as_array()).into_iter().flatten().map(Driver::read).collect()
+}
+
+/// Whether `wearer` has a point the effect hangs on; None for an effect that names no point.
+pub(crate) fn hangs_on(def: &Value, wearer: &Wearer) -> Option<bool> {
+    let mut named = drivers(def["tree"].as_object()?).into_iter().filter(Driver::hangs).peekable();
+    named.peek()?;
+    Some(named.any(|d| wearer.attachments.iter().any(|a| a.name == d.attachment)))
+}
+
+struct Drawn {
+    system: usize,
+    card: Card,
+    spot: Option<Spot>,
+}
+
+struct Running {
+    effect: Effect,
+    /// Who wears it, the hero first.
+    by: usize,
+    drivers: Vec<Driver>,
+    /// The points children have of their own, by system.
+    children: Vec<(usize, Vec<Driver>)>,
+    cards: Vec<Drawn>,
+    /// Those that are models, by system.
+    flocks: Vec<(usize, Flock)>,
+    /// Those strung on a tube, by system.
+    cables: Vec<(usize, Cable)>,
+    /// Those that melt together, by system.
+    blobs: Vec<(usize, Blob)>,
+    /// The colour of the gem it goes by.
+    gem: Option<[f64; 3]>,
+    /// Where one placed on the map stands (its point 0), in place of the hero's origin.
+    placed: Option<Place>,
+    /// Where the attachments of the model a placed one is on stand, by name: its points follow them.
+    marks: HashMap<String, Place>,
+    /// Whether it runs and is drawn: a map's effect far from the camera is neither.
+    active: bool,
+    /// Taken away, near or not.
+    off: bool,
+    /// Whether it has run since it was made or came back into view, so it is not seen starting.
+    warm: bool,
+}
+
+/// The effects of everything worn.
+#[derive(Default)]
+pub struct Effects {
+    running: Vec<Running>,
+    /// Why some renderers draw nothing, and how many of each there are.
+    pub undrawn: BTreeMap<String, usize>,
+    /// The cards of the one being filled.
+    cards: Vec<u8>,
+    /// How far the stage was turned at the last update, in radians.
+    turned: f64,
+    /// The effects drawn together, each list one effect's copies (the map's: a flame on every
+    /// lamp), which share one draw for each of their renderers; empty for each drawn alone.
+    groups: Vec<Vec<usize>>,
+    /// The cards of a group, put together.
+    joined: Vec<u8>,
+}
+
+/// The pixel-visibility probes asked for across all effects in one frame.
+pub(crate) struct VisibilityPlan {
+    per_effect: Vec<Vec<VisibilityRequest>>,
+    pub probes: Vec<Probe>,
+    /// True when at least one probe has never received an answer yet.
+    pub first: bool,
+}
+
+/// What a scene or a renderer takes for one card: how many, then its buffers.
+struct Filled<'a> {
+    spot: Spot,
+    count: u32,
+    cards: &'a [u8],
+    pixel: &'a [u8],
+    vertex: &'a [u8],
+}
+
+/// The model particles are born on, as it was made.
+pub fn body(file: &[u8], bones: &[Bone]) -> Body {
+    body_with(file, bones, |_: &str| None)
+}
+
+/// The model particles are born on, reading external `.vmesh_c` files when it has no embedded MDAT.
+pub fn body_with(file: &[u8], bones: &[Bone], mut read: impl FnMut(&str) -> Option<Vec<u8>>) -> Body {
+    let joints: Vec<_> = (0..bones.len()).filter(|&i| bones[i].name.ends_with("_JNT")).collect();
+    let hitbox = |v: &Value| {
+        Some(HitBox { bone: v["bone"].as_str()?.into(), min: vector(&v["min"]), max: vector(&v["max"]) })
+    };
+    let sets = model_hitbox_sets_with(Some(file), &mut read);
+    let set = |(name, boxes): (&String, &Value)| {
+        (name.clone(), boxes.as_array().into_iter().flatten().filter_map(hitbox).collect())
+    };
+    let stands = resting(bones);
+    Body {
+        worn: None,
+        bones: by_name(bones),
+        joints: if joints.is_empty() { (0..bones.len()).collect() } else { joints },
+        inverse: stands.iter().map(undone).collect(),
+        stands,
+        hitboxes: sets.as_object().into_iter().flatten().map(set).collect(),
+        ..Body::default()
+    }
+}
+
+/// Whether the effect's own point is on the hero and not on the item it came with.
+fn on_hero(def: &Value) -> bool {
+    let Some(tree) = def["tree"].as_object() else { return false };
+    drivers(tree).iter().any(|d| d.point == 0 && d.entity == "parent")
+}
+
+/// The hitbox sets a system and its children name that are made from a model's surface.
+fn surface_sets(def: &Value, out: &mut BTreeSet<String>) {
+    for op in ["m_Initializers", "m_Operators"].iter().filter_map(|k| def["tree"][k].as_array()).flatten() {
+        if op["m_bUseMesh"] == true {
+            out.insert(MESH_SET.into());
+        }
+        if let Some(set) = op["m_HitboxSetName"].as_str().filter(|n| n.starts_with(PICK_SET)) {
+            out.insert(set.to_lowercase());
+        }
+    }
+    def["children"].as_array().into_iter().flatten().for_each(|c| surface_sets(c, out));
+}
+
+/// Makes ready a model for the effect `def`: `body` is the hero's, `item` the one that wears it, as
+/// its file and what is known of it.
+pub(crate) fn fitted(
+    mut body: Body,
+    hero: (&[u8], &Wearer),
+    item: Option<(&[u8], &[Bone], &Wearer)>,
+    def: &Value,
+    mut read: impl FnMut(&str) -> Option<Vec<u8>>,
+) -> Body {
+    let (mut file, mut of) = hero;
+    let mut before = 0;
+    if let Some((own, bones, wearer)) = item {
+        body.worn = Some(Worn {
+            bones: wearer.bones.clone(),
+            inverse: wearer.inverse.clone(),
+            reach: wearer.reach,
+            stands: Vec::new(),
+        });
+        if !on_hero(def) {
+            let made = body_with(own, bones, &mut read);
+            before = body.inverse.len();
+            body.joints = made.joints.iter().map(|i| i + before).collect();
+            body.hitboxes = made.hitboxes;
+            body.on_item = true;
+            (file, of) = (own, wearer);
+        }
+    }
+    if let Some([least, most]) = of.reach {
+        let [least, most] = [least, most].map(|v| V3::of(|i| f64::from(v[i])));
+        let middle = (least + most) * 0.5;
+        // the bone in the middle of it carries the whole
+        let near = |back: &Rows| through(&undone(back), V3::default()).far(middle);
+        let bone = (0..of.inverse.len()).min_by(|&a, &b| near(&of.inverse[a]).total_cmp(&near(&of.inverse[b])));
+        body.whole = bone.map(|i| (i + before, least, most));
+    }
+    let mut sets = BTreeSet::new();
+    surface_sets(def, &mut sets);
+    sets.retain(|set| !body.hitboxes.contains_key(set));
+    if !sets.is_empty() {
+        let boxes = surface_boxes(file).unwrap_or_default();
+        for set in sets.into_iter().filter(|_| !boxes.is_empty()) {
+            let made = |b: &SurfaceBox| HitBox { bone: b.bone.clone(), min: V3::of(|i| b.min[i]), max: V3::of(|i| b.max[i]) };
+            body.hitboxes.insert(set, boxes.iter().map(made).collect());
+        }
+    }
+    body
+}
+
+impl Effects {
+    /// `planned` says who wears each effect, the hero 0; `body` makes the hero's model as it was
+    /// made. With `split` the children of an item's effect have control points of their own.
+    pub fn read(
+        files: &Files,
+        planned: &[(usize, &PlannedFx)],
+        body: &dyn Fn(usize, &Value) -> Body,
+        wearer_models: &[&str],
+        split: bool,
+        gems: &[Gem],
+    ) -> Effects {
+        let sheets: RefCell<HashMap<String, Sheet>> = RefCell::default();
+        let sheet = |texture: &str| {
+            let read = || Sheet::read(&loadout_sheet((files.game)(&format!("{texture}_c")).as_deref()));
+            sheets.borrow_mut().entry(texture.to_string()).or_insert_with(read).clone()
+        };
+        let mut models: HashMap<String, Option<Rc<Carved>>> = HashMap::new();
+        let mut carved = |path: &str| {
+            models.entry(path.to_string()).or_insert_with(|| Carved::read(files, path).map(Rc::new)).clone()
+        };
+        let mut out = Effects::default();
+        for (i, (by, fx)) in planned.iter().enumerate() {
+            let mut effect = Effect::read(&fx.def, &|texture| sheet(texture).lengths(), i as u64 + 1);
+            effect.world.body = body(*by, &fx.def);
+            let count = effect.systems().count();
+            let root_drivers = if count > 0 { drivers(effect.tree(0)) } else { Vec::new() };
+            let (mut cards, mut flocks) = (Vec::new(), Vec::new());
+            let (mut cables, mut blobs) = (Vec::new(), Vec::new());
+            for system in 0..count {
+                let sys_drivers = if system > 0 { drivers(effect.tree(system)) } else { Vec::new() };
+                let cp_model_path = |cp: i32| -> Option<&str> {
+                    let drv = sys_drivers.iter().chain(&root_drivers).find(|d| d.point == cp);
+                    let path = match drv.map(|d| d.entity.as_str()) {
+                        Some("parent") => wearer_models.first().copied(),
+                        Some("self" | "self_with_wearables" | "") => {
+                            wearer_models.get(*by).or_else(|| wearer_models.first()).copied()
+                        }
+                        None if cp == 0 => wearer_models.get(*by).or_else(|| wearer_models.first()).copied(),
+                        _ => None,
+                    };
+                    path.filter(|p| !p.is_empty())
+                };
+                let reading = Reading::default();
+                for map in renderers(effect.tree(system)) {
+                    let d = Def { map, reading: &reading };
+                    if d.class() == "C_OP_RenderModels" {
+                        match Flock::read_with(&d, &mut carved, &cp_model_path) {
+                            _ if d.off() => {}
+                            Ok(flock) => flocks.push((system, flock)),
+                            Err(why) => *out.undrawn.entry(why.into()).or_default() += 1,
+                        }
+                        continue;
+                    }
+                    if d.class() == "C_OP_RenderCables" {
+                        match Cable::read(&d) {
+                            _ if d.off() => {}
+                            Ok(cable) => cables.push((system, cable)),
+                            Err(why) => *out.undrawn.entry(why.into()).or_default() += 1,
+                        }
+                        continue;
+                    }
+                    if d.class() == "C_OP_RenderBlobs" {
+                        match Blob::read(&d) {
+                            _ if d.off() => {}
+                            Ok(blob) => blobs.push((system, blob)),
+                            Err(why) => *out.undrawn.entry(why.into()).or_default() += 1,
+                        }
+                        continue;
+                    }
+                    match Card::read(&d) {
+                        Some(Ok(mut card)) => {
+                            let sheeted = card.takes_sheets();
+                            for l in card.layers.iter_mut().filter(|_| sheeted) {
+                                if let Texture::File(name) = &l.texture {
+                                    l.sheet = sheet(name);
+                                }
+                            }
+                            cards.push(Drawn { system, card, spot: None });
+                        }
+                        Some(Err(why)) => *out.undrawn.entry(why.into()).or_default() += 1,
+                        None => {}
+                    }
+                }
+            }
+            for (system, flock) in &flocks {
+                effect.world.nodes[*system].model_sampler.get_or_insert_with(|| flock.sampler());
+            }
+            let own = |system| {
+                let mut own = drivers(effect.tree(system));
+                own.retain(|d| d.hangs() && !GEM.contains(&d.point));
+                (system, own)
+            };
+            let children = if split && *by > 0 { (1..count).map(own).collect() } else { Vec::new() };
+            let drivers = root_drivers;
+            let gem = fx.def["path"].as_str().and_then(|path| gem_point(gems, path));
+            let (placed, marks, active, off, warm) = (None, HashMap::new(), true, false, true);
+            let running =
+                Running { effect, by: *by, drivers, children, cards, flocks, cables, blobs, gem, placed, marks, active, off, warm };
+            out.running.push(running);
+        }
+        out
+    }
+
+    /// How far the particles reach now.
+    pub fn reach(&self) -> Option<Box3> {
+        let all = self.running.iter().flat_map(|r| r.effect.systems()).flat_map(|(_, node)| &node.particles);
+        all.filter(|p| p.now.alpha > 0.02).fold(None, |all, p| {
+            let at = p.now.pos;
+            // a glow spreads far past what is seen of it
+            widened(all, [at.x, at.y, at.z].map(|v| v as f32), p.now.radius as f32 * 0.6)
+        })
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.running.is_empty()
+    }
+
+    /// How many particles there are now.
+    pub fn count(&self) -> usize {
+        self.running.iter().map(|r| r.effect.count()).sum()
+    }
+
+    /// Gives every card its place in the scene. One that cannot be drawn is left out and counted.
+    /// Draws the copies of an effect together: `keys` names each effect, the same name for its
+    /// copies. Before assemble.
+    pub fn group_alike(&mut self, keys: &[String]) {
+        let mut by: HashMap<&str, usize> = HashMap::new();
+        self.groups.clear();
+        for (i, key) in keys.iter().enumerate().take(self.running.len()) {
+            let alike = |g: &Vec<usize>| self.running[g[0]].cards.len() == self.running[i].cards.len();
+            match by.get(key.as_str()).copied().filter(|&g| alike(&self.groups[g])) {
+                Some(g) => self.groups[g].push(i),
+                None => {
+                    by.insert(key, self.groups.len());
+                    self.groups.push(vec![i]);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn assemble(&mut self, a: &mut Assembly) {
+        let groups: Vec<Vec<usize>> = if self.groups.is_empty() {
+            (0..self.running.len()).map(|i| vec![i]).collect()
+        } else {
+            self.groups.clone()
+        };
+        for g in &groups {
+            for k in 0..self.running[g[0]].cards.len() {
+                let room: usize = g.iter().map(|&i| self.running[i].effect.world.nodes[self.running[i].cards[k].system].max).sum();
+                match a.card(&self.running[g[0]].cards[k].card, room) {
+                    Ok(spot) => g.iter().for_each(|&i| self.running[i].cards[k].spot = Some(spot)),
+                    Err(e) => *self.undrawn.entry(e.to_string()).or_default() += 1,
+                }
+            }
+        }
+        for running in &mut self.running {
+            for (system, flock) in &mut running.flocks {
+                let room = running.effect.world.nodes[*system].max;
+                if let Err(e) = flock.assemble(a, room) {
+                    *self.undrawn.entry(e.to_string()).or_default() += 1;
+                }
+            }
+            for (system, cable) in &mut running.cables {
+                let room = running.effect.world.nodes[*system].max;
+                if let Err(e) = cable.assemble(a, room) {
+                    *self.undrawn.entry(e.to_string()).or_default() += 1;
+                }
+            }
+            for (system, blob) in &mut running.blobs {
+                let room = running.effect.world.nodes[*system].max;
+                if let Err(e) = blob.assemble(a, room) {
+                    *self.undrawn.entry(e.to_string()).or_default() += 1;
+                }
+            }
+        }
+    }
+
+    /// Stands the `i`th where the map placed it: at `at` (inches), turned by the game's pitch, yaw
+    /// and roll in degrees.
+    pub fn place(&mut self, i: usize, at: [f64; 3], turn: [f64; 3]) {
+        let [p, y, rl] = turn.map(f64::to_radians);
+        self.place_at(i, Place { at: v3(at[0], at[1], at[2]), turn: Quat::angles(p, y, rl) }, HashMap::new());
+    }
+
+    /// Stands the `i`th at a place of the world, its points on a model's attachments (`marks`, where
+    /// each stands in the world) as its drivers name them.
+    pub fn place_at(&mut self, i: usize, at: Place, marks: HashMap<String, Place>) {
+        if let Some(r) = self.running.get_mut(i) {
+            r.placed = Some(at);
+            r.marks = marks;
+            r.warm = false;
+        }
+    }
+
+    /// Goes on by a time for the map's placed effects: those `near` says are close run and are
+    /// drawn, the rest wait undrawn. One that comes into view first runs `warm_up` seconds, as the
+    /// game's have been running all along.
+    pub fn update_placed(&mut self, seconds: f64, near: impl Fn([f64; 3]) -> bool, warm_up: f64) {
+        const STEP: f64 = 1.0 / 15.0;
+        for r in &mut self.running {
+            let Some(at) = r.placed else { continue };
+            r.active = !r.off && near([at.at.x, at.at.y, at.at.z]);
+            if !r.active {
+                r.warm = false;
+                continue;
+            }
+            let world = &mut r.effect.world;
+            world.points.clear();
+            world.points.insert(0, at);
+            for d in &r.drivers {
+                world.points.insert(d.point, r.marks.get(&d.attachment).copied().unwrap_or(at));
+            }
+            if !r.warm {
+                r.warm = true;
+                let mut left = warm_up;
+                while left > 0.0 {
+                    r.effect.update(STEP.min(left));
+                    left -= STEP;
+                }
+            }
+            r.effect.update(seconds);
+        }
+    }
+
+    /// Takes the `i`th away, or brings it back.
+    pub fn set_off(&mut self, i: usize, off: bool) {
+        if let Some(r) = self.running.get_mut(i) {
+            r.off = off;
+        }
+    }
+
+    /// How many effects there are.
+    pub fn len(&self) -> usize {
+        self.running.len()
+    }
+
+    /// How many of the effects run now.
+    pub fn active(&self) -> usize {
+        self.running.iter().filter(|r| r.active).count()
+    }
+
+    /// Updates the camera position read by `PVEC_TYPE_CLOSEST_CAMERA_POSITION`.
+    pub fn set_camera(&mut self, at: [f32; 3]) {
+        let pos = v3(f64::from(at[0]), f64::from(at[1]), f64::from(at[2]));
+        for r in &mut self.running {
+            r.effect.world.camera = pos;
+        }
+    }
+
+    /// Collects the distinct occlusion probes needed by assembled cards across all effects.
+    pub(crate) fn visibility_plan(&mut self) -> VisibilityPlan {
+        let mut per_effect = Vec::with_capacity(self.running.len());
+        let mut probes = Vec::new();
+        let mut first = false;
+        for r in &mut self.running {
+            let reqs = r
+                .effect
+                .visibility_requests(r.cards.iter().filter(|d| d.spot.is_some()).map(|d| (d.system, &d.card)));
+            if r.effect.has_unanswered_visibility(&reqs) {
+                first = true;
+            }
+            probes.extend(reqs.iter().map(|q| Probe { center: q.at, radius: q.radius }));
+            per_effect.push(reqs);
+        }
+        VisibilityPlan { per_effect, probes, first }
+    }
+
+    /// Feeds measured visible shares back into each effect's smoothed visibility state.
+    pub(crate) fn apply_visibility(&mut self, plan: &VisibilityPlan, shares: &[f64], dt: f64) {
+        let mut at = 0;
+        for (r, reqs) in self.running.iter_mut().zip(&plan.per_effect) {
+            let end = (at + reqs.len()).min(shares.len());
+            r.effect.apply_visibility(reqs, &shares[at..end], dt);
+            at = end;
+        }
+    }
+
+    /// Clears cached shares so the next measured frame jumps straight to its answers.
+    pub(crate) fn clear_visibility(&mut self) {
+        for r in &mut self.running {
+            r.effect.clear_visibility();
+        }
+    }
+
+    /// Goes on by a time. `stands` are everyone's bones on the stage, the hero's first, and `root` is
+    /// where the hero's origin is.
+    pub fn update(&mut self, seconds: f64, all: &Wearers, stands: &[Vec<Rows>], root: &Rows) {
+        let origin = place(root);
+        let angle = f64::from(root[4]).atan2(f64::from(root[0]));
+        let by = (angle - self.turned + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
+        self.turned = angle;
+        for r in &mut self.running {
+            if by != 0.0 {
+                r.effect.turn_stage(by);
+            }
+            let world = &mut r.effect.world;
+            world.points.clear();
+            world.points.insert(0, origin);
+            for i in GEM {
+                world.points.insert(i, Place::default());
+            }
+            let (mut lost, mut anchor) = (Vec::new(), None);
+            for d in &mut r.drivers {
+                let Some(at) = d.place(all, stands, r.by, origin) else {
+                    lost.push(d.point);
+                    continue;
+                };
+                world.points.insert(d.point, at);
+                if d.hangs() && (d.point == 0 || anchor.is_none()) {
+                    anchor = Some(at);
+                }
+            }
+            // the game puts one whose attachment the hero has not at his origin; on a thing shown
+            // alone it is near the one that is somewhere, or a rope would stretch across the scene
+            let lone = all.0.len() == 1;
+            if let Some(at) = anchor {
+                world.points.extend(lost.into_iter().map(|i| (i, if lone { at } else { origin })));
+            }
+            // over what the file says, which is how it looks without one
+            if let Some([x, y, z]) = r.gem {
+                for (i, at) in GEM.into_iter().zip([V3 { x, y, z }, V3 { x: 1.0, y: 1.0, z: 0.0 }]) {
+                    world.points.insert(i, Place { at, ..Place::default() });
+                }
+            }
+            for (system, drivers) in &mut r.children {
+                let placed = drivers.iter_mut().filter_map(|d| Some((d.point, d.place(all, stands, r.by, origin)?)));
+                world.nodes[*system].given = placed.collect();
+            }
+            if let Some(hero) = stands.first() {
+                world.body.stands.clone_from(hero);
+            }
+            if let (1.., Some(item), Some(now)) = (r.by, all.0.get(r.by), stands.get(r.by)) {
+                let worn = world.body.worn.get_or_insert_with(|| Worn {
+                    bones: item.bones.clone(),
+                    inverse: item.inverse.clone(),
+                    reach: item.reach,
+                    stands: Vec::new(),
+                });
+                worn.stands.clone_from(now);
+            }
+            r.effect.update(seconds);
+        }
+    }
+
+    fn fill(&mut self, mut give: impl FnMut(Filled) -> Result<()>) -> Result<()> {
+        let cards = &mut self.cards;
+        if !self.groups.is_empty() {
+            let (running, joined) = (&mut self.running, &mut self.joined);
+            for g in &self.groups {
+                for k in 0..running[g[0]].cards.len() {
+                    let Some(spot) = running[g[0]].cards[k].spot else { continue };
+                    joined.clear();
+                    let (mut count, mut constants) = (0, None);
+                    for &i in g {
+                        let r = &mut running[i];
+                        if !r.active {
+                            continue;
+                        }
+                        let drawn = &r.cards[k];
+                        r.effect.ask(drawn.system, |particles, s| {
+                            count += drawn.card.fill(particles, s, cards);
+                            joined.extend_from_slice(cards);
+                            constants.get_or_insert_with(|| drawn.card.constants(s, spot.tall));
+                        });
+                    }
+                    match &constants {
+                        Some((pixel, vertex)) => give(Filled { spot, count, cards: joined, pixel, vertex })?,
+                        None => give(Filled { spot, count: 0, cards: &[], pixel: &[], vertex: &[] })?,
+                    }
+                }
+            }
+            return Ok(());
+        }
+        for r in &mut self.running {
+            for drawn in &r.cards {
+                let Some(spot) = drawn.spot else { continue };
+                if !r.active {
+                    give(Filled { spot, count: 0, cards: &[], pixel: &[], vertex: &[] })?;
+                    continue;
+                }
+                r.effect.ask(drawn.system, |particles, s| {
+                    let count = drawn.card.fill(particles, s, cards);
+                    let (pixel, vertex) = drawn.card.constants(s, spot.tall);
+                    give(Filled { spot, count, cards, pixel: &pixel, vertex: &vertex })
+                })?;
+            }
+        }
+        Ok(())
+    }
+
+    fn fill_flocks(&mut self, give: &mut dyn FnMut(flock::Filled) -> Result<()>) -> Result<()> {
+        for r in &mut self.running {
+            if !r.active {
+                for (_, flock) in &r.flocks {
+                    flock.empty(give)?;
+                }
+                continue;
+            }
+            for (system, flock) in &r.flocks {
+                r.effect.ask(*system, |particles, s| flock.fill(particles, s, give))?;
+            }
+            for (system, cable) in &r.cables {
+                r.effect.ask(*system, |particles, s| cable.fill(particles, s, give))?;
+            }
+            for (system, blob) in &r.blobs {
+                r.effect.ask(*system, |particles, s| blob.fill(particles, s, give))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The particles as they are now, into the scene they were assembled for.
+    pub(crate) fn fill_scene(&mut self, scene: &mut Scene) -> Result<()> {
+        self.fill(|f| {
+            scene.draws[f.spot.draw].instances = f.count;
+            if f.count == 0 {
+                return Ok(());
+            }
+            scene.buffers[f.spot.cards][..f.cards.len()].copy_from_slice(f.cards);
+            scene.buffers[f.spot.pixel].copy_from_slice(f.pixel);
+            scene.buffers[f.spot.vertex].copy_from_slice(f.vertex);
+            Ok(())
+        })?;
+        self.fill_flocks(&mut |f| {
+            scene.draws[f.draws].iter_mut().for_each(|d| d.instances = f.count);
+            for (buffer, bytes) in f.buffers {
+                scene.buffers[buffer][..bytes.len()].copy_from_slice(bytes);
+            }
+            Ok(())
+        })
+    }
+
+    /// The same, into the renderer made of that scene.
+    pub(crate) fn show(&mut self, renderer: &mut Renderer) -> Result<()> {
+        self.fill(|f| {
+            renderer.set_instances(f.spot.draw, f.count);
+            if f.count == 0 {
+                return Ok(());
+            }
+            renderer.fill_buffer(f.spot.cards, f.cards)?;
+            renderer.set_buffer(f.spot.pixel, f.pixel)?;
+            renderer.set_buffer(f.spot.vertex, f.vertex)
+        })?;
+        self.fill_flocks(&mut |f| {
+            f.draws.for_each(|draw| renderer.set_instances(draw, f.count));
+            for (buffer, bytes) in f.buffers {
+                renderer.fill_buffer(buffer, bytes)?;
+            }
+            Ok(())
+        })
+    }
+}

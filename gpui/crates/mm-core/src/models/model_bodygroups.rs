@@ -1,0 +1,206 @@
+//! A model with some of its body groups shown differently by default.
+//! Each mesh belongs to a choice of a group, `m_meshGroups` names the choices ("head_@1_#&1" is
+//! choice 1 of "head"), and `m_nDefaultMeshGroupMask` holds a bit per choice: a file can make any
+//! choice the model's own default, with no line of the item table.
+
+use std::sync::OnceLock;
+
+use indexmap::IndexMap;
+use regex::Regex;
+
+use crate::kv3::{self, Block, Node, Value};
+
+/// The bits a mask can hold exactly in the number it is read into.
+const SAFE_BITS: usize = 52;
+
+fn choice() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^(.+?)_@(\d+)_").unwrap())
+}
+
+fn round(x: f64) -> f64 {
+    (x + 0.5).floor()
+}
+
+/// The default mask with these groups set; None when the model has none of them.
+fn mask_with(kv: &Block, groups: &IndexMap<String, f64>) -> Option<i128> {
+    let names = kv.root.get("m_meshGroups")?;
+    let held = kv.root.get("m_nDefaultMeshGroupMask").filter(|n| matches!(n.value, Value::Number { .. }))?;
+    let Value::Array { items, .. } = &names.value else { return None };
+    if items.len() > SAFE_BITS {
+        return None;
+    }
+    let mut mask = round(kv.number_of(held).unwrap_or(0.0)) as i128;
+    let mut did = false;
+    for (bit, n) in items.iter().enumerate() {
+        let Some(c) = n.as_str().and_then(|s| choice().captures(s)) else { continue };
+        let Some(&want) = groups.get(&c[1].to_lowercase()) else { continue };
+        let on = 1i128 << bit;
+        mask = if c[2].parse::<f64>().unwrap_or(f64::NAN) == want { mask | on } else { mask & !on };
+        did = true;
+    }
+    did.then_some(mask)
+}
+
+/// The mask the model is drawn with when no one sets a group; None when it has no groups.
+fn default_mask(kv: &Block) -> Option<i128> {
+    let Value::Array { items, .. } = &kv.root.get("m_meshGroups")?.value else { return None };
+    let held = kv.root.get("m_nDefaultMeshGroupMask").filter(|n| matches!(n.value, Value::Number { .. }))?;
+    (!items.is_empty() && items.len() <= SAFE_BITS).then(|| round(kv.number_of(held).unwrap_or(0.0)) as i128)
+}
+
+fn placeholder() -> Node {
+    Node::new(Value::Other { ty: 0, value: None })
+}
+
+/// The model with these groups set (name and choice), or None when it has none of them.
+pub fn with_bodygroups(model: &[u8], groups: &IndexMap<String, f64>) -> Result<Option<Vec<u8>>, String> {
+    let e = |e: &dyn std::fmt::Display| e.to_string();
+    let mut kv = kv3::read(crate::resource::data_block(model).map_err(|x| e(&x))?).map_err(|x| e(&x))?;
+    let Some(mask) = mask_with(&kv, groups) else { return Ok(None) };
+    let mut root = std::mem::replace(&mut kv.root, placeholder());
+    let ok = match root.get_mut("m_nDefaultMeshGroupMask") {
+        Some(held) => kv.set_number(held, mask as f64).map_err(|x| e(&x))?,
+        None => false,
+    };
+    kv.root = root;
+    if !ok {
+        return Ok(None);
+    }
+    let next = kv3::write(&kv).map_err(|x| e(&x))?;
+    Ok(Some(crate::resource::replace(model, "DATA", 0, &next).map_err(|x| e(&x))?))
+}
+
+/// The model with nothing to draw: a stock item's second model comes from the table whatever goes
+/// under the item's path, so a pick without one leaves that file empty. None: not a model this reads.
+pub fn without_meshes(model: &[u8]) -> Result<Option<Vec<u8>>, String> {
+    let e = |e: &dyn std::fmt::Display| e.to_string();
+    let mut kv = kv3::read(crate::resource::data_block(model).map_err(|x| e(&x))?).map_err(|x| e(&x))?;
+    let is_num = |n: Option<&Node>| n.is_some_and(|n| matches!(n.value, Value::Number { .. }));
+    let masks_ok = matches!(kv.root.get("m_refMeshGroupMasks").map(|n| &n.value), Some(Value::Array { .. }));
+    if !masks_ok || !is_num(kv.root.get("m_nDefaultMeshGroupMask")) {
+        return Ok(None);
+    }
+    let mut root = std::mem::replace(&mut kv.root, placeholder());
+    let mut ok = true;
+    if let Some(held) = root.get_mut("m_nDefaultMeshGroupMask") {
+        ok &= kv.set_number(held, 0.0).map_err(|x| e(&x))?;
+    }
+    if ok {
+        if let Some(Node { value: Value::Array { items, .. }, .. }) = root.get_mut("m_refMeshGroupMasks") {
+            for n in items.iter_mut() {
+                // every one a number set to 0, as `all.every(...)` stops at the first that is not
+                if !matches!(n.value, Value::Number { .. }) || !kv.set_number(n, 0.0).map_err(|x| e(&x))? {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+    }
+    kv.root = root;
+    if !ok {
+        return Ok(None);
+    }
+    let next = kv3::write(&kv).map_err(|x| e(&x))?;
+    Ok(Some(crate::resource::replace(model, "DATA", 0, &next).map_err(|x| e(&x))?))
+}
+
+/// The names of the meshes these groups turn off: the toolchain exports every mesh of a model
+/// whatever its mask, so the 3D preview hides them by name. A group no one sets wears the model's
+/// default choice (Monkey King's arcana head keeps its crowns off until the game turns them on).
+pub fn hidden_meshes(model: &[u8], groups: &IndexMap<String, f64>) -> Result<Vec<String>, String> {
+    let e = |e: &dyn std::fmt::Display| e.to_string();
+    let kv = crate::ntro::read_data(model)?;
+    let made = mask_with(&kv, groups).or_else(|| default_mask(&kv));
+    let masks = match kv.root.get("m_refMeshGroupMasks").map(|n| &n.value) {
+        Some(Value::Array { items, .. }) => items,
+        _ => return Ok(Vec::new()),
+    };
+    let Some(made) = made else { return Ok(Vec::new()) };
+    let shows = |at: Option<usize>| {
+        let bits = at.and_then(|i| masks.get(i)).filter(|n| matches!(n.value, Value::Number { .. }))?;
+        // BigInt.asUintN(64, ...) of the mask: a negative one wraps
+        Some(round(kv.number_of(bits).unwrap_or(0.0)) as i128 as u64 as i128 & made != 0)
+    };
+    // an old model keeps its meshes in files of their own, and has no list of embedded ones
+    if !crate::resource::blocks(model).map_err(|x| e(&x))?.iter().any(|b| b.name == "CTRL") {
+        let Some(Value::Array { items: files, .. }) = kv.root.get("m_refMeshes").map(|n| &n.value) else {
+            return Ok(Vec::new());
+        };
+        let hidden = files.iter().enumerate().filter(|(i, _)| shows(Some(*i)) == Some(false));
+        return Ok(hidden.filter_map(|(_, n)| Some(n.as_str()?.to_lowercase())).collect());
+    }
+    let ctrl = kv3::read(crate::resource::data(model, "CTRL", 0).map_err(|x| e(&x))?).map_err(|x| e(&x))?;
+    let Some(Value::Array { items: list, .. }) = ctrl.root.get("embedded_meshes").map(|n| &n.value) else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for m in list {
+        if !matches!(m.value, Value::Object(_)) {
+            continue;
+        }
+        let field = |a: &str, b: &str| m.get(a).or_else(|| m.get(b));
+        let name = field("name", "m_Name").and_then(Node::as_str);
+        let index = field("mesh_index", "m_nMeshIndex")
+            .filter(|n| matches!(n.value, Value::Number { .. }))
+            .map_or(0.0, |n| ctrl.number_of(n).unwrap_or(0.0));
+        // an index that is no array index reads nothing, as `items[1.5]` does
+        let at = (index >= 0.0 && index.fract() == 0.0).then_some(index as usize);
+        if let (Some(name), Some(false)) = (name, shows(at)) {
+            out.push(name.to_lowercase());
+        }
+    }
+    Ok(out)
+}
+
+/// For a model that shows nothing until the game turns a group on (Timbersaw's reactive armor, the
+/// spear Mars calls out of smoke): the group and the choice that show its first mesh. None for any
+/// other model.
+pub fn first_choice(model: &[u8]) -> Option<(String, f64)> {
+    let kv = crate::ntro::read_data(model).ok()?;
+    let list = |name: &str| match &kv.root.get(name)?.value {
+        Value::Array { items, .. } => Some(items),
+        _ => None,
+    };
+    let bits = |n: &Node| round(kv.number_of(n).unwrap_or(0.0)) as i128;
+    let (made, levels) = (default_mask(&kv)?, list("m_refLODGroupMasks")?);
+    let near = || list("m_refMeshGroupMasks").into_iter().flatten().zip(levels).filter(|(_, l)| bits(l) & 1 != 0);
+    if near().any(|(m, _)| bits(m) & made != 0) {
+        return None;
+    }
+    let (first, _) = near().next()?;
+    list("m_meshGroups")?.iter().enumerate().filter(|(bit, _)| bits(first) >> bit & 1 != 0).find_map(|(_, n)| {
+        let c = choice().captures(n.as_str()?)?;
+        Some((c[1].to_lowercase(), c[2].parse().ok()?))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    /// On the game's own files (MM_TEST_PAK01): Mars's own spear is out of sight until he strikes, his
+    /// shield is not.
+    #[test]
+    fn a_model_that_shows_nothing_names_the_choice_that_shows_it() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let choice = |m: &str| super::first_choice(&ix.read(m).unwrap().unwrap());
+        assert_eq!(choice("models/heroes/mars/mars_spear.vmdl_c"), Some(("spear".to_string(), 1.0)));
+        assert_eq!(choice("models/heroes/mars/mars_shield.vmdl_c"), None);
+    }
+
+    /// On the game's own files (MM_TEST_PAK01): Monkey King's arcana head draws none of its crowns
+    /// while no one sets its "arcana" group, and draws the one a choice names.
+    #[test]
+    fn a_group_no_one_sets_hides_all_but_its_default_choice() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let head = ix
+            .read("models/items/monkey_king/monkey_king_arcana_head/mesh/monkey_king_arcana.vmdl_c")
+            .unwrap()
+            .unwrap();
+        let unset = super::hidden_meshes(&head, &indexmap::IndexMap::new()).unwrap();
+        assert!(!unset.is_empty(), "the crowns are off by default");
+        let picked = super::hidden_meshes(&head, &[("arcana".to_string(), 1.0)].into_iter().collect()).unwrap();
+        assert_eq!(picked.len() + 1, unset.len(), "one crown on: {unset:?} / {picked:?}");
+    }
+}
