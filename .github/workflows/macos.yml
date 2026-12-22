@@ -1,38 +1,59 @@
 # Does the Mac build still come out, and does it work?
 #
 # The release ships a .dmg for Apple Silicon and one for Intel Macs (release.yml, the macos job).
-# They are ad-hoc signed and not notarized, so they cannot update themselves (src/updater-mac.ts).
-# This builds both, each on a runner of its own kind, checks what is inside the image, and runs the
-# clicks tools/e2e.mjs makes on every pull request with the app from inside it, natively rather than
-# under Rosetta, so a change that breaks either Mac is seen here rather than by the people using it.
+# They are ad-hoc signed and not notarized, so they cannot update themselves. This builds both, each on
+# a runner of its own kind, checks what is inside the image, and runs the clicks gpui/tools/e2e.mjs makes
+# on every pull request with the app from inside it, natively rather than under Rosetta, so a change that
+# breaks either Mac is seen here rather than by the people using it.
 #
 # A macOS runner is slow to get and costs ten Linux minutes a minute, so this runs where the Mac can
-# be broken (the code, the packaging, this file) and every night, rather than on every change.
+# be broken (what goes into the program, the packaging, this file) and every night, rather than on every
+# change. The program is kept in the cache as in gpui.yml, so a night with nothing new builds nothing.
 name: macOS
 
 on:
   push:
     branches: [main]
     paths:
-      - 'preload.js'
-      - 'src/**'
-      - 'renderer/**'
+      - 'gpui/app/**'
+      - 'gpui/crates/**'
+      - 'gpui/Cargo.toml'
+      - 'gpui/Cargo.lock'
+      - 'gpui/rust-toolchain.toml'
+      - 'gpui/.cargo/**'
+      - '.cargo/**'
       - 'package.json'
-      - 'package-lock.json'
-      - 'build/**'
-      - 'tools/before-pack.cjs'
-      - 'tools/e2e.mjs'
+      - 'CHANGELOG.md'
+      - 'CHANGELOG.ru.md'
+      - 'build/icon.ico'
+      - 'build/icon.png'
+      - 'renderer/styles/themes.css'
+      - 'renderer/public/assets/effects/**'
+      - 'gpui/tools/package-mac.mjs'
+      - 'gpui/tools/macos/**'
+      - 'gpui/tools/lib/**'
+      - 'gpui/tools/e2e.mjs'
       - '.github/workflows/macos.yml'
   pull_request:
     paths:
+      - 'gpui/app/**'
+      - 'gpui/crates/**'
+      - 'gpui/Cargo.toml'
+      - 'gpui/Cargo.lock'
+      - 'gpui/rust-toolchain.toml'
+      - 'gpui/.cargo/**'
+      - '.cargo/**'
       - 'package.json'
-      - 'build/**'
-      - 'tools/before-pack.cjs'
-      - 'src/main.ts'
-      - 'src/main-window.ts'
-      - 'src/steam.ts'
-      - 'src/updater*.ts'
-      - 'src/wine.ts'
+      - 'CHANGELOG.md'
+      - 'CHANGELOG.ru.md'
+      - 'build/icon.ico'
+      - 'build/icon.png'
+      - 'renderer/styles/themes.css'
+      - 'renderer/public/assets/effects/**'
+      - 'gpui/tools/package-mac.mjs'
+      - 'gpui/tools/macos/**'
+      - 'gpui/tools/lib/**'
+      - 'gpui/tools/e2e.mjs'
       - '.github/workflows/macos.yml'
   schedule:
     - cron: '30 2 * * *'
@@ -56,29 +77,54 @@ jobs:
           - { arch: arm64, runner: macos-15, file: arm64 }
           - { arch: x64, runner: macos-15-intel, file: x86_64 }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 180
     env:
       ARCH: ${{ matrix.arch }}
       FILE_ARCH: ${{ matrix.file }}
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+      MOLTENVK: v1.4.2
+      MOLTENVK_SHA256: f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
-          cache: npm
-
-      - run: npm ci
-
-      # --publish never on purpose: this proves the build works, it does not ship it.
-      # electron-builder skips signing on a pull request's build, and an unsigned bundle is not the
-      # one people download (an arm64 Mac will not even start it). The signature is ad-hoc, with no
-      # certificate or secret behind it, so a pull request's build gets the release's signing.
+      # raise the number in the key when the program is built another way
+      - name: The program, if this tree's was built already
+        id: program
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: gpui/target/release/mm-gpui
+          key: mm-gpui-macos-11-${{ matrix.arch }}-1-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'renderer/styles/themes.css', 'renderer/public/assets/effects/**') }}
       - name: Build
-        run: npx electron-builder --mac "--$ARCH" --publish never
+        if: steps.program.outputs.cache-hit != 'true'
+        # in the folder, so rustup takes its rust-toolchain.toml
+        working-directory: gpui
+        run: cargo build --release --locked -p mm-gpui
+      # once for each program, in a folder of their own: the program lies where the cache looks for it
+      - name: Tests
+        if: steps.program.outputs.cache-hit != 'true'
+        working-directory: gpui
         env:
-          CSC_FOR_PULL_REQUEST: 'true'
-
-      # What the Rust build's check looked at, for the same file name: one image, one app in it,
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+          CARGO_TARGET_DIR: target/tests
+        run: cargo test --release --locked --workspace --no-fail-fast
+      # macOS has no Vulkan of its own; MoltenVK (Apache-2.0) is Khronos's, over Metal
+      - name: MoltenVK
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/moltenvk.tar" \
+            "https://github.com/KhronosGroup/MoltenVK/releases/download/$MOLTENVK/MoltenVK-macos.tar"
+          echo "$MOLTENVK_SHA256  $RUNNER_TEMP/moltenvk.tar" | shasum -a 256 -c
+          mkdir -p "$RUNNER_TEMP/moltenvk"
+          tar -xf "$RUNNER_TEMP/moltenvk.tar" -C "$RUNNER_TEMP/moltenvk"
+      - name: Pack the .dmg
+        run: |
+          set -euo pipefail
+          lib=$(find "$RUNNER_TEMP/moltenvk" -path '*macOS*' -name libMoltenVK.dylib | head -1)
+          node gpui/tools/package-mac.mjs --exe gpui/target/release/mm-gpui --moltenvk "$lib" --arch "$ARCH" --out dist
+      # What the release's check looks at and more: one image, one app in it,
       # this version, a program for this kind of Mac, and a signature that holds.
       - name: The dmg mounts, and holds this run's app for this kind of Mac
         run: |
@@ -110,10 +156,8 @@ jobs:
           ditto "$app" "$RUNNER_TEMP/Dota 2 Mod Manager.app"
           hdiutil detach "$mnt"
           echo "APP_EXE=$RUNNER_TEMP/Dota 2 Mod Manager.app/Contents/MacOS/$(basename "$exe")" >> "$GITHUB_ENV"
-
       - name: Install, switch off, switch on and remove a mod by clicking
-        run: node tools/e2e.mjs --app "$APP_EXE"
-
+        run: node gpui/tools/e2e.mjs --app "$APP_EXE"
       - name: What the window showed
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -121,7 +165,6 @@ jobs:
           name: e2e-macos-${{ matrix.arch }}
           path: e2e-output/
           if-no-files-found: warn
-
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: dmg-${{ matrix.arch }}

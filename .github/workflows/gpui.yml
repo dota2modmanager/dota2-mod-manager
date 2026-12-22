@@ -1,49 +1,86 @@
-# The GPUI window (gpui/README.md) tested, built and started on Linux and macOS, and on Windows
-# packed into its installer, which is then run over the released versions. Nothing is published:
-# the builds are this run's artifacts.
+# The program built, packed and used on Windows and Linux, on every change. macos.yml does the same on
+# macOS, where the Mac can be broken and every night. Nothing is published: the builds are this run's
+# artifacts.
+#
+# 2.6.5 and 2.6.6 went out with Install dead while every check here was green, because nothing ever
+# pressed the button (issue #19). gpui/tools/e2e.mjs presses it in the packed program, in a sandbox
+# game tree with a fixture catalog, so it needs no network and does not go red because the live catalog
+# changed overnight.
+#
+# Four of these jobs are required for a merge and for a release (.github/required-checks.json), by the
+# names GitHub shows. A required check that never starts holds a pull request for ever, so there is no
+# paths filter here. Building the program takes about an hour, so it is kept in the cache under the
+# hash of every file that goes into it: a change that touches none of them takes main's program and is
+# through in minutes. A file missing from that list would mean an old program is what gets checked, so
+# test/program-inputs.test.js reads the code for what it builds in and holds the list to it. release.yml
+# takes nothing from here.
 name: GPUI
 
 on:
   push:
     branches: [main]
-    paths:
-      - 'gpui/**'
-      - '.github/workflows/gpui.yml'
   pull_request:
-    paths:
-      - 'gpui/**'
-      - '.github/workflows/gpui.yml'
+  # The merge queue installs a mod through the window again on top of the newest main.
+  merge_group:
+  schedule:
+    # Mondays: the update is tried from whatever the last release is by then
+    - cron: '23 4 * * 1'
   workflow_dispatch:
 
 # The token reads the repository and nothing more.
 permissions:
   contents: read
 
+# A pull request's newer push replaces its older run. A commit on main never does: the release gate
+# waits for these checks on the very commit that is tagged, and its build is what fills the cache.
 concurrency:
-  group: gpui-${{ github.ref }}
-  cancel-in-progress: true
-
-defaults:
-  run:
-    working-directory: gpui
+  group: gpui-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   windows:
-    name: Windows
+    name: Build the Windows installer
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
+    outputs:
+      installs: ${{ steps.scope.outputs.installs }}
     env:
       # the C runtime goes into the exe: a clean Windows has no VCRUNTIME140.dll
       RUSTFLAGS: -C target-feature=+crt-static
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # HEAD is the pull request merged into main, and its first parent is main
+          fetch-depth: 2
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
-      - name: Tests
-        run: cargo test --release --workspace --no-fail-fast
+      # Installing, updating and removing it for real takes nine more jobs, so a pull request that changes
+      # nothing they look at leaves them out, and so does the merge queue: main runs them after it.
+      - name: Whether this change can alter an install
+        id: scope
+        shell: bash
+        run: |
+          installs=true
+          case "$GITHUB_EVENT_NAME" in
+            merge_group) installs=false ;;
+            pull_request)
+              if git diff --quiet HEAD^1 HEAD -- gpui build package.json LICENSE NOTICE tools/portable-manifest.js \
+                renderer/styles/themes.css .github/workflows/gpui.yml; then installs=false; fi ;;
+          esac
+          echo "installs=$installs" | tee -a "$GITHUB_OUTPUT"
+      # raise the number in the key when the program is built another way
+      - name: The program, if this tree's was built already
+        id: program
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: gpui/target/release/mm-gpui.exe
+          key: mm-gpui-windows-crt-static-1-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'renderer/styles/themes.css', 'renderer/public/assets/effects/**') }}
       - name: Build
-        run: cargo build --release -p mm-gpui
+        if: steps.program.outputs.cache-hit != 'true'
+        # in the folder, so rustup takes its rust-toolchain.toml
+        working-directory: gpui
+        run: cargo build --release --locked -p mm-gpui
       - name: NSIS
         timeout-minutes: 10
         shell: pwsh
@@ -51,7 +88,6 @@ jobs:
           if (-not (Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe')) { choco install nsis --no-progress -y }
           & 'C:\Program Files (x86)\NSIS\makensis.exe' /VERSION
       - name: Pack the installer and the portable build
-        working-directory: .
         run: node gpui/tools/package-win.mjs --exe gpui/target/release/mm-gpui.exe --out dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -59,14 +95,56 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  windows-window:
+    name: Install a mod through the window on Windows
+    needs: windows
+    if: always()
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      # A job whose build failed is skipped, and the ruleset takes "skipped" for passed. So this one
+      # always runs, and fails here.
+      - name: The build it tries came out
+        shell: bash
+        env:
+          BUILT: ${{ needs.windows.result }}
+        run: |
+          [ "$BUILT" = success ] || { echo "::error::nothing to try: the build ended as $BUILT"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: mm-gpui-windows-x64
+          path: dist
+      # /S installs without asking anything, into the same per-user folder a person's click does.
+      - name: Install it
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath .\dist\Dota-2-Mod-Manager-Setup.exe -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "the installer exited with $($p.ExitCode)" }
+          $exe = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter 'Dota 2 Mod Manager.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'the installer finished and put no Dota 2 Mod Manager.exe under LOCALAPPDATA\Programs' }
+          "APP=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "installed: $($exe.FullName)"
+      - name: Install, switch off, switch on and remove a mod by clicking
+        shell: pwsh
+        run: node gpui/tools/e2e.mjs --app "$env:APP"
+      - name: What the window showed
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: e2e-windows
+          path: e2e-output/
+          if-no-files-found: warn
+
   windows-installer:
     name: Installer (${{ matrix.name }})
     needs: windows
+    if: needs.windows.outputs.installs == 'true'
     runs-on: windows-latest
     timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: .
     strategy:
       fail-fast: false
       matrix:
@@ -102,39 +180,175 @@ jobs:
           if ($env:MODE -eq 'Fresh') { $with.Fresh = $true } else { $with[$env:MODE] = 'released.exe' }
           ./gpui/installer/windows/rehearse.ps1 @with
 
-  linux:
-    name: Linux
-    # the oldest image: a program linked against its glibc starts on Mint 21 and everything newer
-    runs-on: ubuntu-22.04
-    timeout-minutes: 90
+  # The update a person gets, rehearsed before a release has to rely on it. release.yml's try-update runs
+  # the draft's own installer over the last release, but only once a tag exists, and a step that has
+  # never run is a release blocked on the day.
+  update:
+    name: Update the last release with an installer built here
+    needs: windows
+    if: needs.windows.outputs.installs == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Libraries to link, a screen and a software Vulkan
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: mm-gpui-windows-x64
+          path: dist
+      - name: Download the installer of the last release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          last=$(gh release list --repo "$REPO" --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName')
+          [ -n "$last" ] || { echo "::error::no published release to update from"; exit 1; }
+          echo "updating from $last"
+          gh release download "$last" --repo "$REPO" --pattern Dota-2-Mod-Manager-Setup.exe --output previous.exe
+          if gh release download "$last" --repo "$REPO" --pattern SHA256SUMS --output previous.SHA256SUMS; then
+            want=$(awk '$2 == "Dota-2-Mod-Manager-Setup.exe" { print $1 }' previous.SHA256SUMS)
+            have=$(sha256sum previous.exe | cut -d' ' -f1)
+            if [ "$want" != "$have" ]; then
+              echo "::error::the installer of $last is not the one its SHA256SUMS lists"
+              exit 1
+            fi
+          fi
+          cp dist/Dota-2-Mod-Manager-Setup.exe setup.exe
+      - name: Install the last release
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath .\previous.exe -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "the last release's installer exited with $($p.ExitCode)" }
+          # The last release is the Electron build (5.x) until one made from gpui/ is out; both install
+          # under LOCALAPPDATA\Programs, by the same name. The Tauri build (4.0 to 4.15) installed
+          # fresh into LOCALAPPDATA\Dota 2 Mod Manager. Both folders are looked in.
+          $roots = @("$env:LOCALAPPDATA\Dota 2 Mod Manager", "$env:LOCALAPPDATA\Programs") | Where-Object { Test-Path $_ }
+          $exe = $roots | ForEach-Object { Get-ChildItem $_ -Recurse -Filter 'Dota 2 Mod Manager.exe' } | Select-Object -First 1
+          if (-not $exe) { throw 'the last release installed no Dota 2 Mod Manager.exe under LOCALAPPDATA' }
+          "APP=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "installed: $($exe.FullName) $($exe.VersionInfo.ProductVersion)"
+      # The installer is started as the Rust copies' updater starts it (/P /UPDATE), and finds the
+      # new version where this installer puts it, which for a Rust copy is another folder.
+      - name: Give it a mod and a favourite, update it, and find them in the new version
+        shell: pwsh
+        run: node gpui/tools/e2e.mjs --app "$env:APP" --upgrade setup.exe
+      # One program in Windows' list afterwards, not two, and one program in the folder: the installer
+      # removes a Tauri copy with its uninstall entry, and an Electron one with its files
+      # (gpui/installer/windows/installer.nsi).
+      - name: Check the old copy is gone and the new version is in its place
+        shell: pwsh
+        run: |
+          $dir = "$env:LOCALAPPDATA\Programs\dota2-mod-manager"
+          $new = "$dir\Dota 2 Mod Manager.exe"
+          if (-not (Test-Path $new)) { throw "the new version is not at $new" }
+          if (-not (Test-Path "$dir\uninstall.exe")) { throw "the new version has no uninstaller in $dir" }
+          foreach ($old in 'resources\app.asar', 'Uninstall Dota 2 Mod Manager.exe') {
+            if (Test-Path "$dir\$old") { throw "the Electron build's $old is still there" }
+          }
+          $list = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
+          if (Test-Path "$list\Dota 2 Mod Manager") { throw "the Tauri build's uninstall entry is still there" }
+          if (Test-Path "$env:LOCALAPPDATA\Dota 2 Mod Manager\uninstall.exe") { throw "the Tauri build's uninstaller is still there" }
+          $listed = @(Get-ChildItem $list | Where-Object { "$($_.GetValue('DisplayName'))" -like 'Dota 2 Mod Manager*' })
+          if ($listed.Count -ne 1) { throw "Windows lists $($listed.Count) copies of the program, not one" }
+          "APP=$new" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "the new version: $new"
+      - name: Remove it with the uninstaller the new version installed
+        shell: pwsh
+        run: |
+          $dir = Split-Path $env:APP
+          # it goes on from a copy of itself and its own exit says nothing. The registry key goes last.
+          Start-Process -FilePath "$dir\uninstall.exe" -ArgumentList '/S'
+          $key = 'HKCU:\Software\c6184bef-ce59-56eb-9f33-76c285700bc8'
+          for ($i = 0; $i -lt 60 -and ((Test-Path $env:APP) -or (Test-Path $key)); $i++) { Start-Sleep -Seconds 1 }
+          if (Test-Path $env:APP) { throw "the uninstaller left $env:APP behind" }
+          if (Test-Path $key) { throw 'the uninstaller did not finish: its registry key is still there' }
+          "removed: $env:APP"
+      - name: What the window showed
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: e2e-update-rehearsal
+          path: e2e-output/
+          if-no-files-found: warn
+
+  windows-tests:
+    name: Rust tests on Windows
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static
+      # the tests need no whole-program pass, which would be made again for every test program
+      CARGO_PROFILE_RELEASE_LTO: 'off'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # what is kept is only the word that they passed, under the hash of all they read
+      - name: Whether this tree's passed already
+        id: passed
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: gpui/target/tests-passed
+          key: rust-tests-windows-1-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'renderer/styles/themes.css', 'renderer/public/assets/effects/**', 'config/**', 'test/fixtures/uploader-token.bin') }}
+      - name: Tests
+        if: steps.passed.outputs.cache-hit != 'true'
+        working-directory: gpui
+        shell: bash
+        run: |
+          cargo test --release --locked --workspace --no-fail-fast
+          echo "$GITHUB_SHA" > target/tests-passed
+
+  linux:
+    name: Build the AppImage
+    # the oldest image: a program linked against its glibc starts on Mint 21 and everything newer
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    outputs:
+      installs: ${{ steps.scope.outputs.installs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # HEAD is the pull request merged into main, and its first parent is main
+          fetch-depth: 2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      # Installing, updating and removing it for real takes nine more jobs, so a pull request that changes
+      # nothing they look at leaves them out, and so does the merge queue: main runs them after it.
+      - name: Whether this change can alter an install
+        id: scope
+        shell: bash
+        run: |
+          installs=true
+          case "$GITHUB_EVENT_NAME" in
+            merge_group) installs=false ;;
+            pull_request)
+              if git diff --quiet HEAD^1 HEAD -- gpui build package.json LICENSE NOTICE tools/portable-manifest.js \
+                renderer/styles/themes.css .github/workflows/gpui.yml; then installs=false; fi ;;
+          esac
+          echo "installs=$installs" | tee -a "$GITHUB_OUTPUT"
+      # needed with the program out of the cache too: the AppImage carries some of these libraries
+      - name: Libraries to link
         timeout-minutes: 10
         run: |
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
           sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y libxkbcommon-x11-dev libxkbcommon-dev libwayland-dev \
-            libx11-xcb-dev libfontconfig-dev mesa-vulkan-drivers libvulkan1
-      - name: Tests
-        run: cargo test --release --workspace --no-fail-fast
+            libx11-xcb-dev libfontconfig-dev
+      # raise the number in the key when the program is built another way
+      - name: The program, if this tree's was built already
+        id: program
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: gpui/target/release/mm-gpui
+          key: mm-gpui-ubuntu-22.04-1-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'renderer/styles/themes.css', 'renderer/public/assets/effects/**') }}
       - name: Build
-        run: cargo build --release -p mm-gpui -p mm-render
-      - name: The renderer finds Vulkan
-        run: ./target/release/mm-render gpu 2>&1 | tail -n 30
-      - name: Pack
-        run: |
-          mkdir -p out/mm-gpui-linux
-          cp target/release/mm-gpui ../LICENSE out/mm-gpui-linux/
-          # an artifact is a zip, which forgets that a file may be run
-          tar -C out -czf mm-gpui-linux-x64.tar.gz mm-gpui-linux
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: mm-gpui-linux-x64
-          path: gpui/mm-gpui-linux-x64.tar.gz
-          if-no-files-found: error
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 24
+        if: steps.program.outputs.cache-hit != 'true'
+        # in the folder, so rustup takes its rust-toolchain.toml
+        working-directory: gpui
+        run: cargo build --release --locked -p mm-gpui
       - name: rpmbuild and the AppImage tools
         timeout-minutes: 10
         env:
@@ -149,7 +363,6 @@ jobs:
           echo "$APPIMAGE_RUNTIME_SHA256  $RUNNER_TEMP/runtime" | sha256sum -c
           chmod +x "$RUNNER_TEMP/appimagetool"
       - name: Pack the AppImage and the packages
-        working-directory: .
         env:
           NEXT: require('./package.json').version.replace(/(\d+)$/, (n) => Number(n) + 1)
         run: |
@@ -161,15 +374,185 @@ jobs:
           name: mm-gpui-linux-packages
           path: dist/
           if-no-files-found: error
+      # An AppImage carries its own .desktop file, and that file is what tells a Linux session
+      # which program owns a d2mm:// link. Whether the session then honours it depends on the
+      # desktop, but whether we shipped the claim at all is checkable right here.
+      - name: The desktop entry claims the preset scheme
+        run: |
+          set -euo pipefail
+          cp dist/Dota-2-Mod-Manager.AppImage "$RUNNER_TEMP/app.AppImage"
+          chmod +x "$RUNNER_TEMP/app.AppImage"
+          cd "$RUNNER_TEMP"
+          ./app.AppImage --appimage-extract > /dev/null
+          entry=$(ls squashfs-root/*.desktop | head -1)
+          cat "$entry"
+          grep -q 'x-scheme-handler/d2mm' "$entry"
+          grep -q 'application/x-d2mm' "$entry"
+
+  linux-start:
+    name: Start it against the sandbox
+    needs: linux
+    if: always()
+    # a newer image on purpose: the software Vulkan of 22.04 (Mesa 23.2) shows any of GPUI's windows
+    # black, and this also starts the build on a system it was not made on
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      # A job whose build failed is skipped, and the ruleset takes "skipped" for passed. So this one
+      # always runs, and fails here.
+      - name: The build it tries came out
+        shell: bash
+        env:
+          BUILT: ${{ needs.linux.result }}
+        run: |
+          [ "$BUILT" = success ] || { echo "::error::nothing to try: the build ended as $BUILT"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: A screen, a window manager and a software Vulkan
+        timeout-minutes: 10
+        run: |
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y xvfb openbox mesa-vulkan-drivers libvulkan1 \
+            imagemagick x11-apps xdg-utils desktop-file-utils
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: mm-gpui-linux-packages
+          path: dist
+      # a runner has no FUSE to mount an AppImage with; AppRun is what the AppImage would have started
+      - name: Unpack the AppImage
+        run: |
+          chmod +x dist/Dota-2-Mod-Manager.AppImage
+          dist/Dota-2-Mod-Manager.AppImage --appimage-extract > /dev/null
+      # tools/sandbox.js reads the game's files with this repository's own code, which needs two packages
+      - name: Install dependencies
+        run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      # The tree only: the mods themselves are a few hundred megabytes and prove nothing about
+      # whether the app starts.
+      - name: Seed the sandbox
+        run: node tools/sandbox.js seed --no-mods
+      - name: Start the window and photograph it
+        run: |
+          set -euo pipefail
+          mkdir -p shots
+          export MM_GPUI_USER_DATA="$PWD/sandbox/userdata" JAIL="$PWD/sandbox" RUST_LOG=warn,mm_gpui=debug
+          xvfb-run -a -s '-screen 0 1500x950x24' bash -c '
+            openbox & sleep 1
+            squashfs-root/AppRun "--write-jail=$JAIL" > shots/linux.log 2>&1 &
+            pid=$!
+            sleep 25
+            xwd -root | convert xwd:- shots/linux.png
+            kill -0 $pid && kill $pid' || { cat shots/linux.log; echo "::error::the program did not stay up"; exit 1; }
+          grep -v "progress {" shots/linux.log || true
+          # a window that never drew leaves a few hundred colours of its frame
+          [ "$(identify -format %k shots/linux.png)" -gt 5000 ] || { echo "::error::the window is empty"; exit 1; }
+      # A window can appear with the code behind it already broken: a panic on another thread leaves it
+      # standing. Each is in the log, and in crashes.json, which the next start would report.
+      - name: Read the log for code that could not run
+        run: |
+          set -euo pipefail
+          if grep -n "panicked at" shots/linux.log; then
+            echo "::error::the program panicked while starting"
+            exit 1
+          fi
+          if [ -f sandbox/userdata/crashes.json ]; then
+            cat sandbox/userdata/crashes.json
+            echo "::error::the program kept a crash of this start"
+            exit 1
+          fi
+          echo "no panic in it"
+      # The entry inside the AppImage is only a claim: on its first start the app writes its own entry to
+      # ~/.local/share/applications, for the AppImage that $APPIMAGE names (main.rs tell_desktop), and the
+      # desktop has to name it for both types (#229). A jailed run writes none, so this start has an empty
+      # home instead. It shows the registration, not a browser handing a link over.
+      - name: After one start, xdg-mime names the app for d2mm links and presets
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          # an empty home, so nothing a runner image already holds can answer for us
+          export HOME="$RUNNER_TEMP/home" APPIMAGE="$PWD/dist/Dota-2-Mod-Manager.AppImage"
+          mkdir -p "$HOME"
+          xvfb-run -a squashfs-root/AppRun > shots/first-start.log 2>&1 &
+          pid=$!
+          for _ in $(seq 1 60); do
+            [ -f "$HOME/.local/share/applications/dota2-mod-manager.desktop" ] && break
+            sleep 1
+          done
+          sleep 3
+          kill "$pid" 2>/dev/null || true
+          ls -la "$HOME/.local/share/applications" || { cat shots/first-start.log; exit 1; }
+          fail=0
+          for type in x-scheme-handler/d2mm application/x-d2mm; do
+            got=$(xdg-mime query default "$type" || true)
+            echo "$type -> ${got:-nothing}"
+            [ "$got" = "dota2-mod-manager.desktop" ] || fail=1
+          done
+          if [ "$fail" = 1 ]; then
+            cat "$HOME/.local/share/applications/mimeinfo.cache" 2>/dev/null || true
+            cat shots/first-start.log
+            echo "::error::xdg-mime does not name dota2-mod-manager.desktop for both types"
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: shots-linux
+          path: shots/
+          if-no-files-found: warn
+
+  linux-window:
+    name: Install a mod through the window
+    needs: linux
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      # A job whose build failed is skipped, and the ruleset takes "skipped" for passed. So this one
+      # always runs, and fails here.
+      - name: The build it tries came out
+        shell: bash
+        env:
+          BUILT: ${{ needs.linux.result }}
+        run: |
+          [ "$BUILT" = success ] || { echo "::error::nothing to try: the build ended as $BUILT"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      - name: A screen, a window manager and a software Vulkan
+        timeout-minutes: 10
+        run: |
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y xvfb openbox mesa-vulkan-drivers libvulkan1
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: mm-gpui-linux-packages
+          path: dist
+      # a runner has no FUSE to mount an AppImage with; AppRun is what the AppImage would have started
+      - name: Unpack the AppImage
+        run: |
+          chmod +x dist/Dota-2-Mod-Manager.AppImage
+          dist/Dota-2-Mod-Manager.AppImage --appimage-extract > /dev/null
+      - name: Click through installing a mod, removing it, and the removal window
+        run: xvfb-run -a -s '-screen 0 1500x950x24' bash -c 'openbox & sleep 1; node gpui/tools/e2e.mjs --app squashfs-root/AppRun'
+      - name: What the window showed
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: e2e-linux
+          path: e2e-output/
+          if-no-files-found: warn
 
   linux-packages:
     name: Linux packages (${{ matrix.name }})
     needs: linux
+    if: needs.linux.outputs.installs == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    defaults:
-      run:
-        working-directory: .
     strategy:
       fail-fast: false
       matrix:
@@ -210,113 +593,3 @@ jobs:
             appimage) bash gpui/installer/linux/rehearse.sh appimage "dist/$FILE" "released/$FILE" ;;
             rpm) bash gpui/installer/linux/rehearse.sh rpm "$IMAGE" "dist/$FILE" "$version" "released/$FILE" ;;
           esac
-
-  linux-window:
-    name: Linux window
-    needs: linux
-    # a newer image on purpose: the software Vulkan of 22.04 (Mesa 23.2) shows any of GPUI's windows
-    # black, and this also starts the build on a system it was not made on
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: .
-    steps:
-      - name: A screen and a software Vulkan
-        timeout-minutes: 10
-        run: |
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y libxkbcommon-x11-0 mesa-vulkan-drivers libvulkan1 \
-            xvfb openbox imagemagick x11-apps
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
-        with:
-          name: mm-gpui-linux-x64
-      - name: Start the window and photograph it
-        run: |
-          set -euo pipefail
-          tar xzf mm-gpui-linux-x64.tar.gz
-          mkdir -p "$RUNNER_TEMP/user" shots
-          export MM_GPUI_USER_DATA="$RUNNER_TEMP/user" RUST_LOG=warn,mm_gpui=debug
-          xvfb-run -a -s '-screen 0 1500x950x24' bash -c '
-            openbox & sleep 1
-            ./mm-gpui-linux/mm-gpui "--write-jail=$MM_GPUI_USER_DATA" > shots/linux.log 2>&1 &
-            pid=$!
-            sleep 25
-            xwd -root | convert xwd:- shots/linux.png
-            kill -0 $pid && kill $pid'
-          grep -v "progress {" shots/linux.log || true
-          # a window that never drew leaves a few hundred colours of its frame
-          [ "$(identify -format %k shots/linux.png)" -gt 5000 ] || { echo "::error::the window is empty"; exit 1; }
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
-        with:
-          name: shots-linux
-          path: shots/
-          if-no-files-found: warn
-
-  macos:
-    name: macOS ${{ matrix.arch }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { arch: arm64, runner: macos-15 }
-          - { arch: x64, runner: macos-15-intel }
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 120
-    env:
-      MACOSX_DEPLOYMENT_TARGET: '11.0'
-      MOLTENVK: v1.4.2
-      MOLTENVK_SHA256: f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Tests
-        run: cargo test --release --workspace --no-fail-fast
-      - name: Build
-        run: cargo build --release -p mm-gpui -p mm-render
-      # macOS has no Vulkan of its own; MoltenVK (Apache-2.0) is Khronos's, over Metal
-      - name: MoltenVK
-        run: |
-          set -euo pipefail
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/moltenvk.tar" \
-            "https://github.com/KhronosGroup/MoltenVK/releases/download/$MOLTENVK/MoltenVK-macos.tar"
-          echo "$MOLTENVK_SHA256  $RUNNER_TEMP/moltenvk.tar" | shasum -a 256 -c
-          mkdir -p "$RUNNER_TEMP/moltenvk"
-          tar -xf "$RUNNER_TEMP/moltenvk.tar" -C "$RUNNER_TEMP/moltenvk"
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 24
-      - name: The app and its image
-        working-directory: .
-        run: |
-          set -euo pipefail
-          lib=$(find "$RUNNER_TEMP/moltenvk" -path '*macOS*' -name libMoltenVK.dylib | head -1)
-          cp "$lib" gpui/target/release/
-          node gpui/tools/package-mac.mjs --exe gpui/target/release/mm-gpui --moltenvk "$lib" --arch ${{ matrix.arch }} --out dist
-      - name: The renderer finds Vulkan
-        # a runner's virtual GPU may lack what a Mac's has, which says nothing about the build
-        continue-on-error: true
-        run: ./target/release/mm-render gpu 2>&1 | tail -n 30
-      - name: Start the window and photograph it
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/user" shots
-          export MM_GPUI_USER_DATA="$RUNNER_TEMP/user" RUST_LOG=warn,mm_gpui=debug
-          "../dist/mac-${{ matrix.arch }}/Dota 2 Mod Manager.app/Contents/MacOS/Dota 2 Mod Manager" "--write-jail=$MM_GPUI_USER_DATA" > shots/macos.log 2>&1 &
-          pid=$!
-          sleep 25
-          screencapture -x shots/macos.png || true
-          cat shots/macos.log
-          kill -0 $pid
-          kill $pid
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
-        with:
-          name: shots-macos-${{ matrix.arch }}
-          path: gpui/shots/
-          if-no-files-found: warn
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: mm-gpui-macos-${{ matrix.arch }}
-          path: dist/Dota-2-Mod-Manager-macOS-${{ matrix.arch }}.dmg
-          if-no-files-found: error

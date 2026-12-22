@@ -202,13 +202,44 @@ jobs:
           name: coverage-baseline
           path: .github/coverage-baseline.json
 
-  # The ruleset on main still requires "Rust crates" from the Tauri build, and the port has no
-  # Rust left to check. This stands in for it until an admin takes it off the ruleset; delete the
-  # job in the same change.
+  # The Rust half of the tree: gpui/app and its crates, tested and read by clippy. The ruleset on main
+  # requires it by this name. The tests also run on Windows (gpui.yml) and on macOS (macos.yml).
+  #
+  # What is kept in the cache is only the word that they passed, under the hash of every file they read,
+  # the same list gpui.yml keeps the program under and what only the tests open. So a change to none of
+  # them is through in a minute (test/program-inputs.test.js holds the list to the code).
   rust-crates:
     name: Rust crates
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      # the tests need no whole-program pass, which would be made again for every test program
+      CARGO_PROFILE_RELEASE_LTO: 'off'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
     steps:
-      - name: Nothing to check
-        run: echo "No Rust crates in this tree; the required check is kept until the ruleset drops it."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Whether this tree's passed already
+        id: passed
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: gpui/target/tests-passed
+          key: rust-tests-linux-1-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'renderer/styles/themes.css', 'renderer/public/assets/effects/**', 'config/**', 'test/fixtures/uploader-token.bin') }}
+      - name: Libraries to link
+        if: steps.passed.outputs.cache-hit != 'true'
+        timeout-minutes: 10
+        run: |
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y libxkbcommon-x11-dev libxkbcommon-dev libwayland-dev \
+            libx11-xcb-dev libfontconfig-dev
+      - name: Clippy
+        if: steps.passed.outputs.cache-hit != 'true'
+        working-directory: gpui
+        run: |
+          rustup component add clippy
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Tests
+        if: steps.passed.outputs.cache-hit != 'true'
+        working-directory: gpui
+        run: |
+          cargo test --release --locked --workspace --no-fail-fast
+          echo "$GITHUB_SHA" > target/tests-passed

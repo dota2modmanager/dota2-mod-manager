@@ -1,8 +1,8 @@
 # The window in GPUI
 
-An experiment: the Mod Manager's window drawn with [GPUI](https://gpui.rs), the UI framework Zed is
+The Mod Manager's window drawn with [GPUI](https://gpui.rs), the UI framework Zed is
 built on, over the Rust core the Tauri build (4.0 to 4.15) ran on. The Electron app does not read
-anything in this folder, and nothing here is shipped.
+anything in this folder. Releases are built from here (`.github/workflows/release.yml`, `RELEASING.md`).
 
 The Tauri build was removed in 5.0.0 because it drew its window with the system's browser engine
 (WebView2, WebKitGTK), and where that engine was missing, old or broken the app did not work. GPUI
@@ -56,13 +56,16 @@ mod's window once the catalog is in.
 
 ## Trying a build on Linux or macOS
 
-The `GPUI` workflow builds both on every push to `feat/gpui-port`; the programs are the run's
-artifacts (GitHub asks for a login to download them).
+The `GPUI` workflow packs the Linux files on every pull request and on `main`, and the `macOS` workflow the
+images; both are the run's artifacts (GitHub asks for a login to download them). A program built once is
+kept in the cache under the hash of all that goes into it. A new `include_bytes!` or `include_str!` of a file
+outside `gpui/` goes into that key too, in `gpui.yml`, `macos.yml` and `test.yml`:
+`test/program-inputs.test.js` says which.
 
-- Linux x64, glibc 2.35 or newer (Mint 21, Ubuntu 22.04): unpack the `.tar.gz` and run `mm-gpui`. It
-  needs `libxkbcommon-x11-0` and a Vulkan driver.
+- Linux x64, glibc 2.35 or newer (Mint 21, Ubuntu 22.04): the AppImage, the `.deb` or the `.rpm`. It
+  needs a Vulkan driver.
 - macOS 11 or newer, `x64` for Intel and `arm64` for Apple silicon. The app is signed ad hoc, so
-  macOS blocks a downloaded copy: `xattr -cr "Dota 2 Mod Manager GPUI.app"` clears that. MoltenVK is
+  macOS blocks a downloaded copy: `xattr -cr "Dota 2 Mod Manager.app"` clears that. MoltenVK is
   inside.
 - The 3D view runs the game's own Vulkan shaders, from the free "Vulkan support" add-on of Dota 2.
   Vulkan is first opened in a separate process (`--gpu-probe`): MoltenVK aborts on a GPU it cannot

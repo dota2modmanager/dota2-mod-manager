@@ -91,9 +91,13 @@ variable asks it to, loads code named in `NODE_OPTIONS`, and opens a debugger on
 program people download, each is a way for something else on the machine to run its own code
 under this app's name. The packaged app has all three switched off in the binary with Electron's
 fuses, refuses an `app.asar` changed after the build, and will not load a loose folder in its place.
-*Check:* `test/electron-fuses.test.js` (the fuses, and that nothing in the app needs what they take
-away); the PR rehearsal `.github/workflows/update.yml` and the release's install jobs run the fused
-build.
+That is the Electron build. The program that is released, `gpui/app`, is one executable with no such
+switches in it: what it links is part of it or belongs to the system, and the one library it loads by
+itself, the game's FFmpeg, it loads by its full path.
+*Check:* `test/electron-fuses.test.js` (the fuses, that nothing in the app needs what they take away, and
+what the GPUI program loads); `gpui/tools/package-win.mjs`, which refuses an exe that needs a library a
+clean Windows does not have; the `update` job of `.github/workflows/gpui.yml` and the release's install jobs run
+the packed program.
 
 **Us, after the release.** The one thing this project can change on a machine without shipping a
 new version is `config/app.json`: a feature switched off, a notice, the beta list, a mirror. It

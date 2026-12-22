@@ -132,8 +132,9 @@ test('release.yml shows a release to nobody until both builds on it installed a 
     return m ? m[1].replace(/[[\]\s]/g, '').split(',') : [];
   };
   assert.match(job('build'), /gh release create[^\n]*--draft/, 'the build job opens the release in public instead of as a draft');
-  // electron-builder publishes a release it has to create itself, unless it is told to make a draft
-  assert.equal((text.match(/EP_DRAFT: 'true'/g) || []).length, 2, 'an electron-builder step without EP_DRAFT can publish the release');
+  // one job makes the release and every other only uploads into it: two made one each on 2.2.0
+  assert.equal((text.match(/gh release create/g) || []).length, 1, 'a second place creates a release');
+  assert.doesNotMatch(text, /electron-builder|--publish/, 'something builds or publishes outside the steps checked here');
   // Every file is fingerprinted and signed for before anything tries it (2026-09-16).
   const checksums = job('checksums');
   assert.ok(checksums, 'release.yml has no checksums job');
@@ -145,7 +146,7 @@ test('release.yml shows a release to nobody until both builds on it installed a 
   for (const [name, after] of [['try-windows', 'build'], ['try-linux', 'linux'], ['try-update', 'build']]) {
     const body = job(name);
     assert.ok(body, `release.yml has no ${name} job`);
-    assert.match(body, /node tools\/e2e\.mjs --app /, `${name} does not click through the build it downloaded`);
+    assert.match(body, /node gpui\/tools\/e2e\.mjs --app /, `${name} does not click through the build it downloaded`);
     assert.ok(needs(body).includes(after), `${name} does not wait for ${after} to put its build on the draft`);
     assert.ok(needs(body).includes('checksums'), `${name} can try a file before it was fingerprinted`);
     assert.match(body, /not the one SHA256SUMS lists/, `${name} does not check its download against SHA256SUMS`);
@@ -155,11 +156,82 @@ test('release.yml shows a release to nobody until both builds on it installed a 
   for (const n of ['checksums', 'try-windows', 'try-linux', 'try-update']) assert.ok(needs(publish).includes(n), `publish does not wait for ${n}`);
   // the update is tried from the last release a person could have, and with the draft's own installer
   assert.match(job('try-update'), /--exclude-drafts --exclude-pre-releases/, 'try-update could update from a draft or a beta');
-  assert.match(job('try-update'), /node tools\/e2e\.mjs --app "\$env:APP" --upgrade setup\.exe/, 'try-update does not run the upgrade');
+  assert.match(job('try-update'), /node gpui\/tools\/e2e\.mjs --app "\$env:APP" --upgrade setup\.exe/, 'try-update does not run the upgrade');
   assert.match(publish, /-F draft=false/, 'the publish job does not take the release out of draft');
   for (const n of ['mirror-update', 'notify']) assert.ok(needs(job(n)).includes('publish'), `${n} can run before the release is public`);
   // the API call, not the words: comments and error messages above publish name the endpoint on purpose
   assert.ok(!/repos\/\$REPO\/releases\/latest/.test(text.split(/\n {2}publish:\n/)[0]), 'a job before publish asks /releases/latest, which cannot show a draft');
+});
+
+/** One job of a workflow, by its key. */
+const jobOf = (file, name) => (new RegExp(`\\n {2}${name}:\\n([\\s\\S]*?)(?=\\n {2}[a-z][\\w-]*:\\n|$)`).exec(read(file)) || [])[1] || '';
+/** Its steps, each from "- name:", "- uses:" or "- run:" to the next. */
+const stepsOf = (body) => (body.split(/\n {4}steps:\n/)[1] || '').split(/\n?^ {6}- (?=name:|uses:|run:)/m).slice(1);
+
+const BUILDERS = [['build', 'package-win.mjs'], ['linux', 'package-linux.mjs'], ['macos', 'package-mac.mjs']];
+
+test('each release job gives the program its tokens before it builds it, and packs what it built as the tag says', () => {
+  /* gpui/app/build.rs builds both tokens in. A token written after cargo ran is in no copy of the
+     release, and nothing fails: the build only warns, and that build counts and sends nothing. */
+  for (const [name, tool] of BUILDERS) {
+    const steps = stepsOf(jobOf('release.yml', name));
+    const at = (what) => steps.findIndex((s) => what.test(s));
+    const build = at(/run: cargo build --release --locked -p mm-gpui\n/);
+    assert.ok(build > 0, `${name} does not build the program with the locked versions`);
+    for (const token of ['stats-token', 'uploader-token']) {
+      const given = at(new RegExp(`run: node tools/${token}\\.mjs\\n`));
+      assert.ok(given >= 0 && given < build, `${name} runs ${token}.mjs after the build, or not at all`);
+    }
+    // the stamp by which a new version builds the item builder's picks again
+    assert.match(steps[build], /MM_BUILD_SHA: \$\{\{ github\.sha \}\}/, `${name}: a new version would keep what the old one built`);
+    const pack = at(new RegExp(`node gpui/tools/${tool.replace('.', '\\.')} --exe gpui/target/release/mm-gpui`));
+    assert.ok(pack > build, `${name} does not pack what it built with ${tool}`);
+    assert.match(steps[pack], /--version "\$TAG"/, `${name} packs another version than the tag`);
+    assert.match(steps[pack], /TAG: \$\{\{ github\.ref_name \}\}/);
+  }
+});
+
+test('the release is built clean: no job of it takes anything from a cache', () => {
+  /* A pull request can write a cache entry, and a program or a crate out of one would be signed and
+     attested as if this commit had made it. setup-node's npm cache is one as well. */
+  const text = read('release.yml');
+  assert.doesNotMatch(text, /actions\/cache|rust-cache|^\s+cache:|restore-keys/m);
+  assert.doesNotMatch(text, /download-artifact/, 'a file from another run is no better');
+});
+
+test('a tag that is not the version in package.json stops before the draft and the build', () => {
+  /* The program says package.json's version and the feeds say the tag's: a copy would be offered the
+     version it has already installed, again and again. */
+  const steps = stepsOf(jobOf('release.yml', 'build'));
+  const check = steps.findIndex((s) => /\[ "\$TAG" = "v\$have" \]/.test(s) && /package\.json/.test(s) && /exit 1/.test(s));
+  const draft = steps.findIndex((s) => /gh release create/.test(s));
+  assert.ok(check >= 0 && check < draft, 'nothing compares them, or only after the draft is open');
+  for (const name of ['linux', 'macos']) assert.match(jobOf('release.yml', name), /\n? {4}needs: build\n/, `${name} could start before the check`);
+});
+
+test('the jobs that build the release and the ones that check a pull request build it the same way', () => {
+  /* What the checks tried has to be what goes out: the C runtime inside the Windows exe, the oldest
+     glibc, the oldest macOS, and the same tools by the same hashes. */
+  const release = read('release.yml');
+  const checks = read('gpui.yml') + read('macos.yml');
+  for (const line of [/RUSTFLAGS: (.+)/, /APPIMAGETOOL_SHA256: (.+)/, /APPIMAGE_RUNTIME_SHA256: (.+)/, /MOLTENVK: (.+)/, /MOLTENVK_SHA256: (.+)/, /MACOSX_DEPLOYMENT_TARGET: (.+)/]) {
+    const [a, b] = [release, checks].map((t) => (line.exec(t) || [])[1]);
+    assert.ok(a, `release.yml has no ${line}`);
+    assert.equal(a, b, `${line} differs between release.yml and the checks`);
+  }
+  assert.match(jobOf('release.yml', 'linux'), /runs-on: ubuntu-22\.04\n/);
+  assert.match(jobOf('gpui.yml', 'linux'), /runs-on: ubuntu-22\.04\n/);
+});
+
+test('every file a release must carry is put on the draft by some job', () => {
+  const { REQUIRED_ASSETS } = require('../tools/release-state.js');
+  const text = read('release.yml');
+  const uploads = [...text.matchAll(/gh release upload(?:[^\n]*\\\n)*[^\n]*/g)].map((m) => m[0]).join('\n')
+    // the Linux job signs a list and uploads "$f.sig" for each of it
+    + [...text.matchAll(/files="([^"]+)"/g)].map((m) => m[1].split(' ').map((f) => `${f}.sig`).join(' ')).join('\n')
+    + ['arm64', 'x64'].filter((a) => text.includes(`arch: ${a},`)).map((a) => ` Dota-2-Mod-Manager-macOS-${a}.dmg`).join('');
+  const missing = REQUIRED_ASSETS.filter((n) => !new RegExp(`(^|[\\s/])${n.replace(/\./g, '\\.')}(?=\\s|$)`, 'm').test(uploads));
+  assert.deepEqual(missing, [], `no step uploads: ${missing.join(', ')}`);
 });
 
 test('a beta tag is published as a prerelease, and never as the latest release', () => {
@@ -173,7 +245,7 @@ test('a beta tag is published as a prerelease, and never as the latest release',
 });
 
 test('the beta feed goes on the draft, fingerprinted with everything else, for a beta and a release alike', () => {
-  /* electron-builder writes latest.yml and latest-linux.yml whatever the version says, and a tester
+  /* The packing scripts write latest.yml and latest-linux.yml whatever the version says, and a tester
      reads beta.yml. Until 2026-09-26 the copy was made after publishing: v2.8.0-beta.1 came out
      without it, and on 2.7.1 the job making it was skipped. A published release is immutable and
      cannot gain a file, so the copy is made on the draft, before SHA256SUMS, and uploaded with it. */
@@ -245,6 +317,68 @@ test('every required check also runs in the merge queue', () => {
         `"${name}" reads the pull request, so it has to skip itself in the merge queue`);
     }
   }
+});
+
+test('the required checks of the program start on every change, whatever it touches', () => {
+  /* A paths filter on a required check holds every pull request it does not match in "Expected" for
+     ever. What a change costs is kept down by the cache instead (test/program-inputs.test.js). */
+  const text = read('gpui.yml');
+  const on = text.slice(text.indexOf('\non:\n'), text.indexOf('\npermissions:\n'));
+  assert.doesNotMatch(on, /paths(-ignore)?:/);
+  for (const event of [/push:\n {4}branches: \[main\]/, /pull_request:/, /merge_group:/]) assert.match(on, event);
+  // the release gate waits for them on the tagged commit: a merge after it must not cancel them
+  assert.match(text, /group: gpui-[^\n]*github\.sha/);
+  assert.match(text, /cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/);
+  const names = new Map([['linux', 'Build the AppImage'], ['linux-start', 'Start it against the sandbox'],
+    ['linux-window', 'Install a mod through the window'], ['windows-window', 'Install a mod through the window on Windows']]);
+  const required = json('.github/required-checks.json').branch;
+  for (const [job, name] of names) {
+    assert.match(`\n${jobOf('gpui.yml', job)}`, new RegExp(`\\n {4}name: ${name}\\n`));
+    assert.ok(required.includes(name), name);
+  }
+});
+
+test('a required check that waits for a build fails when the build does, and is not skipped', () => {
+  /* GitHub skips a job whose needs failed, and the ruleset takes a skipped check for a passed one: a
+     program that does not compile on Windows would have merged. */
+  const required = new Set(json('.github/required-checks.json').branch);
+  const bad = [];
+  let seen = 0;
+  for (const f of workflows.filter((w) => w !== 'release.yml')) {
+    for (const [, id] of read(f).split(/\njobs:\n/)[1].matchAll(/^ {2}([A-Za-z0-9_-]+):\s*$/gm)) {
+      const body = `\n${jobOf(f, id)}`;
+      const name = (/\n {4}name: ([^\n]+)/.exec(body) || [])[1] || id;
+      const need = (/\n {4}needs: ([\w-]+)\n/.exec(body) || [])[1];
+      if (!required.has(name) || !/\n {4}needs:/.test(body)) continue;
+      seen += 1;
+      const first = stepsOf(body)[0] || '';
+      if (!/\n {4}if: always\(\)\n/.test(body) || !first.includes(`BUILT: \${{ needs.${need}.result }}`) || !/\[ "\$BUILT" = success \] \|\| \{[^\n]*exit 1; \}/.test(first)) bad.push(`${f}: ${name}`);
+    }
+  }
+  assert.equal(seen, 3, 'the two windows and the start against the sandbox');
+  assert.deepEqual(bad, [], `skipped, and so passed, when what they need failed: ${bad.join(', ')}`);
+});
+
+test('the checks click through what they packed, and look at the start for a crash', () => {
+  assert.match(jobOf('gpui.yml', 'windows-window'), /Dota-2-Mod-Manager-Setup\.exe -ArgumentList '\/S'[\s\S]*node gpui\/tools\/e2e\.mjs --app "\$env:APP"/);
+  assert.match(jobOf('gpui.yml', 'linux-window'), /openbox & sleep 1; node gpui\/tools\/e2e\.mjs --app squashfs-root\/AppRun/);
+  assert.match(jobOf('gpui.yml', 'update'), /node gpui\/tools\/e2e\.mjs --app "\$env:APP" --upgrade setup\.exe/);
+  const start = jobOf('gpui.yml', 'linux-start');
+  assert.match(start, /panicked at/, 'a panic behind a standing window would pass');
+  assert.match(start, /crashes\.json/);
+  assert.match(start, /--write-jail=\$JAIL/, 'the start could write outside the sandbox');
+  // #229: the claim in the entry, and the desktop naming the app for it after one start
+  assert.match(jobOf('gpui.yml', 'linux'), /x-scheme-handler\/d2mm/);
+  assert.match(start, /xdg-mime query default/);
+});
+
+test('the "Rust crates" check tests the crates and reads them with clippy', () => {
+  const job = `\n${jobOf('test.yml', 'rust-crates')}`;
+  assert.match(job, /\n {4}name: Rust crates\n/, 'the ruleset waits for it by this name');
+  assert.match(job, /cargo test [^\n]*--workspace/);
+  assert.match(job, /cargo clippy [^\n]*--workspace --all-targets -- -D warnings/);
+  // the word that they passed is written by the step that ran them, after they passed
+  assert.match(job, /cargo test [^\n]*\n\s+echo "\$GITHUB_SHA" > target\/tests-passed/);
 });
 
 test('a dependency update queues itself to merge only when it is minor or patch, and only through the checks', () => {
@@ -506,6 +640,17 @@ test('every workflow is YAML GitHub can read', () => {
     '          fi',
   ].join('\n');
   assert.deepEqual(yamlShapeProblems(merged), ['9: <!-- announced in Discord -->', "10: ' >> body.md", '11: fi']);
+});
+
+test('the program is analysed as well, and its crates are kept up to date without a new range', () => {
+  const rust = jobOf('codeql.yml', 'analyze-rust');
+  assert.match(rust, /languages: rust\n\s+build-mode: none\n/);
+  assert.match(rust, /security-events: write/);
+  const cargo = fs.readFileSync(path.join(ROOT, '.github', 'dependabot.yml'), 'utf8').replace(/\r\n/g, '\n')
+    .split(/\n {2}- (?=package-ecosystem:)/).find((e) => e.startsWith('package-ecosystem: cargo')) || '';
+  assert.match(cargo, /directory: \/gpui\n/, 'nothing proposes updates of the crates');
+  // a 0.x crate breaks with a minor, which merges by itself (dependency-updates.yml)
+  assert.match(cargo, /versioning-strategy: lockfile-only/);
 });
 
 test('no commit on main has its analysis cancelled by the next one', () => {

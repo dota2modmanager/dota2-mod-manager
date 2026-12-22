@@ -85,7 +85,7 @@ export function launch(screenName, rendererName, { scenarios, app = null, platfo
   let cmd = app || electron;
   let cmdArgs = args;
   if (platform === 'linux') {
-    // Chromium's sandbox wants kernel permissions a CI runner does not grant (linux.yml says the same)
+    // Chromium's sandbox wants kernel permissions a CI runner does not grant
     args.push('--no-sandbox');
     if (screen.screen) {
       // a real screen of that size; the scale is left to the page, xvfb has no DPI setting worth trusting

@@ -694,12 +694,11 @@ live where.
 
 ### CI clicks through one mod, and only one
 
-`.github/workflows/linux.yml` runs Electron against the sandbox under xvfb on every change to the
-code, photographs the first window and fails on `unhandledrejection`, `is not defined` or
-`is not a function` in the app's log. Since 2026-09-15 `.github/workflows/e2e.yml` runs
-`tools/e2e.mjs` on Linux and on Windows: it presses Install on a fixture mod, switches it off,
+`.github/workflows/gpui.yml` builds and packs the program on every change, starts the AppImage against the
+sandbox under xvfb, photographs the first window and fails on a panic in its log. It also runs
+the e2e on Linux and on Windows, as a check has since 2026-09-15: it presses Install on a fixture mod, switches it off,
 restarts the app, switches it on and removes it, and compares the language folder on disk after
-each launch. Run against the 2.6.6 code it stops at Install with `blocked is not defined`, the
+each launch. The first of these, run against the 2.6.6 code, stops at Install with `blocked is not defined`, the
 error that left installing dead in 2.6.5 and 2.6.6
 ([#19](https://github.com/dota2modmanager/dota2-mod-manager/issues/19)). These jobs are required before
 a pull request merges and before a release builds.
@@ -708,18 +707,21 @@ Since 2026-10-11 the same tool also answers the removal window the uninstaller o
 and checks the game folder is byte for byte what it was. The simulator (`tools/sim/`) drives more
 through the window every night, on Windows and on Linux: presets, imports, the item
 builder, mod switches checked against what the game would load, and the keyboard alone. And
-`.github/workflows/update.yml` builds an installer from a pull request that touches the install path
-and runs it over the last release the way an update arrives.
+the `update` job of `.github/workflows/gpui.yml` takes the installer built from a pull request that
+touches the install path and runs it over the last release the way an update arrives.
 
 What it still does not cover: the required check installs one mod of one shape, a zip holding a
 single VPK, in one category; the update rehearsal is not required, so a red one does not stop a merge
 by itself, and the radar reports it the next morning. The simulator runs only at night since
-2026-11-05 (see *The simulator runs at night* below). The AppImage is built
-on every pull request and installed only on a tag.
+2026-11-05 (see *The simulator runs at night* below).
 
-*Check:* `.github/workflows/e2e.yml` and the `e2e-linux` and `e2e-windows` artifacts it uploads:
-a screenshot per launch, the window's own step report and the app log; `.github/workflows/sim.yml`
-and `.github/workflows/update.yml`.
+The program takes about an hour to build, so the checks keep it in the cache under the hash of
+everything that goes into it, and a pull request that changes none of it checks the one built on `main`.
+What that costs: a file built in and not in the hash would have an old program checked, which
+`test/program-inputs.test.js` reads the code to rule out. A release takes nothing from the cache.
+
+*Check:* `.github/workflows/gpui.yml` and the `e2e-linux` and `e2e-windows` artifacts it uploads;
+`test/program-inputs.test.js`; `.github/workflows/sim.yml`.
 
 ### The simulator runs at night
 
@@ -780,7 +782,7 @@ Windows has a year behind it. Linux has shipped an AppImage since 2.4.0 and is s
 game tree by CI, but it has a fraction of the running time. macOS is not built at all, and Dota's
 own layout there has never been tested here.
 
-*Check:* the assets on any release, and `.github/workflows/linux.yml`.
+*Check:* the assets on any release, and `.github/workflows/gpui.yml`.
 
 ---
 

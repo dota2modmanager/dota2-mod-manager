@@ -15,26 +15,32 @@ The tag starts `.github/workflows/release.yml`:
 
 | Job | What it does | Who can see it |
 |---|---|---|
-| `gate` | Refuses a tagged commit that is not on main, then waits until it has passed every check in `.github/required-checks.json`, and fails if one failed. Then `tools/release-preflight.mjs` checks what the jobs after `publish` will need: `package.json` carries the tag's version, the tag is not published already, both changelogs have the section, the Discord webhook answers, the mirror's bucket takes the keys, and `virustotal.yml` and `release-watch.yml` are switched on | nobody |
-| `build` | Opens the release as a draft with its changelog section, builds the installer and the portable exe into it, signs the installer with the Tauri key for the Rust copies' updater (`tools/tauri-release.mjs`), and checks the draft is the only release on the tag | the maintainer |
-| `linux` | Builds the AppImage, the `.deb` and the `.rpm` into the same draft, and signs the three with the Tauri key | the maintainer |
-| `macos` | Builds the Apple Silicon and the Intel `.dmg` (ad-hoc signed, not notarized), each on a runner of its kind, checks its version, architecture and signature, runs `tools/e2e.mjs` against the app inside it, and uploads it to the draft. It publishes no feed: a Mac copy reads GitHub's newest release and offers the release page (`src/updater-mac.ts`) | the maintainer |
-| `checksums` | Downloads every file on the draft, copies `latest.yml` and `latest-linux.yml` to `beta.yml` and `beta-linux.yml` for the beta channel, writes `latest.json` and `beta.json` from the signatures for the Rust copies, writes `SHA256SUMS` and an SBOM, attests the build provenance of every file and the SBOM through Sigstore, and puts all of it on the draft | the maintainer |
-| `try-windows` | Downloads the installer from the draft, checks it against `SHA256SUMS`, installs it, and runs `tools/e2e.mjs` against the installed app | the maintainer |
-| `try-linux` | Downloads the AppImage from the draft, checks it against `SHA256SUMS`, unpacks it, and runs `tools/e2e.mjs` against it | the maintainer |
-| `try-update` | Installs the last published stable release, gives it a mod and a favourite, runs the draft's installer over it the way an update arrives (`/S`, and for a Rust release also the `/P /UPDATE` its updater passes), checks a Rust release's copy is gone from Windows' list, checks the new version has them (`tools/e2e.mjs --upgrade`), answers the removal window three ways, and removes the app with its own uninstaller | the maintainer |
+| `gate` | Refuses a tagged commit that is not on main, then waits until it has passed every check in `.github/required-checks.json` (up to three hours: a commit that changed the program builds it for its checks first), and fails if one failed. Then `tools/release-preflight.mjs` checks what the jobs after `publish` will need: `package.json` carries the tag's version, the tag is not published already, both changelogs have the section, the Discord webhook answers, the mirror's bucket takes the keys, and `virustotal.yml` and `release-watch.yml` are switched on | nobody |
+| `build` | Stops if the tag is not `package.json`'s version, since that is the version the program says it is. Opens the release as a draft with its changelog section, writes the two tokens `gpui/app/build.rs` builds in, builds the program with cargo and packs it with `gpui/tools/package-win.mjs` into the installer, the portable exe, `latest.yml` and `portable.yml`, uploads them, signs the installer with the Tauri key for the Rust copies' updater (`tools/tauri-release.mjs`), and checks the draft is the only release on the tag | the maintainer |
+| `linux` | Builds the program on Ubuntu 22.04, whose glibc is the oldest it has to start on, packs it with `gpui/tools/package-linux.mjs` into the AppImage, the `.deb`, the `.rpm` and `latest-linux.yml`, puts them on the same draft, and signs the three with the Tauri key | the maintainer |
+| `macos` | Builds the Apple Silicon and the Intel `.dmg` (ad-hoc signed, not notarized), each on a runner of its kind with MoltenVK inside (`gpui/tools/package-mac.mjs`), checks its version, architecture and signature, runs `gpui/tools/e2e.mjs` against the app inside it, and uploads it to the draft. It publishes no feed: a Mac copy reads GitHub's newest release and offers the release page | the maintainer |
+| `checksums` | Downloads every file on the draft, copies `latest.yml` and `latest-linux.yml` to `beta.yml` and `beta-linux.yml` for the beta channel, writes `latest.json` and `beta.json` from the signatures for the Rust copies, writes `SHA256SUMS` and an SBOM of the crates in the program (`gpui/tools/sbom.mjs`), attests the build provenance of every file and the SBOM through Sigstore, and puts all of it on the draft | the maintainer |
+| `try-windows` | Downloads the installer from the draft, checks it against `SHA256SUMS`, installs it, and runs `gpui/tools/e2e.mjs` against the installed app | the maintainer |
+| `try-linux` | Downloads the AppImage from the draft, checks it against `SHA256SUMS`, unpacks it, and runs `gpui/tools/e2e.mjs` against it on a software Vulkan | the maintainer |
+| `try-update` | Installs the last published stable release, gives it a mod and a favourite, runs the draft's installer over it the way an update arrives (`/S`, and for a Rust release also the `/P /UPDATE` its updater passes), checks the new version has them (`gpui/tools/e2e.mjs --upgrade`), checks the old copy, Electron or Tauri, is gone and Windows lists one program, answers the removal window three ways, and removes the app with its own uninstaller | the maintainer |
 | `publish` | Checks the draft carries every file in `tools/release-state.js`, takes it out of draft, then checks it is the latest | everybody |
 | `antivirus` | Asks `virustotal.yml` to scan the release and put the verdict in its notes | everybody |
 | `mirror-update` | Brings the update mirror to what GitHub serves, the release and a newer beta together, and reads back each file's version and size | everybody |
 | `notify` | Posts the changelog section to Discord, whatever `mirror-update` did, and notes in the release that it was announced | everybody |
 
-The Rust build (4.0 to 4.15) is still installed on many machines, and it updates through
+The program is `gpui/app`, built with cargo from the tagged commit in each of the three jobs. It takes
+about an hour a system, and nothing of it comes from a cache: pull requests write there, and
+`test/workflows.test.js` fails a change that lets this workflow read one. So a release takes about three
+hours from the tag, `build` first and then `linux` and `macos` beside each other. The file names are the
+ones electron-builder gave them, because the installed 3.x and 5.x copies ask for them.
+
+The Tauri build (4.0 to 4.15) is still installed on many machines, and it updates through
 `tauri-plugin-updater`: it reads `latest.json` and installs only a file signed with the project's
 Tauri key (the `TAURI_SIGNING_PRIVATE_KEY` secret). Every release therefore carries `latest.json`,
 `beta.json` and a `.sig` beside the installer, the AppImage and both packages, and `publish` refuses a
 draft without them. Those copies install this build as their next version; from then on they update
 through `latest.yml` like any other. The Windows installer removes the Rust copy it replaces
-(`build/installer.nsh`), and the packages carry its name, `dota-2-mod-manager`, so a package manager
+(`gpui/installer/windows/installer.nsi`), and the packages carry its name, `dota-2-mod-manager`, so a package manager
 replaces it.
 
 Installed copies look for updates at `/releases/latest`, and a draft never shows up there. So nobody
@@ -78,7 +84,7 @@ installed is not worth handing to a tester either. After that it parts company w
 - it stays a **prerelease** and never becomes `/releases/latest`, which is the endpoint every copy
   on the stable channel follows;
 - it carries `beta.yml` and `beta-linux.yml`, and that is what the app reads for somebody on the
-  beta channel. It carries the `latest` pair too, because electron-builder writes it for every
+  beta channel. It carries the `latest` pair too, because the packing scripts write it for every
   version, and nobody on the stable channel reads a prerelease;
 - it goes to the update mirror beside the release, with `-beta` in the name of every binary and
   its two manifests rewritten to ask for those, so it can never stand where the installer
@@ -113,7 +119,7 @@ Nobody outside the repository saw anything. The draft sits on the releases page,
 people with write access.
 
 1. Read why. The two `try-*` jobs upload `e2e-release-windows` and `e2e-release-linux`, and `macos`
-   uploads `e2e-release-macos-arm64` and `e2e-release-macos-x64`: a screenshot per launch, the window's step report and the app log.
+   uploads `e2e-release-macos-arm64` and `e2e-release-macos-x64`: what each launch showed, the step report and the app log.
 2. Delete the draft:
 
    ```bash
