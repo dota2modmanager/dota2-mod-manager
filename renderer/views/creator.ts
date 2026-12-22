@@ -22,7 +22,6 @@ import type { CategoryData, Mod } from '../catalog/types.ts';
 import { ensureHero, HERO_CATEGORIES, nameFor, swapHero } from '../creator/naming.ts';
 import { draftAuthor, startingAuthor, updateDraftOf, type PublishedFilter } from '../creator/published.ts';
 import { authorMods } from '../catalog/author-mods.ts';
-import { markRulesSeen, rulesSeen } from '../creator/RulesNotice.tsx';
 import { previewUrl } from '../ui/media.ts';
 import { heroOf } from './hero-grid.ts';
 import { categoryMods, findModByName, visibleCategories } from './catalog/lists.ts';
@@ -124,7 +123,7 @@ function options(categories: string[]): Options {
 
 let open = false;
 let m: Rest = {
-  drafts: [], open: null, busy: false, consent: { accepted: false, version: '', at: null }, uploader: false, rulesSeen: false,
+  drafts: [], open: null, busy: false, consent: { accepted: false, version: '', at: null }, uploader: false,
   historyOpen: false, historyItems: [], historyLoading: false, historyError: '', tab: 'drafts', author: '', filter: NO_FILTER, signingIn: false,
 };
 sharesOverlay(() => { open = false; });
@@ -157,7 +156,6 @@ function draw(): void {
     export: (id) => void exportDraft(id),
     upload: (id) => void uploadDraft(id),
     acceptTerms: () => void acceptTerms(),
-    dismissRules: () => { markRulesSeen(); m = { ...m, rulesSeen: true }; draw(); },
     showHistory: () => void loadHistory(true),
     hideHistory: () => { m = { ...m, historyOpen: false }; draw(); },
     history: () => void loadHistory(false),
@@ -263,7 +261,7 @@ export async function openCreator(from: Element | null, draftId: string | null =
   open = true;
   const author = defaultAuthor();
   m = {
-    drafts: r.drafts, open: r.drafts.some((d) => d.id === draftId) ? draftId : null, busy: false, consent: r.consent, uploader: r.uploader, rulesSeen: rulesSeen(),
+    drafts: r.drafts, open: r.drafts.some((d) => d.id === draftId) ? draftId : null, busy: false, consent: r.consent, uploader: r.uploader,
     historyOpen: false, historyItems: [], historyLoading: false, historyError: '',
     // the author's mods first when there are any, as that is what an author comes back for
     tab: authorsMods(author).length ? 'mods' : 'drafts', author, filter: author === m.author ? m.filter : NO_FILTER, signingIn: false,
