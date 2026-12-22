@@ -47,8 +47,8 @@ planned for the rest of the app. Each item below is open.
 2. **One main on Rust and GPUI.** `main` still carries the 5.x app (Electron and Tauri). The plan is
    to make the GPUI branch the base of a new `main`, bring the other work branches into it, and
    then remove the old app. Until then all GPUI work goes to `feat/gpui-port`.
-3. **Release builds of the native window in CI.** `.github/workflows/gpui.yml` tests, builds and
-   packs it on Linux and photographs the running window; a Windows job and signed releases are next.
+3. **Releases are built from here.** `.github/workflows/gpui.yml` and `macos.yml` build, pack and click
+   through it on every system, and `release.yml` ships it. Taking the Electron app out of the tree is next.
 
 ## Picking something up
 

@@ -28,11 +28,12 @@ well as on `fail 0`.
 
 ## What catches it now
 
-- `tools/release-gate.mjs`: the first job of `release.yml` reads the check runs GitHub recorded for
+- `tools/release-gate.mjs`: the `gate` job of `release.yml` reads the check runs GitHub recorded for
   the tagged commit, waits for the required ones and fails on any failure.
 - `test/release-gate.test.js` "the 2.6.11 case: Tests failed on the tagged commit, so nothing is
   built"
-- `test/workflows.test.js` "release.yml builds nothing before the gate says the commit passed"
+- `test/workflows.test.js` "release.yml signs and releases nothing before the gate says the commit
+  passed"
 - `.github/required-checks.json`: the checks the gate waits for. The branch rule on main requires
   the same list, so a change reaches main only through a pull request that passed them.
 - `test/workflows.test.js` "every required check is a job that exists, under the name GitHub will

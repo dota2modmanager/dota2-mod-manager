@@ -170,8 +170,9 @@ updates itself:
 **On a Mac** download the .dmg for [Apple Silicon (M1 and later)](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-macOS-arm64.dmg)
 or for an [Intel Mac](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-macOS-x64.dmg),
 and drag the app into Applications. It is not notarized, so the first start needs **Open Anyway**
-in System Settings → Privacy & Security. It does not update itself: it tells you when a new
-version is out and opens the release page.
+in System Settings → Privacy & Security. If macOS still refuses it or calls it damaged, run
+`xattr -cr "/Applications/Dota 2 Mod Manager.app"` in Terminal and open it again. It does not update
+itself: it tells you when a new version is out and opens the release page.
 
 > [!IMPORTANT]
 > Windows will call the publisher unknown, because the installer carries no paid signature.
@@ -307,8 +308,8 @@ is loading a tracker, and nothing has to be committed for the picture to move.
 |---|---|
 | [Tests](.github/workflows/test.yml) | eslint first, then the full suite with a coverage floor, on Linux and on Windows. Several of the tests hold the project against itself rather than testing a module: every IPC channel has a handler and every handler runs, every renderer import resolves, every Russian string has an English twin, the version and both changelogs agree, `docs/API.md` still matches the source, and `DECISIONS.md` still matches the repository |
 | [CodeQL](.github/workflows/codeql.yml) | Security and quality analysis, plus a weekly scheduled run |
-| [Linux](.github/workflows/linux.yml) | Builds the AppImage, starts the app against the sandbox, photographs the first window and reads the log for code that could not run |
-| [Window](.github/workflows/e2e.yml) | On Linux and on Windows: installs a mod, switches it off and on and removes it by clicking in the window, checking the game folder on disk after each launch. Offline, with a fixture catalog |
+| [GPUI](.github/workflows/gpui.yml) | Builds the program and packs it for Windows and Linux, or takes the one `main` built when nothing in it changed. Starts the AppImage against the sandbox, photographs the first window and reads its log for a crash. On both systems installs a mod, switches it off and on and removes it by clicking in the window, checking the game folder on disk after each launch, offline, with a fixture catalog |
+| [macOS](.github/workflows/macos.yml) | The same for both Macs, where the program or its packing changed, and every night |
 | [Release](.github/workflows/release.yml) | On a tag only: builds the Windows installer, the portable build and the Linux AppImage from that commit into a draft release, installs the installer and the AppImage from the draft and clicks a mod through each, and publishes the release with its changelog section only when both pass |
 | [Site](.github/workflows/site.yml) | Rebuilds the documentation site so its counts, its version and this card stay true. On a pull request it only builds the site and checks the output |
 | [Mirror](.github/workflows/mirror.yml) | Pushes the same history to [GitLab](https://gitlab.com/TheFleece/dota2-mod-manager), so the code outlives this repository |

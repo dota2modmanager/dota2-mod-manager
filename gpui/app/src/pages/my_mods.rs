@@ -22,6 +22,7 @@ use crate::chrome::ToastKind;
 use crate::data::{External, Installed, Tag, TagKind};
 use crate::dialog::{Body, Dialog, Level};
 use crate::i18n::plural;
+use crate::hands::{Mark, Named};
 use crate::icons::icon;
 use crate::theme::*;
 use crate::words::cat_icon;
@@ -711,6 +712,7 @@ impl Shell {
         let menu_id = id.clone();
         let row = div()
             .id(SharedString::from(format!("lib-{id}")))
+            .named(|| Mark::new(format!("row:{}", m.name)).on(on))
             .on_mouse_down(gpui::MouseButton::Right, cx.listener(move |this, e: &gpui::MouseDownEvent, _, cx| this.open_row_menu(&menu_id, e.position, cx)))
             // row-select.ts: Ctrl or Shift on the row body picks it; fonts have no tick box
             .when(!m.font, |d| {
@@ -793,6 +795,7 @@ impl Shell {
                 div()
                     .flex_1()
                     .min_w_0()
+                    .named(|| Mark::new(format!("row-name:{}", m.name)))
                     .child(name_line)
                     .child(
                         div()
@@ -817,6 +820,7 @@ impl Shell {
                     } else {
                         div()
                             .id(SharedString::from(format!("sw-{id}")))
+                            .named(|| Mark::new(format!("row-switch:{}", m.name)).on(on).off(master_off))
                             .when(master_off, |d| d.opacity(0.4))
                             .child(toggle_sw(on, false))
                             .on_click(cx.listener(move |this, _, _, cx| {
@@ -846,6 +850,7 @@ impl Shell {
                     })
                     .child(
                         btn(SharedString::from(format!("del-{id}")), Btn::Danger, Size::Sm, None, L!("Удалить"))
+                            .named(|| Mark::new(format!("row-remove:{}", m.name)))
                             .on_click(cx.listener(move |this, _, window, cx| this.ask_remove(del_id.clone(), window, cx))),
                     )
             });
@@ -932,7 +937,11 @@ impl Shell {
             });
         }
         let pic = self.thumb_pic(&id, Want::Rec);
-        frame().child(self.pic_view(&pic, Some(cat), RADIUS_XS, cx))
+        let frame = frame().named(|| {
+            let failed = matches!(&pic, Pic::Rel(p) if matches!(self.previews.slots.get(p), Some(crate::previews::Slot::Missing)));
+            Mark::new(format!("row-picture:{}", self.installed[i].name)).on(!failed)
+        });
+        frame.child(self.pic_view(&pic, Some(cat), RADIUS_XS, cx))
     }
 
     /// rows.ts modRow: the record's pills plus "убран из каталога" (delisted.ts), with the patch and

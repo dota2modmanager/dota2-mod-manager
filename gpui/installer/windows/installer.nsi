@@ -52,6 +52,7 @@ AutoCloseWindow true
 Var AppExe         ; $INSTDIR\${APP_EXE}
 Var IsUpdate       ; 1: started by an updater, or by an installer replacing this version
 Var ForceRun       ; 1: start the app even after a silent install
+Var StartHidden    ; 1: an update nobody asked for: the app comes back in the tray
 Var NoDesktopLink
 Var HadBefore      ; 1: some version is already here, so a missing shortcut was deleted by a person
 Var TauriDir       ; the 4.x copy's folder, "" when there is none
@@ -285,6 +286,7 @@ Function .onInit
   ${If} $ForceRun = 0
     !insertmacro ReadFlag "" "/R" $ForceRun
   ${EndIf}
+  !insertmacro ReadFlag "" "${BACKGROUND_ARG}" $StartHidden
   !insertmacro ReadFlag "" "--no-desktop-shortcut" $NoDesktopLink
 
   ; Where: over the copy that is here, wherever a person put it; else /D= (NSIS has put it into
@@ -761,6 +763,8 @@ Function StartApp
   ${EndIf}
   ${If} $2 = 2
     Exec '"$WINDIR\explorer.exe" "$AppExe"'
+  ${ElseIf} $StartHidden = 1
+    Exec '"$AppExe" --updated ${BACKGROUND_ARG}'
   ${ElseIf} $IsUpdate = 1
     Exec '"$AppExe" --updated'
   ${Else}

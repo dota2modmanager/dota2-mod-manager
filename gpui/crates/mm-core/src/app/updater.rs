@@ -6,9 +6,10 @@
 //! stable channel at the next one. A portable copy cannot replace itself, so it is told where a
 //! new one is rather than handed a download.
 //!
-//! The updater itself (tauri-plugin-updater, src-tauri/src/update.rs) is behind [`UpdaterLike`]; its
-//! events come in through [`Updater::available`], [`Updater::downloaded`] and [`Updater::error`],
-//! and the shell runs [`Updater::round`] every [`EVERY`] ms.
+//! The updater itself (update_fetch.rs, over update_feed.rs and update_http.rs) is behind
+//! [`UpdaterLike`]; its events come in through [`Updater::available`], [`Updater::downloaded`] and
+//! [`Updater::error`], and [`Updater::round`] runs every [`EVERY`] ms (owner_update.rs). What it
+//! fetched, update_install.rs puts in place.
 
 use std::time::Duration;
 

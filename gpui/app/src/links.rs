@@ -66,7 +66,11 @@ fn wish(argv: &[String], another: bool) -> Wish {
 
 fn deliver(backend: Backend, argv: Vec<String>, another: bool) {
     match wish(&argv, another) {
-        Wish::Quit => backend.tell("app.quit"),
+        Wish::Quit => {
+            // the program is being removed: a fetched update must not come after it
+            crate::update::not_on_quit();
+            backend.tell("app.quit");
+        }
         Wish::Open { show, link } => {
             if show {
                 backend.tell("win.show");

@@ -1,7 +1,9 @@
 //! End-to-end tests of every Workshop editor's install and remove channels, driven with the exact
 //! JSON shapes the GPUI pages send, against a disposable fake game folder in temp.
 
-use std::path::{Path, PathBuf};
+#[cfg(windows)]
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use base64::Engine;
@@ -173,6 +175,7 @@ fn fake_vpcf() -> Vec<u8> {
 }
 
 /// Minimal 16-bit PCM WAV at 44100 Hz (valid for `wav_problem` and `song_kind`).
+#[cfg(windows)]
 fn fake_wav(channels: u16, frames: usize) -> Vec<u8> {
     let rate = 44100u32;
     let data_bytes = frames * 2 * channels as usize;
