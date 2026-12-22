@@ -153,9 +153,9 @@ async function main(argv) {
   if (!app) throw new Error('usage: node gpui/tools/e2e.mjs --app <program> [--upgrade <setup.exe>] [--keep]');
   const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
   const began = Date.now();
-  const report = { app, steps: [] };
-  const check = (name, ok, detail = '') => {
-    report.steps.push({ name, ok: Boolean(ok), detail: ok ? '' : detail });
+  const report = { app, launches: {}, steps: [] };
+  const check = (name, ok, detail = '', ms = undefined) => {
+    report.steps.push({ name, ok: Boolean(ok), detail: ok ? '' : detail, ms });
     console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${!ok && detail ? `: ${detail}` : ''}`);
     return Boolean(ok);
   };
@@ -164,7 +164,7 @@ async function main(argv) {
     // steps that reported nothing checked nothing, and a run of nothing is not a pass
     if (!result?.steps?.length) return check(`${label}: the window went through its steps`, false, error || (timedOut ? 'the window never finished' : `it reported none, exit ${exitCode}`));
     let ok = true;
-    for (const s of result.steps) ok = check(s.name, s.ok, s.detail) && ok;
+    for (const s of result.steps) ok = check(s.name, s.ok, s.detail, s.ms) && ok;
     if (result.done === false) ok = check(`${label}: the window got to its last step`, false, error || `it stopped after "${result.steps.at(-1).name}", exit ${exitCode}`);
     return ok;
   };
@@ -177,7 +177,11 @@ async function main(argv) {
   const before = snapshot(places.lang);
   const gameBefore = snapshot(places.dota);
   const langChanges = () => difference(before, snapshot(places.lang));
-  const start = (label, options) => launch({ app, places, out: OUT, label, ...options });
+  const start = async (label, options) => {
+    const launched = await launch({ app, places, out: OUT, label, ...options });
+    report.launches[label] = launched.seconds;
+    return launched;
+  };
   const settings = () => JSON.parse(readIfThere(path.join(places.userData, 'settings.json')) || '{}');
   const claims = () => {
     try { return JSON.parse(readIfThere(path.join(places.lang, OWNERSHIP))).files || []; } catch { return ['(no ownership note)']; }
@@ -185,7 +189,8 @@ async function main(argv) {
 
   const catalog = { MM_GPUI_PAGE: `cat:${MOD.categoryId}` };
   let first;
-  if (!upgrade) first = await start('1-install', { steps: INSTALL, env: catalog });
+  // the smallest window the app allows: what does not fit is to be reachable by the wheel
+  if (!upgrade) first = await start('1-install', { steps: INSTALL, size: [900, 560], env: catalog });
   else if (isElectron(app)) first = await launchElectron({ app, places, out: OUT, label: '1-seed-old-version', script: electronSeeding() });
   else first = await start('1-seed-old-version', { steps: seeding({ off: true, favorite: true }), env: catalog });
   if (upgrade) report.from = first.result?.version || null;

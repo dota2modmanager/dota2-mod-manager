@@ -1,7 +1,8 @@
 // What the end-to-end run does in each window of the app, as the lists the app's own hands go
 // through (gpui/app/src/hands_steps.rs): every click is the mouse's, on what is drawn. The names
 // after `what` are the ones the window gives its elements; test/gpui-e2e.test.js holds the two
-// sides to each other.
+// sides to each other. A row of a list is there only while it is in sight, so it is `seek`ed: with
+// the wheel, when the screen is too small for it.
 import { MOD } from './e2e-sandbox.mjs';
 
 const KEY = `${MOD.categoryId}|${MOD.name}`;
@@ -21,21 +22,21 @@ export const INSTALL = [
   { do: 'click', what: 'mod-close', name: 'the mod\'s window is closed' },
   { do: 'gone', what: 'mod-window', name: 'and is gone' },
   { do: 'click', what: 't-library', name: 'My mods is opened' },
-  { do: 'wait', what: row('row'), on: true, ms: 15000, name: 'My mods lists it, switched on' },
-  { do: 'set', what: row('row-switch'), on: false, ms: 30000, name: 'switching it off takes effect' },
+  { do: 'wait', what: row('row'), seek: true, on: true, ms: 15000, name: 'My mods lists it, switched on' },
+  { do: 'set', what: row('row-switch'), seek: true, on: false, ms: 30000, name: 'switching it off takes effect' },
 ];
 
 /** The second launch, with My mods open. */
 export const REMOVE = [
-  { do: 'wait', what: row('row'), on: false, ms: 60000, name: 'after a restart My mods still lists it, switched off' },
-  // The fixture's preview is a file no host has, so the row's picture fails, and it has to fail into
+  { do: 'wait', what: row('row'), seek: true, on: false, ms: 60000, name: 'after a restart My mods still lists it, switched off' },
+  // The fixture's preview cannot be drawn, so the row's picture fails, and it has to fail into
   // the row's own small box. Issue #243: a failed picture took the whole row, and the name was left
   // a column a word wide.
-  { do: 'wait', what: row('row-picture'), on: false, minWidth: 1, maxWidth: 100, ms: 30000, soft: true, name: 'a picture that does not load keeps to its box' },
-  { do: 'wait', what: row('row-name'), minWidth: 200, soft: true, name: 'and leaves the name its room' },
+  { do: 'wait', what: row('row-picture'), seek: true, on: false, minWidth: 1, maxWidth: 100, soft: true, name: 'a picture that does not load keeps to its box' },
+  { do: 'wait', what: row('row-name'), seek: true, minWidth: 200, soft: true, name: 'and leaves the name its room' },
   { do: 'gone', what: 'dialog*', ms: 0, name: 'no dialog stands in front of My mods' },
-  { do: 'set', what: row('row-switch'), on: true, ms: 30000, name: 'switching it back on takes effect' },
-  { do: 'click', what: row('row-remove'), name: 'Remove is pressed' },
+  { do: 'set', what: row('row-switch'), seek: true, on: true, ms: 30000, name: 'switching it back on takes effect' },
+  { do: 'click', what: row('row-remove'), seek: true, name: 'Remove is pressed' },
   { do: 'wait', what: 'dialog', text: MOD.name, ms: 5000, name: 'Remove asks for confirmation, naming the mod' },
   // the run's check of itself: were a click under a dialog let through here, it would be anywhere
   { do: 'covered', what: row('row-switch'), name: 'the question stands between the pointer and the row' },

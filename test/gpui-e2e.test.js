@@ -88,6 +88,18 @@ test('a sandbox has the game, the account, the answered settings and the cached 
   assert.ok(Date.now() - JSON.parse(read(seeded.userData, 'catalog-cache', 'meta.json')).fetchedAt < 60000, 'fresh, so the live catalog does not replace it');
 }));
 
+test('the preview that cannot be drawn is kept where the window looks for it, on every system', () => inTemp(async (dir) => {
+  const { homeIn, seed } = await box();
+  assert.equal(homeIn('box', 'win32').cache, homeIn('box', 'win32').env.LOCALAPPDATA);
+  assert.equal(homeIn('box', 'darwin').cache, path.join(homeIn('box', 'darwin').env.HOME, 'Library', 'Caches'));
+  assert.equal(homeIn('box', 'linux').cache, homeIn('box', 'linux').env.XDG_CACHE_HOME);
+  const folder = 'dota2-mod-manager-gpui';
+  assert.ok(fs.readFileSync(path.join(APP, 'data.rs'), 'utf8').includes(`base.join("${folder}")`), 'the window keeps its pictures elsewhere now');
+  const { sandbox } = seed(path.join(dir, 'box'), '9.9.9');
+  const kept = fs.readdirSync(path.join(homeIn(sandbox).cache, folder, 'previews'));
+  assert.deepEqual(kept, [crypto.createHash('sha1').update('assets/previews/heroes/Brewmaster%20E2E%20Fixture.webp').digest('hex')]);
+}));
+
 test('the sandbox answers every question the app asks by itself at start', async () => {
   const { settingsFor } = await box();
   const answers = settingsFor('game', '1.0.0');
@@ -126,6 +138,17 @@ test('every step is one the hands know, and says what it is for', async () => {
       for (const k of Object.keys(s)) assert.ok(['do', 'name'].includes(k) || rust.includes(`"${k}"`), `${list}: the hands do not read "${k}"`);
     }
   }
+});
+
+test('a row of My mods is scrolled for, and Install is pressed in the smallest window', async () => {
+  for (const [list, steps] of Object.entries(await allSteps())) {
+    for (const step of steps.filter((s) => /^row/.test(s.what || '') && ['wait', 'set', 'click'].includes(s.do))) {
+      assert.equal(step.seek, true, `${list}: "${step.name}" fails on a small screen`);
+    }
+  }
+  const smallest = fs.readFileSync(path.join(APP, 'main.rs'), 'utf8').match(/window_min_size: Some\(size\(px\((\d+)\.\), px\((\d+)\.\)\)\)/);
+  const e2e = fs.readFileSync(path.join(ROOT, 'gpui', 'tools', 'e2e.mjs'), 'utf8');
+  assert.ok(e2e.includes(`size: [${smallest[1]}, ${smallest[2]}]`), 'the smallest window is another one now');
 });
 
 test('Install is clicked, and only the installed state after it passes', async () => {

@@ -19,6 +19,12 @@ const RUN: Duration = Duration::from_secs(180);
 const PICTURE: Duration = Duration::from_secs(20);
 /// The most notches of the wheel in one turn.
 const NOTCHES: f32 = 5.;
+/// Looking for what a list has not drawn: how long it is waited for first and between the turns of
+/// the wheel (its glide ends in that time), the notches of a turn, less than the smallest window
+/// shows, and the turns down before the first way back.
+const SEEK: Duration = Duration::from_millis(500);
+const SEEK_NOTCHES: f32 = 2.;
+const SEEK_TURNS: u32 = 4;
 
 /// Something with a name, as the last frame drew it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -150,6 +156,8 @@ struct Step {
     soft: bool,
     /// nothing to do when it is not there
     optional: bool,
+    /// it is in a list, which draws only the rows in sight: not there, it is scrolled for
+    seek: bool,
 }
 
 fn step_of(v: &Value) -> Result<Step, String> {
@@ -177,6 +185,7 @@ fn step_of(v: &Value) -> Result<Step, String> {
         wait: if v["do"] == "check" { Duration::ZERO } else { v["ms"].as_u64().map_or(STEP, Duration::from_millis) },
         soft: v["soft"] == true,
         optional: v["optional"] == true,
+        seek: v["seek"] == true,
         act,
         what,
     })
@@ -223,11 +232,23 @@ enum Aim {
     No(String),
 }
 
+/// A step gone through.
+#[derive(Debug)]
+struct Done {
+    name: String,
+    ok: bool,
+    detail: String,
+    /// how long it took, for whoever makes the run shorter
+    took: Duration,
+}
+
 pub struct Run {
     steps: Vec<Step>,
     limit: Duration,
     /// the last click ends the program itself, with its own exit code (the removal window)
     pub stays: bool,
+    /// the window made this big first, whatever the screen
+    pub size: Option<(f32, f32)>,
     version: String,
     jail: Vec<String>,
     at: usize,
@@ -235,6 +256,8 @@ pub struct Run {
     /// where the mark stood at the look before, to press only what stands still
     stood: Option<(String, Bounds<Pixels>)>,
     held: Option<Point<Pixels>>,
+    /// when a thing in a list was last there or scrolled for, and the turns made for it
+    sought: Option<(Duration, u32)>,
     clicked: bool,
     asked: bool,
     got: Option<Result<Value, String>>,
@@ -246,7 +269,7 @@ pub struct Run {
     picture: Option<Duration>,
     pictures: usize,
     ended: bool,
-    done: Vec<(String, bool, String)>,
+    done: Vec<Done>,
     said_version: Option<String>,
 }
 
@@ -261,12 +284,14 @@ impl Run {
             steps,
             limit: v["ms"].as_u64().map_or(RUN, Duration::from_millis),
             stays: v["stays"] == true,
+            size: v["size"][0].as_f64().zip(v["size"][1].as_f64()).map(|(w, h)| (w as f32, h as f32)),
             version,
             jail,
             at: 0,
             began: None,
             stood: None,
             held: None,
+            sought: None,
             clicked: false,
             asked: false,
             got: None,
@@ -286,7 +311,7 @@ impl Run {
     }
 
     pub fn passed(&self) -> bool {
-        self.finished() && self.done.iter().all(|(_, ok, _)| *ok)
+        self.finished() && self.done.iter().all(|s| s.ok)
     }
 
     fn finished(&self) -> bool {
@@ -295,7 +320,7 @@ impl Run {
 
     /// What goes into the answer's file after every look.
     pub fn answer(&self) -> Value {
-        let steps: Vec<Value> = self.done.iter().map(|(name, ok, detail)| json!({ "name": name, "ok": ok, "detail": detail })).collect();
+        let steps: Vec<Value> = self.done.iter().map(|s| json!({ "name": s.name, "ok": s.ok, "detail": s.detail, "ms": s.took.as_millis() as u64 })).collect();
         json!({
             "done": self.finished(),
             "steps": steps,
@@ -315,17 +340,19 @@ impl Run {
         let Some(step) = self.steps.get(self.at) else { return };
         let (name, soft) = (step.name.clone(), step.soft);
         self.at += 1;
-        self.began = None;
+        let took = now.saturating_sub(self.began.take().unwrap_or(now));
         self.stood = None;
         self.held = None;
+        self.sought = None;
         self.clicked = false;
         self.asked = false;
         self.why.clear();
         match verdict {
-            Ok(()) => self.done.push((name, true, String::new())),
+            Ok(()) => self.done.push(Done { name, ok: true, detail: String::new(), took }),
             Err(why) => {
                 let heard = if self.heard.is_empty() { String::new() } else { format!("; it said: {}", self.heard.join(" | ")) };
-                self.done.push((name, false, format!("{why}{heard}; on screen: {}", on_screen(marks))));
+                let detail = format!("{why}{heard}; waited {:.1} s; on screen: {}", took.as_secs_f32(), on_screen(marks));
+                self.done.push(Done { name, ok: false, detail, took });
                 self.ended |= !soft;
                 self.shoot(now);
             }
@@ -363,6 +390,9 @@ impl Run {
             return Next::Wait;
         }
         let there = find(&marks, &step.what);
+        if step.seek {
+            self.seek(there.is_some(), now, screen);
+        }
         let verdict = match &step.act {
             Act::Version => {
                 self.said_version = Some(self.version.clone());
@@ -442,6 +472,23 @@ impl Run {
         Next::Wait
     }
 
+    /// The wheel turned for a row that is not drawn: down the list, back past where it began, and
+    /// further each time. On a small screen what stands over My mods' rows is taller than the
+    /// window, and grows as it loads.
+    fn seek(&mut self, there: bool, now: Duration, screen: &mut impl Screen) {
+        let (since, turns) = *self.sought.get_or_insert((now, 0));
+        if there {
+            self.sought = None;
+        } else if now.saturating_sub(since) >= SEEK {
+            let (w, h) = screen.size();
+            // the ways end after 1, 3, 6, 10... times SEEK_TURNS
+            let way = (0..).find(|n| turns < SEEK_TURNS * (n + 1) * (n + 2) / 2).unwrap_or(0);
+            let down = way % 2 == 0;
+            screen.wheel(point(w / 2., h / 2.), if down { SEEK_NOTCHES } else { -SEEK_NOTCHES });
+            self.sought = Some((now, turns + 1));
+        }
+    }
+
     /// Whether the mark can be pressed now, and where.
     fn aim(&mut self, marks: &[Mark], there: Option<usize>, screen: &mut impl Screen) -> Aim {
         let Some(i) = there else {
@@ -461,6 +508,11 @@ impl Run {
             // counted anew once the wheel's glide is over
             self.stood = None;
             let (w, h) = screen.size();
+            if m.in_sight() && m.shown.top() <= at.y && at.y < m.shown.bottom() {
+                // cut off at the side: the title bar's tabs scroll sideways under the wheel
+                let on = m.shown.center();
+                return Aim::Turn(on, f32::from(at.x - on.x).signum());
+            }
             let middle = if m.in_sight() { m.shown.center().y } else { h / 2. };
             let far = f32::from(at.y - middle);
             let notches = (far.abs() / crate::smooth_scroll::NOTCH_PX).ceil().clamp(1., NOTCHES) * far.signum();
@@ -501,6 +553,10 @@ mod tests {
         /// how far down the page Install stands, and how far the page is scrolled
         down: f32,
         scrolled: f32,
+        /// a list: what is out of sight is not even drawn
+        list: bool,
+        /// how much of Install its strip cuts off at the right
+        cut: f32,
         pressed: Option<Point<Pixels>>,
         clicks: usize,
         /// how often it was looked at since a dead click: its toast goes away
@@ -513,7 +569,10 @@ mod tests {
             let b = at(400., 300. + self.down - self.scrolled, 100., 40.);
             let mut button = mark(if self.installed { "mod-remove" } else { "mod-install" }, b).off(self.grey).on(self.installed);
             button.shown = if b.intersects(&window) { b.intersect(&window) } else { Bounds::default() };
-            let mut out = vec![button];
+            if self.cut > 0. {
+                button.shown.size.width -= px(self.cut);
+            }
+            let mut out = if self.list && !b.intersects(&window) { vec![] } else { vec![button] };
             if self.dead && self.clicks > 0 {
                 self.looks.set(self.looks.get() + 1);
                 if self.looks.get() < 20 {
@@ -535,8 +594,13 @@ mod tests {
         fn press(&mut self, at: Point<Pixels>) {
             self.pressed = Some(at);
         }
-        fn wheel(&mut self, _: Point<Pixels>, notches: f32) {
-            self.scrolled += notches * 100.;
+        fn wheel(&mut self, at: Point<Pixels>, notches: f32) {
+            if self.cut > 0. {
+                assert!(self.marks()[0].shown.contains(&at), "the wheel is turned over the strip");
+                self.cut -= notches * 100.;
+                return;
+            }
+            self.scrolled = (self.scrolled + notches * 100.).max(0.);
         }
         fn pictured(&self, _: usize) -> bool {
             true
@@ -566,7 +630,7 @@ mod tests {
     }
 
     fn failed(run: &Run) -> (String, String) {
-        run.done.iter().find(|s| !s.1).map(|s| (s.0.clone(), s.2.clone())).expect("a failed step")
+        run.done.iter().find(|s| !s.ok).map(|s| (s.name.clone(), s.detail.clone())).expect("a failed step")
     }
 
     #[test]
@@ -587,7 +651,7 @@ mod tests {
         assert!(!run.passed());
         let (name, why) = failed(&run);
         assert_eq!(name, "Install finishes");
-        assert!(why.contains("mod-remove is not there; it said: Сначала укажи путь; on screen: mod-install"), "{why}");
+        assert!(why.contains("mod-remove is not there; it said: Сначала укажи путь; waited 10.0 s; on screen: mod-install"), "{why}");
     }
 
     #[test]
@@ -620,6 +684,27 @@ mod tests {
         assert!(go(install(), &mut f).passed());
         assert!(f.scrolled > 1200., "{}", f.scrolled);
         assert!(go(install(), &mut Fake { scrolled: 900., ..Default::default() }).passed(), "and back up");
+        let mut f = Fake { cut: 90., ..Default::default() };
+        assert!(go(install(), &mut f).passed(), "and sideways");
+        assert_eq!(f.scrolled, 0.);
+    }
+
+    #[test]
+    fn a_row_its_list_has_not_drawn_is_scrolled_for() {
+        // Windows' runner, 1024 by 768: the rewards came in over the list and pushed the row out
+        let press = |seek: bool| json!([{ "do": "set", "what": "mod-*", "on": true, "seek": seek }]);
+        let below = || Fake { down: 900., list: true, ..Default::default() };
+        let mut f = below();
+        assert!(go(press(true), &mut f).passed());
+        assert_eq!(f.clicks, 1);
+        assert!(go(press(true), &mut Fake { scrolled: 900., list: true, ..Default::default() }).passed(), "and back up");
+        let mut still = below();
+        let (_, why) = failed(&go(press(false), &mut still));
+        assert_eq!(still.scrolled, 0.);
+        assert!(why.contains("mod-* is not there; waited 10.0 s; on screen: nothing named"), "{why}");
+        // what is in no list at all is still a failure, at the step's own limit
+        let (_, why) = failed(&go(json!([{ "do": "wait", "what": "row", "seek": true, "ms": 3000 }]), &mut below()));
+        assert!(why.contains("row is not there; waited 3.0 s"), "{why}");
     }
 
     #[test]
@@ -634,7 +719,7 @@ mod tests {
             { "do": "version" },
         ]);
         let run = go(steps, &mut Fake::default());
-        assert_eq!(run.done.iter().map(|s| s.1).collect::<Vec<_>>(), [false, true, true, true, false, true, true]);
+        assert_eq!(run.done.iter().map(|s| s.ok).collect::<Vec<_>>(), [false, true, true, true, false, true, true]);
         assert_eq!(run.answer()["version"], "6.0.0");
     }
 

@@ -17,7 +17,7 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use gpui::{
-    canvas, point, App, Hitbox, HitboxBehavior, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement,
+    canvas, point, px, size, App, Hitbox, HitboxBehavior, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement,
     Pixels, PlatformInput, Point, ScrollDelta, ScrollEvent, Styled, Window,
 };
 
@@ -177,6 +177,9 @@ pub fn start(backend: Backend, window: &Window, cx: &mut App) {
     cx.spawn(async move |cx| {
         let began = Instant::now();
         let mut said = serde_json::Value::Null;
+        if let Some((w, h)) = run.size {
+            let _ = handle.update(cx, |_, window, _| window.resize(size(px(w), px(h))));
+        }
         loop {
             cx.background_executor().timer(LOOK).await;
             let Ok(next) = handle.update(cx, |_, window, cx| run.look(began.elapsed(), &mut Live { window, cx })) else { break };
