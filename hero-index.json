@@ -1,6 +1,6 @@
 {
   "heroes": 154,
-  "mods": 2586,
+  "mods": 2590,
   "byHero": {
     "abaddon": {
       "name": "Abaddon",
@@ -256,6 +256,7 @@
     "bex": {
       "name": "Bex",
       "mods": [
+        {"name":"Bex Bogg Chell N Wheatley","categoryId":"heroes","styleLabel":null,"slots":["misc"]},
         {"name":"Bex Bogg Goth","categoryId":"heroes","styleLabel":"no hat","slots":[]},
         {"name":"Bex Bogg Goth","categoryId":"heroes","styleLabel":"with hat","slots":[]},
         {"name":"Bex Bogg Sirius Re:Zero","categoryId":"heroes","styleLabel":null,"slots":["misc"]},
@@ -1550,6 +1551,8 @@
         {"name":"Marci Kawaii Brawler","categoryId":"heroes","styleLabel":null,"slots":["shoulder","head","back","misc","arms"]},
         {"name":"Marci Laurels of the Downstar","categoryId":"heroes","styleLabel":null,"slots":["back","misc","head","shoulder"]},
         {"name":"Marci Marionette","categoryId":"heroes","styleLabel":null,"slots":["head","shoulder","misc","back","arms"]},
+        {"name":"Marci Mask","categoryId":"heroes","styleLabel":null,"slots":["shoulder","head","misc","back"]},
+        {"name":"Marci Mikey","categoryId":"heroes","styleLabel":null,"slots":["shoulder","head","misc","back"]},
         {"name":"Marci Muse of Nightsilver","categoryId":"heroes","styleLabel":null,"slots":["misc","back","head","shoulder","arms"]},
         {"name":"Marci Patchwork","categoryId":"heroes","styleLabel":null,"slots":["back","misc","head","shoulder"]},
         {"name":"Marci Patchwork Reborn","categoryId":"heroes","styleLabel":null,"slots":["back","misc","head","shoulder"]},
@@ -1779,6 +1782,7 @@
         {"name":"Red Diretide Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
         {"name":"Shadow Fiend 7.28","categoryId":"heroes","styleLabel":null,"slots":["shoulder","head","arms","wings","misc"]},
         {"name":"Shadow Fiend Fire","categoryId":"heroes","styleLabel":null,"slots":[]},
+        {"name":"Shadow Fiend Harvest Red","categoryId":"heroes","styleLabel":null,"slots":["arms","head","shoulder"]},
         {"name":"Shadow Fiend King of Vipers","categoryId":"heroes","styleLabel":"Style II","slots":["arms","head","shoulder"]},
         {"name":"Shadow Fiend King of Vipers","categoryId":"heroes","styleLabel":"Style III","slots":["arms","head","shoulder"]},
         {"name":"Shadow Fiend Lightning Soul","categoryId":"heroes","styleLabel":null,"slots":["head","wings","shoulder","arms"]},

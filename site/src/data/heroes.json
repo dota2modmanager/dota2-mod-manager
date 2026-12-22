@@ -1363,6 +1363,17 @@
           "date": 1796576769
         },
         {
+          "name": "Shadow Fiend Harvest Red",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","shoulder"],
+          "image": {"src":"/mods/shadow-fiend-harvest-red.webp","width":854,"height":480},
+          "author": "XIIIpsiblade",
+          "authorUrl": "https://t.me/XIIIpsibladeXIII",
+          "date": 1797944432
+        },
+        {
           "name": "Shadow Fiend King of Vipers",
           "categoryId": "heroes",
           "styleLabel": "Style II",
@@ -10868,6 +10879,301 @@
       ]
     },
     {
+      "id": "marci",
+      "name": "Marci",
+      "slug": "marci",
+      "mods": [
+        {
+          "name": "Full Nude Marci",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["back","misc","head","shoulder","arms"],
+          "image": {"src":"/mods/full-nude-marci.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1797230676,
+          "adult": true
+        },
+        {
+          "name": "Marci Atri",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","back","head","shoulder","arms"],
+          "image": {"src":"/mods/marci-atri.webp","width":854,"height":480},
+          "author": null,
+          "authorUrl": null,
+          "date": 1771195327
+        },
+        {
+          "name": "Marci Combat Maid",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","back","shoulder","arms"],
+          "image": {"src":"/mods/marci-combat-maid.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Marci Crystalline Dragon",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","shoulder","head","back","arms"],
+          "image": {"src":"/mods/marci-crystalline-dragon.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Marci Fisher of the frozen sea",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","back","head","shoulder","arms"],
+          "image": {"src":"/mods/marci-fisher-of-the-frozen-sea.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Marci Kawaii Brawler",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["shoulder","head","back","misc","arms"],
+          "image": {"src":"/mods/marci-kawaii-brawler.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Marci Marionette",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","shoulder","misc","back","arms"],
+          "image": {"src":"/mods/marci-marionette.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Marci Muse of Nightsilver",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","back","head","shoulder","arms"],
+          "image": {"src":"/mods/marci-muse-of-nightsilver.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Marci Peacekeeper",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","misc","back","shoulder","arms"],
+          "image": {"src":"/mods/marci-peacekeeper.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Marci Wasteland Wayfarer",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","misc","back","shoulder","arms"],
+          "image": {"src":"/mods/marci-wasteland-wayfarer.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Vodolaska Marci",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["back","misc","head","shoulder","arms"],
+          "image": {"src":"/mods/vodolaska-marci.webp","width":854,"height":480},
+          "author": "rasstegai",
+          "authorUrl": "https://steamcommunity.com/id/rasstegai/",
+          "date": 1791826056
+        },
+        {
+          "name": "Warcraft 3 Marci",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["back","misc","head","shoulder","arms"],
+          "image": {"src":"/mods/warcraft-3-marci.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1795593424
+        },
+        {
+          "name": "Cosmic Cartographer",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["back","misc","head","shoulder"],
+          "image": {"src":"/mods/cosmic-cartographer.webp","width":854,"height":480},
+          "author": "Dota2VPK",
+          "authorUrl": "https://t.me/dota2freevpk",
+          "date": 1779803304
+        },
+        {
+          "name": "Marci Bloomjewel Brawler",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["back","misc","head","shoulder"],
+          "image": {"src":"/mods/marci-bloomjewel-brawler.webp","width":854,"height":480},
+          "author": "Dota2VPK",
+          "authorUrl": "https://t.me/dota2freevpk",
+          "date": 1779803304
+        },
+        {
+          "name": "Marci Bloomjewel Unusual",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["back","misc","head","shoulder"],
+          "image": {"src":"/mods/marci-bloomjewel-unusual.webp","width":854,"height":480},
+          "author": "твавт",
+          "authorUrl": "https://steamcommunity.com/id/myasu0/",
+          "date": 1789985397
+        },
+        {
+          "name": "Marci Faithful Fortune",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["back","misc","head","shoulder"],
+          "image": {"src":"/mods/marci-faithful-fortune.webp","width":854,"height":480},
+          "author": "Dota2VPK",
+          "authorUrl": "https://t.me/dota2freevpk",
+          "date": 1779803304
+        },
+        {
+          "name": "Marci Laurels of the Downstar",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["back","misc","head","shoulder"],
+          "image": {"src":"/mods/marci-laurels-of-the-downstar.webp","width":854,"height":480},
+          "author": "hrdq",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
+          "date": 1766284079
+        },
+        {
+          "name": "Marci Mask",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["shoulder","head","misc","back"],
+          "image": {"src":"/mods/marci-mask.webp","width":854,"height":480},
+          "author": "deathrun",
+          "authorUrl": "https://steamcommunity.com/profiles/76561198351884277",
+          "date": 1797948878
+        },
+        {
+          "name": "Marci Mikey",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["shoulder","head","misc","back"],
+          "image": {"src":"/mods/marci-mikey.webp","width":854,"height":480},
+          "author": "deathrun",
+          "authorUrl": "https://steamcommunity.com/profiles/76561198351884277",
+          "date": 1797948825
+        },
+        {
+          "name": "Marci Patchwork",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["back","misc","head","shoulder"],
+          "image": {"src":"/mods/marci-patchwork.webp","width":854,"height":480},
+          "author": "твавт",
+          "authorUrl": "https://steamcommunity.com/id/myasu0/",
+          "date": 1791379892
+        },
+        {
+          "name": "Marci Patchwork Reborn",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["back","misc","head","shoulder"],
+          "image": {"src":"/mods/marci-patchwork-reborn.webp","width":854,"height":480},
+          "author": "J0nathan550",
+          "authorUrl": "https://t.me/j0nvpk",
+          "date": 1791469531
+        },
+        {
+          "name": "Marci School of the Solar Fang",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["back","misc","head","shoulder"],
+          "image": {"src":"/mods/marci-school-of-the-solar-fang.webp","width":854,"height":480},
+          "author": "Dota2VPK",
+          "authorUrl": "https://t.me/dota2freevpk",
+          "date": 1779803304
+        },
+        {
+          "name": "Marci Silent Comedy",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["back","misc","head","shoulder"],
+          "image": {"src":"/mods/marci-silent-comedy.webp","width":854,"height":480},
+          "author": "драг",
+          "authorUrl": "https://t.me/dragvpk",
+          "date": 1791372524
+        },
+        {
+          "name": "Marci Tempest Fury",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","back","head","shoulder"],
+          "image": {"src":"/mods/marci-tempest-fury.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Nude Marci",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["back","misc","head","shoulder"],
+          "image": {"src":"/mods/nude-marci.webp","width":854,"height":480},
+          "author": "Defiree",
+          "authorUrl": "https://vk.com/defiree2mods",
+          "date": 1773747879,
+          "adult": true
+        },
+        {
+          "name": "Maid Marci",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["shoulder","misc","back"],
+          "image": {"src":"/mods/maid-marci.webp","width":854,"height":480},
+          "author": "Kliromin",
+          "authorUrl": "https://www.youtube.com/@mrkliromin7723",
+          "date": 1763042018
+        }
+      ]
+    },
+    {
       "id": "furion",
       "name": "Natures Prophet",
       "slug": "natures-prophet",
@@ -13143,279 +13449,6 @@
           "author": "ibcsz",
           "authorUrl": "http://t.me/nixwaretop",
           "date": 1789278465
-        }
-      ]
-    },
-    {
-      "id": "marci",
-      "name": "Marci",
-      "slug": "marci",
-      "mods": [
-        {
-          "name": "Full Nude Marci",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["back","misc","head","shoulder","arms"],
-          "image": {"src":"/mods/full-nude-marci.webp","width":854,"height":480},
-          "author": "Fr0dech",
-          "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1797230676,
-          "adult": true
-        },
-        {
-          "name": "Marci Atri",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","back","head","shoulder","arms"],
-          "image": {"src":"/mods/marci-atri.webp","width":854,"height":480},
-          "author": null,
-          "authorUrl": null,
-          "date": 1771195327
-        },
-        {
-          "name": "Marci Combat Maid",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","head","back","shoulder","arms"],
-          "image": {"src":"/mods/marci-combat-maid.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Marci Crystalline Dragon",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","shoulder","head","back","arms"],
-          "image": {"src":"/mods/marci-crystalline-dragon.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Marci Fisher of the frozen sea",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","back","head","shoulder","arms"],
-          "image": {"src":"/mods/marci-fisher-of-the-frozen-sea.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Marci Kawaii Brawler",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["shoulder","head","back","misc","arms"],
-          "image": {"src":"/mods/marci-kawaii-brawler.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Marci Marionette",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","shoulder","misc","back","arms"],
-          "image": {"src":"/mods/marci-marionette.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Marci Muse of Nightsilver",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","back","head","shoulder","arms"],
-          "image": {"src":"/mods/marci-muse-of-nightsilver.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Marci Peacekeeper",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","misc","back","shoulder","arms"],
-          "image": {"src":"/mods/marci-peacekeeper.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Marci Wasteland Wayfarer",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","misc","back","shoulder","arms"],
-          "image": {"src":"/mods/marci-wasteland-wayfarer.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Vodolaska Marci",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["back","misc","head","shoulder","arms"],
-          "image": {"src":"/mods/vodolaska-marci.webp","width":854,"height":480},
-          "author": "rasstegai",
-          "authorUrl": "https://steamcommunity.com/id/rasstegai/",
-          "date": 1791826056
-        },
-        {
-          "name": "Warcraft 3 Marci",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["back","misc","head","shoulder","arms"],
-          "image": {"src":"/mods/warcraft-3-marci.webp","width":854,"height":480},
-          "author": "Fr0dech",
-          "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1795593424
-        },
-        {
-          "name": "Cosmic Cartographer",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["back","misc","head","shoulder"],
-          "image": {"src":"/mods/cosmic-cartographer.webp","width":854,"height":480},
-          "author": "Dota2VPK",
-          "authorUrl": "https://t.me/dota2freevpk",
-          "date": 1779803304
-        },
-        {
-          "name": "Marci Bloomjewel Brawler",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["back","misc","head","shoulder"],
-          "image": {"src":"/mods/marci-bloomjewel-brawler.webp","width":854,"height":480},
-          "author": "Dota2VPK",
-          "authorUrl": "https://t.me/dota2freevpk",
-          "date": 1779803304
-        },
-        {
-          "name": "Marci Bloomjewel Unusual",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["back","misc","head","shoulder"],
-          "image": {"src":"/mods/marci-bloomjewel-unusual.webp","width":854,"height":480},
-          "author": "твавт",
-          "authorUrl": "https://steamcommunity.com/id/myasu0/",
-          "date": 1789985397
-        },
-        {
-          "name": "Marci Faithful Fortune",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["back","misc","head","shoulder"],
-          "image": {"src":"/mods/marci-faithful-fortune.webp","width":854,"height":480},
-          "author": "Dota2VPK",
-          "authorUrl": "https://t.me/dota2freevpk",
-          "date": 1779803304
-        },
-        {
-          "name": "Marci Laurels of the Downstar",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["back","misc","head","shoulder"],
-          "image": {"src":"/mods/marci-laurels-of-the-downstar.webp","width":854,"height":480},
-          "author": "hrdq",
-          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1766284079
-        },
-        {
-          "name": "Marci Patchwork",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["back","misc","head","shoulder"],
-          "image": {"src":"/mods/marci-patchwork.webp","width":854,"height":480},
-          "author": "твавт",
-          "authorUrl": "https://steamcommunity.com/id/myasu0/",
-          "date": 1791379892
-        },
-        {
-          "name": "Marci Patchwork Reborn",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["back","misc","head","shoulder"],
-          "image": {"src":"/mods/marci-patchwork-reborn.webp","width":854,"height":480},
-          "author": "J0nathan550",
-          "authorUrl": "https://t.me/j0nvpk",
-          "date": 1791469531
-        },
-        {
-          "name": "Marci School of the Solar Fang",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["back","misc","head","shoulder"],
-          "image": {"src":"/mods/marci-school-of-the-solar-fang.webp","width":854,"height":480},
-          "author": "Dota2VPK",
-          "authorUrl": "https://t.me/dota2freevpk",
-          "date": 1779803304
-        },
-        {
-          "name": "Marci Silent Comedy",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["back","misc","head","shoulder"],
-          "image": {"src":"/mods/marci-silent-comedy.webp","width":854,"height":480},
-          "author": "драг",
-          "authorUrl": "https://t.me/dragvpk",
-          "date": 1791372524
-        },
-        {
-          "name": "Marci Tempest Fury",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","back","head","shoulder"],
-          "image": {"src":"/mods/marci-tempest-fury.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Nude Marci",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["back","misc","head","shoulder"],
-          "image": {"src":"/mods/nude-marci.webp","width":854,"height":480},
-          "author": "Defiree",
-          "authorUrl": "https://vk.com/defiree2mods",
-          "date": 1773747879,
-          "adult": true
-        },
-        {
-          "name": "Maid Marci",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["shoulder","misc","back"],
-          "image": {"src":"/mods/maid-marci.webp","width":854,"height":480},
-          "author": "Kliromin",
-          "authorUrl": "https://www.youtube.com/@mrkliromin7723",
-          "date": 1763042018
         }
       ]
     },
@@ -26132,7 +26165,7 @@
           "slots": ["weapon","tail","shoulder","head","belt","arms","misc","wings","back"],
           "image": {"src":"/mods/spirit-breaker-zhiguli.webp","width":1280,"height":914},
           "author": "Ametist1337",
-          "authorUrl": "https:/t.me/ametist1337",
+          "authorUrl": "https://t.me/ametist1337",
           "date": 1797880241
         },
         {
@@ -28688,8 +28721,92 @@
           "slots": ["misc","arms"],
           "image": {"src":"/mods/void-spirit-ghoul.webp","width":1280,"height":427},
           "author": "Ametist1337",
-          "authorUrl": "https:/t.me/ametist1337",
+          "authorUrl": "https://t.me/ametist1337",
           "date": 1797880241
+        }
+      ]
+    },
+    {
+      "id": "bex",
+      "name": "Bex Bogg",
+      "slug": "bex-bogg",
+      "mods": [
+        {
+          "name": "Bex Bogg Chell N Wheatley",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc"],
+          "image": {"src":"/mods/bex-bogg-chell-n-wheatley.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1797944432
+        },
+        {
+          "name": "Bex Bogg Sirius Re:Zero",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc"],
+          "image": {"src":"/mods/bex-bogg-sirius-re-zero.webp","width":1280,"height":719},
+          "author": "NahuiToSay",
+          "authorUrl": "https://t.me/NahuiToSay",
+          "date": 1797404667
+        },
+        {
+          "name": "Bex Bogg Goth",
+          "categoryId": "heroes",
+          "styleLabel": "no hat",
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/bex-bogg-goth-no-hat.webp","width":1280,"height":720},
+          "author": "шемле",
+          "authorUrl": null,
+          "date": 1797011050
+        },
+        {
+          "name": "Bex Bogg Goth",
+          "categoryId": "heroes",
+          "styleLabel": "with hat",
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/bex-bogg-goth-with-hat.webp","width":1280,"height":720},
+          "author": "шемле",
+          "authorUrl": null,
+          "date": 1797011050
+        },
+        {
+          "name": "Bex Bogg The Midnight Famil",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/bex-bogg-the-midnight-famil.webp","width":854,"height":480},
+          "author": "4d4mf",
+          "authorUrl": "https://discordapp.com/users/694961381354504285/",
+          "date": 1797005239
+        },
+        {
+          "name": "Bex Bogg Witch Of The Decay",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/bex-bogg-witch-of-the-decay.webp","width":854,"height":480},
+          "author": "001killjo",
+          "authorUrl": "https://discord.com/users/604680251418738688",
+          "date": 1797226106
+        },
+        {
+          "name": "Bex Bogg Witch of the Void",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/bex-bogg-witch-of-the-void.webp","width":854,"height":480},
+          "author": "Flutter",
+          "authorUrl": "https://github.com/Ic3V0ke",
+          "date": 1797040125
         }
       ]
     },
@@ -28942,79 +29059,6 @@
           "author": null,
           "authorUrl": null,
           "date": 1768637892
-        }
-      ]
-    },
-    {
-      "id": "bex",
-      "name": "Bex Bogg",
-      "slug": "bex-bogg",
-      "mods": [
-        {
-          "name": "Bex Bogg Sirius Re:Zero",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc"],
-          "image": {"src":"/mods/bex-bogg-sirius-re-zero.webp","width":1280,"height":719},
-          "author": "NahuiToSay",
-          "authorUrl": "https://t.me/NahuiToSay",
-          "date": 1797404667
-        },
-        {
-          "name": "Bex Bogg Goth",
-          "categoryId": "heroes",
-          "styleLabel": "no hat",
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/bex-bogg-goth-no-hat.webp","width":1280,"height":720},
-          "author": "шемле",
-          "authorUrl": null,
-          "date": 1797011050
-        },
-        {
-          "name": "Bex Bogg Goth",
-          "categoryId": "heroes",
-          "styleLabel": "with hat",
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/bex-bogg-goth-with-hat.webp","width":1280,"height":720},
-          "author": "шемле",
-          "authorUrl": null,
-          "date": 1797011050
-        },
-        {
-          "name": "Bex Bogg The Midnight Famil",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/bex-bogg-the-midnight-famil.webp","width":854,"height":480},
-          "author": "4d4mf",
-          "authorUrl": "https://discordapp.com/users/694961381354504285/",
-          "date": 1797005239
-        },
-        {
-          "name": "Bex Bogg Witch Of The Decay",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/bex-bogg-witch-of-the-decay.webp","width":854,"height":480},
-          "author": "001killjo",
-          "authorUrl": "https://discord.com/users/604680251418738688",
-          "date": 1797226106
-        },
-        {
-          "name": "Bex Bogg Witch of the Void",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/bex-bogg-witch-of-the-void.webp","width":854,"height":480},
-          "author": "Flutter",
-          "authorUrl": "https://github.com/Ic3V0ke",
-          "date": 1797040125
         }
       ]
     },
