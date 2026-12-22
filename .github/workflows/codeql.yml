@@ -10,8 +10,8 @@ name: CodeQL
 # under Security -> Code scanning.
 #
 # JavaScript and TypeScript in one language pass: the tools are plain JS, the site is Astro and
-# TypeScript, and CodeQL reads both from the same setup. Rust, which the program is written in, is a
-# job of its own: CodeQL reads it without building it, and the first job's name is a required check.
+# TypeScript, and CodeQL reads both from the same setup. The program's Rust takes four times as long and is
+# read every night (codeql-rust.yml).
 
 on:
   push:
@@ -60,23 +60,3 @@ jobs:
       - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4
         with:
           category: /language:javascript-typescript
-
-  analyze-rust:
-    name: Analyse Rust
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      # the results go to the Security tab
-      security-events: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4
-        with:
-          languages: rust
-          build-mode: none
-          queries: security-and-quality
-
-      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4
-        with:
-          category: /language:rust

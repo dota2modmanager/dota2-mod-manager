@@ -1,15 +1,11 @@
-# The tests of the program (gpui/) on Linux, and of the scripts, workflows and pages around it. The parts
-# that touch the player's game files are in the first: a regression there is invisible until someone's
-# game stops working, so they run on every push.
+# The tests of the scripts, the workflows and the pages around the program. The program's own are in
+# rust.yml.
 name: Tests
 
 on:
-  push:
-    branches:
-      - main
-      - v2
   pull_request:
-  # The merge queue runs the suite again on top of the newest main before a change lands.
+  # The merge queue runs them again on top of the newest main, and the commit it tested is the one that
+  # lands: main has nothing left to run them for.
   merge_group:
   workflow_dispatch:
 
@@ -138,63 +134,3 @@ jobs:
 
       - name: Run tests
         run: npm test
-
-  # The Rust half of the tree: gpui/app and its crates, tested in one job and read by clippy in the other,
-  # beside each other. The ruleset on main requires neither. The tests also run on Windows (gpui.yml)
-  # and on macOS (macos.yml).
-  #
-  # What is kept in the cache is only the word that they passed, under the hash of every file they read,
-  # the same list gpui.yml keeps the program under and what only the tests open. So a change to none of
-  # them is through in a minute (test/program-inputs.test.js holds the list to the code).
-  rust-tests:
-    name: Rust tests on Linux
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Whether this tree's passed already
-        id: passed
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: gpui/target/tests-passed
-          key: rust-tests-linux-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'config/**') }}
-      - name: Libraries to link
-        if: steps.passed.outputs.cache-hit != 'true'
-        timeout-minutes: 10
-        run: |
-          bash tools/apt-missing.sh libxkbcommon-x11-dev libxkbcommon-dev libwayland-dev \
-            libx11-xcb-dev libfontconfig-dev
-      - name: Tests
-        if: steps.passed.outputs.cache-hit != 'true'
-        # in the folder, so rustup takes its rust-toolchain.toml
-        working-directory: gpui
-        run: |
-          cargo test --release --locked --workspace --no-fail-fast
-          echo "$GITHUB_SHA" > target/tests-passed
-
-  rust-clippy:
-    name: Rust clippy
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - name: Whether this tree's passed already
-        id: passed
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: gpui/target/clippy-passed
-          key: rust-clippy-linux-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'config/**') }}
-      - name: Libraries to link
-        if: steps.passed.outputs.cache-hit != 'true'
-        timeout-minutes: 10
-        run: |
-          bash tools/apt-missing.sh libxkbcommon-x11-dev libxkbcommon-dev libwayland-dev \
-            libx11-xcb-dev libfontconfig-dev
-      - name: Clippy
-        if: steps.passed.outputs.cache-hit != 'true'
-        # in the folder, so rustup takes its rust-toolchain.toml
-        working-directory: gpui
-        run: |
-          rustup component add clippy
-          cargo clippy --locked --workspace --all-targets -- -D warnings
-          echo "$GITHUB_SHA" > target/clippy-passed

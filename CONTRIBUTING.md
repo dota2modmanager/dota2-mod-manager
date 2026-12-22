@@ -64,8 +64,8 @@ npm test
 ```
 
 The program's tests are in the Rust crates. `npm test` is plain `node:test`, no test framework,
-for the scripts, the workflows and the documents. Both run on every push and on every pull request,
-including pull requests from forks.
+for the scripts, the workflows and the documents, and runs on every pull request. The program's run on
+every pull request that changes something they read, and every night. Forks get the same.
 
 Four modules get special attention because they are the ones that write into the game folder:
 

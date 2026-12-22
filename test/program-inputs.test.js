@@ -1,7 +1,7 @@
 /* What goes into the program, against the list its cached build is kept under.
  *
- * Building mm-gpui takes minutes on every system, so gpui.yml and macos.yml keep it in the cache under the hash
- * of every file that goes into it, and test.yml keeps the word that the Rust tests passed the same way.
+ * Building mm-gpui takes minutes on every system, so gpui.yml, main-cache.yml and macos.yml keep it in the cache under the hash
+ * of every file that goes into it, and rust.yml keeps the word that the Rust tests passed the same way.
  * A file built in and missing from that list would have a pull request that changes it check main's old
  * program, all green. Nobody would remember to add one, so the code is read here: whatever it includes,
  * whatever its build script takes, and whatever its tests open has to be in the key.
@@ -18,7 +18,7 @@ const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z'
 const tracked = new Set(files);
 
 /** Every hashFiles key of the program or of its tests, by where it stands. */
-const keys = ['gpui.yml', 'macos.yml', 'test.yml'].flatMap((file) => [...read(`.github/workflows/${file}`)
+const keys = ['gpui.yml', 'macos.yml', 'rust.yml', 'main-cache.yml'].flatMap((file) => [...read(`.github/workflows/${file}`)
   .matchAll(/^\s+key: (\S+?)-(?:\$\{\{ matrix\.arch \}\}-\d+-)?\$\{\{ hashFiles\(([^)]*)\) \}\}$/gm)]
   .map((m) => ({ where: `${file} ${m[1]}`, name: m[1], patterns: [...m[2].matchAll(/'([^']+)'/g)].map((p) => p[1]) })));
 const programKeys = keys.filter((k) => k.name.startsWith('mm-gpui-'));
@@ -93,7 +93,10 @@ test('the test can read every way the code takes a file in', () => {
 });
 
 test('everything built into the program is in the key its cached build is kept under', () => {
-  assert.equal(programKeys.length, 3, 'Windows and Linux in gpui.yml, the Macs in macos.yml');
+  assert.equal(programKeys.length, 5, 'Windows and Linux in gpui.yml and in main-cache.yml, the Macs in macos.yml');
+  // what main keeps is what a pull request looks for
+  const named = (file) => programKeys.filter((k) => k.where.startsWith(file)).map((k) => k.name);
+  assert.deepEqual(named('main-cache.yml'), named('gpui.yml'));
   const known = ['gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/config.toml', '.cargo/config.toml'].map((file) => ({ file, by: 'cargo' }));
   const code = files.filter((f) => /^gpui\/(app|crates)\//.test(f)).map((file) => ({ file, by: 'the code' }));
   for (const { where, patterns } of programKeys) {
@@ -113,7 +116,7 @@ test('every pattern of the key still stands for something', () => {
 });
 
 test('everything the Rust tests open is in the key their answer is kept under', () => {
-  assert.deepEqual(testKeys.map((k) => k.name), ['rust-tests-windows-2', 'rust-tests-macos-12', 'rust-tests-linux-2', 'rust-clippy-linux-2']);
+  assert.deepEqual(testKeys.map((k) => k.name), ['rust-tests-macos-12', 'rust-tests-linux-2', 'rust-tests-windows-2', 'rust-clippy-linux-2']);
   assert.ok(all.some((t) => t.tests && t.file.startsWith('config/')), 'the test did not see the tests of config/');
   for (const { where, patterns } of testKeys) {
     assert.deepEqual([...new Set(uncovered(patterns, all))], [], `${where}: a change to these would not be tested`);
@@ -132,10 +135,13 @@ test('no crate is taken from outside the folders the key covers', () => {
   assert.deepEqual(bad, []);
 });
 
-test('the Mac workflow starts for every file of the key', () => {
-  const lists = [...read('.github/workflows/macos.yml').matchAll(/\n {4}paths:\n((?: {6}- [^\n]*\n)+)/g)].map((m) => [...m[1].matchAll(/'([^']+)'/g)].map((p) => p[1]));
-  assert.equal(lists.length, 2, 'a push and a pull request');
-  for (const list of lists) assert.deepEqual(programKeys[0].patterns.filter((p) => !list.includes(p)), []);
+test('the Rust tests start for every file they read, and main keeps its build for every file of the key', () => {
+  const pathsOf = (file) => [...read(`.github/workflows/${file}`).matchAll(/\n {4}paths:\n((?: {6}- [^\n]*\n)+)/g)].map((m) => [...m[1].matchAll(/'([^']+)'/g)].map((p) => p[1]));
+  const [rust, ...more] = pathsOf('rust.yml');
+  assert.deepEqual(more, []);
+  assert.deepEqual(testKeys[0].patterns.filter((p) => !rust.includes(p)), []);
+  const main = pathsOf('main-cache.yml')[0];
+  assert.deepEqual(programKeys[0].patterns.filter((p) => !main.some((m) => covers(m, p.replace(/\*\*$/, 'x')))), []);
 });
 
 test('the reader knows what it is for', () => {

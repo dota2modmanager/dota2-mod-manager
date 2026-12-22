@@ -1,0 +1,37 @@
+name: CodeQL Rust
+
+# The program's Rust, read by CodeQL without building it: every night, since it takes over ten minutes.
+# The findings are under Security -> Code scanning, beside those of codeql.yml.
+
+on:
+  schedule:
+    - cron: '7 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-rust
+  cancel-in-progress: false
+
+jobs:
+  analyze-rust:
+    name: Analyse Rust
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      # the results go to the Security tab
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4
+        with:
+          languages: rust
+          build-mode: none
+          queries: security-and-quality
+
+      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4
+        with:
+          category: /language:rust

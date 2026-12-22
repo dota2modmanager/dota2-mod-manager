@@ -412,8 +412,9 @@ test('the required checks of the program start on every change, whatever it touc
   const text = read('gpui.yml');
   const on = text.slice(text.indexOf('\non:\n'), text.indexOf('\npermissions:\n'));
   assert.doesNotMatch(on, /paths(-ignore)?:/);
-  for (const event of [/push:\n {4}branches: \[main\]/, /pull_request:/, /merge_group:/]) assert.match(on, event);
-  // the release gate waits for them on the tagged commit: a merge after it must not cancel them
+  // and every night, with the installs a pull request mostly leaves out
+  for (const event of [/pull_request:/, /merge_group:/, /schedule:/]) assert.match(on, event);
+  // the release gate reads them on the tagged commit: a merge after it must not cancel them
   assert.match(text, /group: gpui-[^\n]*github\.sha/);
   assert.match(text, /cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}/);
   const names = new Map([['linux', 'Build the AppImage'], ['linux-start', 'Start it against the sandbox'],
@@ -423,6 +424,17 @@ test('the required checks of the program start on every change, whatever it touc
     assert.match(`\n${jobOf('gpui.yml', job)}`, new RegExp(`\\n {4}name: ${name}\\n`));
     assert.ok(required.includes(name), name);
   }
+});
+
+test('nothing that the merge queue checked is run again on main', () => {
+  /* The queue checks the very commit that lands, and its answers stay on it. Running all of it again
+     on the push was a third of every change's jobs. */
+  const required = json('.github/required-checks.json').release;
+  const again = workflows.filter((f) => f !== 'codeql.yml' && /\n {2}merge_group:/.test(read(f)) && /\n {2}push:/.test(read(f)));
+  assert.deepEqual(again, [], 'codeql.yml alone reads main as well, for the list of findings');
+  // and so the queue has to give the release gate every check it asks for
+  const queued = workflows.filter((f) => /\n {2}merge_group:/.test(read(f))).map(read).join('\n');
+  for (const name of required) assert.ok(queued.includes(`name: ${name}\n`) || queued.includes(`\n  ${name}:\n`), name);
 });
 
 test('a required check that waits for a build fails when the build does, and is not skipped', () => {
@@ -461,11 +473,13 @@ test('the checks click through what they packed, and look at the start for a cra
 
 test('the crates are tested on every system and read with clippy, beside each other', () => {
   // the word that they passed is written by the step that ran them, after they passed
-  for (const [file, job] of [['test.yml', 'rust-tests'], ['gpui.yml', 'windows-tests'], ['macos.yml', 'tests']]) {
+  for (const [file, job] of [['rust.yml', 'rust-tests'], ['rust.yml', 'windows-tests'], ['macos.yml', 'tests']]) {
     assert.match(jobOf(file, job), /cargo test [^\n]*--workspace[^\n]*\n\s+echo "\$GITHUB_SHA" > target\/tests-passed/, `${file} ${job}`);
     assert.doesNotMatch(jobOf(file, job), /\n {4}needs:/);
+    // whatever a pull request leaves out, the night does not
+    assert.match(read(file), /\n {2}schedule:\n(?: {4}#[^\n]*\n)* {4}- cron: '\d+ \d+ \* \* \*'/, file);
   }
-  const clippy = jobOf('test.yml', 'rust-clippy');
+  const clippy = jobOf('rust.yml', 'rust-clippy');
   assert.match(clippy, /cargo clippy [^\n]*--workspace --all-targets -- -D warnings\n\s+echo "\$GITHUB_SHA" > target\/clippy-passed/);
   assert.doesNotMatch(clippy, /\n {4}needs:/);
 });
@@ -740,7 +754,7 @@ test('every workflow is YAML GitHub can read', () => {
 });
 
 test('the program is analysed as well, and its crates are kept up to date without a new range', () => {
-  const rust = jobOf('codeql.yml', 'analyze-rust');
+  const rust = jobOf('codeql-rust.yml', 'analyze-rust');
   assert.match(rust, /languages: rust\n\s+build-mode: none\n/);
   assert.match(rust, /security-events: write/);
   const cargo = fs.readFileSync(path.join(ROOT, '.github', 'dependabot.yml'), 'utf8').replace(/\r\n/g, '\n')
