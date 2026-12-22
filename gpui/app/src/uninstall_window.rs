@@ -15,6 +15,7 @@ use serde_json::{json, Value};
 
 use crate::backend::Backend;
 use crate::chrome::TB_H;
+use crate::hands::{self, Mark, Named};
 use crate::pages::widgets::{btn, check_box, Btn, Size};
 use crate::theme::*;
 use crate::L;
@@ -101,6 +102,7 @@ pub fn open(cx: &mut App) {
         window_decorations: Some(WindowDecorations::Client),
         app_owns_titlebar_drag: true,
         is_resizable: false,
+        focus: !hands::on(),
         app_id: Some(crate::LINUX_APP_ID.into()),
         ..Default::default()
     };
@@ -121,6 +123,7 @@ pub fn open(cx: &mut App) {
             })
             .detach();
         });
+        hands::start(removal.read(cx).backend.clone(), window, cx);
         removal
     });
     cx.spawn(async move |_| match opened.await {
@@ -128,7 +131,9 @@ pub fn open(cx: &mut App) {
         Err(e) => crate::startup_failure::fail(&format!("{e:#}")),
     })
     .detach();
-    cx.activate(true);
+    if !hands::on() {
+        cx.activate(true);
+    }
 }
 
 impl Removal {
@@ -246,6 +251,7 @@ impl Removal {
         };
         div()
             .id(name)
+            .named(|| Mark::new(name).on(on).off(!open).text(format!("{title}: {note} {}", bytes.map(megabytes).unwrap_or_default())))
             .flex()
             .items_start()
             .gap_3()
@@ -357,6 +363,7 @@ impl Removal {
 
 impl Render for Removal {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        hands::frame();
         let busy = self.leaving || matches!(self.step, Step::Reading | Step::Removing);
         let (total, colour) = match &self.step {
             Step::Reading => (String::new(), muted()),
@@ -403,7 +410,7 @@ impl Render for Removal {
                             .flex()
                             .items_center()
                             .gap_4()
-                            .child(div().flex_1().min_w_0().text_size(px(TEXT_SM)).text_color(colour).child(SharedString::from(total)))
+                            .child(div().flex_1().min_w_0().text_size(px(TEXT_SM)).text_color(colour).named(|| Mark::new("uninstallTotal").text(total.clone())).child(SharedString::from(total)))
                             .child(
                                 div()
                                     .flex()
@@ -411,11 +418,13 @@ impl Render for Removal {
                                     .gap_2()
                                     .child(
                                         btn("uninstallNo", Btn::Plain, Size::Md, None, L!("Отмена"))
+                                            .named(|| Mark::new("uninstallNo").off(stuck))
                                             .when(stuck, |d| d.opacity(0.5))
                                             .on_click(cx.listener(|this, _, _, cx| this.cancel(cx))),
                                     )
                                     .child(
                                         btn("uninstallYes", Btn::DangerSolid, Size::Md, None, yes)
+                                            .named(|| Mark::new("uninstallYes").off(busy))
                                             .when(busy, |d| d.opacity(0.5))
                                             .on_click(cx.listener(|this, _, _, cx| this.confirm(cx))),
                                     ),

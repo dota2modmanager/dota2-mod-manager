@@ -98,9 +98,9 @@ Shorthand used below: **repo** is `https://github.com/dota2modmanager/dota2-mod-
 
 | Criterion | Answer | URL to give |
 | --- | --- | --- |
-| `build` | Met: `npm ci` then `npm run dist` (electron-builder); CI builds the installer, the portable build and the AppImage for every release | repo .github/workflows/release.yml |
-| `build_common_tools` | Met: npm, electron-builder, GitHub Actions | repo package.json |
-| `build_floss_tools` | Met: Node.js, npm and electron-builder are FLOSS | repo package.json |
+| `build` | Met: `cargo build --release -p mm-gpui` in gpui/, then gpui/tools/package-win.mjs; CI builds the installer, the portable build and the AppImage for every release | repo .github/workflows/release.yml |
+| `build_common_tools` | Met: cargo, NSIS, rpmbuild, GitHub Actions | repo gpui/README.md |
+| `build_floss_tools` | Met: Rust, cargo, Node.js, NSIS, rpmbuild and appimagetool are FLOSS | repo gpui/README.md |
 | `test` | Met: `npm test`, more than 80 test files on node:test, released under the project's own licence | repo test/ |
 | `test_invocation` | Met: `npm test` | repo package.json |
 | `test_most` | Met | repo .github/coverage-baseline.json |
@@ -182,7 +182,7 @@ Shorthand used below: **repo** is `https://github.com/dota2modmanager/dota2-mod-
 **Justification for `delivery_unsigned`**:
 
 > Every release carries SHA256SUMS, a Sigstore attestation of that list produced by the release
-> workflow, and an SBOM. Updates are fetched over HTTPS and verified by electron-updater against
+> workflow, and an SBOM. Updates are fetched over HTTPS and verified by the app against
 > the hashes in the signed update feed. Mod archives are checked against `mod-hashes.json`, which
 > the catalog publishes and signs with a key pinned in the app.
 
@@ -200,8 +200,8 @@ Shorthand used below: **repo** is `https://github.com/dota2modmanager/dota2-mod-
 | `static_analysis_common_vulnerabilities` | Met: CodeQL's security queries for JavaScript and TypeScript | repo security code scanning |
 | `static_analysis_fixed` | Met | repo security code scanning |
 | `static_analysis_often` | Met: every pull request, every push to main, and weekly | repo .github/workflows/codeql.yml |
-| `dynamic_analysis` | Met | repo .github/workflows/e2e.yml |
-| `dynamic_analysis_unsafe` | N/A: the project's own code is JavaScript; no C or C++ is written here | repo |
+| `dynamic_analysis` | Met | repo .github/workflows/gpui.yml |
+| `dynamic_analysis_unsafe` | N/A: the project's own code is Rust and JavaScript; no C or C++ is written here | repo |
 | `dynamic_analysis_enable_assertions` | Met with a note | repo test/ |
 | `dynamic_analysis_fixed` | Met | repo docs/incidents/ |
 

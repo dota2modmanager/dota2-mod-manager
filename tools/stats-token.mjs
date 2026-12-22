@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * Gives a release build the catalog download counter's token (src/download-stats.ts).
+ * Gives a release build the catalog download counter's token (mm-core's download_stats.rs).
  *
  * The token lets the app add to the counter the catalog's author runs. It is not a secret in the
  * strong sense, since anybody can unpack it from an installed app, but it must not sit in a public
  * repository where every scraper reads it. So it lives in the repository secret STATS_APP_TOKEN, and
- * release.yml runs this just before electron-builder: it writes src/download-stats.token, which
- * .gitignore keeps out of git and electron-builder packs with the rest of src/.
+ * release.yml runs this just before cargo: it writes src/download-stats.token, which .gitignore keeps
+ * out of git and gpui/app/build.rs builds into the program.
  *
  * Without the secret (a fork, a local build) the file is not written and the build counts nothing.
  * That is a warning, not a failure: a build that cannot count is a working build. The token itself

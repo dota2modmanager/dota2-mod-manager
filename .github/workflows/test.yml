@@ -17,6 +17,12 @@ on:
 permissions:
   contents: read
 
+# The checks build without the whole-program pass a release gets (gpui/Cargo.toml): it takes most of the
+# time and changes no answer. What a release built with it does, its own try jobs find out.
+env:
+  CARGO_PROFILE_RELEASE_LTO: 'off'
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -29,13 +35,6 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
-
-      # This used to skip installing on the grounds that the modules under test were
-      # dependency-free. That stopped being true once the tests reached the installer and the
-      # toolchain, which pull in adm-zip, and every run since has failed on a missing module
-      # while a developer's machine passed because node_modules was already there.
-      - name: Install dependencies
-        run: npm ci
 
       # The workflows, read the way GitHub reads them.
       #
@@ -60,6 +59,19 @@ jobs:
           tar -xzf actionlint.tar.gz actionlint
           ./actionlint -color
 
+      # The tools ask the app's own Rust code (gpui/crates/mm-ci). Built once per change under
+      # gpui/crates and kept in the cache.
+      - name: Restore mm-ci
+        id: mm-ci
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: gpui/target/release/mm-ci
+          key: mm-ci-2-${{ runner.os }}-${{ hashFiles('gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml') }}
+      # This used to skip installing on the grounds that the modules under test were
+      # dependency-free. That stopped being true once the tests reached the installer and the
+      # toolchain, which pull in adm-zip, and every run since has failed on a missing module
+      # while a developer's machine passed because node_modules was already there.
+      #
       # A name that is not there is not something a test can see.
       #
       # Splitting registerIpc on 2026-09-06 moved a call into one file and left the function it
@@ -70,6 +82,27 @@ jobs:
       #
       # `no-undef` names both in under a second. It runs before the suite because when it fails
       # there is no point reading anything below it.
+      - name: Install, lint and type check, beside the build of mm-ci
+        shell: bash
+        env:
+          MM_CI_HERE: ${{ steps.mm-ci.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          build=
+          if [ "$MM_CI_HERE" != true ]; then
+            # in the folder, so rustup takes its rust-toolchain.toml
+            (cd gpui && cargo build --release --locked -p mm-ci) > "$RUNNER_TEMP/mm-ci.log" 2>&1 &
+            build=$!
+          fi
+          npm ci
+          npm run lint
+          npm run typecheck
+          npm run size
+          if [ -n "$build" ]; then
+            wait "$build" || { cat "$RUNNER_TEMP/mm-ci.log"; echo "::error::mm-ci did not build"; exit 1; }
+            tail -n 1 "$RUNNER_TEMP/mm-ci.log"
+          fi
+
       # Coverage is a floor, not a target, and since 2026-09-16 it is two things rather than one.
       # tools/coverage.mjs runs the suite and reads its lcov: the aggregate floor in
       # .github/coverage-baseline.json is held on every platform, and the per-file lines are held
@@ -99,26 +132,13 @@ jobs:
       # became visible. Nothing stopped being tested. Raise this again by testing those handlers,
       # not by hiding them.
       #
-      # Both run as `npm run verify`, the command a person runs before pushing and the commit
-      # hook runs before committing: one gate everywhere, so a check cannot live in only one of
+      # This job runs what `npm run verify` runs, the command a person runs before pushing and the
+      # commit hook runs before committing: one gate everywhere, so a check cannot live in only one of
       # them. On 2026-09-15 one did, and a commit that added and committed in one command walked
-      # straight past it.
-      # The tools ask the app's own Rust code (gpui/crates/mm-ci). Built once per change under
-      # gpui/crates and kept in the cache.
-      - name: Restore mm-ci
-        id: mm-ci
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: gpui/target/release/mm-ci
-          key: mm-ci-${{ runner.os }}-${{ hashFiles('gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml') }}
-      - name: Build mm-ci
-        if: steps.mm-ci.outputs.cache-hit != 'true'
-        # in the folder, so rustup takes its rust-toolchain.toml
-        working-directory: gpui
-        run: cargo build --release --locked -p mm-ci
-
-      - name: Lint, then the suite with its coverage floor
-        run: npm run verify
+      # straight past it. It is in two steps only because the suite needs mm-ci and the rest does not,
+      # so the rest is done while mm-ci is compiled; test/workflows.test.js reads the script's list.
+      - name: The suite with its coverage floor
+        run: npm run test:coverage
 
   # The same suite on the operating system most of these users are actually on. Issue #5.
   #
@@ -140,9 +160,6 @@ jobs:
         with:
           node-version: 24
 
-      - name: Install dependencies
-        run: npm ci
-
       # The tools ask the app's own Rust code (gpui/crates/mm-ci). Built once per change under
       # gpui/crates and kept in the cache.
       - name: Restore mm-ci
@@ -150,12 +167,24 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: gpui/target/release/mm-ci.exe
-          key: mm-ci-${{ runner.os }}-${{ hashFiles('gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml') }}
-      - name: Build mm-ci
-        if: steps.mm-ci.outputs.cache-hit != 'true'
-        # in the folder, so rustup takes its rust-toolchain.toml
-        working-directory: gpui
-        run: cargo build --release --locked -p mm-ci
+          key: mm-ci-2-${{ runner.os }}-${{ hashFiles('gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml') }}
+      - name: Install dependencies, beside the build of mm-ci
+        shell: bash
+        env:
+          MM_CI_HERE: ${{ steps.mm-ci.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          build=
+          if [ "$MM_CI_HERE" != true ]; then
+            # in the folder, so rustup takes its rust-toolchain.toml
+            (cd gpui && cargo build --release --locked -p mm-ci) > "$RUNNER_TEMP/mm-ci.log" 2>&1 &
+            build=$!
+          fi
+          npm ci
+          if [ -n "$build" ]; then
+            wait "$build" || { cat "$RUNNER_TEMP/mm-ci.log"; echo "::error::mm-ci did not build"; exit 1; }
+            tail -n 1 "$RUNNER_TEMP/mm-ci.log"
+          fi
 
       - name: Run tests
         run: npm test
@@ -187,7 +216,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: gpui/target/release/mm-ci
-          key: mm-ci-${{ runner.os }}-${{ hashFiles('gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml') }}
+          key: mm-ci-2-${{ runner.os }}-${{ hashFiles('gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml') }}
       - name: Build mm-ci
         if: steps.mm-ci.outputs.cache-hit != 'true'
         # in the folder, so rustup takes its rust-toolchain.toml
@@ -202,13 +231,62 @@ jobs:
           name: coverage-baseline
           path: .github/coverage-baseline.json
 
-  # The ruleset on main still requires "Rust crates" from the Tauri build, and the port has no
-  # Rust left to check. This stands in for it until an admin takes it off the ruleset; delete the
-  # job in the same change.
-  rust-crates:
-    name: Rust crates
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+  # The Rust half of the tree: gpui/app and its crates, tested in one job and read by clippy in the other,
+  # beside each other. The ruleset on main requires neither. The tests also run on Windows (gpui.yml)
+  # and on macOS (macos.yml).
+  #
+  # What is kept in the cache is only the word that they passed, under the hash of every file they read,
+  # the same list gpui.yml keeps the program under and what only the tests open. So a change to none of
+  # them is through in a minute (test/program-inputs.test.js holds the list to the code).
+  rust-tests:
+    name: Rust tests on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
-      - name: Nothing to check
-        run: echo "No Rust crates in this tree; the required check is kept until the ruleset drops it."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Whether this tree's passed already
+        id: passed
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: gpui/target/tests-passed
+          key: rust-tests-linux-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'renderer/styles/themes.css', 'renderer/public/assets/effects/**', 'config/**', 'test/fixtures/uploader-token.bin') }}
+      - name: Libraries to link
+        if: steps.passed.outputs.cache-hit != 'true'
+        timeout-minutes: 10
+        run: |
+          bash tools/apt-missing.sh libxkbcommon-x11-dev libxkbcommon-dev libwayland-dev \
+            libx11-xcb-dev libfontconfig-dev
+      - name: Tests
+        if: steps.passed.outputs.cache-hit != 'true'
+        # in the folder, so rustup takes its rust-toolchain.toml
+        working-directory: gpui
+        run: |
+          cargo test --release --locked --workspace --no-fail-fast
+          echo "$GITHUB_SHA" > target/tests-passed
+
+  rust-clippy:
+    name: Rust clippy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Whether this tree's passed already
+        id: passed
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: gpui/target/clippy-passed
+          key: rust-clippy-linux-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'renderer/styles/themes.css', 'renderer/public/assets/effects/**', 'config/**', 'test/fixtures/uploader-token.bin') }}
+      - name: Libraries to link
+        if: steps.passed.outputs.cache-hit != 'true'
+        timeout-minutes: 10
+        run: |
+          bash tools/apt-missing.sh libxkbcommon-x11-dev libxkbcommon-dev libwayland-dev \
+            libx11-xcb-dev libfontconfig-dev
+      - name: Clippy
+        if: steps.passed.outputs.cache-hit != 'true'
+        # in the folder, so rustup takes its rust-toolchain.toml
+        working-directory: gpui
+        run: |
+          rustup component add clippy
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          echo "$GITHUB_SHA" > target/clippy-passed
