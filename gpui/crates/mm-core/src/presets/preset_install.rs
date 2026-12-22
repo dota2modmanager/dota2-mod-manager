@@ -48,6 +48,8 @@ pub struct Outcome {
     pub schema: bool,
     /// mods arrived: what follows the master switch has to run (`afterDeployMaster`)
     pub after_master: bool,
+    /// the preset whose shuffle lists follow its looks once they are built (shuffle_preset.rs)
+    pub lists: Option<Value>,
 }
 
 fn name_of(v: &Value) -> String {
@@ -135,7 +137,8 @@ pub fn apply_own(d: &mut Deps, preset: &Value, cat: &CatalogIndex) -> Result<Out
         errors.extend(applied.errors);
         json!({ "error": errors.join("\n") })
     };
-    Ok(Outcome { answer, schema: applied.schema_touched, after_master: installed > 0 })
+    let lists = applied.looks.then(|| preset.clone());
+    Ok(Outcome { answer, schema: applied.schema_touched, after_master: installed > 0, lists })
 }
 
 fn apply(d: &mut Deps, preset: &Value, picks: bool) -> Result<crate::presets_service::Applied, String> {
@@ -151,7 +154,10 @@ pub fn resolve(d: &mut Deps, preset: &Value, cat: &CatalogIndex) -> Result<Outco
     let mut bundle = match stash.as_deref().filter(|s| Path::new(s).exists()) {
         Some(s) => match crate::preset_share::PresetFile::open(Path::new(s)) {
             Ok(b) => Some(b),
-            Err(e) => return Ok(Outcome { answer: json!({ "error": e }), schema: false, after_master: false }),
+            Err(e) => {
+                let answer = json!({ "error": e });
+                return Ok(Outcome { answer, schema: false, after_master: false, lists: None });
+            }
         },
         None => None,
     };
@@ -287,5 +293,6 @@ pub fn resolve(d: &mut Deps, preset: &Value, cat: &CatalogIndex) -> Result<Outco
         // a mod that arrived already enabled never passes through the switch, so its lifted blocks need the build too
         schema: schema || applied.schema_touched,
         after_master: true,
+        lists: applied.looks.then_some(now),
     })
 }

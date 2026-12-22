@@ -528,6 +528,7 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             "patch:repairSeen",
             "schema:refresh",
             "schema:cancel",
+            "shuffle:state",
             "cosmetics:slots",
             "cosmetics:pedestals",
             "tools:state",
@@ -645,6 +646,9 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             // up to 5 hero ids (or one), or nothing/[] to clear the plan (owner_match_plan.rs)
             ("match:plan", vec![optional(either(vec![str_(64, 1), list(str_(64, 1), 5)]))]),
             ("match:state", vec![optional(bool_())]),
+            ("shuffle:roll", vec![optional(str_(200, 1))]),
+            ("shuffle:member", vec![str_(200, 1), either(vec![str_(200, 1), list(str_(200, 1), 20000)]), bool_()]),
+            ("shuffle:setSwitch", vec![str_(200, 1), bool_(), optional(list(str_(200, 1), 20000))]),
             ("mods:setEnabled", vec![ID(), bool_()]),
             ("mods:setEnabledMany", vec![IDS(), bool_()]),
             ("mods:remove", vec![ID()]),

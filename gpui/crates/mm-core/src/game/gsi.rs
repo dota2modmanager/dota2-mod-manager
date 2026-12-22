@@ -144,6 +144,13 @@ impl Report {
         self.hero.as_deref().and_then(short_id)
     }
 
+    /// Whether the player is still in a match: one Dota gave a real id, and not over yet. The menu has
+    /// no phase, and a game of the player's own such as Hero Demo has no id, or a zero one.
+    pub fn in_match(&self) -> bool {
+        self.phase.as_deref().is_some_and(|p| !p.ends_with("POST_GAME"))
+            && self.match_id.as_deref().is_some_and(|id| id != "0")
+    }
+
     /// The same match as `other` says it: the heartbeat in between changes nothing. The sections a
     /// post carries come and go with Dota's own diffs (`previously`, `added`) and say nothing about
     /// the match, so they are not compared.
@@ -222,6 +229,19 @@ mod tests {
         }
         assert!(!text.contains("\"player\""), "the player's section carries the Steam id");
         assert!(FILE_NAME.starts_with("gamestate_integration_"), "Dota loads only files named so");
+    }
+
+    #[test]
+    fn a_match_lasts_from_its_draft_to_its_end_and_a_game_with_no_id_is_none() {
+        let at = |phase: Option<&str>, id: Option<&str>| {
+            Report { phase: phase.map(Into::into), match_id: id.map(Into::into), ..Default::default() }.in_match()
+        };
+        assert!(at(Some("DOTA_GAMERULES_STATE_HERO_SELECTION"), Some("8012345678")));
+        assert!(at(Some("DOTA_GAMERULES_STATE_GAME_IN_PROGRESS"), Some("8012345678")));
+        assert!(!at(Some("DOTA_GAMERULES_STATE_POST_GAME"), Some("8012345678")));
+        assert!(!at(Some("DOTA_GAMERULES_STATE_GAME_IN_PROGRESS"), Some("0")), "Hero Demo");
+        assert!(!at(Some("DOTA_GAMERULES_STATE_GAME_IN_PROGRESS"), None));
+        assert!(!at(None, Some("8012345678")), "the menu has no phase");
     }
 
     #[test]

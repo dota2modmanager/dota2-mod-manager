@@ -31,7 +31,7 @@ fn effect_ids(v: Option<&Value>) -> Vec<String> {
     }
 }
 
-fn key_of(v: Option<&Value>) -> String {
+pub fn key_of(v: Option<&Value>) -> String {
     effect_key(&effect_ids(v))
 }
 

@@ -19,6 +19,7 @@ pub mod large_answer;
 pub mod owner_account;
 pub mod owner_app;
 pub mod owner_bisect;
+mod owner_builds;
 mod owner_busy;
 pub mod owner_community;
 pub mod owner_compiler;
@@ -48,6 +49,7 @@ pub mod owner_profile;
 mod owner_rebuild_tests;
 pub mod owner_report;
 pub mod owner_settings;
+pub mod owner_shuffle;
 pub mod owner_social;
 pub mod owner_start;
 pub mod owner_studios;
@@ -157,6 +159,8 @@ pub struct Core {
     pub watches: crate::owner_watch::Watches,
     /// match mode: a rebuild that waits for Dota to close (owner_match.rs)
     pub match_watch: crate::owner_match::MatchWatch,
+    /// shuffle: whether a game was seen open, and the rolls waiting on a build (owner_shuffle.rs)
+    pub shuffle: crate::shuffle_undo::Waiting,
     /// the app's log, which the installer writes to as well
     log: Arc<crate::app_log::AppLog>,
     /// the game folder and language folder the installer was made for
@@ -174,10 +178,12 @@ pub struct Owner {
     started: AtomicBool,
     me: Weak<Owner>,
     /// the item table's builds in the background: the newest asked for, and how many have not answered
-    builds: Mutex<Builds>,
+    builds: Mutex<owner_builds::Builds>,
     builds_done: Condvar,
     /// one build at a time
     build_turn: Mutex<()>,
+    /// held by Cancel on the build bar until what it stopped has gone back (owner_shuffle.rs)
+    cancelling: Mutex<()>,
     /// Dota's patches noticed while the app is open, once the shell starts watching (owner_watch.rs)
     pub patch_watcher: OnceLock<Arc<crate::patch_watch::PatchWatcher>>,
     /// the Discord status, once the shell connects it (owner_presence.rs)
@@ -191,12 +197,6 @@ pub struct Owner {
     rebuilding: AtomicBool,
     /// turns of channels that write the game being answered now ([`writes_game`])
     writing: AtomicUsize,
-}
-
-#[derive(Default)]
-struct Builds {
-    generation: u64,
-    pending: usize,
 }
 
 pub type R = Result<Value, String>;
@@ -242,6 +242,7 @@ const GROUPS: &[Group] = &[
     (crate::owner_bisect::CHANNELS, crate::owner_bisect::handle),
     (crate::owner_match::CHANNELS, crate::owner_match::handle),
     (crate::owner_match::notify::CHANNELS, crate::owner_match::notify::handle),
+    (crate::owner::owner_shuffle::CHANNELS, crate::owner::owner_shuffle::handle),
     (crate::owner_pictures::CHANNELS, crate::owner_pictures::handle),
     (crate::owner::owner_portraits::CHANNELS, crate::owner::owner_portraits::handle),
     (crate::owner::owner_cursor_maker::CHANNELS, crate::owner::owner_cursor_maker::handle),
@@ -397,6 +398,7 @@ impl Owner {
             renderer_errors: Vec::new(),
             watches: Default::default(),
             match_watch: Default::default(),
+            shuffle: Default::default(),
             log: log.clone(),
             made_for,
         };
@@ -413,9 +415,10 @@ impl Owner {
             },
             started: AtomicBool::new(false),
             me: me.clone(),
-            builds: Mutex::new(Builds::default()),
+            builds: Mutex::default(),
             builds_done: Condvar::new(),
             build_turn: Mutex::new(()),
+            cancelling: Mutex::new(()),
             patch_watcher: OnceLock::new(),
             presence: OnceLock::new(),
             updater: OnceLock::new(),
@@ -503,9 +506,10 @@ impl Owner {
         }
         let Some(me) = self.me.upgrade() else { return };
         // settled waits for this rebuild too, not only the item table's
-        me.builds.lock().unwrap_or_else(|e| e.into_inner()).pending += 1;
+        me.builds().pending += 1;
         // set before the thread starts, so a repair asked for in between already waits for it
         self.rebuilding.store(true, Ordering::SeqCst);
+        owner_shuffle::tell_refusal(self);
         // a thread the OS refuses would leave the build counter up, the install gate closed and
         // every waiter stuck: put both back and say so instead
         if let Err(e) = core_watch::spawn_named("rebuild-after-repair", move || {
@@ -519,13 +523,15 @@ impl Owner {
             for l in lines {
                 me.diag(&l);
             }
-            let mut b = me.builds.lock().unwrap_or_else(|e| e.into_inner());
-            b.pending -= 1;
-            me.builds_done.notify_all();
+            {
+                let mut b = me.builds();
+                b.pending -= 1;
+                me.builds_done.notify_all();
+            }
+            owner_shuffle::tell_refusal(&me);
         }) {
-            let mut b = self.builds.lock().unwrap_or_else(|p| p.into_inner());
-            b.pending -= 1;
-            drop(b);
+            self.builds().pending -= 1;
+            self.builds_done.notify_all();
             self.rebuilding.store(false, Ordering::SeqCst);
             self.diag(&format!("no thread for the rebuild after the repair: {e}"));
         }
@@ -637,52 +643,6 @@ impl Owner {
         crate::feature_gate::gate(open, || core.remote.feature(name, lang))
     }
 
-    /// Build the item table again on a worker thread: a build asked for
-    /// while one runs stops that one before it writes, and the newest builds from the library as it
-    /// is then. The receiver answers once this build, or the one that took over, is done.
-    pub fn refresh_schema_in_background(&self) -> std::sync::mpsc::Receiver<Value> {
-        let gen = {
-            let mut b = self.builds.lock().unwrap_or_else(|e| e.into_inner());
-            b.generation += 1;
-            b.pending += 1;
-            b.generation
-        };
-        let (tx, rx) = std::sync::mpsc::channel();
-        let Some(me) = self.me.upgrade() else { return rx };
-        // a thread the OS refused would leave the build counter up and every waiter on it stuck;
-        // the sender went with it, so this call's receiver reads the failure as a disconnect
-        if let Err(e) = core_watch::spawn_named("schema-build", move || {
-            let turn = me.build_turn.lock().unwrap_or_else(|e| e.into_inner());
-            let newest = |o: &Owner| o.builds.lock().unwrap_or_else(|e| e.into_inner()).generation;
-            let out = if newest(&me) != gen {
-                json!({ "ok": true, "superseded": true })
-            } else {
-                me.refresh_schema(&|| newest(&me) != gen)
-            };
-            drop(turn);
-            let _ = tx.send(out);
-            let mut b = me.builds.lock().unwrap_or_else(|e| e.into_inner());
-            b.pending -= 1;
-            me.builds_done.notify_all();
-        }) {
-            let mut b = self.builds.lock().unwrap_or_else(|p| p.into_inner());
-            b.pending -= 1;
-            drop(b);
-            self.diag(&format!("no thread for the item table's build: {e}"));
-        }
-        rx
-    }
-
-    /// Stop the build of the item table that is running, if one is: false when none was.
-    pub fn cancel_builds(&self) -> bool {
-        let mut b = self.builds.lock().unwrap_or_else(|e| e.into_inner());
-        if b.pending == 0 {
-            return false;
-        }
-        b.generation += 1;
-        true
-    }
-
     /// The game folder changed: the patch watcher looks at the new one.
     pub fn rearm_patch_watch(&self) {
         if let Some(w) = self.patch_watcher.get() {
@@ -693,14 +653,6 @@ impl Owner {
     /// The owner itself, for work that outlives the call (a retry later).
     pub fn me(&self) -> Option<Arc<Owner>> {
         self.me.upgrade()
-    }
-
-    /// Wait until no build of the item table is running or asked for (the Play button waits on it).
-    pub fn settled(&self) {
-        let mut b = self.builds.lock().unwrap_or_else(|e| e.into_inner());
-        while b.pending > 0 {
-            b = self.builds_done.wait(b).unwrap_or_else(|e| e.into_inner());
-        }
     }
 
     /// What a Dota update broke put right (schema/schema_service.rs heal): the search-path patch, or
@@ -764,7 +716,11 @@ impl Owner {
         };
         let out = match job {
             Begun::Done(out) => {
-                after_deploys(&mut self.core(), filled.take(), &mut lines);
+                let mut core = self.core();
+                if filled.is_some() {
+                    self.written(&core.settings);
+                }
+                after_deploys(&mut core, filled.take(), &mut lines);
                 out
             }
             Begun::Job(job) => {
@@ -797,6 +753,9 @@ impl Owner {
                     };
                     c.schema.finish(&mut ctx, made, stop)
                 };
+                if filled.is_some() {
+                    self.written(&c.settings);
+                }
                 after_deploys(c, filled.take(), &mut lines);
                 out
             }
@@ -890,6 +849,7 @@ fn snapshot_core(c: &Core) -> Core {
         undo: Default::default(),
         watches: Default::default(),
         match_watch: Default::default(),
+        shuffle: Default::default(),
         fingerprints: crate::fingerprints::Fingerprints::new(&ud),
         renderer_errors: Vec::new(),
         launch_counted: false,

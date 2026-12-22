@@ -187,6 +187,7 @@
 ["{0} модов включено","{0} mods enabled"],
 ["Ещё без модов","No mods yet"],
 ["Моды выключены","Mods turned off"],
+["Подожди, пока соберутся предметы","Wait for the items to finish building"],
 ["Скачать Mod Manager","Get Mod Manager"],
 ["VPK: незакрытая строка в дереве","VPK: unterminated string in the tree"],
 ["VPK: неверная сигнатура","VPK: bad signature"],

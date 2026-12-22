@@ -85,7 +85,7 @@ pub(crate) use looks::{
     hud_scale_service, icon_paint, map_base, map_build, map_decor, map_grass, map_ground, map_layers, map_light, map_line_style,
     map_looks_service, map_make, map_marks, map_mod_trees, map_optimize, map_overlays, map_paint, map_pose, map_scene, map_swaps,
     menu_background, menu_background_service, menu_panels, own_music, own_music_service,
-    pumpkin, recolor_layers, recolor_modes,
+    pumpkin, recolor_layers, recolor_modes, shuffle_roll, shuffle_state, shuffle_undo,
 };
 pub use looks::menu_background::webm_problem;
 pub use looks::own_music::song_kind;
@@ -111,7 +111,7 @@ pub(crate) use owner::{
     owner_library, owner_mod_look, owner_mod_sounds, owner_mods, owner_packs, owner_pictures, owner_presets,
     owner_profile, owner_settings, owner_social, owner_studios, owner_support, owner_tools,
 };
-pub(crate) use presets::{community_presets, preset_install, preset_link, preset_plan, preset_share, presets_service};
+pub(crate) use presets::{community_presets, preset_install, preset_link, preset_plan, preset_share, presets_service, shuffle_preset};
 pub(crate) use schema::{
     build_undo, item_files, item_files_service, item_in_body, item_replacement, match_hold, schema_build,
     schema_cosmetics, schema_harvest, schema_pick_many,

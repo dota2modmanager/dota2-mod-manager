@@ -507,3 +507,6 @@ mod planned;
 
 #[path = "owner_match_notify_tests.rs"]
 mod heads_up;
+
+#[path = "owner_match_shuffle_tests.rs"]
+mod shuffled;
