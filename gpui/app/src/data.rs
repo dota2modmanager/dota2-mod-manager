@@ -16,11 +16,14 @@ fn home() -> PathBuf {
     env_dir("HOME").or_else(|| env_dir("USERPROFILE")).unwrap_or_default()
 }
 
-/// The Electron app's userData (its appData + productName): settings.json, manifest.json.
-/// Only read, never written.
+/// The data folder, the Electron app's (its appData + productName): settings.json, manifest.json.
+/// A portable copy keeps its own beside itself (place.rs).
 pub fn real_user_data() -> PathBuf {
     // MM_GPUI_USER_DATA=<dir>: another user data folder, such as the sandbox's (tools/sandbox.js)
     if let Some(dir) = env_dir("MM_GPUI_USER_DATA") {
+        return dir;
+    }
+    if let Some(dir) = crate::place::portable_data() {
         return dir;
     }
     let app_data = if cfg!(windows) {
@@ -34,8 +37,12 @@ pub fn real_user_data() -> PathBuf {
 }
 
 /// This window's own catalog and picture cache, apart from the real app's: a cache, so the
-/// system may clear it, and the catalog comes back on the next start.
+/// system may clear it, and the catalog comes back on the next start. A portable copy leaves nothing
+/// on the computer, so its cache lies with its data.
 pub fn cache_dir() -> PathBuf {
+    if let Some(dir) = crate::place::portable_data() {
+        return dir.join("window-cache");
+    }
     let base = if cfg!(windows) {
         env_dir("LOCALAPPDATA").unwrap_or_else(|| home().join("AppData").join("Local"))
     } else if cfg!(target_os = "macos") {

@@ -1,9 +1,13 @@
 //! The Mod Manager's window in GPUI (gpui/README.md). The pages call mm-core's Owner by channel
 //! name, as the web renderer called window.api, on the real app's user data.
 
+// no console window behind the app in a release build (system.rs takes the terminal's when asked)
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod assets;
 mod backend;
 mod chrome;
+mod command_line;
 mod crash;
 mod data;
 mod dialog;
@@ -18,22 +22,29 @@ mod item_drafts;
 mod item_gems;
 mod item_looks;
 mod items_data;
+mod links;
 mod match_dialog;
+mod match_note;
 mod match_pill;
 mod match_state;
 mod motion;
 mod pages;
 mod paint_canvas;
+mod place;
 mod previews;
+mod single;
 mod smooth_scroll;
 mod sound;
 mod scroll_test;
 mod start_offers;
+mod startup_failure;
+mod system;
 mod text_input;
 mod video;
 mod theme;
 mod theme_fx;
 mod tray;
+mod uninstall_window;
 mod words;
 #[cfg(windows)]
 mod win_frame;
@@ -56,6 +67,19 @@ use text_input::TextInput;
 use theme::*;
 
 gpui::actions!(mm_gpui, [Quit]);
+
+/// The program's name, wherever the system shows one.
+pub const NAME: &str = "Dota 2 Mod Manager";
+/// The identity Windows files the program under, the same as package.json's appId: the installer's
+/// shortcut carries it, and the taskbar and notifications go by it.
+pub const APP_ID: &str = "com.thefleece.dota2modmanager";
+/// The .desktop file's name and its StartupWMClass (package.json desktopName, deep_links.rs).
+pub const LINUX_APP_ID: &str = "dota2-mod-manager";
+
+/// Said in a system box before the window, or instead of it.
+pub const ELECTRON_OPEN: &str = "Открыта прежняя версия Dota 2 Mod Manager. Закрой её (если окна не видно, правой кнопкой по значку в трее, «Выйти») и запусти приложение снова.";
+pub const NO_ANSWER: &str = "Dota 2 Mod Manager уже открыт, но не отвечает. Закрой его или перезагрузи компьютер и запусти приложение снова.";
+pub const CLOSE_FIRST: &str = "Dota 2 Mod Manager ещё открыт. Закрой его и начни удаление снова. Сейчас ничего не удалено.";
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Page {
@@ -142,6 +166,8 @@ pub struct Shell {
     preset_ui: pages::PresetUi,
     /// MM_GPUI_PAGE=mod:<category>/<name>: the mod to open once the catalog is in
     open_on_load: Option<(String, String)>,
+    /// a d2mm://mod link that came before the catalog did (links.rs)
+    link_waiting: Option<Value>,
     previews: Previews,
     /// game pictures asked for this frame, sent together after it (game_pictures.rs)
     picture_queue: Vec<String>,
@@ -330,6 +356,7 @@ impl Shell {
             modal: None,
             mod_info: Default::default(),
             open_on_load: None,
+            link_waiting: None,
             previews: Previews::new(),
             picture_queue: vec![],
             items: None,
@@ -421,11 +448,7 @@ impl Shell {
             }
             _ => {}
         }
-        // Chromium's mark of a running Electron app (a symlink, dangling when it died): both
-        // writing the same library and game at once is the one way to break them
-        if data::real_user_data().join("SingletonLock").symlink_metadata().is_ok() {
-            me.toast("The Electron app seems to be open: close it before changing mods here", chrome::ToastKind::Error, cx);
-        }
+        links::attach(&me.backend, std::env::args().collect());
         // MM_GPUI_SEARCH=<words>: the title bar's search filled in at start
         if let Ok(q) = std::env::var("MM_GPUI_SEARCH") {
             me.search_input.update(cx, |input, cx| input.set_text(&q, cx));
@@ -503,6 +526,11 @@ impl Shell {
     }
 
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
+        #[cfg(not(windows))]
+        if event.channel.starts_with("app.notify") {
+            match_note::on_event(&event.channel, event.args, cx);
+            return;
+        }
         let first = event.args.into_iter().next().unwrap_or(Value::Null);
         // the encode of the own background and music: a part of one window, not the bottom bar
         if event.channel == "progress" && first["type"] == "media" {
@@ -548,6 +576,12 @@ impl Shell {
                     _ => Some(Progress { label, fraction: None, stage: first["stage"].as_str().map(str::to_string), count: None }),
                 };
             }
+            // another copy was started, or a link came (links.rs)
+            "win.show" => self.come_forward(cx),
+            "app.quit" => cx.defer(tray::quit),
+            "preset-link" => self.preset_arrived(&first, cx),
+            "mod-link" => self.open_mod_link(first, cx),
+            "match:focus-restart" => self.restart_called(first.as_bool().unwrap_or(false), cx),
             "match:changed" => self.match_said(&first, cx),
             "match:built" => {
                 if let Some(words) = match_pill::built_words(&first) {
@@ -605,6 +639,9 @@ impl Shell {
                             if let Some(card) = card {
                                 this.open_mod(card, cx);
                             }
+                        }
+                        if let Some(link) = this.link_waiting.take() {
+                            this.open_mod_link(link, cx);
                         }
                     }
                     Err(e) => {
@@ -1019,6 +1056,49 @@ fn wear_settings() -> Value {
     v
 }
 
+/// This copy as the only one on its data folder, or the end of it: a second copy's command line
+/// goes to the first, and nobody opens the library the Electron app has open.
+fn one_copy(user_data: &std::path::Path, argv: &[String], removal: bool) -> single::Held {
+    // the uninstaller's run has the other copy quit, which may be in the middle of something
+    let patience = std::time::Duration::from_secs(if removal { 15 } else { 5 });
+    let holder = match single::start(user_data, argv, removal, patience) {
+        single::Start::First(held) => return held,
+        single::Start::HandedOver => std::process::exit(0),
+        single::Start::Open(holder) => holder,
+    };
+    let words = match holder {
+        _ if removal => CLOSE_FIRST,
+        single::Holder::Electron => ELECTRON_OPEN,
+        single::Holder::Copy => NO_ANSWER,
+    };
+    // Windows starting it at sign-in has nobody to tell
+    if !tray::started_hidden() {
+        system::message_box(&L!(words), false);
+    }
+    std::process::exit(if removal { mm_core::uninstall::UNINSTALL_CANCELLED } else { 1 });
+}
+
+/// The AppImage's place in the menu and as what opens d2mm:// links: it is one file somebody put in
+/// a folder, so nothing else tells the desktop. A package brings its own entry, and a checkout's
+/// build or a jailed run writes none.
+#[cfg(target_os = "linux")]
+fn tell_desktop() {
+    let (Some(image), Some(home)) = (std::env::var_os("APPIMAGE").filter(|v| !v.is_empty()), std::env::var_os("HOME")) else { return };
+    if place::dev() || !mm_core::write_jail::roots().is_empty() {
+        return;
+    }
+    let icon = data::cache_dir().join("icon.png");
+    let written = std::fs::create_dir_all(data::cache_dir()).and_then(|()| std::fs::write(&icon, include_bytes!("../../../build/icon.png")));
+    mm_core::deep_links::install_desktop_entry(
+        "linux",
+        &image.to_string_lossy(),
+        std::path::Path::new(&home),
+        written.is_ok().then_some(icon.as_path()),
+        &|line| log::info!("{line}"),
+        &mm_core::deep_links::refresh_desktop_database,
+    );
+}
+
 fn main() {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     limit_malloc_arenas();
@@ -1028,17 +1108,52 @@ fn main() {
     // --write-jail=<folders>, as the Tauri shell had it: a test run writes nowhere else, and its
     // settings and library have to be inside too (MM_GPUI_USER_DATA), or they are the real app's
     let argv: Vec<String> = std::env::args().collect();
+    // an installer replacing a version runs the old copy with the uninstaller's flag too: nothing is
+    // being removed then and nothing is asked (mm-core's uninstall.rs)
+    if argv.iter().any(|a| a == "--uninstall") && !mm_core::uninstall::is_uninstall_run(&argv) {
+        return;
+    }
     mm_core::write_jail::install(&mm_core::write_jail::from_argv(&argv));
-    if let Err(e) = mm_core::write_jail::refuse_outside("user data", &data::real_user_data()) {
+    place::settle();
+    let user_data = data::real_user_data();
+    if let Err(e) = mm_core::write_jail::refuse_outside("user data", &user_data) {
+        system::attach_console();
         eprintln!("{e}");
         std::process::exit(2);
     }
+    // kept for the next start, which reports it (crash.rs); a checkout's own panics are for its terminal
+    if !place::dev() {
+        mm_core::crash_log::install(user_data.clone(), place::version());
+    }
+    startup_failure::install(tray::started_hidden() || command_line::asked(&argv).is_some());
+    if let Some(code) = command_line::run(&argv) {
+        std::process::exit(code);
+    }
     let saved = wear_settings();
+    let removal = mm_core::uninstall::is_uninstall_run(&argv);
+    let _held = one_copy(&user_data, &argv, removal);
+    // somebody at a terminal who asked for the log reads it there
+    if std::env::var_os("RUST_LOG").is_some() {
+        system::attach_console();
+    }
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,mm_gpui=info")).init();
+    single::listen(&user_data, links::arrived);
+    #[cfg(target_os = "linux")]
+    if !removal {
+        std::thread::spawn(tell_desktop);
+    }
     // Windows started it at sign-in: only the tray, the window comes on its click
     let hidden = tray::started_hidden() && tray::wanted_in(&saved);
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,mm_gpui=info")).init();
-    application().with_assets(assets::Assets).run(move |cx: &mut App| {
+    let app = application().with_assets(assets::Assets);
+    // macOS hands over links and opened files as events, the one that starts the app too
+    app.on_open_urls(links::opened);
+    app.run(move |cx: &mut App| {
         load_fonts(cx);
+        cx.set_app_identity(APP_ID, NAME);
+        if removal {
+            uninstall_window::open(cx);
+            return;
+        }
         text_input::bind_keys(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
         // macOS: Cmd+Q and the app menu must always quit completely, even with runInBackground on
@@ -1046,7 +1161,7 @@ fn main() {
         if cfg!(target_os = "macos") {
             cx.bind_keys([gpui::KeyBinding::new("cmd-q", Quit, None)]);
             cx.set_menus(vec![gpui::Menu {
-                name: "Dota 2 Mod Manager".into(),
+                name: NAME.into(),
                 items: vec![gpui::MenuItem::action(L!("Выйти"), Quit)],
                 disabled: false,
             }]);
@@ -1060,11 +1175,11 @@ fn main() {
         })
         .detach();
         let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
-        cx.open_window(
+        let opened = cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("Dota 2 Mod Manager (GPUI)".into()),
+                    title: Some(NAME.into()),
                     appears_transparent: true,
                     traffic_light_position: cfg!(target_os = "macos").then(|| gpui::point(px(14.), px(16.))),
                 }),
@@ -1072,7 +1187,7 @@ fn main() {
                 window_decorations: Some(WindowDecorations::Client),
                 app_owns_titlebar_drag: true,
                 window_min_size: Some(size(px(900.), px(560.))),
-                app_id: Some("dota2-mod-manager-gpui".into()),
+                app_id: Some(LINUX_APP_ID.into()),
                 show: !hidden,
                 ..Default::default()
             },
@@ -1087,8 +1202,14 @@ fn main() {
                 tray::attach(&shell, window, cx);
                 shell
             },
-        )
-        .detach_and_log_err(cx);
-        cx.activate(true);
+        );
+        cx.spawn(async move |_| match opened.await {
+            Ok(_) => startup_failure::started(),
+            Err(e) => startup_failure::fail(&format!("{e:#}")),
+        })
+        .detach();
+        if !hidden {
+            cx.activate(true);
+        }
     });
 }

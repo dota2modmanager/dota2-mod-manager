@@ -14,6 +14,7 @@ Whether that holds up on the machines that broke the Tauri build is what this ex
 ```
 crates/mm-core     the core every 4.x window called: catalog, installer, VPK, schema, presets...
 crates/mm-render   the off-screen Vulkan renderer of the hero preview, with the game's own shaders
+crates/mm-ci       mm-core on a command line, for the CI tools under tools/ (tools/lib/mm-ci.mjs)
 app/               the GPUI window (binary mm-gpui)
   src/main.rs        the shell: title bar, status bar, catalog loading, pictures
   src/theme.rs       the 4.x default theme's tokens, worked out as constants

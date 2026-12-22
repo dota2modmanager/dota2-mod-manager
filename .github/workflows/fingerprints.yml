@@ -89,6 +89,20 @@ jobs:
           key: fingerprint-state-${{ github.run_id }}
           restore-keys: fingerprint-state-
 
+      # The tools ask the app's own Rust code (gpui/crates/mm-ci). Built once per change under
+      # gpui/crates and kept in the cache.
+      - name: Restore mm-ci
+        id: mm-ci
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: gpui/target/release/mm-ci
+          key: mm-ci-${{ runner.os }}-${{ hashFiles('gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml') }}
+      - name: Build mm-ci
+        if: steps.mm-ci.outputs.cache-hit != 'true'
+        # in the folder, so rustup takes its rust-toolchain.toml
+        working-directory: gpui
+        run: cargo build --release --locked -p mm-ci
+
       - name: Regenerate fingerprints (incremental)
         run: node tools/gen-fingerprints.js --conc 8
 

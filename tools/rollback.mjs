@@ -24,7 +24,7 @@
  *   node tools/rollback.mjs sign                                      sign the file as it stands
  *
  * A block goes under `blocks`, which copies before BLOCKS_SINCE never read (see
- * src/remote-config.ts), and comes with a notice for the same versions and days, so the people
+ * mm-core's catalog/remote_config.rs), and comes with a notice for the same versions and days, so the people
  * it affects are told why. The beta list goes under `beta` and holds hashes rather than ids,
  * because this file is public and a list of a dozen people's Discord accounts is not ours to
  * publish. Anything that writes the file signs it when CATALOG_KEY points at the private key,
@@ -33,23 +33,28 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { mmCi } from './lib/mm-ci.mjs';
 
-const require = createRequire(import.meta.url);
-const {
-  normalize, cmpVersion, SWITCHABLE, BLOCKS_SINCE, MAX_TESTERS, MAX_MIRRORS, CONFIG_PUBLIC_KEY,
-} = require('../src/remote-config.ts');
-const { idHash } = require('../src/beta.ts');
-const { verify } = require('../src/catalog-signature.ts');
+// The rules are the app's own, asked of mm-core: what it would read, and what it would ignore
+const ask = (request) => mmCi(['config', 'check'], JSON.stringify(request));
+let limits = null;
+const constants = () => (limits ||= ask({}).constants);
+const normalize = (config) => ask({ normalize: config }).normalize;
+const cmpVersion = (a, b) => ask({ cmp: [a, b] }).cmp;
+const idHash = (id, salt) => ask({ idHash: [id, salt] }).idHash;
+const verify = (bytes, sig, key) => ask({ verify: { data: bytes.toString('base64'), sig, key } }).verify;
+// none named here: the app's own pinned key is asked for when something is signed
+/** @type {string | null} */
+const CONFIG_PUBLIC_KEY = null;
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const CONFIG = path.join(root, 'config', 'app.json');
 
-const README = 'What the app reads after it has shipped: src/remote-config.js. Everything here is '
+export const readme = () => 'What the app reads after it has shipped: src/remote-config.js. Everything here is '
   + 'optional; an empty file means the app behaves exactly as built. Switch names the app honours: '
-  + `${SWITCHABLE.join(', ')}. "features" switches one off in every version. "blocks" switch one off `
-  + `for a range of versions until a day, and only copies from ${BLOCKS_SINCE} read them. A notice needs `
+  + `${constants().switchable.join(', ')}. "features" switches one off in every version. "blocks" switch one off `
+  + `for a range of versions until a day, and only copies from ${constants().blocksSince} read them. A notice needs `
   + 'an id, text in at least one language and an until date (YYYY-MM-DD, the last day it shows); url '
   + 'must be https; minVersion and maxVersion bound the versions it is meant for. Copies older than '
   + 'the until field ignore it, so take a notice out once its date has passed. Write this file with '
@@ -61,8 +66,9 @@ const README = 'What the app reads after it has shipped: src/remote-config.js. E
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 function requireSwitch(feature) {
-  if (!SWITCHABLE.includes(feature)) {
-    throw new Error(`"${feature}" is not a switch the app honours; it knows ${SWITCHABLE.join(', ')}`);
+  const { switchable } = constants();
+  if (!switchable.includes(feature)) {
+    throw new Error(`"${feature}" is not a switch the app honours; it knows ${switchable.join(', ')}`);
   }
 }
 
@@ -90,6 +96,7 @@ export function parseVersions(text) {
 export function addBlock(config, { feature, versions, until, en, ru, url = null }, today) {
   requireSwitch(feature);
   const { minVersion, maxVersion } = parseVersions(versions);
+  const { blocksSince: BLOCKS_SINCE } = constants();
   if (cmpVersion(minVersion, BLOCKS_SINCE) < 0) {
     throw new Error(`copies before ${BLOCKS_SINCE} do not read blocks, so a block reaching down to `
       + `${minVersion} would do nothing there. For those, switch the feature off everywhere `
@@ -191,8 +198,9 @@ export function invite(config, discordId) {
   const hash = idHash(id, beta.salt);
   const already = ids.includes(hash);
   if (!already) ids.push(hash);
-  if (ids.length > MAX_TESTERS) {
-    throw new Error(`the app reads the first ${MAX_TESTERS} on the list and ignores the rest; `
+  const { maxTesters } = constants();
+  if (ids.length > maxTesters) {
+    throw new Error(`the app reads the first ${maxTesters} on the list and ignores the rest; `
       + 'take somebody off before adding another');
   }
   next.beta = { ...beta, ids };
@@ -229,8 +237,9 @@ export function uninvite(config, discordId) {
 export function addMirror(config, base, { id = '' } = {}) {
   const next = structuredClone(config);
   const list = Array.isArray(next.mirrors) ? [...next.mirrors] : [];
-  if (list.length >= MAX_MIRRORS) {
-    throw new Error(`the app reads the first ${MAX_MIRRORS} mirrors and ignores the rest; take one out first`);
+  const { maxMirrors } = constants();
+  if (list.length >= maxMirrors) {
+    throw new Error(`the app reads the first ${maxMirrors} mirrors and ignores the rest; take one out first`);
   }
   // one more than the file already had: the same base twice is one entry to the app, not two
   const before = normalize({ mirrors: list }).mirrors.length;
@@ -321,9 +330,10 @@ export function serialize(config) {
  * of the app ignores without a word, which is the worst way for a switch to fail in an emergency.
  */
 export function signFor(bytes, privatePem, pinned = CONFIG_PUBLIC_KEY) {
+  pinned ??= constants().publicKey;
   const sig = crypto.sign(null, bytes, crypto.createPrivateKey(privatePem)).toString('base64');
   if (!verify(bytes, sig, pinned)) {
-    throw new Error('this key is not the one the app pins (CONFIG_PUBLIC_KEY in src/remote-config.ts): '
+    throw new Error('this key is not the one the app pins (CONFIG_PUBLIC_KEY in gpui/crates/mm-core/src/catalog/remote_config.rs): '
       + 'every copy would ignore what it signed');
   }
   return `${sig}\n`;
@@ -345,7 +355,7 @@ function parseArgs(argv) {
 /** Write the file, signed when the key is here; sign first, so a wrong key writes nothing. */
 function write(next, today) {
   const { _readme: _dropped, ...rest } = next;
-  const bytes = Buffer.from(serialize({ _readme: README, ...rest }), 'utf8');
+  const bytes = Buffer.from(serialize({ _readme: readme(), ...rest }), 'utf8');
   const keyFile = process.env.CATALOG_KEY;
   const sig = keyFile && fs.existsSync(keyFile) ? signFor(bytes, fs.readFileSync(keyFile, 'utf8')) : null;
   fs.writeFileSync(CONFIG, bytes);

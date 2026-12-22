@@ -228,7 +228,7 @@ fn words(hero: &str) -> String {
     t("Выбран герой {0}. Открой приложение и нажми «Перезапустить и играть».", &[json!(name)])
 }
 
-/// The notification, as the shell shows it (src-tauri/src/backend.rs `app.notify`).
+/// The notification, as the shell shows it (gpui/app/src/match_note.rs).
 fn show(o: &Owner, hero: &str, id: u64) {
     let title = t("Матч-режим", &[]);
     let body = words(hero);

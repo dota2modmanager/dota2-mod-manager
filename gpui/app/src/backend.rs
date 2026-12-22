@@ -97,8 +97,17 @@ impl Shell for GpuiShell {
         match method {
             "shell.openExternal" | "shell.openPath" => open_with_system(first),
             "shell.showItemInFolder" => reveal_in_folder(first),
-            // the window's own state: nothing to do for a window GPUI keeps
-            "win.show" | "win.focus" | "win.flash" => Ok(Value::Null),
+            // the window's own thread does these two (main.rs on_event, uninstall_window.rs)
+            "win.show" | "app.exit" => {
+                self.event(method, args);
+                Ok(Value::Null)
+            }
+            // match mode's heads-up; what the window's thread has to do comes to it as an event
+            "app.notify" => crate::match_note::show(args, |args| self.event(method, args)),
+            "app.notifyUpdate" => crate::match_note::update(args, |args| self.event(method, args)),
+            "app.notifyHide" => crate::match_note::hide(|args| self.event(method, args)),
+            // shown is in front already
+            "win.focus" | "win.flash" => Ok(Value::Null),
             "win.isMaximized" => Ok(json!(false)),
             "dialog.open" => Ok(open_dialog(args.first().unwrap_or(&Value::Null))),
             "dialog.save" => Ok(save_dialog(args.first().unwrap_or(&Value::Null))),
@@ -153,56 +162,63 @@ fn save_dialog(opts: &Value) -> Value {
     }
 }
 
-/// The Electron app's version, so the remote config and the catalog treat this window as it.
-fn app_version() -> String {
-    let package: Value = serde_json::from_str(include_str!("../../../package.json")).unwrap_or(Value::Null);
-    package["version"].as_str().unwrap_or("0.0.0").to_string()
-}
-
-/// The repository's root: the changelogs the "what's new" note reads.
-fn app_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
-}
-
 fn downloads() -> PathBuf {
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from);
     home.map(|h| h.join("Downloads")).unwrap_or_default()
 }
 
+/// How the core is started: by the window, a command line or the uninstaller's run (`uninstall`).
+pub fn options(user_data: PathBuf, uninstall: bool) -> Options {
+    let first_run = !user_data.join("settings.json").exists();
+    Options {
+        user_data,
+        app_version: crate::place::version(),
+        app_root: crate::place::app_root(),
+        downloads: downloads(),
+        uninstall,
+        system_languages: first_run.then(|| vec!["en".to_string()]),
+        // a jailed run (--write-jail) keeps the game its settings name, never the one Steam has
+        find_game: Box::new(|| {
+            if mm_core::write_jail::roots().is_empty() { mm_core::steam::find_dota_game_path() } else { None }
+        }),
+        dota_running: Box::new(mm_core::game_watch::dota_is_running),
+        now: mm_core::net_fetch::now_ms,
+    }
+}
+
 #[derive(Clone)]
 pub struct Backend {
     owner: Arc<OnceLock<Arc<Owner>>>,
+    events: UnboundedSender<Event>,
 }
 
 impl Backend {
     /// Starts the owner on a thread of its own (its start reads the game and the settings) and
     /// hands back where its events arrive.
     pub fn start() -> (Backend, UnboundedReceiver<Event>) {
+        Backend::start_as(false)
+    }
+
+    /// The same for the uninstaller's run: the owner answers the removal's channels and watches nothing.
+    pub fn start_removal() -> (Backend, UnboundedReceiver<Event>) {
+        Backend::start_as(true)
+    }
+
+    fn start_as(uninstall: bool) -> (Backend, UnboundedReceiver<Event>) {
         let (tx, rx) = unbounded();
+        let events = tx.clone();
         let cell: Arc<OnceLock<Arc<Owner>>> = Arc::new(OnceLock::new());
         let set = cell.clone();
         let user_data = crate::data::real_user_data();
         let _ = mm_core::owner::core_watch::spawn_named("owner-start", move || {
-            let first_run = !user_data.join("settings.json").exists();
-            let opts = Options {
-                user_data,
-                app_version: app_version(),
-                app_root: app_root(),
-                downloads: downloads(),
-                uninstall: false,
-                system_languages: first_run.then(|| vec!["en".to_string()]),
-                // a jailed run (--write-jail) keeps the game its settings name, never the one Steam has
-                find_game: Box::new(|| {
-                    if mm_core::write_jail::roots().is_empty() { mm_core::steam::find_dota_game_path() } else { None }
-                }),
-                dota_running: Box::new(mm_core::game_watch::dota_is_running),
-                now: mm_core::net_fetch::now_ms,
-            };
-            let owner = Owner::start(opts, Arc::new(GpuiShell { events: tx.clone() }));
+            let owner = Owner::start(options(user_data, uninstall), Arc::new(GpuiShell { events: tx.clone() }));
             // answered from here on: the watchers below take a while to start, and the window's
             // first calls (the catalog) wait for nothing of theirs
             let _ = set.set(owner.clone());
-            // what the Tauri shell started after the owner; no updater: this window is not shipped
+            if uninstall {
+                return;
+            }
+            // what the Tauri shell started after the owner; no updater yet
             mm_core::owner_watch::start(&owner);
             mm_core::owner_watch::start_patch(&owner);
             mm_core::owner_start::refresh(&owner);
@@ -214,7 +230,12 @@ impl Backend {
                 let _ = tx.unbounded_send(Event { channel: "match:changed".to_string(), args: vec![state] });
             }
         });
-        (Backend { owner: cell }, rx)
+        (Backend { owner: cell, events }, rx)
+    }
+
+    /// Something for the window's own thread, from any other.
+    pub fn tell(&self, channel: &str) {
+        let _ = self.events.unbounded_send(Event { channel: channel.to_string(), args: vec![] });
     }
 
     /// The core itself, for the 3D view (hero3d.rs), which asks it what the hero wears. Blocks

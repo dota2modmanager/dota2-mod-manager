@@ -34,7 +34,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { HERO_ALIAS, heroKey, heroDisplayName } from '../src/hero-names.ts';
+import { mmCi } from './lib/mm-ci.mjs';
 
 const REPO = 'SteamTracking/GameTracking-Dota2';
 const FILES = {
@@ -95,22 +95,39 @@ const HERO_PATHS = [
  * those spellings, so one hero is one row of the report rather than two (#228).
  */
 export function heroOf(p) {
+  const id = folderOf(p);
+  if (!id) return null;
+  lookUpHeroes([id]);
+  return heroes.get(id).canon;
+}
+
+function folderOf(p) {
   for (const re of HERO_PATHS) {
     const m = re.exec(p);
-    if (m) return HERO_ALIAS[m[1]] || m[1];
+    if (m) return m[1];
   }
   return null;
 }
 
+/* What mm-core says of each folder name met so far: { canon, name, key }. Asked in one go where the
+ * whole list is at hand, because each question is a process. */
+const heroes = new Map();
+function lookUpHeroes(ids) {
+  const unknown = [...new Set(ids)].filter((id) => !heroes.has(id));
+  if (!unknown.length) return;
+  for (const [id, hero] of Object.entries(mmCi(['hero-names'], unknown.join('\n')))) heroes.set(id, hero);
+}
+
 /** Per hero, by the name people know it by: how many of its files were added, changed and removed, busiest first. */
 export function byHero(diff) {
+  lookUpHeroes(['added', 'modified', 'removed'].flatMap((kind) => diff[kind]).map(folderOf).filter(Boolean));
   const rows = new Map();
   for (const kind of ['added', 'modified', 'removed']) {
     for (const p of diff[kind]) {
-      const h = heroOf(p);
-      if (!h) continue;
-      const key = heroKey(h);
-      if (!rows.has(key)) rows.set(key, { hero: heroDisplayName(h), added: 0, modified: 0, removed: 0 });
+      const id = folderOf(p);
+      if (!id) continue;
+      const { key, name } = heroes.get(id);
+      if (!rows.has(key)) rows.set(key, { hero: name, added: 0, modified: 0, removed: 0 });
       rows.get(key)[kind]++;
     }
   }
@@ -253,14 +270,13 @@ export function vpksIn(targets) {
   return out;
 }
 
-async function modsReport(targets, diff) {
-  const { listVpkPathsFile } = await import('../src/vpk.ts');
+function modsReport(targets, diff) {
   const changed = new Set(diff.modified);
   const gone = new Set(diff.removed);
   const out = [];
   for (const vpk of vpksIn(targets)) {
     let paths;
-    try { paths = listVpkPathsFile(vpk); } catch (e) { out.push({ vpk, error: e.message }); continue; }
+    try { paths = mmCi(['vpk-paths', vpk]); } catch (e) { out.push({ vpk, error: String(e.stderr || '').trim() || e.message }); continue; }
     out.push({ vpk, files: paths.length, ...modImpact(paths, diff, changed, gone) });
   }
   return out;

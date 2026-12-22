@@ -40,7 +40,7 @@ pub(crate) use app::{
 };
 pub(crate) use app::{update_feed, update_http};
 pub use app::{
-    cli, crash_log, host_env, i18n, main_window, media_plugins, portable_update, tray, update_fetch, update_install,
+    app_files, cli, crash_log, host_env, i18n, main_window, media_plugins, portable_update, tray, update_fetch, update_install,
     updater, write_jail,
 };
 pub use arcana::build_arcana;
@@ -122,7 +122,8 @@ pub(crate) use schema::{
 };
 pub use schema::{schema_deploy, schema_merge, schema_service};
 pub use tools::ffmpeg::wav_seconds;
-pub(crate) use tools::{creator, own_compiler, resource_compiler, run_process, toolchain, wine, workshop_tools};
+pub use tools::toolchain;
+pub(crate) use tools::{creator, own_compiler, resource_compiler, run_process, wine, workshop_tools};
 #[cfg(test)]
 pub(crate) use tools::vrf;
 pub(crate) use util::memo;

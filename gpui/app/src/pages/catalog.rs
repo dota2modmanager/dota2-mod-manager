@@ -312,7 +312,7 @@ impl Shell {
         if self.settings.show_adult { mods } else { mods.into_iter().filter(|m| !m.adult()).collect() }
     }
 
-    fn open_category(&mut self, id: Option<String>, cx: &mut Context<Self>) {
+    pub fn open_category(&mut self, id: Option<String>, cx: &mut Context<Self>) {
         // Rail.tsx: a category picked from elsewhere opens its section
         if let Some((section, _)) = RAIL_SECTIONS.iter().find(|(_, ids)| id.as_deref().is_some_and(|id| ids.contains(&id)))
             && self.cat.folded.remove(*section)

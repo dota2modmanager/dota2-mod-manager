@@ -185,7 +185,13 @@ install_rpm() {
 # distribution has everything the package requires, and whether 5.x's scripts leave ours alone.
 rehearse_rpm_inside() {
   local version=$1
-  if command -v zypper > /dev/null; then zypper --non-interactive refresh; fi
+  # what a desktop has and a bare container may not: the programs that list what opens a link or a file
+  if command -v zypper > /dev/null; then
+    zypper --non-interactive refresh
+    zypper --non-interactive install desktop-file-utils shared-mime-info
+  else
+    dnf install -y desktop-file-utils shared-mime-info
+  fi
   install_rpm /rehearsal/released.rpm
   check '5.x is installed' test -e "$folder/resources/app.asar"
   install_rpm /rehearsal/ours.rpm

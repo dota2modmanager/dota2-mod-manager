@@ -150,8 +150,11 @@ jobs:
           chmod +x "$RUNNER_TEMP/appimagetool"
       - name: Pack the AppImage and the packages
         working-directory: .
+        env:
+          NEXT: require('./package.json').version.replace(/(\d+)$/, (n) => Number(n) + 1)
         run: |
-          node gpui/tools/package-linux.mjs --exe gpui/target/release/mm-gpui --out dist \
+          # a version after the released one, as an update has: dnf leaves an equal one alone
+          node gpui/tools/package-linux.mjs --exe gpui/target/release/mm-gpui --out dist --version "$(node -p "$NEXT")" \
             --appimagetool "$RUNNER_TEMP/appimagetool" --runtime "$RUNNER_TEMP/runtime"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -195,12 +198,13 @@ jobs:
           MODE: ${{ matrix.mode }}
           FILE: ${{ matrix.file }}
           IMAGE: ${{ matrix.image }}
+          NEXT: require('./package.json').version.replace(/(\d+)$/, (n) => Number(n) + 1)
         run: |
           set -euo pipefail
           mkdir -p released
           # the last release made with Electron: what installed copies update from
           gh release download v5.1.0 --repo "$REPO" --pattern "$FILE" --dir released
-          version=$(node -p "require('./package.json').version")
+          version=$(node -p "$NEXT")
           case "$MODE" in
             deb) bash gpui/installer/linux/rehearse.sh deb "dist/$FILE" "$version" "released/$FILE" ;;
             appimage) bash gpui/installer/linux/rehearse.sh appimage "dist/$FILE" "released/$FILE" ;;

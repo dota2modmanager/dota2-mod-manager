@@ -33,6 +33,8 @@ pub struct MatchUi {
     pub open: bool,
     open_gen: u64,
     busy: bool,
+    /// the match notification brought the window here for the restart button
+    called: bool,
     /// the dialog's sections opened by the player, kept while the app runs
     unfolded: HashSet<&'static str>,
     /// where the pill was last drawn: a click on it is not one beside the dialog
@@ -86,6 +88,7 @@ fn small_pill(id: &'static str, off: bool) -> Stateful<Div> {
 impl Shell {
     /// What the core says of match mode, asked for or told.
     pub fn match_said(&mut self, v: &Value, cx: &mut Context<Self>) {
+        self.match_ui.called = false;
         self.match_now = MatchState::from(v);
         // a hero is chosen with Dota closed and match mode on
         if self.match_ui.choosing && !self.match_now.can_plan() {
@@ -158,6 +161,20 @@ impl Shell {
         self.dialog =
             Some(Dialog::confirm(words, label, false, |this, cx| this.match_run("match:restart", json!(false), cx)));
         cx.notify();
+    }
+
+    /// The match notification was used (MatchPill.tsx onFocusRestart): its button presses Restart &
+    /// play, when that is on offer, and the same question is asked, not a second time over one already
+    /// open; a click elsewhere on it only marks the button until the next change.
+    pub fn restart_called(&mut self, press: bool, cx: &mut Context<Self>) {
+        self.match_ui.called = true;
+        cx.notify();
+        if !press || self.master_off || self.match_ui.busy || self.dialog.is_some() {
+            return;
+        }
+        if let Some((Act::Restart, label, why)) = match_pill::pill(&self.match_now).action {
+            self.match_act(Act::Restart, label, why, cx);
+        }
     }
 
     /// "Plan to play as": the hub's grid opens for the player to pick the hero in. Their own search and
@@ -238,6 +255,7 @@ impl Shell {
                 .text_color(colour)
                 .font_weight(FontWeight::BOLD)
                 .gap_1()
+                .when(self.match_ui.called, |d| d.bg(primary_dim()))
                 .child(icon(glyph, 17.))
                 .child(label.clone())
                 .when(busy, |d| d.opacity(0.5))
@@ -361,6 +379,7 @@ impl Shell {
             )
             .child(self.match_plan(cx))
             .child(self.match_plan_stock(cx))
+            .child(self.match_notify(cx))
             .children(match_pill::launch_flag(&self.match_now).map(|f| self.match_flag(f, cx)))
             .into_any_element()
     }
@@ -478,6 +497,34 @@ impl Shell {
         self.match_fold("stock", L!("Остальные в стандартной косметике, включая моих одетых"), aside, None, body, cx)
     }
 
+    /// The heads-up over the game once the hero is picked (match_note.rs). Off until the player turns it on.
+    fn match_notify(&mut self, cx: &mut Context<Self>) -> Div {
+        let on = self.match_now.on;
+        let wanted = self.match_now.said["notify"] == true;
+        let aside = div()
+            .id("matchNotify")
+            .py_1()
+            .child(toggle(wanted))
+            .when(!on, |d| d.opacity(0.5))
+            .when(on, |d| {
+                d.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
+                    if !wanted {
+                        this.match_ui.unfolded.insert("notify");
+                    }
+                    this.match_run("match:setNotify", json!(!wanted), cx);
+                }))
+            })
+            .into_any_element();
+        let mut body = vec![note(L!("Говорит, когда выбран твой герой, чтобы перезапустить и играть, не следя за приложением."))];
+        // on Windows it is a reminder, which shows over any game and through Do not disturb
+        if !cfg!(windows) {
+            body.push(note(L!("Чтобы уведомление показалось:")));
+            body.push(marked("warning", warning(), L!("Запускай Dota в окне без рамки или в оконном режиме, не на весь экран."), muted()));
+            body.push(marked("warning", warning(), L!("Держи режим «Не беспокоить» выключенным."), muted()));
+        }
+        self.match_fold("notify", L!("Уведомлять, когда выбран герой"), aside, None, body, cx)
+    }
+
     /// The launch option Dota needs: one click copies it and opens Steam's page for it.
     fn match_flag(&mut self, flag: Flag, cx: &mut Context<Self>) -> Div {
         let off = flag == Flag::Off;
@@ -509,7 +556,9 @@ impl Shell {
     /// What the window itself tells: its coming back to the front, and Escape, which closes what is on
     /// top. A text field that has the key keeps it.
     pub fn follow_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        crate::match_note::in_front(window.is_window_active());
         cx.observe_window_activation(window, |this, window, cx| {
+            crate::match_note::in_front(window.is_window_active());
             // the player may have edited the launch options in Steam
             if window.is_window_active() && this.match_now.on {
                 this.refresh_match(true, cx);

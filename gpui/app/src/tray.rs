@@ -37,9 +37,27 @@ pub fn wanted_in(settings: &Value) -> bool {
     cfg!(windows) && rules::in_background(settings)
 }
 
-/// Looks like an installed copy: not run from a cargo `target` folder.
+/// An installed copy: the installer leaves its uninstaller beside the program
+/// (%LOCALAPPDATA%\Programs\dota2-mod-manager), and a portable copy or a cargo build has none.
 fn looks_installed(exe: &std::path::Path) -> bool {
-    !exe.components().any(|c| c.as_os_str() == "target")
+    !crate::place::built_by_cargo(exe) && exe.with_file_name(mm_core::portable_update::UNINSTALLER).is_file()
+}
+
+/// The app is leaving for good, whatever the setting says of closing its window.
+pub fn quit(cx: &mut App) {
+    QUITTING.store(true, Ordering::Relaxed);
+    cx.quit();
+}
+
+/// The window in front of the others: up from the taskbar, out of the tray.
+pub fn bring_forward(window: &mut Window, cx: &mut App) {
+    #[cfg(windows)]
+    imp::show(window, cx);
+    #[cfg(not(windows))]
+    {
+        cx.activate(true);
+        window.activate_window();
+    }
 }
 
 /// The window's settings were read: the icon and the sign-in line follow them.
@@ -72,7 +90,7 @@ pub fn attach(shell: &Entity<Shell>, window: &mut Window, cx: &mut App) {
             .detach();
         // a start with no icon to bring it back must not leave the window hidden for good
         if started_hidden() && !imp::sync(IN_BACKGROUND.load(Ordering::Relaxed)) {
-            imp::show(window);
+            imp::show(window, cx);
         }
     }
     #[cfg(not(windows))]
@@ -82,12 +100,9 @@ pub fn attach(shell: &Entity<Shell>, window: &mut Window, cx: &mut App) {
 #[cfg(windows)]
 fn act(action: Action, shell: &Entity<Shell>, window: &mut Window, cx: &mut App) {
     match action {
-        Action::Open => imp::show(window),
+        Action::Open => imp::show(window, cx),
         Action::Play => shell.update(cx, |shell, cx| shell.launch_game(cx)),
-        Action::Quit => {
-            QUITTING.store(true, Ordering::Relaxed);
-            cx.quit();
-        }
+        Action::Quit => quit(cx),
     }
 }
 
@@ -448,15 +463,19 @@ mod imp {
         }
     }
 
-    /// Back from the tray, or up from the taskbar.
-    pub fn show(window: &Window) {
-        if let Some(h) = hwnd_of(window) {
-            // SAFETY: this process's own live window
+    /// Back from the tray, or up from the taskbar. Once GPUI is done with the update it is asked in:
+    /// both calls send the window messages before they return, and GPUI drops the ones that reach it
+    /// in the middle of an update, so the window would come up not knowing it is the active one.
+    pub fn show(window: &Window, cx: &mut gpui::App) {
+        let Some(h) = hwnd_of(window) else { return };
+        cx.spawn(async move |_| {
+            // SAFETY: this process's own window; Windows refuses a handle whose window is gone
             unsafe {
                 ShowWindow(h, if IsIconic(h) != 0 { SW_RESTORE } else { SW_SHOW });
                 SetForegroundWindow(h);
             }
-        }
+        })
+        .detach();
     }
 
     // --- the sign-in line: HKCU\...\Run, the one the Electron app writes under the same name ---
@@ -507,7 +526,8 @@ mod imp {
         let explicit = LAST.lock().unwrap().replace(on).is_some_and(|before| before != on);
         let Ok(exe) = std::env::current_exe() else { return };
         let jailed = !mm_core::write_jail::roots().is_empty();
-        if !rules::login_item_allowed(true, super::looks_installed(&exe), false, jailed) {
+        let portable = mm_core::portable_update::portable_dir().is_some();
+        if !rules::login_item_allowed(true, super::looks_installed(&exe), portable, jailed) {
             return;
         }
         let name = wide(rules::LOGIN_ITEM_NAME);
@@ -553,9 +573,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_cargo_run_is_not_an_installed_copy() {
-        assert!(!looks_installed(std::path::Path::new("C:/src/gpui/target/debug/mm-gpui.exe")));
-        assert!(looks_installed(std::path::Path::new("C:/Users/x/AppData/Local/Programs/Mod Manager/mm.exe")));
+    fn a_copy_is_installed_when_its_uninstaller_is_beside_it() {
+        let root = std::env::temp_dir().join(format!("mm-installed-{}", std::process::id()));
+        for (dir, installed) in [("dota2-mod-manager", true), ("target", false)] {
+            let dir = root.join(dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            let exe = dir.join("mm.exe");
+            assert!(!looks_installed(&exe), "bare, as the portable copy is");
+            std::fs::write(dir.join("uninstall.exe"), b"").unwrap();
+            assert_eq!(looks_installed(&exe), installed);
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

@@ -17,8 +17,11 @@ import * as current from '../src/remote-config.ts';
 import shipped from './fixtures/remote-config-2.6.12.js';
 import { verify } from '../src/catalog-signature.ts';
 import { isTester } from '../src/beta.ts';
+import { findMmCi, BUILD_HINT } from '../tools/lib/mm-ci.mjs';
 
 const load = () => import('../tools/rollback.mjs');
+// the rules the tool refuses by are mm-core's, asked of the program built from it
+const noMmCi = findMmCi() ? false : `mm-ci is not built, ${BUILD_HINT}`;
 const TODAY = '2026-09-16';
 /** The config as tools/rollback.mjs writes it, as far as these tests read it back. */
 type Config = {
@@ -51,7 +54,7 @@ function copyOf(t: TestContext, lib: Generation, config: object, version: string
   return lib.createRemoteConfig({ userDataDir: dir, appVersion: () => version, now: at(day) });
 }
 
-test('a block switches a feature off for the broken versions and nowhere else', async (t) => {
+test('a block switches a feature off for the broken versions and nowhere else', { skip: noMmCi }, async (t) => {
   const { addBlock } = await load();
   const { config } = addBlock(EMPTY, { ...INSTALL_270, versions: '2.7.0-2.7.1' }, TODAY);
 
@@ -62,7 +65,7 @@ test('a block switches a feature off for the broken versions and nowhere else', 
     'a switch nobody named was caught up in it');
 });
 
-test('the people it stops are told why, in their language, and nobody else is', async (t) => {
+test('the people it stops are told why, in their language, and nobody else is', { skip: noMmCi }, async (t) => {
   const { addBlock } = await load();
   const { config } = addBlock(EMPTY, INSTALL_270, TODAY);
 
@@ -73,7 +76,7 @@ test('the people it stops are told why, in their language, and nobody else is', 
   assert.deepEqual(copyOf(t, current, config, '2.7.1').notices(), [], 'the fixed release was told about the broken one');
 });
 
-test('a block holds through its last day and lets go the day after', async (t) => {
+test('a block holds through its last day and lets go the day after', { skip: noMmCi }, async (t) => {
   // nobody has to remember to take it out for the switch to come back on
   const { addBlock } = await load();
   const { config } = addBlock(EMPTY, INSTALL_270, TODAY);
@@ -84,7 +87,7 @@ test('a block holds through its last day and lets go the day after', async (t) =
   assert.deepEqual(after.notices(), []);
 });
 
-test('copies already in the field ignore a block, running their own code', async (t) => {
+test('copies already in the field ignore a block, running their own code', { skip: noMmCi }, async (t) => {
   /* This is the proof that adding blocks is safe at all. 2.6.12 reads features and notices and
      nothing else; a block that ended up where it looks would switch installing off for every
      one of those copies, broken release or not. */
@@ -97,14 +100,14 @@ test('copies already in the field ignore a block, running their own code', async
   assert.deepEqual(shipped.normalize(config).features, {}, 'the block leaked into what old copies act on');
 });
 
-test('a block aimed at versions that cannot read it is refused, with what to do instead', async () => {
+test('a block aimed at versions that cannot read it is refused, with what to do instead', { skip: noMmCi }, async () => {
   const { addBlock } = await load();
   assert.ok(current.cmpVersion(current.BLOCKS_SINCE, '2.6.12') > 0, '2.6.12 shipped without blocks');
   assert.throws(() => addBlock(EMPTY, { ...INSTALL_270, versions: '2.6.12' }, TODAY), /2\.6\.13/);
   assert.throws(() => addBlock(EMPTY, { ...INSTALL_270, versions: '2.6.0-2.7.0' }, TODAY), /everywhere/);
 });
 
-test('the fallback for old copies reaches them, and so does taking it back', async (t) => {
+test('the fallback for old copies reaches them, and so does taking it back', { skip: noMmCi }, async (t) => {
   const { switchOff, switchOn } = await load();
   const off = switchOff(EMPTY, { feature: 'voice', en: 'Voices are paused.', ru: 'Озвучка на паузе.' });
 
@@ -116,7 +119,7 @@ test('the fallback for old copies reaches them, and so does taking it back', asy
   assert.throws(() => switchOn(on, 'voice'), /not switched off/);
 });
 
-test('lifting a block takes its notice with it and leaves the others', async () => {
+test('lifting a block takes its notice with it and leaves the others', { skip: noMmCi }, async () => {
   const { addBlock, liftBlock } = await load();
   let config = addBlock(EMPTY, INSTALL_270, TODAY).config;
   const { config: both, id } = addBlock(config, { ...INSTALL_270, feature: 'cosmetics' }, TODAY);
@@ -128,7 +131,7 @@ test('lifting a block takes its notice with it and leaves the others', async () 
   assert.throws(() => liftBlock(lifted, id), /nothing has the id/);
 });
 
-test('pruning takes out only what is past its day', async () => {
+test('pruning takes out only what is past its day', { skip: noMmCi }, async () => {
   const { addBlock, pruneExpired } = await load();
   let config = addBlock(EMPTY, { ...INSTALL_270, until: '2026-09-20' }, TODAY).config;
   config = addBlock(config, { ...INSTALL_270, feature: 'cosmetics', until: '2026-10-20' }, TODAY).config;
@@ -139,7 +142,7 @@ test('pruning takes out only what is past its day', async () => {
   assert.equal(gone.length, 1);
 });
 
-test('nonsense is refused before anything is written', async () => {
+test('nonsense is refused before anything is written', { skip: noMmCi }, async () => {
   const { addBlock } = await load();
   const cases: [object, RegExp][] = [
     [{ feature: 'selfDestruct' }, /not a switch/],
@@ -168,14 +171,14 @@ test('a block with a damaged last day is dropped, not held forever', () => {
   assert.deepEqual(out.blocks, []);
 });
 
-test('the file is written with LF only, because the signature is over the bytes git publishes', async () => {
+test('the file is written with LF only, because the signature is over the bytes git publishes', { skip: noMmCi }, async () => {
   const { addBlock, serialize } = await load();
   const text = serialize(addBlock(EMPTY, INSTALL_270, TODAY).config);
   assert.ok(!text.includes('\r'));
   assert.ok(text.endsWith('\n'));
 });
 
-test('a key the app does not pin is refused, because every copy would ignore what it signed', async () => {
+test('a key the app does not pin is refused, because every copy would ignore what it signed', { skip: noMmCi }, async () => {
   const { signFor, serialize } = await load();
   const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
   const pem = privateKey.export({ type: 'pkcs8', format: 'pem' });
@@ -187,7 +190,7 @@ test('a key the app does not pin is refused, because every copy would ignore wha
   assert.throws(() => signFor(bytes, pem), /not the one the app pins/);
 });
 
-test('the list says what the file is doing today', async () => {
+test('the list says what the file is doing today', { skip: noMmCi }, async () => {
   const { addBlock, switchOff, describe } = await load();
   assert.deepEqual(describe(EMPTY, TODAY), ['nothing is switched off and nobody is told anything']);
 
@@ -202,7 +205,7 @@ test('the list says what the file is doing today', async () => {
 
 const TESTER = '123456789012345678';
 
-test('an account goes on the list as a hash, and never as itself', async () => {
+test('an account goes on the list as a hash, and never as itself', { skip: noMmCi }, async () => {
   /* The file is published in a public repository. A list of a dozen people's Discord accounts is
      not ours to publish, and an id is the thing somebody else can act on. */
   const { invite, serialize } = await load();
@@ -215,7 +218,7 @@ test('an account goes on the list as a hash, and never as itself', async () => {
   assert.equal(serialize(config).includes(TESTER), false, 'the id itself is nowhere in the bytes');
 });
 
-test('the salt is made once: a second invitation does not throw the first one off the list', async () => {
+test('the salt is made once: a second invitation does not throw the first one off the list', { skip: noMmCi }, async () => {
   const { invite } = await load();
   const one = invite(EMPTY, TESTER).config;
   const two = invite(one, '234567890123456789').config;
@@ -229,7 +232,7 @@ test('the salt is made once: a second invitation does not throw the first one of
   assert.equal(again.config.beta.ids.length, 2, 'the same account twice is one line');
 });
 
-test('what the tool writes is what the app lets in', async () => {
+test('what the tool writes is what the app lets in', { skip: noMmCi }, async () => {
   // the whole point of the file: hashed here, hashed the same way in src/beta.ts
   const { invite, serialize } = await load();
   const written = JSON.parse(serialize(invite(EMPTY, TESTER).config));
@@ -239,7 +242,7 @@ test('what the tool writes is what the app lets in', async () => {
   assert.equal(isTester('234567890123456789', read), false, 'and nobody else');
 });
 
-test('a typo is refused rather than written as somebody who will never match', async () => {
+test('a typo is refused rather than written as somebody who will never match', { skip: noMmCi }, async () => {
   const { invite } = await load();
   for (const bad of ['fleece', '12345', '', '1234567890123456789012345', `${TESTER} `]) {
     if (bad === `${TESTER} `) continue; // surrounding space is trimmed, not a typo
@@ -248,7 +251,7 @@ test('a typo is refused rather than written as somebody who will never match', a
   assert.equal(invite(EMPTY, ` ${TESTER} `).config.beta.ids.length, 1, 'a stray space is not a typo');
 });
 
-test('the tool stops where the app stops reading', async () => {
+test('the tool stops where the app stops reading', { skip: noMmCi }, async () => {
   /* src/remote-config.ts keeps the first MAX_TESTERS and drops the rest without a word, so a list
      past that point would leave somebody on it who is never offered anything. */
   const { invite } = await load();
@@ -259,7 +262,7 @@ test('the tool stops where the app stops reading', async () => {
   assert.throws(() => invite(config, '999999999999999999'), /take somebody off/);
 });
 
-test('taking somebody off needs their id, and an empty list leaves no block behind', async () => {
+test('taking somebody off needs their id, and an empty list leaves no block behind', { skip: noMmCi }, async () => {
   const { invite, uninvite, describe } = await load();
   let config = invite(EMPTY, TESTER).config;
   config = invite(config, '234567890123456789').config;
@@ -279,7 +282,7 @@ test('taking somebody off needs their id, and an empty list leaves no block behi
 
 const GITLAB = 'https://gitlab.com/rotten/mirror/-/raw/main/assets/files/';
 
-test('a mirror the app would ignore is refused rather than written', async () => {
+test('a mirror the app would ignore is refused rather than written', { skip: noMmCi }, async () => {
   /* The rules belong to the app, so the tool asks it rather than keeping a second copy of them
      that can drift: anything normalize() drops is refused here. */
   const { addMirror } = await load();
@@ -296,7 +299,7 @@ test('a mirror the app would ignore is refused rather than written', async () =>
     /would not take/, 'nothing may claim to be the host the catalog is published from');
 });
 
-test('the tool stops where the app stops reading mirrors', async () => {
+test('the tool stops where the app stops reading mirrors', { skip: noMmCi }, async () => {
   const { addMirror } = await load();
   let config = EMPTY;
   for (let i = 0; i < 4; i++) config = addMirror(config, `https://m${i}.example/files/`).config;
@@ -305,7 +308,7 @@ test('the tool stops where the app stops reading mirrors', async () => {
   assert.throws(() => addMirror(config, 'https://one-more.example/files/'), /take one out first/);
 });
 
-test('a mirror comes out by its id or by its host, and the last one leaves no key behind', async () => {
+test('a mirror comes out by its id or by its host, and the last one leaves no key behind', { skip: noMmCi }, async () => {
   const { addMirror, dropMirror, describe } = await load();
   let config = addMirror(EMPTY, GITLAB, { id: 'rotten' }).config;
   config = addMirror(config, 'https://other.example/files/').config;
@@ -324,7 +327,7 @@ test('a mirror comes out by its id or by its host, and the last one leaves no ke
 });
 
 
-test('a mod marked as misbehaving is what the app reads, and comes off again by its name', async () => {
+test('a mod marked as misbehaving is what the app reads, and comes off again by its name', { skip: noMmCi }, async () => {
   const { markIssue, clearIssue, describe } = await load();
   const pudge = { cat: 'heroes', mod: 'Pudge Arcana', en: 'Artifacts on the back', ru: 'Артефакты на спине', until: '' };
   let config = markIssue(EMPTY, pudge);
@@ -339,11 +342,18 @@ test('a mod marked as misbehaving is what the app reads, and comes off again by 
   assert.equal('issues' in clearIssue(config, 'heroes', 'Pudge Arcana'), false);
 });
 
-test('--revoked marks the mod for removal, and the listing says so', async () => {
+test('--revoked marks the mod for removal, and the listing says so', { skip: noMmCi }, async () => {
   const { markIssue, describe } = await load();
   const meta = { cat: 'heroes', mod: 'Gridstudio Hero Meta', en: 'Black screen in a match', ru: 'Чёрный экран в матче', revoked: true };
   const config = markIssue(EMPTY, meta);
   assert.equal(current.normalize(config).issues[0].revoked, true);
   assert.deepEqual(describe(config, TODAY), ['revoked         heroes / Gridstudio Hero Meta: Black screen in a match']);
   assert.equal('revoked' in current.normalize(markIssue(EMPTY, { ...meta, revoked: false })).issues[0], false);
+});
+
+test('the note at the head of the file names every switch the app honours', { skip: noMmCi }, async () => {
+  // the person switching something off in an emergency reads the names there
+  const { readme } = await load();
+  for (const name of current.SWITCHABLE) assert.ok(readme().includes(name), `${name} is not in the note`);
+  assert.ok(readme().includes(current.BLOCKS_SINCE));
 });

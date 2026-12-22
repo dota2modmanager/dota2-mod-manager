@@ -1,5 +1,6 @@
 //! The app itself: settings, language, its window and tray, updates, logs, support and Discord.
 
+pub mod app_files;
 pub mod app_info;
 pub mod app_log;
 pub mod cli;
