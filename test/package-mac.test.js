@@ -60,7 +60,7 @@ test("the bundle is the Electron build's app, with this version", async () => {
   assert.equal(value('CFBundleShortVersionString'), '6.0.0-beta.1');
   assert.equal(value('CFBundleVersion'), '6.0.0');
   assert.equal(value('LSApplicationCategoryType'), pkg.build.mac.category);
-  assert.equal(minimumSystem(plist), '11.0');
+  assert.equal(minimumSystem(plist), '12.0');
   assert.match(plist, new RegExp(`<key>CFBundleURLSchemes</key>\\s*<array><string>${pkg.build.protocols[0].schemes[0]}</string>`));
   assert.match(plist, new RegExp(`<key>CFBundleTypeExtensions</key>\\s*<array><string>${pkg.build.fileAssociations[0].ext}</string>`));
   assert.ok(!plist.includes('@'), 'nothing left to fill in');

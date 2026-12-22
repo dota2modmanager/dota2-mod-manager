@@ -265,7 +265,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     env:
-      MACOSX_DEPLOYMENT_TARGET: '11.0'
+      # MoltenVK's own minimum
+      MACOSX_DEPLOYMENT_TARGET: '12.0'
       MOLTENVK: v1.4.2
       MOLTENVK_SHA256: f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e
     steps:
