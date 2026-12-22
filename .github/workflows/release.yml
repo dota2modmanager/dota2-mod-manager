@@ -15,10 +15,14 @@ jobs:
   # built whatever the tag pointed at while the Tests run for the same commit went red beside
   # it, which is how 2.6.11 shipped. The checks it waits for are .github/required-checks.json,
   # the same list a pull request needs before it can merge, so the two cannot drift apart.
+  #
+  # The builds do not wait for it, they start beside it: they can write nothing but this run's
+  # artifacts. `draft` waits for it, and nothing is signed or put on a release anywhere before that
+  # job. A commit that did not pass costs the builds' minutes and leaves nothing behind.
   gate:
     runs-on: ubuntu-latest
     # longer than the wait below: a commit that changed the program builds it for its checks first
-    timeout-minutes: 200
+    timeout-minutes: 75
     permissions:
       contents: read
       checks: read
@@ -50,12 +54,12 @@ jobs:
       - name: Wait until the commit has passed every required check
         env:
           GH_TOKEN: ${{ github.token }}
-          GATE_TIMEOUT_MINUTES: '180'
+          GATE_TIMEOUT_MINUTES: '60'
         run: node tools/release-gate.mjs "$GITHUB_SHA"
 
       # Everything after publish needs something kept elsewhere: the webhook, the bucket keys, the
       # antivirus workflow, a changelog section in both languages. On 2.7.1 the first sign that one of
-      # them failed came after the release was public. Checked here, before anything is built, so a
+      # them failed came after the release was public. Checked here, before anything is signed, so a
       # wrong one stops the release while it is still a tag. tools/release-preflight.mjs changes nothing.
       - name: Check that everything after publishing will work
         if: startsWith(github.ref, 'refs/tags/')
@@ -71,26 +75,24 @@ jobs:
 
   # The program is gpui/app, built here from the tagged commit and from nothing else: no job of this
   # workflow restores a cache. A pull request can write one, and what it left there must not be able to
-  # reach a release (test/workflows.test.js). It costs an hour, and the jobs for Linux and macOS run
-  # beside each other.
-  build:
-    needs: gate
+  # reach a release (test/workflows.test.js). The builds for the three systems run beside each other and
+  # beside the gate, with a token that only reads, and leave their files as this run's artifacts.
+  windows:
+    # not plain "windows": that is a required check of test.yml, and the gate takes the newest check of
+    # a name on this commit, so it would wait for this job and take its word for the tests'
+    name: Build for Windows
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: windows-latest
-    timeout-minutes: 150
-    permissions:
-      contents: write
+    timeout-minutes: 45
     env:
       # the C runtime goes into the exe: a clean Windows has no VCRUNTIME140.dll
       RUSTFLAGS: -C target-feature=+crt-static
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with:
-          node-version: 24
 
       # The program takes its version from package.json (gpui/app/src/place.rs), the packages and the
       # feeds from the tag. Were the two different, an installed copy would be offered the version it
-      # already has, for ever. The gate looks at it too; this stops a run the gate let through.
+      # already has, for ever. The gate looks at it too; here it stops the build before it starts.
       - name: The tag is the version the program will say it is
         shell: bash
         env:
@@ -99,44 +101,9 @@ jobs:
           have=$(node -p "require('./package.json').version")
           [ "$TAG" = "v$have" ] || { echo "::error::the tag is $TAG and package.json says $have"; exit 1; }
 
-      # Make the release before anything is uploaded into it.
-      #
-      # On 2.2.0 two were created in the same second: the installer and latest.yml landed on one,
-      # the blockmap on the other. GitHub then answered /releases/latest with the release holding
-      # only the blockmap, so every installed copy looked for latest.yml, did not find it, and
-      # stopped updating. So one job makes it, once, and every other job only uploads into it. It
-      # also puts the notes on the page at creation, which the edit afterwards could not do while
-      # two releases shared a tag.
-      #
-      # It opens as a draft. A draft is invisible to /releases/latest, so no installed copy can
-      # update to it, and the mirror and Discord hear nothing, until try-windows and try-linux
-      # have installed this very build and clicked a mod through it. publish then shows it to
-      # everybody at once.
-      - name: Open the release with its notes
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-          REPO: ${{ github.repository }}
-          EXTRA: ${{ needs.gate.outputs.beta == 'true' && '--prerelease' || '' }}
-        run: |
-          awk -v v="${TAG#v}" '
-            $0 ~ "^## " v "([^-0-9A-Za-z.]|$)" { on = 1; next }
-            on && /^## / { exit }
-            on { print }
-          ' CHANGELOG.md | sed -e '/./,$!d' > notes.md
-          if [ ! -s notes.md ]; then
-            echo "::warning::CHANGELOG.md has no section for $TAG - the release page will be empty"
-            printf '' > notes.md
-          fi
-          # SignPath asks for the term on every page people download from; the Discord post drops
-          # it again (SIGNING_POLICY in tools/release-state.js)
-          { echo; echo '[Code signing policy](https://dota2modmanager.com/code-signing/)'; } >> notes.md
-          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
-            echo "release already exists, leaving it alone"
-          else
-            gh release create "$TAG" --repo "$REPO" --title "${TAG#v}" --notes-file notes.md --draft $EXTRA
-          fi
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
 
       # gpui/app/build.rs builds both files in, so they have to be there before cargo runs
       - name: Give the build the download counter's token
@@ -174,84 +141,47 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: node gpui/tools/package-win.mjs --exe gpui/target/release/mm-gpui.exe --version "$TAG" --out dist
 
-      - name: Upload them to the draft
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-          REPO: ${{ github.repository }}
-        run: |
-          gh release upload "$TAG" dist/Dota-2-Mod-Manager-Setup.exe dist/Dota-2-Mod-Manager-Portable.exe \
-            dist/latest.yml dist/portable.yml --repo "$REPO" --clobber
+      # already compressed, and a rerun of `draft` may need them for a few days
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-windows
+          path: |
+            dist/Dota-2-Mod-Manager-Setup.exe
+            dist/Dota-2-Mod-Manager-Portable.exe
+            dist/latest.yml
+            dist/portable.yml
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 5
 
-      # The Rust copies (4.0 to 4.15) update through tauri-plugin-updater, and install only a file
-      # the project's Tauri key signed (tools/tauri-release.mjs). Signed here, the installer is
-      # what they install as their next version, and the installer then takes their place
-      # (gpui/installer/windows/installer.nsi). The signature is checked against the key they hold before it goes up:
-      # one made with any other key would be refused by every one of them.
-      - name: Sign the installer for the Rust copies' updater
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-          REPO: ${{ github.repository }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
-        run: |
-          set -euo pipefail
-          npx --yes @tauri-apps/cli@2.13.0 signer sign dist/Dota-2-Mod-Manager-Setup.exe
-          node tools/tauri-release.mjs verify dist/Dota-2-Mod-Manager-Setup.exe
-          gh release upload "$TAG" dist/Dota-2-Mod-Manager-Setup.exe.sig --repo "$REPO" --clobber
-
-      # A second release on the same tag is what broke 2.2.0, and nothing showed it until somebody
-      # read the API by hand. Checked here on the draft; whether it became the latest is checked
-      # in publish, once there is something public to check.
-      - name: Check the draft is one release and carries the Windows files
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-          REPO: ${{ github.repository }}
-        run: |
-          release=$(gh api "repos/$REPO/releases" --jq "[.[] | select(.tag_name == \"$TAG\")]")
-          count=$(echo "$release" | jq 'length')
-          if [ "$count" != "1" ]; then
-            echo "::error::$count releases carry the tag $TAG - GitHub will answer /releases/latest with the wrong one"
-            exit 1
-          fi
-          if [ "$(echo "$release" | jq '.[0].draft')" != "true" ]; then
-            echo "::error::the release for $TAG is already public, before any job has tried the build"
-            exit 1
-          fi
-          for want in latest.yml portable.yml Dota-2-Mod-Manager-Setup.exe Dota-2-Mod-Manager-Setup.exe.sig Dota-2-Mod-Manager-Portable.exe; do
-            echo "$release" | jq -r '.[0].assets[].name' | grep -qx "$want" \
-              || { echo "::error::$want is missing from the draft"; exit 1; }
-          done
-          echo "one release, still a draft, carrying the installer and the manifests"
-
-  # Linux ships from the same tag, and after the Windows job rather than beside it: two builds
-  # creating a release for the same tag is exactly what left 2.2.0 with its update file on a second
-  # page. By the time this runs the release exists and there is only something to upload into.
   linux:
-    needs: build
+    name: Build for Linux
     if: startsWith(github.ref, 'refs/tags/')
     # the oldest image: a program linked against its glibc starts on Mint 21 and everything newer
     runs-on: ubuntu-22.04
-    timeout-minutes: 150
-    permissions:
-      contents: write
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # The program takes its version from package.json (gpui/app/src/place.rs), the packages and the
+      # feeds from the tag. Were the two different, an installed copy would be offered the version it
+      # already has, for ever. The gate looks at it too; here it stops the build before it starts.
+      - name: The tag is the version the program will say it is
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          have=$(node -p "require('./package.json').version")
+          [ "$TAG" = "v$have" ] || { echo "::error::the tag is $TAG and package.json says $have"; exit 1; }
+
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
 
-      # apt drops a silent mirror after 30 s and tries another, and the step gives up at ten minutes
       - name: Libraries to link, and rpmbuild
         timeout-minutes: 10
         run: |
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y libxkbcommon-x11-dev libxkbcommon-dev libwayland-dev \
+          bash tools/apt-missing.sh libxkbcommon-x11-dev libxkbcommon-dev libwayland-dev \
             libx11-xcb-dev libfontconfig-dev rpm
 
       - name: The AppImage tools
@@ -293,58 +223,27 @@ jobs:
           node gpui/tools/package-linux.mjs --exe gpui/target/release/mm-gpui --version "$TAG" --out dist \
             --appimagetool "$RUNNER_TEMP/appimagetool" --runtime "$RUNNER_TEMP/runtime"
 
-      - name: Upload them to the draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-          REPO: ${{ github.repository }}
-        run: |
-          gh release upload "$TAG" dist/Dota-2-Mod-Manager.AppImage dist/Dota-2-Mod-Manager-amd64.deb \
-            dist/Dota-2-Mod-Manager-x86_64.rpm dist/latest-linux.yml --repo "$REPO" --clobber
+      # already compressed, and a rerun of `draft` may need them for a few days
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-linux
+          path: |
+            dist/Dota-2-Mod-Manager.AppImage
+            dist/Dota-2-Mod-Manager-amd64.deb
+            dist/Dota-2-Mod-Manager-x86_64.rpm
+            dist/latest-linux.yml
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 5
 
-      # The same signature the Windows job makes, for each file a Rust copy on Linux installs:
-      # the AppImage over its AppImage, the package over its package (tools/tauri-release.mjs).
-      - name: Sign the Linux files for the Rust copies' updater
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-          REPO: ${{ github.repository }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
-        run: |
-          set -euo pipefail
-          files="dist/Dota-2-Mod-Manager.AppImage dist/Dota-2-Mod-Manager-amd64.deb dist/Dota-2-Mod-Manager-x86_64.rpm"
-          for f in $files; do npx --yes @tauri-apps/cli@2.13.0 signer sign "$f"; done
-          node tools/tauri-release.mjs verify $files
-          gh release upload "$TAG" $(for f in $files; do echo "$f.sig"; done) --repo "$REPO" --clobber
-
-      # The same look the Windows job takes at itself. latest-linux.yml is what an installed
-      # AppImage reads to find out there is a newer one. The tag endpoint does not return a
-      # draft, so the release is found in the list.
-      - name: Check the Linux assets are on the draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-          REPO: ${{ github.repository }}
-        run: |
-          names=$(gh api "repos/$REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .assets[].name")
-          for want in Dota-2-Mod-Manager.AppImage Dota-2-Mod-Manager-amd64.deb Dota-2-Mod-Manager-x86_64.rpm latest-linux.yml \
-              Dota-2-Mod-Manager.AppImage.sig Dota-2-Mod-Manager-amd64.deb.sig Dota-2-Mod-Manager-x86_64.rpm.sig; do
-            echo "$names" | grep -qx "$want" \
-              || { echo "::error::$want is missing from the draft"; exit 1; }
-          done
-          echo "the AppImage, the packages, their signatures and the update file are on the draft"
-
-  # A .dmg for Apple Silicon and one for Intel, from the same tag, into the draft the Windows job
-  # made, each built and tried on a runner of its own kind. macos.yml builds the same two every
+  # A .dmg for Apple Silicon and one for Intel, from the same tag, each built and tried on a runner of its own kind. macos.yml builds the same two every
   # night on main and clicks through them. It is ad-hoc signed and not
   # notarized, so it publishes no feed: a Mac copy asks GitHub for the newest version and sends its
   # person to the release page, as the Rust build's did, and there is no latest-mac.yml. The
-  # clicks run on the app inside the image before it goes up, so a dmg that cannot install a mod
-  # never reaches the draft, and checksums then fingerprints it with the rest.
+  # clicks run on the app inside the image here, so a dmg that cannot install a mod never reaches the
+  # draft, and checksums then fingerprints it with the rest.
   macos:
-    name: Build, try and upload the ${{ matrix.arch }} .dmg
-    needs: build
+    name: Build and try the ${{ matrix.arch }} .dmg
     if: startsWith(github.ref, 'refs/tags/')
     strategy:
       matrix:
@@ -352,17 +251,28 @@ jobs:
           - { arch: arm64, runner: macos-15, file: arm64 }
           - { arch: x64, runner: macos-15-intel, file: x86_64 }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 180
-    permissions:
-      contents: write
+    timeout-minutes: 90
     env:
       ARCH: ${{ matrix.arch }}
       FILE_ARCH: ${{ matrix.file }}
-      MACOSX_DEPLOYMENT_TARGET: '11.0'
+      # the oldest macOS MoltenVK runs on
+      MACOSX_DEPLOYMENT_TARGET: '12.0'
       MOLTENVK: v1.4.2
       MOLTENVK_SHA256: f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # The program takes its version from package.json (gpui/app/src/place.rs), the packages and the
+      # feeds from the tag. Were the two different, an installed copy would be offered the version it
+      # already has, for ever. The gate looks at it too; here it stops the build before it starts.
+      - name: The tag is the version the program will say it is
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          have=$(node -p "require('./package.json').version")
+          [ "$TAG" = "v$have" ] || { echo "::error::the tag is $TAG and package.json says $have"; exit 1; }
+
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
@@ -433,17 +343,154 @@ jobs:
           path: e2e-output/
           if-no-files-found: warn
 
-      - name: Upload the .dmg to the draft
+      # already compressed, and a rerun of `draft` may need them for a few days
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-macos-${{ matrix.arch }}
+          path: |
+            dist/Dota-2-Mod-Manager-macOS-${{ matrix.arch }}.dmg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 5
+
+  # The one job that signs, and the one that makes a release. It waits for the gate and for every build,
+  # so a commit that did not pass its checks, or a system whose build failed, leaves no draft and no
+  # signature of the project's key behind.
+  draft:
+    name: Sign the builds and open the draft
+    needs: [gate, windows, linux, macos]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      # what the three builds made, and the ones of it a Rust copy (4.0 to 4.15) installs
+      FILES: >-
+        Dota-2-Mod-Manager-Setup.exe Dota-2-Mod-Manager-Portable.exe latest.yml portable.yml
+        Dota-2-Mod-Manager.AppImage Dota-2-Mod-Manager-amd64.deb Dota-2-Mod-Manager-x86_64.rpm latest-linux.yml
+        Dota-2-Mod-Manager-macOS-arm64.dmg Dota-2-Mod-Manager-macOS-x64.dmg
+      SIGNED: >-
+        Dota-2-Mod-Manager-Setup.exe
+        Dota-2-Mod-Manager.AppImage Dota-2-Mod-Manager-amd64.deb Dota-2-Mod-Manager-x86_64.rpm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+
+      # this run's own, and nobody else's: no run-id and no token are given
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+
+      - name: The builds brought every file
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          ls -l
+          for f in $FILES; do
+            [ -s "$f" ] || { echo "::error::no build brought $f"; exit 1; }
+          done
+
+      # The Rust copies (4.0 to 4.15) update through tauri-plugin-updater, and install only a file
+      # the project's Tauri key signed (tools/tauri-release.mjs). Signed here, the installer is
+      # what they install as their next version, and the installer then takes their place
+      # (gpui/installer/windows/installer.nsi); on Linux it is the AppImage over their AppImage and the
+      # package over their package. The signatures are checked against the key they hold before anything
+      # goes up: one made with any other key would be refused by every one of them.
+      - name: Sign the files the Rust copies' updater installs
+        working-directory: dist
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: |
+          set -euo pipefail
+          for f in $SIGNED; do npx --yes @tauri-apps/cli@2.13.0 signer sign "$f"; done
+          node ../tools/tauri-release.mjs verify $SIGNED
+
+      # Make the release before anything is uploaded into it.
+      #
+      # On 2.2.0 two were created in the same second: the installer and latest.yml landed on one,
+      # the blockmap on the other. GitHub then answered /releases/latest with the release holding
+      # only the blockmap, so every installed copy looked for latest.yml, did not find it, and
+      # stopped updating. So one job makes it, once, and puts every build on it. It
+      # also puts the notes on the page at creation, which the edit afterwards could not do while
+      # two releases shared a tag.
+      #
+      # It opens as a draft. A draft is invisible to /releases/latest, so no installed copy can
+      # update to it, and the mirror and Discord hear nothing, until try-windows and try-linux
+      # have installed this very build and clicked a mod through it. publish then shows it to
+      # everybody at once.
+      - name: Open the release with its notes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+          EXTRA: ${{ needs.gate.outputs.beta == 'true' && '--prerelease' || '' }}
+        run: |
+          set -euo pipefail
+          awk -v v="${TAG#v}" '
+            $0 ~ "^## " v "([^-0-9A-Za-z.]|$)" { on = 1; next }
+            on && /^## / { exit }
+            on { print }
+          ' CHANGELOG.md | sed -e '/./,$!d' > notes.md
+          if [ ! -s notes.md ]; then
+            echo "::warning::CHANGELOG.md has no section for $TAG - the release page will be empty"
+            printf '' > notes.md
+          fi
+          # SignPath asks for the term on every page people download from; the Discord post drops
+          # it again (SIGNING_POLICY in tools/release-state.js)
+          { echo; echo '[Code signing policy](https://dota2modmanager.com/code-signing/)'; } >> notes.md
+          # one is there already when this job is run again; a public one is never added to
+          have=$(gh api "repos/$REPO/releases" --jq "[.[] | select(.tag_name == \"$TAG\") | .draft] | unique | join(\" \")")
+          if [ "$have" = true ]; then
+            echo "the draft already exists, leaving it alone"
+          elif [ -n "$have" ]; then
+            echo "::error::the release for $TAG is already public, before any job has tried the build"
+            exit 1
+          else
+            gh release create "$TAG" --repo "$REPO" --title "${TAG#v}" --notes-file notes.md --draft $EXTRA
+          fi
+
+      - name: Put every file and signature on it
+        working-directory: dist
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          dmg="Dota-2-Mod-Manager-macOS-$ARCH.dmg"
-          gh release upload "$TAG" "dist/$dmg" --repo "$REPO" --clobber
-          names=$(gh api "repos/$REPO/releases" --jq ".[] | select(.tag_name == \"$TAG\") | .assets[].name")
-          echo "$names" | grep -qx "$dmg" || { echo "::error::$dmg is missing from the draft"; exit 1; }
+          gh release upload "$TAG" $FILES $(printf '%s.sig ' $SIGNED) --repo "$REPO" --clobber
+
+      # A second release on the same tag is what broke 2.2.0, and nothing showed it until somebody
+      # read the API by hand. Checked here on the draft; whether it became the latest is checked
+      # in publish, once there is something public to check.
+      - name: Check the draft is one release and carries every build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          release=$(gh api "repos/$REPO/releases" --jq "[.[] | select(.tag_name == \"$TAG\")]")
+          count=$(echo "$release" | jq 'length')
+          if [ "$count" != "1" ]; then
+            echo "::error::$count releases carry the tag $TAG - GitHub will answer /releases/latest with the wrong one"
+            exit 1
+          fi
+          if [ "$(echo "$release" | jq '.[0].draft')" != "true" ]; then
+            echo "::error::the release for $TAG is already public, before any job has tried the build"
+            exit 1
+          fi
+          echo "$release" | jq -r '.[0].assets[].name' > names.txt
+          for want in $FILES $(printf '%s.sig ' $SIGNED); do
+            grep -qxF "$want" names.txt || { echo "::error::$want is missing from the draft"; exit 1; }
+          done
+          echo "one release, still a draft, carrying the builds, their signatures and the manifests"
 
   # Every file on the draft, fingerprinted and signed for, before anything tries it.
   #
@@ -455,7 +502,7 @@ jobs:
   # against SHA256SUMS, so the bytes that get installed and clicked are the bytes signed for.
   checksums:
     name: Fingerprint and attest the draft
-    needs: [build, linux, macos]
+    needs: draft
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -499,7 +546,7 @@ jobs:
           cp release/latest-linux.yml release/beta-linux.yml
 
       # What the Rust copies read to find this version: each platform's signature, from the .sig
-      # files the two builds left on the draft, in one feed per channel (tools/tauri-release.mjs).
+      # files `draft` put there, in one feed per channel (tools/tauri-release.mjs).
       # The notes are this version's section of the changelog, as on the release page.
       - name: Write the Rust copies' feeds
         env:
@@ -552,14 +599,14 @@ jobs:
 
   # Install the build that is about to go out, and use it.
   #
-  # The Window workflow proves the source tree works. These two prove the bytes on the draft do:
+  # The checks of a pull request prove the source tree works. These two prove the bytes on the draft do:
   # the file a person downloads, installed or unpacked the way they would, then the same clicks
   # gpui/tools/e2e.mjs makes on every pull request (install a mod, switch it off and on, remove it) in
   # the sandbox game tree. 2.6.5 and 2.6.6 would have stopped here, and so would a file left out
   # of the package, which a run from source can never notice.
   try-windows:
     name: Install a mod with the installer on the draft
-    needs: [build, checksums]
+    needs: checksums
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: windows-latest
     timeout-minutes: 45
@@ -621,7 +668,7 @@ jobs:
 
   try-linux:
     name: Install a mod with the AppImage on the draft
-    needs: [linux, checksums]
+    needs: checksums
     if: startsWith(github.ref, 'refs/tags/')
     # not the image it was built on: the software Vulkan of 22.04 (Mesa 23.2) shows any of GPUI's
     # windows black, and this also starts the build on another system
@@ -636,12 +683,10 @@ jobs:
           node-version: 24
 
       - name: A screen, a window manager and a software Vulkan
-        # A mirror that stops answering held this step for two hours on 2026-10-01. apt drops a
-        # silent connection after 30 s and tries another, and the step gives up at ten minutes.
+        # a mirror that stopped answering held this step for two hours on 2026-10-01
         timeout-minutes: 10
         run: |
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y xvfb openbox mesa-vulkan-drivers libvulkan1
+          bash tools/apt-missing.sh xvfb openbox mesa-vulkan-drivers libvulkan1
       # A runner has no FUSE to mount an AppImage with, so it is unpacked. AppRun is the program
       # the AppImage would have started.
       - name: Download and unpack the AppImage from the draft
@@ -690,7 +735,7 @@ jobs:
   # folder back as it was. Last, the uninstaller the new version installed removes it.
   try-update:
     name: Update the last release with the installer on the draft
-    needs: [build, checksums]
+    needs: checksums
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: windows-latest
     timeout-minutes: 45
@@ -815,7 +860,7 @@ jobs:
   # A failure above leaves the draft where only the maintainer can see it. RELEASING.md says what
   # to do with it, and what to do when a release that did go out turns out to be broken.
   publish:
-    needs: [gate, build, linux, checksums, try-windows, try-linux, try-update]
+    needs: [gate, draft, checksums, try-windows, try-linux, try-update]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -1006,7 +1051,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
-      # The build job now opens the release with its notes already on it, so this reads the
+      # The draft job opens the release with its notes already on it, so this reads the
       # same section again for the Discord post and only touches the page if it somehow came
       # out empty. `gh release edit` sends the tag with the change and GitHub refuses that
       # with "Release.tag_name already exists" whenever a second release shares the tag, so

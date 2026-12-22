@@ -15,10 +15,11 @@ The tag starts `.github/workflows/release.yml`:
 
 | Job | What it does | Who can see it |
 |---|---|---|
-| `gate` | Refuses a tagged commit that is not on main, then waits until it has passed every check in `.github/required-checks.json` (up to three hours: a commit that changed the program builds it for its checks first), and fails if one failed. Then `tools/release-preflight.mjs` checks what the jobs after `publish` will need: `package.json` carries the tag's version, the tag is not published already, both changelogs have the section, the Discord webhook answers, the mirror's bucket takes the keys, and `virustotal.yml` and `release-watch.yml` are switched on | nobody |
-| `build` | Stops if the tag is not `package.json`'s version, since that is the version the program says it is. Opens the release as a draft with its changelog section, writes the two tokens `gpui/app/build.rs` builds in, builds the program with cargo and packs it with `gpui/tools/package-win.mjs` into the installer, the portable exe, `latest.yml` and `portable.yml`, uploads them, signs the installer with the Tauri key for the Rust copies' updater (`tools/tauri-release.mjs`), and checks the draft is the only release on the tag | the maintainer |
-| `linux` | Builds the program on Ubuntu 22.04, whose glibc is the oldest it has to start on, packs it with `gpui/tools/package-linux.mjs` into the AppImage, the `.deb`, the `.rpm` and `latest-linux.yml`, puts them on the same draft, and signs the three with the Tauri key | the maintainer |
-| `macos` | Builds the Apple Silicon and the Intel `.dmg` (ad-hoc signed, not notarized), each on a runner of its kind with MoltenVK inside (`gpui/tools/package-mac.mjs`), checks its version, architecture and signature, runs `gpui/tools/e2e.mjs` against the app inside it, and uploads it to the draft. It publishes no feed: a Mac copy reads GitHub's newest release and offers the release page | the maintainer |
+| `gate` | Refuses a tagged commit that is not on main, then waits until it has passed every check in `.github/required-checks.json` (up to an hour), and fails if one failed. Then `tools/release-preflight.mjs` checks what the jobs after `publish` will need: `package.json` carries the tag's version, the tag is not published already, both changelogs have the section, the Discord webhook answers, the mirror's bucket takes the keys, and `virustotal.yml` and `release-watch.yml` are switched on | nobody |
+| `windows` | Beside `gate`, like the next two. Stops if the tag is not `package.json`'s version, since that is the version the program says it is. Writes the two tokens `gpui/app/build.rs` builds in, builds the program with cargo and packs it with `gpui/tools/package-win.mjs` into the installer, the portable exe, `latest.yml` and `portable.yml`. Its token only reads: the files are left as an artifact of the run | anybody signed in to GitHub, as a file of the run |
+| `linux` | The same on Ubuntu 22.04, whose glibc is the oldest the program has to start on, packed with `gpui/tools/package-linux.mjs` into the AppImage, the `.deb`, the `.rpm` and `latest-linux.yml` | the same |
+| `macos` | The same for the Apple Silicon and the Intel `.dmg` (ad-hoc signed, not notarized), each on a runner of its kind with MoltenVK inside (`gpui/tools/package-mac.mjs`). Checks its version, architecture and signature, and runs `gpui/tools/e2e.mjs` against the app inside it. There is no feed: a Mac copy reads GitHub's newest release and offers the release page | the same |
+| `draft` | Waits for `gate` and for all the builds, so a commit that did not pass has no draft and no signature. Checks every file came, signs the installer, the AppImage and both packages with the Tauri key for the Rust copies' updater and checks the signatures (`tools/tauri-release.mjs`), opens the release as a draft with its changelog section, uploads everything, and checks the draft is the only release on the tag | the maintainer |
 | `checksums` | Downloads every file on the draft, copies `latest.yml` and `latest-linux.yml` to `beta.yml` and `beta-linux.yml` for the beta channel, writes `latest.json` and `beta.json` from the signatures for the Rust copies, writes `SHA256SUMS` and an SBOM of the crates in the program (`gpui/tools/sbom.mjs`), attests the build provenance of every file and the SBOM through Sigstore, and puts all of it on the draft | the maintainer |
 | `try-windows` | Downloads the installer from the draft, checks it against `SHA256SUMS`, installs it, and runs `gpui/tools/e2e.mjs` against the installed app | the maintainer |
 | `try-linux` | Downloads the AppImage from the draft, checks it against `SHA256SUMS`, unpacks it, and runs `gpui/tools/e2e.mjs` against it on a software Vulkan | the maintainer |
@@ -28,10 +29,10 @@ The tag starts `.github/workflows/release.yml`:
 | `mirror-update` | Brings the update mirror to what GitHub serves, the release and a newer beta together, and reads back each file's version and size | everybody |
 | `notify` | Posts the changelog section to Discord, whatever `mirror-update` did, and notes in the release that it was announced | everybody |
 
-The program is `gpui/app`, built with cargo from the tagged commit in each of the three jobs. It takes
-about an hour a system, and nothing of it comes from a cache: pull requests write there, and
-`test/workflows.test.js` fails a change that lets this workflow read one. So a release takes about three
-hours from the tag, `build` first and then `linux` and `macos` beside each other. The file names are the
+The program is `gpui/app`, built with cargo from the tagged commit in each of the three build jobs, about
+ten minutes on Windows and on Linux and longer on the Intel Mac. The builds and the gate run at the same
+time. Nothing of a release comes from a cache: pull requests write there, and
+`test/workflows.test.js` fails a change that lets this workflow read one. The file names are the
 ones electron-builder gave them, because the installed 3.x and 5.x copies ask for them.
 
 The Tauri build (4.0 to 4.15) is still installed on many machines, and it updates through

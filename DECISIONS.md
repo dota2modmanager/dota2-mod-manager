@@ -715,10 +715,15 @@ single VPK, in one category; the update rehearsal is not required, so a red one 
 by itself, and the radar reports it the next morning. The simulator runs only at night since
 2026-11-05 (see *The simulator runs at night* below).
 
-The program takes about an hour to build, so the checks keep it in the cache under the hash of
+The program takes minutes to build on every system, so the checks keep it in the cache under the hash of
 everything that goes into it, and a pull request that changes none of it checks the one built on `main`.
 What that costs: a file built in and not in the hash would have an old program checked, which
 `test/program-inputs.test.js` reads the code to rule out. A release takes nothing from the cache.
+
+The checks also build without the whole-program pass (`lto`) a release gets, which was most of the time
+(2026-12-22: 11.3 minutes of building on Windows and 8.6 on Linux, with three for the crates it is made
+from). So what they try is the same code compiled another way, and a fault only that pass makes shows in
+the release's own `try-windows`, `try-linux` and `try-update`, before anybody gets it.
 
 *Check:* `.github/workflows/gpui.yml` and the `e2e-linux` and `e2e-windows` artifacts it uploads;
 `test/program-inputs.test.js`; `.github/workflows/sim.yml`.

@@ -1,6 +1,6 @@
 /* What goes into the program, against the list its cached build is kept under.
  *
- * Building mm-gpui takes about an hour, so gpui.yml and macos.yml keep it in the cache under the hash
+ * Building mm-gpui takes minutes on every system, so gpui.yml and macos.yml keep it in the cache under the hash
  * of every file that goes into it, and test.yml keeps the word that the Rust tests passed the same way.
  * A file built in and missing from that list would have a pull request that changes it check main's old
  * program, all green. Nobody would remember to add one, so the code is read here: whatever it includes,
@@ -19,10 +19,10 @@ const tracked = new Set(files);
 
 /** Every hashFiles key of the program or of its tests, by where it stands. */
 const keys = ['gpui.yml', 'macos.yml', 'test.yml'].flatMap((file) => [...read(`.github/workflows/${file}`)
-  .matchAll(/^\s+key: (\S+?)-(?:\$\{\{ matrix\.arch \}\}-1-)?\$\{\{ hashFiles\(([^)]*)\) \}\}$/gm)]
+  .matchAll(/^\s+key: (\S+?)-(?:\$\{\{ matrix\.arch \}\}-\d+-)?\$\{\{ hashFiles\(([^)]*)\) \}\}$/gm)]
   .map((m) => ({ where: `${file} ${m[1]}`, name: m[1], patterns: [...m[2].matchAll(/'([^']+)'/g)].map((p) => p[1]) })));
 const programKeys = keys.filter((k) => k.name.startsWith('mm-gpui-'));
-const testKeys = keys.filter((k) => k.name.startsWith('rust-tests-'));
+const testKeys = keys.filter((k) => k.name.startsWith('rust-'));
 
 const covers = (pattern, file) => (pattern.endsWith('/**') ? file.startsWith(pattern.slice(0, -2)) : file === pattern);
 const uncovered = (patterns, wanted) => wanted.filter(({ file }) => !patterns.some((p) => covers(p, file))).map(({ file, by }) => `${file} (${by})`);
@@ -113,7 +113,7 @@ test('every pattern of the key still stands for something', () => {
 });
 
 test('everything the Rust tests open is in the key their answer is kept under', () => {
-  assert.deepEqual(testKeys.map((k) => k.name), ['rust-tests-windows-1', 'rust-tests-linux-1']);
+  assert.deepEqual(testKeys.map((k) => k.name), ['rust-tests-windows-2', 'rust-tests-macos-12', 'rust-tests-linux-2', 'rust-clippy-linux-2']);
   assert.ok(all.some((t) => t.tests && t.file.startsWith('config/')), 'the test did not see the tests of config/');
   for (const { where, patterns } of testKeys) {
     assert.deepEqual([...new Set(uncovered(patterns, all))], [], `${where}: a change to these would not be tested`);
