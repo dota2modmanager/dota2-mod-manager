@@ -293,7 +293,8 @@ impl Shell {
                     .h(px(32.))
                     .px(px(12.))
                     .flex()
-                    .flex_shrink(1.)
+                    // out of room, the tabs come first: the search gives its width up before they do
+                    .flex_shrink(if focused { 1. } else { 1000. })
                     .items_center()
                     .gap(px(7.))
                     .rounded_full()
@@ -368,7 +369,7 @@ impl Shell {
             .sum::<f32>()
             + 8.;
         if self.studio_new {
-            tabs += 12.;
+            tabs += 13.;
         }
         if !self.installed.is_empty() {
             tabs += 6. + w(&self.installed.len().to_string(), FONT, 10.5, FontWeight::BOLD) + 12.;
