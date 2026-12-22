@@ -18,13 +18,12 @@ crc32fast = "1"
 hex = "0.4"
 mm-core = { path = "crates/mm-core" }
 
-# What a release is built with. A whole-program pass (`lto = true` with one codegen unit) was most of the
-# build: 11.3 minutes on GitHub's Windows runner and 8.6 on Linux, of which the crates it is made from
-# take three. The thin one works over the same crates in parallel. The checks of a pull request leave it
-# out altogether, by CARGO_PROFILE_RELEASE_LTO in their workflows.
+# What a release is built with: one whole-program pass over everything, for the fastest program. The pass
+# is slow (11.3 minutes on GitHub's Windows runner and 8.6 on Linux), so the checks of a pull request
+# leave it out, by CARGO_PROFILE_RELEASE_LTO in their workflows.
 [profile.release]
-codegen-units = 16
-lto = "thin"
+codegen-units = 1
+lto = true
 opt-level = 3
 strip = true
 
