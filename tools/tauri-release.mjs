@@ -9,8 +9,8 @@
  * build's own files, signed the same way, are what those copies install as their next version:
  * the Setup.exe on Windows (any NSIS exe will do; it is started with /P /UPDATE, which this
  * installer ignores), the AppImage over the AppImage, and the .deb and .rpm over the packages of
- * the same name (package.json build.deb/rpm packageName). From then on electron-updater and
- * latest.yml take over, as before 4.0.
+ * the same name (PACKAGE in gpui/tools/package-linux.mjs). From then on latest.yml takes over, as
+ * before 4.0.
  *
  * Usage:
  *   node tools/tauri-release.mjs verify <file>...                    each <file>.sig checked against PUBKEY

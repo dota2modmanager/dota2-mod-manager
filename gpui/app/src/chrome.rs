@@ -10,6 +10,7 @@ use gpui::{
 use serde_json::json;
 
 use crate::motion;
+use crate::hands::{Mark, Named};
 use crate::icons::icon;
 use crate::theme::*;
 use crate::pages::widgets::{btn, Btn, Size};
@@ -113,6 +114,7 @@ impl Shell {
         let tab = |id: &'static str, label: String, page: Page, extra: Option<AnyElement>, this: &Self, cx: &mut Context<Self>| {
             tab_look(this.page == page)
                 .id(id)
+                .named(|| Mark::new(id).on(this.page == page))
                 .child(label)
                 .children(extra)
                 .on_click(cx.listener(move |this, _, _, cx| this.go(page, cx)))
@@ -721,6 +723,7 @@ impl Shell {
                     let shown = motion::ease_out(motion::part(t.since, motion::FADE));
                     div()
                         .id(("toast", id))
+                        .named(|| Mark::new("toast").text(t.text.to_string()).over())
                         .opacity(shown)
                         .left(px(40. * (1. - shown)))
                         .max_w(px(380.))

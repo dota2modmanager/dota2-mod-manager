@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use gpui::{canvas, div, prelude::*, px, AnyElement, Bounds, Context, Pixels, Window};
 
 use crate::data::{self, ModCard};
+use crate::hands::{Mark, Named};
 use crate::theme::*;
 use crate::Shell;
 
@@ -159,6 +160,7 @@ impl Shell {
         Some(
             div()
                 .id("modal-overlay")
+                .named(|| Mark::new("mod-window").text(card.name.to_string()).over())
                 .absolute()
                 .size_full()
                 // the dark around the window takes the pointer: a click there closes it and does
@@ -210,6 +212,7 @@ impl Shell {
                         .child(
                             div()
                                 .id("modal-close")
+                                .named(|| Mark::new("mod-close"))
                                 .absolute()
                                 .top_3()
                                 .right_3()

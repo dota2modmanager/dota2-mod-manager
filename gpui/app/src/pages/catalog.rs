@@ -17,6 +17,7 @@ use super::studio_arcana::set_static;
 use super::widgets::{btn, fchip, seg_button, seg_group, sep, toolbar, view_title, Btn, Choice, Size};
 use super::RAIL_W;
 use crate::data::{format_count, CatalogData, ModCard};
+use crate::hands::{Mark, Named};
 use crate::i18n::plural;
 use crate::icons::{icon, icon_filled};
 use crate::motion::{CardIn, Enters};
@@ -1807,6 +1808,7 @@ pub(super) struct HeroTile {
 fn hero_tile_frame(t: &HeroTile, ratio: f32, radius: f32, choosing: bool) -> gpui::Stateful<gpui::Div> {
     div()
         .id(SharedString::from(format!("hero-{}", t.hero)))
+        .named(|| Mark::new(format!("hero:{}", t.hero)))
         .relative()
         .w_full()
         .aspect_ratio(ratio)

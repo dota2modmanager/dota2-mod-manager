@@ -81,11 +81,15 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: gpui/target/release/mm-ci
-          key: mm-ci-${{ runner.os }}-${{ hashFiles('gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml') }}
+          key: mm-ci-2-${{ runner.os }}-${{ hashFiles('gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml') }}
       - name: Build mm-ci
         if: steps.mm-ci.outputs.cache-hit != 'true'
         # in the folder, so rustup takes its rust-toolchain.toml
         working-directory: gpui
+        # the same as test.yml, whose build this usually finds in the cache
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
         run: cargo build --release --locked -p mm-ci
 
       # The pinned toolchain, so the one feature that needs a 50 MB download from somebody

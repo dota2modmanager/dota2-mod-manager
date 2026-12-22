@@ -13,6 +13,8 @@ mod crash_hunt;
 mod data;
 mod dialog;
 mod game_pictures;
+mod hands;
+mod hands_steps;
 pub mod i18n;
 mod icon_names;
 mod icons;
@@ -909,6 +911,7 @@ impl Shell {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        hands::frame();
         pages::forget_cards();
         self.section_shown(cx);
         self.motion_for_frame(window);
@@ -1169,6 +1172,7 @@ fn main() {
         return;
     }
     mm_core::write_jail::install(&mm_core::write_jail::from_argv(&argv));
+    hands::take_up();
     place::settle();
     let user_data = data::real_user_data();
     if let Err(e) = mm_core::write_jail::refuse_outside("user data", &user_data) {
@@ -1180,7 +1184,7 @@ fn main() {
     if !place::dev() {
         mm_core::crash_log::install(user_data.clone(), place::version());
     }
-    startup_failure::install(tray::started_hidden() || command_line::asked(&argv).is_some());
+    startup_failure::install(tray::started_hidden() || command_line::asked(&argv).is_some() || hands::on());
     if let Some(code) = command_line::run(&argv) {
         std::process::exit(code);
     }
@@ -1250,6 +1254,8 @@ fn main() {
                 window_min_size: Some(size(px(900.), px(560.))),
                 app_id: Some(LINUX_APP_ID.into()),
                 show: !hidden,
+                // the end-to-end run needs no keyboard, and somebody may be typing
+                focus: !hands::on(),
                 ..Default::default()
             },
             |window, cx| {
@@ -1262,6 +1268,7 @@ fn main() {
                 shell.update(cx, |shell, cx| shell.creator.init(cx));
                 shell.update(cx, |shell, cx| shell.creator_follow_blur(window, cx));
                 tray::attach(&shell, window, cx);
+                hands::start(shell.read(cx).backend.clone(), window, cx);
                 shell
             },
         );
@@ -1270,7 +1277,7 @@ fn main() {
             Err(e) => startup_failure::fail(&format!("{e:#}")),
         })
         .detach();
-        if !hidden {
+        if !hidden && !hands::on() {
             cx.activate(true);
         }
     });
