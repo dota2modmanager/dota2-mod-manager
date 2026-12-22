@@ -102,6 +102,10 @@ impl Shell for GpuiShell {
                 self.event(method, args);
                 Ok(Value::Null)
             }
+            // match mode's heads-up; what the window's thread has to do comes to it as an event
+            "app.notify" => crate::match_note::show(args, |args| self.event(method, args)),
+            "app.notifyUpdate" => crate::match_note::update(args, |args| self.event(method, args)),
+            "app.notifyHide" => crate::match_note::hide(|args| self.event(method, args)),
             // shown is in front already
             "win.focus" | "win.flash" => Ok(Value::Null),
             "win.isMaximized" => Ok(json!(false)),

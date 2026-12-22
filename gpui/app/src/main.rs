@@ -24,6 +24,7 @@ mod item_looks;
 mod items_data;
 mod links;
 mod match_dialog;
+mod match_note;
 mod match_pill;
 mod match_state;
 mod motion;
@@ -525,6 +526,11 @@ impl Shell {
     }
 
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
+        #[cfg(not(windows))]
+        if event.channel.starts_with("app.notify") {
+            match_note::on_event(&event.channel, event.args, cx);
+            return;
+        }
         let first = event.args.into_iter().next().unwrap_or(Value::Null);
         // the encode of the own background and music: a part of one window, not the bottom bar
         if event.channel == "progress" && first["type"] == "media" {

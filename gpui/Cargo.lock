@@ -3335,6 +3335,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "unicode-segmentation",
+ "windows 0.62.2",
 ]
 
 [[package]]

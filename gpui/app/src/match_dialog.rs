@@ -379,6 +379,7 @@ impl Shell {
             )
             .child(self.match_plan(cx))
             .child(self.match_plan_stock(cx))
+            .child(self.match_notify(cx))
             .children(match_pill::launch_flag(&self.match_now).map(|f| self.match_flag(f, cx)))
             .into_any_element()
     }
@@ -496,6 +497,34 @@ impl Shell {
         self.match_fold("stock", L!("Остальные в стандартной косметике, включая моих одетых"), aside, None, body, cx)
     }
 
+    /// The heads-up over the game once the hero is picked (match_note.rs). Off until the player turns it on.
+    fn match_notify(&mut self, cx: &mut Context<Self>) -> Div {
+        let on = self.match_now.on;
+        let wanted = self.match_now.said["notify"] == true;
+        let aside = div()
+            .id("matchNotify")
+            .py_1()
+            .child(toggle(wanted))
+            .when(!on, |d| d.opacity(0.5))
+            .when(on, |d| {
+                d.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
+                    if !wanted {
+                        this.match_ui.unfolded.insert("notify");
+                    }
+                    this.match_run("match:setNotify", json!(!wanted), cx);
+                }))
+            })
+            .into_any_element();
+        let mut body = vec![note(L!("Говорит, когда выбран твой герой, чтобы перезапустить и играть, не следя за приложением."))];
+        // on Windows it is a reminder, which shows over any game and through Do not disturb
+        if !cfg!(windows) {
+            body.push(note(L!("Чтобы уведомление показалось:")));
+            body.push(marked("warning", warning(), L!("Запускай Dota в окне без рамки или в оконном режиме, не на весь экран."), muted()));
+            body.push(marked("warning", warning(), L!("Держи режим «Не беспокоить» выключенным."), muted()));
+        }
+        self.match_fold("notify", L!("Уведомлять, когда выбран герой"), aside, None, body, cx)
+    }
+
     /// The launch option Dota needs: one click copies it and opens Steam's page for it.
     fn match_flag(&mut self, flag: Flag, cx: &mut Context<Self>) -> Div {
         let off = flag == Flag::Off;
@@ -527,7 +556,9 @@ impl Shell {
     /// What the window itself tells: its coming back to the front, and Escape, which closes what is on
     /// top. A text field that has the key keeps it.
     pub fn follow_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        crate::match_note::in_front(window.is_window_active());
         cx.observe_window_activation(window, |this, window, cx| {
+            crate::match_note::in_front(window.is_window_active());
             // the player may have edited the launch options in Steam
             if window.is_window_active() && this.match_now.on {
                 this.refresh_match(true, cx);
