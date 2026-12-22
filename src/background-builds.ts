@@ -19,12 +19,20 @@ export function createBackgroundBuilds(steps: () => Generator<BuildYield, Refres
   let generation = 0;
   let chain: Promise<void> = Promise.resolve();
   const waiting: { gen: number; resolve: (r: Refreshed) => void }[] = [];
+  const watchers: (() => void)[] = [];
+  let wasBusy = false;
+  function tellBusy() {
+    if (wasBusy === waiting.length > 0) return;
+    wasBusy = !wasBusy;
+    for (const fn of watchers) fn();
+  }
   function settle(gen: number, result: Refreshed) {
     for (let i = waiting.length - 1; i >= 0; i--) {
       if (waiting[i].gen > gen) continue;
       waiting[i].resolve(result);
       waiting.splice(i, 1);
     }
+    tellBusy();
   }
   return {
     /** A build that ran in place, all at once: its result answers everybody waiting on an older one. */
@@ -37,6 +45,7 @@ export function createBackgroundBuilds(steps: () => Generator<BuildYield, Refres
     inBackground(): Promise<Refreshed> {
       const gen = ++generation;
       const answer = new Promise<Refreshed>((resolve) => waiting.push({ gen, resolve }));
+      tellBusy();
       chain = chain.then(async () => {
         if (gen !== generation) return; // a newer request is behind this one
         const run = steps();
@@ -81,6 +90,9 @@ export function createBackgroundBuilds(steps: () => Generator<BuildYield, Refres
 
     /** Whether a build is running or asked for and has not answered: quitting waits (src/quit-after-build.ts). */
     busy: () => waiting.length > 0,
+
+    /** `fn` is called each time `busy` changes: a window that greys a button for a build follows this. */
+    onBusy(fn: () => void): void { watchers.push(fn); },
 
     /** Resolves once no build is running or asked for: the Play button waits on it. */
     async settled(): Promise<void> {

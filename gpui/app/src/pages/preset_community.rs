@@ -24,8 +24,9 @@ use crate::{L, Shell};
 
 /// CommunitySection.tsx PAGE: cards drawn at first, the rest a press away.
 pub const PAGE: usize = 24;
-/// views/presets/community.ts FRESH_MS: the service's own edge cache, a minute.
-const FRESH_MS: u128 = 60_000;
+/// How often the open page looks for a newer list. The core asks the service only when the list it
+/// keeps is old (mm-core presets/community_presets.rs), so most looks cost nothing.
+const FRESH_MS: u128 = 5 * 60_000;
 /// presets.ts STRIP.
 const STRIP: usize = 12;
 
@@ -227,49 +228,61 @@ impl Shell {
         self.preset_ui.community.list.as_ref().is_some_and(|l| l["canPublish"].as_bool() != Some(false))
     }
 
-    /// views/presets/community.ts loadCommunity: the cached list at once, then a fresh one at most
-    /// once a minute or when asked. A failed refresh keeps what was cached and says why.
-    pub fn load_community(&mut self, force: bool, cx: &mut Context<Self>) {
+    /// views/presets/community.ts loadCommunity: the cached list at once, then a newer one when it
+    /// is old or `pressed` for. A failed refresh keeps what was cached and says why.
+    pub fn load_community(&mut self, pressed: bool, cx: &mut Context<Self>) {
         let have = self.preset_ui.community.list.is_some();
         let loading = self.preset_ui.community.loading;
         if !have {
-            if loading || (self.preset_ui.community.init_attempted && !force) {
+            if loading || (self.preset_ui.community.init_attempted && !pressed) {
                 return;
             }
             self.preset_ui.community.init_attempted = true;
             self.preset_ui.community.loading = true;
             cx.notify();
-            self.call("community:list", vec![json!(false)], cx, |this, r, cx| {
+            self.call("community:list", vec![json!(false)], cx, move |this, r, cx| {
                 this.preset_ui.community.loading = false;
                 if let Ok(v) = r {
                     this.set_community_list(v);
-                    this.preset_ui.community.fetched_at = Some(Instant::now());
-                    this.load_community(true, cx);
+                    this.load_community(pressed, cx);
                 }
             });
             return;
         }
         let enabled = self.community_enabled();
         let stale = self.preset_ui.community.fetched_at.is_none_or(|t| t.elapsed().as_millis() > FRESH_MS);
-        if !enabled || loading || (!force && !stale) {
+        if !enabled || loading || (!pressed && !stale) {
             return;
         }
-        self.fetch_community_fresh(cx);
+        self.fetch_community(pressed, cx);
     }
 
-    fn fetch_community_fresh(&mut self, cx: &mut Context<Self>) {
+    fn fetch_community(&mut self, pressed: bool, cx: &mut Context<Self>) {
         self.preset_ui.community.loading = true;
         self.preset_ui.community.fetched_at = Some(Instant::now());
         cx.notify();
-        self.call("community:list", vec![json!(true)], cx, |this, r, _cx| {
-            this.preset_ui.community.loading = false;
-            match r {
-                Ok(v) => {
-                    this.preset_ui.community.error = v["error"].as_str().map(str::to_string);
-                    this.set_community_list(v);
+        self.call_raw("community:list", vec![json!(true), json!(pressed)], cx, |this, r, _cx| this.community_answered(r));
+    }
+
+    /// The list, or the last one kept with why there is no newer.
+    fn community_answered(&mut self, r: Result<Value, String>) {
+        self.preset_ui.community.loading = false;
+        match r {
+            Ok(v) => {
+                self.preset_ui.community.error = v["error"].as_str().map(str::to_string);
+                if v["presets"].is_array() {
+                    self.set_community_list(v);
                 }
-                // the backend turns an { error } answer into Err: keep the cached presets, say why
-                Err(e) => this.preset_ui.community.error = Some(e),
+            }
+            Err(e) => self.preset_ui.community.error = Some(e),
+        }
+    }
+
+    /// The kept list as the core has it now; the service is not asked.
+    fn reread_community(&mut self, cx: &mut Context<Self>) {
+        self.call("community:list", vec![json!(false)], cx, |this, r, _| {
+            if let Ok(v) = r {
+                this.set_community_list(v);
             }
         });
     }
@@ -277,7 +290,7 @@ impl Shell {
     /// views/presets/community.ts mm:account listener: refresh community state after sign-in or out.
     pub fn refresh_community_account(&mut self, cx: &mut Context<Self>) {
         if self.community_enabled() {
-            self.fetch_community_fresh(cx);
+            self.fetch_community(false, cx);
         }
     }
 
@@ -288,23 +301,16 @@ impl Shell {
             then(self, true, cx);
             return;
         }
-        self.toast(L!("Открыл Discord в браузере — подтверди вход там"), ToastKind::Ok, cx);
         self.call("account:signIn", vec![], cx, move |this, r, cx| match r {
             Ok(v) => {
                 this.toast(L!("Привет, {0}", v["account"]["username"].as_str().unwrap_or("")), ToastKind::Ok, cx);
+                this.profile_account_arrived(&v["account"]);
                 this.load_settings(cx);
                 this.preset_ui.community.loading = true;
                 this.preset_ui.community.fetched_at = Some(Instant::now());
                 cx.notify();
-                this.call("community:list", vec![json!(true)], cx, move |this, r, cx| {
-                    this.preset_ui.community.loading = false;
-                    match r {
-                        Ok(v) => {
-                            this.preset_ui.community.error = v["error"].as_str().map(str::to_string);
-                            this.set_community_list(v);
-                        }
-                        Err(e) => this.preset_ui.community.error = Some(e),
-                    }
+                this.call_raw("community:list", vec![json!(true)], cx, move |this, r, cx| {
+                    this.community_answered(r);
                     let ok = this.community_signed_in();
                     then(this, ok, cx);
                 });
@@ -413,13 +419,10 @@ impl Shell {
                 }
                 Err(e) => this.toast(e, ToastKind::Error, cx),
             }
-            // community:list(false) recomputes `taken` locally without waiting for FRESH_MS
-            this.call("community:list", vec![json!(false)], cx, |this, r, _| {
-                if let Ok(v) = r {
-                    this.set_community_list(v);
-                }
-            });
+            // recomputes `taken` locally without waiting for FRESH_MS
+            this.reread_community(cx);
             this.load_library(cx);
+            this.refresh_shuffle(cx);
         });
     }
 
@@ -461,7 +464,8 @@ impl Shell {
                     L!("Опубликовано в «Пресетах сообщества»")
                 };
                 this.toast(text, ToastKind::Ok, cx);
-                this.fetch_community_fresh(cx);
+                // the core has put it on the list already
+                this.reread_community(cx);
                 this.load_presets(cx);
             }
             Err(e) => this.toast(e, ToastKind::Error, cx),
@@ -936,7 +940,7 @@ impl Shell {
                     .as_ref()
                     .and_then(|l| l["presets"].as_array())
                     .and_then(|a| a.get(raw_ix))
-                    .map(|p| this.community_inside_entries(p))
+                    .map(|p| (this.community_inside_entries(p), Value::Null))
                     .unwrap_or_default()
             },
             avail_w,

@@ -21,7 +21,7 @@ import { createPlanner } from './match-plan.ts';
 import { createHeadsUp } from './match-notify.ts';
 import { createListener } from './match-listen.ts';
 import { createRestarter } from './match-restart.ts';
-import { TIMINGS, endedHeroes, newWatch, type MatchDeps, type Step, type Timings, type Watch } from './match-watch.ts';
+import { TIMINGS, endedHeroes, inMatch, newWatch, type MatchDeps, type Step, type Timings, type Watch } from './match-watch.ts';
 
 /** What the pill and the dialog draw from (renderer/api/app.ts MatchState). */
 export type MatchState = Record<string, unknown>;
@@ -64,6 +64,7 @@ export function createMatchMode(deps: MatchDeps) {
   /** A post at all means Dota read the file: a restart is no longer owed. True when it says something new. */
   const take = (r: gsi.Report) => {
     w.restart = false;
+    w.inMatch = inMatch(r);
     const changed = !w.last || !gsi.sameMatch(w.last, r);
     w.last = r;
     return changed;
@@ -155,6 +156,7 @@ export function createMatchMode(deps: MatchDeps) {
     settings.set('matchBuilding', false);
     planner.forget();
     w.error = null;
+    w.inMatch = false;
     disarmRevert();
     closed();
   }
@@ -191,6 +193,7 @@ export function createMatchMode(deps: MatchDeps) {
    *  the player's looks. */
   function onRunning(open: boolean) {
     if (open) {
+      deps.shuffle?.opened();
       w.dotaSince = now();
       w.ownClose = false;
       disarmRevert();
@@ -207,12 +210,14 @@ export function createMatchMode(deps: MatchDeps) {
     w.ownClose = false;
     w.owed = false;
     const told = closed();
+    // asked before the returns below, so that Restart & play's close ends what was seen open too
+    const rolled = deps.shuffle?.closed(!own && !step, on() && w.inMatch) ?? false;
     if (step === 'force') { finishLate(told); return; }
     // Restart & play's own close: the sequence builds and starts the game itself
     if (own || step) return;
     disarmRevert();
     headsUp.forget();
-    let build = owed;
+    let build = owed || rolled;
     const heroes = appliedHeroes();
     if (heroes.length) {
       diag(`match mode: Dota closed, ${heroes.join(', ')}'s looks come off`);

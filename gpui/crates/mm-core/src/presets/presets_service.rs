@@ -36,14 +36,23 @@ pub fn packable_record(rec: Option<&Value>) -> bool {
 }
 
 /// Whether what is on is exactly this preset: its installed mods and no other, and for a preset
-/// that kept its looks, those and no other.
-pub fn preset_is_on(lib: &Library, preset: &Value) -> Result<bool, String> {
+/// that kept its looks, those and no other. With the settings, the shuffle lists are asked about too,
+/// and which look a shuffling category or hero happens to show is not (shuffle_preset.rs).
+pub fn preset_is_on(lib: &Library, preset: &Value, settings: Option<&Settings>) -> Result<bool, String> {
     let wanted: HashSet<String> = lib.preset_mod_ids(Some(preset))?.iter().map(string).collect();
     let on = |r: &Value| r.get("enabled") != Some(&Value::Bool(false));
     if lib.list().iter().any(|r| Library::in_preset(Some(r)) && on(r) != wanted.contains(&string(&r["id"]))) {
         return Ok(false);
     }
     let Some(picks) = preset.get("picks").and_then(Value::as_array) else { return Ok(true) };
+    if settings.is_some_and(|s| !crate::shuffle_preset::lists_are_as(s, lib, preset)) {
+        return Ok(false);
+    }
+    let rotating = settings.map(|s| crate::shuffle_preset::rotating(s, preset)).unwrap_or_default();
+    let still = |p: &&Value| {
+        let slot = p.get("slot").and_then(Value::as_str).unwrap_or("");
+        rotating.is_empty() || !rotating.contains(&crate::shuffle_state::group_of_slot(slot))
+    };
     let key = |p: &Value| {
         let effect = p.get("effectId").filter(|e| truthy(e)).map(string).unwrap_or_default();
         let target = p.get("targetItemId").filter(|e| truthy(e)).map(string).unwrap_or_default();
@@ -53,8 +62,8 @@ pub fn preset_is_on(lib: &Library, preset: &Value) -> Result<bool, String> {
             p.get("itemId").map_or("undefined".into(), string)
         )
     };
-    let live: HashSet<String> = lib.picks_on().iter().map(key).collect();
-    let named: HashSet<String> = picks.iter().map(key).collect();
+    let live: HashSet<String> = lib.picks_on().iter().filter(still).map(key).collect();
+    let named: HashSet<String> = picks.iter().filter(still).map(key).collect();
     Ok(live.len() == named.len() && live.iter().all(|k| named.contains(k)))
 }
 
@@ -160,6 +169,9 @@ pub fn import_preset_link(lib: &mut Library, text: &Value) -> Value {
 pub struct Applied {
     pub errors: Vec<String>,
     pub schema_touched: bool,
+    /// its looks were put on, so its shuffle lists are to follow once they are built
+    /// (shuffle_preset.rs apply_lists): a build that is cancelled takes the looks back
+    pub looks: bool,
 }
 
 /// Exactly the preset's mods on and every other off, and the same for its looks: each on in its
@@ -197,6 +209,7 @@ pub fn apply_preset(
         }
     }
     if let (true, Some(list)) = (picks, preset.get("picks").and_then(Value::as_array)) {
+        out.looks = true;
         let pair = |p: &Value| {
             format!(
                 "{}|{}",
@@ -235,7 +248,7 @@ pub fn apply_preset(
 pub fn preset_state(lib: &Library, settings: Option<&Settings>, preset: &Value) -> Result<Value, String> {
     let last = settings.and_then(|s| s.get("lastPreset")).is_some_and(|l| Some(l) == preset.get("id"));
     let whole = lib.preset_members(Some(preset))?.iter().all(|m| m.rec.is_some());
-    if (whole || last) && preset_is_on(lib, preset)? {
+    if (whole || last) && preset_is_on(lib, preset, settings)? {
         return Ok(json!("active"));
     }
     Ok(if last { json!("changed") } else { Value::Null })

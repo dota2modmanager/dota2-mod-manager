@@ -3,20 +3,35 @@
  * first four items, the way a set's picture shows what it is made of. */
 import { plural } from '../../ui/format.ts';
 import { cosmeticName } from '../../ui/cosmetic-name.ts';
+import { heroGroupOf } from '../shuffle/rules.ts';
+import { ShuffleAll } from '../shuffle/ShuffleAll.tsx';
+import { ShuffleSwitch } from '../shuffle/ShuffleSwitch.tsx';
+import { ShuffleToggle } from '../shuffle/ShuffleToggle.tsx';
 import type { HeroModalActions, HeroPane } from './model.ts';
 import { CosThumb } from './parts.tsx';
 
-type Looks = Extract<HeroPane, { kind: 'looks' }>['looks'];
+type Pane = Extract<HeroPane, { kind: 'looks' }>;
 
-export function LooksPane({ looks, canSave, busy, actions }: { looks: Looks; canSave: boolean; busy: boolean; actions: HeroModalActions }) {
+export function LooksPane({ pane, busy, actions }: { pane: Pane; busy: boolean; actions: HeroModalActions }) {
+  const { looks, canSave } = pane;
+  const group = heroGroupOf(pane.hero);
   return (
     <div className="ward-slot">
       <div className="ward-pane-head">
         <h3 className="ward-pane-title">{L`Мои образы`}</h3>
-        <button className="btn btn-sm" id="lookSave" disabled={!canSave || busy} onClick={actions.saveLook}
-          title={canSave ? L`Запомнить то, что надето сейчас` : L`Сначала надень что-нибудь`}>
-          <span className="ms">bookmark_add</span>{L`Сохранить надетое`}
-        </button>
+        <span className="look-head-actions">
+          <button className="btn btn-sm" id="lookSave" disabled={!canSave || busy} onClick={actions.saveLook}
+            title={canSave ? L`Запомнить то, что надето сейчас` : L`Сначала надень что-нибудь`}>
+            <span className="ms">bookmark_add</span>{L`Сохранить надетое`}
+          </button>
+          {looks.length > 0 && (
+            <>
+              <ShuffleAll group={group} id="lookShuffleAll" ids={looks.map((l) => l.id)} />
+              <ShuffleSwitch group={group} id="lookShuffleSwitch"
+                hint={L`После каждого закрытия Dota на герое будет другой образ из списка`} />
+            </>
+          )}
+        </span>
       </div>
       <div className="ward-scroll">
         {looks.length ? (
@@ -35,6 +50,7 @@ export function LooksPane({ looks, canSave, busy, actions }: { looks: Looks; can
                         ? <span className="ward-on held" title={L`Приостановлено матч-режимом`}><span className="ms" aria-hidden="true">pause_circle</span>{L`На паузе`}</span>
                         : <span className="ward-on"><span className="ms">check</span>{L`Надет`}</span>
                       : <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => actions.wearLook(l.id)}>{L`Надеть`}</button>}
+                    <ShuffleToggle group={group} id={l.id} className="btn btn-sm btn-ghost btn-icon look-shuffle" />
                     <button className="btn btn-sm btn-ghost btn-icon" title={L`Переименовать`} aria-label={L`Переименовать`} onClick={() => actions.renameLook(l.id)}>
                       <span className="ms">edit</span>
                     </button>

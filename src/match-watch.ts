@@ -67,6 +67,8 @@ export interface MatchDeps {
   /** whether Steam starts Dota with -gamestateintegration, or null when Steam could not be read */
   launchFlag: () => boolean | null;
   notifier: Notifier;
+  /** told of Dota opening and closing; `closed` answers whether a look changed and wants a build (src/shuffle.ts) */
+  shuffle?: { opened(): void; closed(normal: boolean, midMatch: boolean): boolean };
   now?: () => number;
   timings?: Partial<Timings>;
   /** the ports to try, the one used last first (match-gsi.ts ports); a test asks for [0] */
@@ -96,6 +98,8 @@ export interface Watch {
   restart: boolean;
   /** the last report, while Dota is open */
   last: Report | null;
+  /** the last report was of a match still being played; kept over a close, since a crash ends no match */
+  inMatch: boolean;
   step: Step | null;
   /** a build that waits for Dota to close: the pak is open in the game until then */
   owed: boolean;
@@ -113,7 +117,7 @@ export interface Watch {
 
 /** Nothing heard, nothing under way. */
 export const newWatch = (): Watch => ({
-  listener: null, opening: false, error: null, restart: false, last: null, step: null, owed: false, ownClose: false,
+  listener: null, opening: false, error: null, restart: false, last: null, inMatch: false, step: null, owed: false, ownClose: false,
   dotaSince: null, closeUntil: null, revertAt: null, revertGen: 0, flag: null, retryAt: null,
   headsUp: { told: null, up: null, hero: '', ending: false, count: 0 },
 });
@@ -145,6 +149,12 @@ export function restartHeroes(settings: Pick<Settings, 'get' | 'set'>, reported:
   settings.set('matchPlanned', keepPlan);
   if (heroes.length) settings.set('matchPlanEnded', null);
   return heroes;
+}
+
+/** Whether a report is of a match the player is still in: one Dota gave a real id, and not over yet. The
+ *  menu has no phase, and a game of the player's own such as Hero Demo has no id, or a zero one. */
+export function inMatch(r: Report): boolean {
+  return !!r.phase && !r.phase.endsWith('POST_GAME') && !!r.matchId && r.matchId !== '0';
 }
 
 /** The phases a hero is picked and changed in. */

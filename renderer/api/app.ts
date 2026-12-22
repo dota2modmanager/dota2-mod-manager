@@ -503,7 +503,7 @@ export interface AppApi {
     /** the hunt's step now; null once it is over (owner_bisect.rs) */
     onBisect: (cb: (state: BisectState | null) => void) => void;
   };
-  match: MatchApi;
+  match: MatchApi; shuffle: import('./shuffle.ts').ShuffleApi;
   account: { signIn: () => Promise<Reply<{ account: NonNullable<StoredSettings['account']> }>>; signOut: () => Promise<Reply> };
   /** likes on mods and follows of authors, kept by the catalog's account service (crates/mm-core/src/catalog/social.rs) */
   social: {

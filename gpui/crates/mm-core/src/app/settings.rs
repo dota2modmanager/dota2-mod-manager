@@ -38,6 +38,7 @@ pub fn defaults() -> Map<String, Value> {
         "schemaPatch": false,
         "cosmetics": {},
         "itemLooks": [],
+        "shuffle": {},
         "schemaStamp": null,
         "lastPreset": null,
         "everyoneWearsMine": false,

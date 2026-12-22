@@ -500,7 +500,6 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             "catalog:terrainAges",
             "catalog:patchImpact",
             "catalog:downloadCounts",
-            "social:state",
             "profile:stats",
             "authors:list",
             "authors:mine",
@@ -528,6 +527,7 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             "patch:repairSeen",
             "schema:refresh",
             "schema:cancel",
+            "shuffle:state",
             "cosmetics:slots",
             "cosmetics:pedestals",
             "tools:state",
@@ -605,6 +605,8 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             ("profile:submissions", vec![str_(crate::submissions::MAX_AUTHOR, 1)]),
             ("support:choose", vec![one_of(&[Some("later"), Some("done")])]),
             ("catalog:load", vec![optional(bool_())]),
+            // whether a person pressed refresh
+            ("social:state", vec![optional(bool_())]),
             (
                 "social:mark",
                 vec![one_of(&[Some("like"), Some("follow")]), str_(crate::social::MAX_MOD_KEY, 1), bool_()],
@@ -645,6 +647,9 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             // up to 5 hero ids (or one), or nothing/[] to clear the plan (owner_match_plan.rs)
             ("match:plan", vec![optional(either(vec![str_(64, 1), list(str_(64, 1), 5)]))]),
             ("match:state", vec![optional(bool_())]),
+            ("shuffle:roll", vec![optional(str_(200, 1))]),
+            ("shuffle:member", vec![str_(200, 1), either(vec![str_(200, 1), list(str_(200, 1), 20000)]), bool_()]),
+            ("shuffle:setSwitch", vec![str_(200, 1), bool_(), optional(list(str_(200, 1), 20000))]),
             ("mods:setEnabled", vec![ID(), bool_()]),
             ("mods:setEnabledMany", vec![IDS(), bool_()]),
             ("mods:remove", vec![ID()]),
@@ -688,7 +693,8 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
                 ],
             ),
             ("presets:importFile", vec![PATH()]),
-            ("community:list", vec![optional(bool_())]),
+            // ask for what is old; a person pressed refresh
+            ("community:list", vec![optional(bool_()), optional(bool_())]),
             ("community:publish", vec![ID(), optional(str_(500, 0))]),
             ("community:unpublish", vec![ID()]),
             ("community:vote", vec![ID(), num(-1.0, 1.0)]),

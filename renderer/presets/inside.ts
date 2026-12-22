@@ -51,5 +51,42 @@ export function sortInside<T>(entries: InsideEntry<T>[], lookGroup: (slot: strin
   };
 }
 
+/** A shuffle list a preset saved, as its badge says it: how many looks are in it, and whether it was shuffling. */
+export interface InsideShuffle { n: number; on: boolean }
+
+/**
+ * Sorted contents with the preset's shuffle lists on them (src/shuffle-preset.ts saves them): a
+ * category's on its group, a hero's on that hero. A list saved with nothing on gets a group or a
+ * hero of its own at the end, or it would not show at all.
+ * @param saved  the lists, by `slot:<slot>` and `hero:item:<hero>:`
+ * @param looks  the ids of the saved looks there are now: a hero's list counts only those
+ */
+export function withShuffles<T>(s: Sorted<T>, saved: Record<string, { ids: string[]; on: boolean }> | undefined, lookGroup: (slot: string) => string, looks: Set<string>) {
+  const groups = new Map<string, InsideShuffle>();
+  const heroes = new Map<string, InsideShuffle>();
+  for (const [key, list] of Object.entries(saved || {})) {
+    if (!Array.isArray(list?.ids)) continue;
+    const slot = /^slot:([a-z0-9_]+)$/.exec(key);
+    const hero = /^hero:item:([a-z0-9_]+):$/.exec(key);
+    const n = hero ? list.ids.filter((id) => looks.has(id)).length : list.ids.length;
+    if (!n) continue;
+    const shuffle = { n, on: list.on === true && n > 1 };
+    if (slot) groups.set(lookGroup(slot[1]), shuffle);
+    else if (hero) heroes.set(hero[1], shuffle);
+  }
+  const grouped = new Set(s.groups.map((g) => g.id));
+  const dressed = new Set(s.heroes.map((h) => h.hero));
+  return {
+    groups: [
+      ...s.groups.map((g) => ({ ...g, shuffle: groups.get(g.id) })),
+      ...[...groups].filter(([id]) => !grouped.has(id)).map(([id, shuffle]) => ({ id, entries: [] as T[], shuffle })),
+    ],
+    heroes: [
+      ...s.heroes.map((h) => ({ ...h, shuffle: heroes.get(h.hero) })),
+      ...[...heroes].filter(([hero]) => !dressed.has(hero)).map(([hero, shuffle]) => ({ hero, entries: [] as { slot: string; data: T }[], shuffle })),
+    ],
+  };
+}
+
 /** A hero's token as a name, until the game's own name for it arrives: earth_spirit → Earth Spirit. */
 export const tokenName = (hero: string) => hero.split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');

@@ -28,6 +28,7 @@ import type { Catalog } from './catalog.ts';
 import type { Settings } from './settings.ts';
 import { createPresetPlan } from './preset-plan.ts';
 import { touchesSchema } from './preset-install.ts';
+import { applyShuffle, rotates, shuffleIsAs } from './shuffle-preset.ts';
 import type { LibFile, LibRecord, PackMember, Preset, PresetEntry, PresetPick } from './types.ts';
 
 /** What of the installer presets ask: what a record is, where its files are, and packing. */
@@ -56,15 +57,18 @@ export { touchesSchema } from './preset-install.ts';
  * Whether what is on is exactly this preset, so the Presets screen can say which one you are in:
  * its installed mods and no other, and for a preset that kept its looks, those and no other. A
  * member not installed cannot be on, and is not asked about; a preset saved before it kept looks
- * says nothing about them, and they are not asked about either.
+ * says nothing about them, and they are not asked about either. With the settings, the shuffle lists
+ * are asked about too, and which look a shuffling category happens to show is not.
  */
-export function presetIsOn(library: Library, preset: Preset): boolean {
+export function presetIsOn(library: Library, preset: Preset, settings?: Pick<Settings, 'get' | 'set'>): boolean {
   const wanted = new Set(library.presetModIds(preset));
   if (library.list().some((r) => Library.inPreset(r) && (r.enabled !== false) !== wanted.has(r.id))) return false;
   if (!Array.isArray(preset.picks)) return true;
+  if (settings && !shuffleIsAs(settings, library, preset)) return false;
   const key = (p: PresetPick) => `${p.slot}|${p.itemId}|${p.effectId || ''}|${p.targetItemId || ''}`;
-  const on = new Set(library.picksOn().map(key));
-  const named = new Set(preset.picks.map(key));
+  const still = (p: PresetPick) => !(settings && rotates(preset, p.slot));
+  const on = new Set(library.picksOn().filter(still).map(key));
+  const named = new Set(preset.picks.filter(still).map(key));
   return on.size === named.size && [...on].every((k) => named.has(k));
 }
 
@@ -82,7 +86,7 @@ export function presetsService({ catalog, installer, library, schemaService, dep
   catalog: Pick<Catalog, 'load'>; installer: PresetInstaller; library: Library;
   settings?: Pick<Settings, 'get' | 'set'>;
   schemaService: {
-    refreshInBackground(): Promise<unknown>;
+    refreshInBackground(): Promise<{ cancelled?: boolean } | void>;
     pickCosmetic(slot: string, itemId: string, name: string, effectId: string, opts: { write: boolean; targetItemId?: string }): unknown;
   };
   deployAndApply: (pack: LibRecord) => unknown;
@@ -185,7 +189,8 @@ export function presetsService({ catalog, installer, library, schemaService, dep
         }
       }
     }
-    if (picks && Array.isArray(preset.picks)) {
+    const withLooks = picks && Array.isArray(preset.picks);
+    if (withLooks && preset.picks) {
       // A preset of 20 left the looks of a build of 100 on in every slot it did not name, so going
       // from one to the other was adding to it (J0nathan550, 2026-10-29): the preset is the state
       const named = new Set(preset.picks.map((p) => `${p.slot}|${p.itemId}`));
@@ -203,7 +208,9 @@ export function presetsService({ catalog, installer, library, schemaService, dep
         }
       }
     }
-    if (schemaTouched) await schemaService.refreshInBackground();
+    const built = schemaTouched ? await schemaService.refreshInBackground() : null;
+    // the lists after the build, which does not read them: a cancelled one has put the looks back
+    if (settings && withLooks && !built?.cancelled) applyShuffle(settings, library, preset);
     settings?.set('lastPreset', preset.id);
     return errors;
   }
@@ -216,7 +223,7 @@ export function presetsService({ catalog, installer, library, schemaService, dep
   function presetState(preset: Preset): 'active' | 'changed' | null {
     const last = settings?.get('lastPreset') === preset.id;
     const whole = library.presetMembers(preset).every((m) => m.rec);
-    if ((whole || last) && presetIsOn(library, preset)) return 'active';
+    if ((whole || last) && presetIsOn(library, preset, settings)) return 'active';
     return last ? 'changed' : null;
   }
 

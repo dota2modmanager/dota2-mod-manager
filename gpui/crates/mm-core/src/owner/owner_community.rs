@@ -45,22 +45,19 @@ fn service(o: &Owner) -> Result<(String, std::sync::Arc<crate::social::Social>),
     }
 }
 
-fn parts(
-    o: &Owner,
-) -> (std::sync::Arc<crate::community_presets::CommunityPresets>, std::sync::Arc<crate::net_fetch::Net>) {
-    let c = o.core();
-    (c.community.clone(), c.net.clone())
+fn presets_of(o: &Owner) -> std::sync::Arc<crate::community_presets::CommunityPresets> {
+    o.core().community.clone()
 }
 
 fn answer(o: &Owner, channel: &str, args: &[Value]) -> Result<Value, String> {
     if channel == "community:list" {
-        return Ok(list(o, truthy(&arg(args, 0))));
+        return Ok(list(o, truthy(&arg(args, 0)), truthy(&arg(args, 1))));
     }
     if channel == "community:take" {
         return Ok(take(o, &string(&arg(args, 0))));
     }
     let (api, social) = service(o)?;
-    let (com, _) = parts(o);
+    let com = presets_of(o);
     let id = string(&arg(args, 0));
     match channel {
         "community:publish" => {
@@ -80,7 +77,14 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Result<Value, String> {
             let Some(published) = published.map(str::to_string) else {
                 return Err(t("Сервис каталога не ответил", &[]));
             };
-            com.published(&published);
+            // the service's next list will carry it; until then this one does
+            let author = o.core().settings.get("account").and_then(|a| a.get("username")).map(string);
+            let now = (social.now() / 1000.0).floor();
+            com.published(json!({
+                "id": published, "name": body["name"], "about": body["about"], "code": body["code"],
+                "author": author.unwrap_or_default(), "created": now, "updated": now, "likes": 0, "dislikes": 0,
+            }));
+            crate::community_presets::owned(&social, &api, &published, true);
             // the preset remembers where it went, so its card and the share window can say so
             let mut c = o.core();
             if let Some(p) = c.library.get_preset(&arg(args, 0)).cloned() {
@@ -96,6 +100,7 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Result<Value, String> {
             }
             social.request(&api, "DELETE", &format!("api/presets/{id}"), None).map_err(said)?;
             com.forget(&id);
+            crate::community_presets::owned(&social, &api, &id, false);
             let mut c = o.core();
             let mine: Vec<Value> = c
                 .library
@@ -128,7 +133,7 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Result<Value, String> {
                 |k: &str| r.get(k).and_then(Value::as_f64).filter(|n| n.is_finite() && *n >= 0.0).unwrap_or(0.0) as u64;
             let vote = r.get("vote").and_then(Value::as_i64).filter(|v| (-1..=1).contains(v)).unwrap_or(value);
             com.counted(&id, n("likes"), n("dislikes"));
-            com.voted(&id, vote);
+            crate::community_presets::voted(&social, &api, &id, vote);
             Ok(json!({ "ok": true, "vote": vote, "likes": n("likes"), "dislikes": n("dislikes") }))
         }
         _ => Err(format!("no handler for {channel}")),
@@ -141,36 +146,23 @@ fn taken_from(lib: &Library, id: &str) -> Option<Value> {
 }
 
 /// The list as the window draws it: each preset with your vote, whether it is yours, and the
-/// preset it became if you took it. `refresh` asks the service for the list and for your part of it.
-fn list(o: &Owner, refresh: bool) -> Value {
+/// preset it became if you took it. Only what is kept, unless `refresh`: then what is old is asked
+/// of the service again, and with `pressed`, the refresh button, all of it.
+fn list(o: &Owner, refresh: bool, pressed: bool) -> Value {
     let (api, social) = match service(o) {
         Ok(s) => s,
         Err(_) => return json!({ "enabled": false, "signedIn": false, "presets": [] }),
     };
-    let (com, net) = parts(o);
-    let mut error = Value::Null;
-    let presets = if refresh {
-        com.refresh(&net, &api, &mut |m| o.diag(m)).unwrap_or_else(|e| {
-            error = json!(if e.starts_with("JSON") {
-                t("Список пресетов сообщества пришёл повреждённым", &[])
-            } else {
-                t("Не удалось обновить пресеты сообщества — показан последний список", &[])
-            });
-            com.list()
-        })
-    } else {
-        com.list()
-    };
-    let signed = social.signed_in();
-    if !signed {
-        com.set_mine(None);
-    } else if refresh || com.mine().is_none() {
-        match social.request(&api, "GET", "api/presets/mine", None) {
-            Ok(v) => com.set_mine(Some(crate::community_presets::normalize_mine(&v))),
-            Err(e) => o.diag(&format!("community presets, mine: {}", e.message)),
-        }
+    let com = presets_of(o);
+    let (presets, error) =
+        if refresh { com.refresh(&social, &api, pressed, &mut |m| o.diag(m)) } else { (com.list(), None) };
+    let got = crate::community_presets::mine(&social, &api, refresh && social.signed_in(), pressed);
+    if let Some(r) = got.why.filter(|r| !r.resting) {
+        o.diag(&format!("community presets, mine: {}", r.message));
     }
-    let mine = com.mine().filter(|_| social.signed_in()).unwrap_or_else(|| json!({ "presets": [], "votes": {} }));
+    // not known yet is not "may not publish": the service answers that when it is asked to
+    let known = got.value.is_some() || !social.signed_in();
+    let mine = got.value.unwrap_or_else(|| json!({ "presets": [], "votes": {} }));
     let own: Vec<&str> =
         mine["presets"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
     let c = o.core();
@@ -196,7 +188,7 @@ fn list(o: &Owner, refresh: bool) -> Value {
     json!({
         "enabled": true,
         "signedIn": social.signed_in(),
-        "canPublish": mine.get("canPublish").cloned().unwrap_or(Value::Bool(false)),
+        "canPublish": mine.get("canPublish").cloned().unwrap_or(if known { Value::Bool(false) } else { Value::Null }),
         "moderator": mine.get("moderator").cloned().unwrap_or(Value::Bool(false)),
         "presets": out,
         "error": error,
@@ -205,7 +197,7 @@ fn list(o: &Owner, refresh: bool) -> Value {
 
 /// Somebody's preset added as a received one and installed, or, taken before, put on again.
 fn take(o: &Owner, id: &str) -> Value {
-    let (com, _) = parts(o);
+    let com = presets_of(o);
     let Some(p) = com.get(id) else {
         return json!({ "error": t("Пресет уже снят с публикации", &[]) });
     };
@@ -242,10 +234,10 @@ mod tests {
 
     #[test]
     fn the_services_refusals_are_said_for_people() {
-        let r = |code: &str| Refused { status: 403, code: Some(code.into()), message: "general".into() };
+        let r = |code: &str| Refused { status: 403, code: Some(code.into()), message: "general".into(), resting: false };
         assert!(said(r("account_too_new")).contains("Discord"));
         assert_ne!(said(r("own_preset")), said(r("not_your_preset")));
         assert_eq!(said(r("something_new")), "general");
-        assert_eq!(said(Refused { status: 0, code: None, message: "offline".into() }), "offline");
+        assert_eq!(said(Refused { message: "offline".into(), ..Refused::default() }), "offline");
     }
 }
