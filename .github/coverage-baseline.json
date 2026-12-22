@@ -1824,12 +1824,6 @@
         "test/model-style-meshes.test.ts": {
           "lines": 100
         },
-        "test/modkit-warp.test.ts": {
-          "lines": 100
-        },
-        "test/modkit.test.js": {
-          "lines": 100
-        },
         "test/mods-channels.test.ts": {
           "lines": 100
         },
@@ -2304,24 +2298,6 @@
         "tools/mirror-plan.js": {
           "lines": 100
         },
-        "tools/modkit/clips.mjs": {
-          "lines": 35.6
-        },
-        "tools/modkit/commands.mjs": {
-          "lines": 39.7
-        },
-        "tools/modkit/game.mjs": {
-          "lines": 83.3
-        },
-        "tools/modkit/lib.mjs": {
-          "lines": 78.3
-        },
-        "tools/modkit/pictures.mjs": {
-          "lines": 34.8
-        },
-        "tools/modkit/sounds.mjs": {
-          "lines": 46.9
-        },
         "tools/mutate.mjs": {
           "lines": 57.3
         },
@@ -2345,9 +2321,6 @@
         },
         "tools/radar.mjs": {
           "lines": 77.4
-        },
-        "tools/recolor.mjs": {
-          "lines": 62.3
         },
         "tools/release-gate.mjs": {
           "lines": 65.2
@@ -2899,9 +2872,6 @@
         },
         "tools/radar.mjs": {
           "lines": 77
-        },
-        "tools/recolor.mjs": {
-          "lines": 54.5
         },
         "tools/release-gate.mjs": {
           "lines": 65.2
