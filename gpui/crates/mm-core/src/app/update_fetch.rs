@@ -49,6 +49,8 @@ pub struct Setup {
     /// where fetched versions are kept
     pub dir: PathBuf,
     pub way: Way,
+    /// whose feed is read
+    pub os: Os,
     /// the user's proxy, asked anew for each look
     pub proxy: Box<dyn Fn() -> Option<String> + Send + Sync>,
     pub news: Box<dyn Fn(News) + Send + Sync>,
@@ -176,6 +178,7 @@ fn owner_setup(o: &Arc<Owner>, way: Way, progress: impl Fn(u64, u64) + Send + Sy
         version: o.opts.app_version.clone(),
         dir: o.opts.user_data.join(FOLDER),
         way,
+        os: Os::here(),
         proxy: Box::new(move || {
             let o = settings.upgrade()?;
             let typed = o.core().settings.get("downloadProxy").cloned().unwrap_or_default();
@@ -284,7 +287,7 @@ impl Inner {
             from: job.from,
             channel: &job.channel,
             allow_prerelease: job.prerelease,
-            os: Os::here(),
+            os: self.setup.os,
             arch: std::env::consts::ARCH,
         };
         let found = look(&ask, &mut |url, accept| client.text(url, accept))?;
@@ -414,6 +417,8 @@ mod tests {
             version: version.into(),
             dir: dir.join(FOLDER),
             way: mine().1,
+            // a Mac fetches nothing, so there the tests fetch as Windows does
+            os: if Os::here() == Os::Linux { Os::Linux } else { Os::Windows },
             proxy: Box::new(|| None),
             news: Box::new(move |n| {
                 let _ = tx.send(n);
