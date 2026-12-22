@@ -1,10 +1,15 @@
-# The GPUI window (gpui/README.md) tested, built and started on Linux and macOS, for the people who
-# try it on a real desktop. Nothing is published: the builds are this run's artifacts.
+# The GPUI window (gpui/README.md) tested, built and started on Linux and macOS, and on Windows
+# packed into its installer, which is then run over the released versions. Nothing is published:
+# the builds are this run's artifacts.
 name: GPUI
 
 on:
   push:
-    branches: [feat/gpui-port]
+    branches: [main]
+    paths:
+      - 'gpui/**'
+      - '.github/workflows/gpui.yml'
+  pull_request:
     paths:
       - 'gpui/**'
       - '.github/workflows/gpui.yml'
@@ -23,6 +28,82 @@ defaults:
     working-directory: gpui
 
 jobs:
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      # the C runtime goes into the exe: a clean Windows has no VCRUNTIME140.dll
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      - name: Tests
+        run: cargo test --release --workspace --no-fail-fast
+      - name: Build
+        run: cargo build --release -p mm-gpui
+      - name: NSIS
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe')) { choco install nsis --no-progress -y }
+          & 'C:\Program Files (x86)\NSIS\makensis.exe' /VERSION
+      - name: Pack the installer and the portable build
+        working-directory: .
+        run: node gpui/tools/package-win.mjs --exe gpui/target/release/mm-gpui.exe --out dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mm-gpui-windows-x64
+          path: dist/
+          if-no-files-found: error
+
+  windows-installer:
+    name: Installer (${{ matrix.name }})
+    needs: windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: .
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: over the last release, mode: Previous, tag: latest }
+          # the last of the Rust builds, whose copies are still updated through their own feed
+          - { name: over 4.15.2, mode: Previous, tag: v4.15.2 }
+          - { name: from nothing, mode: Fresh, tag: '' }
+          - { name: back to the last release, mode: Back, tag: latest }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: mm-gpui-windows-x64
+          path: dist
+      - name: Download the released installer
+        if: matrix.tag != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ matrix.tag }}
+        run: |
+          set -euo pipefail
+          if [ "$TAG" = latest ]; then TAG=$(gh release view --repo "$REPO" --json tagName --jq .tagName); fi
+          echo "$TAG"
+          gh release download "$TAG" --repo "$REPO" --pattern '*[Ss]etup.exe' --output released.exe
+      - name: Install, update and remove it
+        shell: pwsh
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $with = @{ Setup = 'dist/Dota-2-Mod-Manager-Setup.exe'; Version = $version }
+          if ($env:MODE -eq 'Fresh') { $with.Fresh = $true } else { $with[$env:MODE] = 'released.exe' }
+          ./gpui/installer/windows/rehearse.ps1 @with
+
   linux:
     name: Linux
     # the oldest image: a program linked against its glibc starts on Mint 21 and everything newer
