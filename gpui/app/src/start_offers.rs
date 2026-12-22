@@ -1,8 +1,9 @@
 //! The windows the app opens by itself at start (renderer/app.ts, the end of the start): the 18+
-//! question (core/adult.ts), the word about the usage statistics (ui/telemetry.ts
-//! offerTelemetryNotice) and, from the third start, the request to support the project
-//! (ui/support.ts, crates/mm-core/src/app/support_prompt.rs). In that order, one at a time, each
-//! once the one before it is answered; asked once a start, after the catalog is in.
+//! question (core/adult.ts), what the version now running brought (ui/dialog.ts showWhatsNew), the
+//! word about the usage statistics (ui/telemetry.ts offerTelemetryNotice) and, from the third
+//! start, the request to support the project (ui/support.ts,
+//! crates/mm-core/src/app/support_prompt.rs). In that order, one at a time, each once the one
+//! before it is answered; asked once a start, after the catalog is in.
 
 use std::time::{Duration, Instant};
 
@@ -10,6 +11,7 @@ use gpui::{div, prelude::*, px, AnyElement, ClipboardItem, Context, FontWeight};
 use serde_json::{json, Value};
 
 use crate::chrome::ToastKind;
+use crate::hands::{Mark, Named};
 use crate::icons::icon;
 use crate::pages::widgets::{btn, Btn, Size};
 use crate::theme::*;
@@ -41,6 +43,14 @@ pub fn adult_unanswered(settings: &Value, adult_mods: usize) -> bool {
     !settings["showAdult"].is_boolean() && adult_mods > 0
 }
 
+/// What the version now running brought, for a copy that ran another before it: the app updates
+/// itself, so this is where a person learns of it. None on a first start and once it was shown.
+pub fn unseen_notes(answer: &Value) -> Option<(String, Vec<String>)> {
+    let points = crate::pages::full_notes(answer["notes"].as_str().unwrap_or(""));
+    let due = answer["unseen"].as_bool() == Some(true) && !points.is_empty();
+    due.then(|| (answer["version"].as_str().unwrap_or("").to_string(), points))
+}
+
 /// Whether the statistics word still needs saying: not seen, on a build that sends them.
 pub fn telemetry_unseen(settings: &Value, preview: &Value) -> bool {
     settings["telemetryNoticeSeen"].as_bool() != Some(true) && preview["official"].as_bool() == Some(true)
@@ -68,8 +78,32 @@ impl Shell {
         if adult_unanswered(&settings, adult) {
             self.show_offer(Offer::Adult(adult), cx);
         } else {
-            self.offer_telemetry(settings, cx);
+            self.offer_notes(settings, cx);
         }
+    }
+
+    fn offer_notes(&mut self, settings: Value, cx: &mut Context<Self>) {
+        let code = match crate::i18n::lang() {
+            crate::i18n::Lang::Ru => "ru",
+            crate::i18n::Lang::En => "en",
+            crate::i18n::Lang::Zh => "zh-CN",
+        };
+        self.call("app:notes", vec![json!(code)], cx, move |this, r, cx| {
+            let Ok(answer) = r else { return this.offer_telemetry(settings, false, cx) };
+            if let Some((version, points)) = unseen_notes(&answer) {
+                // seen once it is closed: quitting under it shows it again
+                this.dialog = Some(crate::pages::notes_dialog(version, points).on_closed(move |this, cx| {
+                    this.call("app:notesSeen", vec![], cx, |_, _, _| {});
+                    this.offer_telemetry(settings.clone(), true, cx);
+                }));
+                return;
+            }
+            // a version without notes stays unseen, and one already seen is only written down
+            if answer["notes"].as_str().is_some_and(|n| !n.is_empty()) {
+                this.call("app:notesSeen", vec![], cx, |_, _, _| {});
+            }
+            this.offer_telemetry(settings, false, cx);
+        });
     }
 
     fn show_offer(&mut self, o: Offer, cx: &mut Context<Self>) {
@@ -131,12 +165,13 @@ impl Shell {
         });
     }
 
-    fn offer_telemetry(&mut self, settings: Value, cx: &mut Context<Self>) {
+    /// `quiet` as for `offer_support`.
+    fn offer_telemetry(&mut self, settings: Value, quiet: bool, cx: &mut Context<Self>) {
         self.call("telemetry:preview", vec![], cx, move |this, r, cx| {
             if r.as_ref().is_ok_and(|p| telemetry_unseen(&settings, p)) {
                 this.show_offer(Offer::Telemetry { ping: None }, cx);
             } else {
-                this.offer_support(false, cx);
+                this.offer_support(quiet, cx);
             }
         });
     }
@@ -161,7 +196,7 @@ impl Shell {
         self.offer = None;
         cx.notify();
         let next = |this: &mut Shell, cx: &mut Context<Shell>| {
-            this.call("settings:get", vec![], cx, |this, r, cx| this.offer_telemetry(r.unwrap_or(Value::Null), cx));
+            this.call("settings:get", vec![], cx, |this, r, cx| this.offer_notes(r.unwrap_or(Value::Null), cx));
         };
         // closed without an answer: hidden, and asked again on the next start
         let Some(on) = on else { return next(self, cx) };
@@ -227,6 +262,7 @@ impl Shell {
         Some(
             div()
                 .id("offerOverlay")
+                .named(|| Mark::new("dialog-offer").text(id).over())
                 .absolute()
                 .inset_0()
                 .flex()
@@ -539,6 +575,14 @@ fn head(ic: &'static str, title: String, sub: String) -> gpui::Div {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_notes_are_shown_after_an_update_and_not_on_a_first_start() {
+        let answer = |unseen: bool, notes: &str| json!({ "version": "6.0.0", "notes": notes, "unseen": unseen });
+        assert_eq!(unseen_notes(&answer(true, "- a")), Some(("6.0.0".into(), vec!["a".into()])));
+        assert_eq!(unseen_notes(&answer(false, "- a")), None);
+        assert_eq!(unseen_notes(&json!({ "version": "6.0.0", "notes": null, "unseen": true })), None);
+    }
 
     #[test]
     fn the_18_question_waits_for_an_answer_and_for_something_to_ask_about() {

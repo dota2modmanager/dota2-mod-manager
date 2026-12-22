@@ -50,8 +50,9 @@ const GLIBC = '2.35';
  * Debian's and Ubuntu's package for each library the program may name. A list of what is known, as
  * package-win.mjs has one: a library nobody thought of is the one that stops the app on somebody
  * else's machine. The .rpm asks for the library itself, which Fedora and openSUSE both understand.
+ * tools/gen-aur.js has Arch's package for each of them.
  */
-const DEBIAN = {
+export const DEBIAN = {
   'ld-linux-x86-64.so.2': 'libc6',
   'libc.so.6': 'libc6',
   'libm.so.6': 'libc6',

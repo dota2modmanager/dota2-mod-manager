@@ -80,8 +80,7 @@ those promises.
 
 ## Third-party components
 
-The app ships two runtime dependencies from npm, React compiled into its window, and three
-typefaces, all listed in
-[NOTICE](../NOTICE) with their licences, and a CycloneDX SBOM of what each release contains is
-published beside the installer. One external tool, Source2Viewer-CLI (MIT), is downloaded only
+The app is built from open-source Rust crates, pinned in [Cargo.lock](../gpui/Cargo.lock) and listed with
+their licences in the CycloneDX SBOM published beside each installer. The typefaces and
+whatever else it carries are in [NOTICE](../NOTICE). One external tool, Source2Viewer-CLI (MIT), is downloaded only
 when a feature needs it, pinned by version and SHA-256, and never bundled.

@@ -95,7 +95,8 @@ pub use settings::SettingsUi;
 pub mod widgets;
 
 pub use catalog::{CatalogView, ListHead};
-pub use home::HomeData;
+pub use home::{full_notes, HomeData};
+pub use settings_help::notes_dialog;
 pub use hero3d::{Hero3d, PROBE};
 pub use stage3d::ModStage;
 pub use thumb3d::Thumb;

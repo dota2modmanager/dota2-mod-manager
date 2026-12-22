@@ -33,6 +33,7 @@ Where: the folder of the installed copy, else `/D=`, else `%LOCALAPPDATA%\Progra
 | `/S` | no window; the app is not started afterwards |
 | `--force-run`, `/R` | start the app even after `/S` |
 | `--updated`, `/UPDATE` | started by an updater: the app is given time to quit, nothing is asked, and it is started with `--updated` |
+| `--background` | the app is started in the tray, its window hidden: an update that installed itself while nobody was looking |
 | `--no-desktop-shortcut` | no desktop shortcut on a first install |
 | `/D=<folder>` | where to install; last on the line, without quotes |
 

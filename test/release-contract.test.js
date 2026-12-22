@@ -116,17 +116,21 @@ test('both changelogs still reach the two places that read them', () => {
   /* They travel by different roads, and only one of them is the workflow.
    *
    * CI lifts the tagged section out of CHANGELOG.md for the release page and the Discord post.
-   * The Russian one never goes near CI: it is packaged into the build by package.json, and
-   * src/release-notes.ts reads it off disk to fill the "what's new" popup for a Russian
-   * UI. Drop it from the packaged files and Russian users get an empty popup while every check
-   * above still passes - which is the shape of the incident this file is named after. */
+   * The Russian one never goes near CI: gpui/app/build.rs builds both into the program, and mm-core
+   * reads them there to fill the "what's new" popup. Drop it from that list and Russian users get an
+   * empty popup while every check above still passes - which is the shape of the incident this file
+   * is named after. */
   assert.match(read('.github/workflows/release.yml'), /CHANGELOG\.md/,
     'release.yml no longer reads CHANGELOG.md for the release page');
 
+  const builtIn = /const FILES:[^=]*= \[([\s\S]*?)\n\];/.exec(read('gpui/app/build.rs').replace(/\r\n/g, '\n'))[1];
+  // the Electron build people run from this tree still packs them itself
   const packaged = JSON.parse(read('package.json')).build.files;
   for (const f of ['CHANGELOG.md', 'CHANGELOG.ru.md']) {
-    assert.ok(packaged.includes(f), `${f} is not packaged, so the app cannot show its notes`);
+    assert.ok(builtIn.includes(`("${f}", &["${f}"])`), `${f} is not built in, so the app cannot show its notes`);
+    assert.ok(packaged.includes(f), `${f} is not packaged with the Electron build`);
   }
+  assert.match(read('gpui/crates/mm-core/src/app/app_info.rs'), /CHANGELOG\.ru\.md/, 'nothing in mm-core reads the Russian changelog');
   assert.match(read('src/release-notes.ts'), /CHANGELOG\.ru\.md/,
     'nothing reads the Russian changelog any more');
 });

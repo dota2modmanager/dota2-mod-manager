@@ -10,6 +10,7 @@ use super::mod_window_info::{fav_key, target_of};
 use super::person::{is_my_author, lookup_key, same_name};
 use super::queue::{can_queue, queue_entry};
 use crate::data::{format_count, ModCard, Style};
+use crate::hands::{Mark, Named};
 use crate::icons::{icon, icon_filled};
 use crate::theme::*;
 use crate::words::{tag_label, SLOT_TAGS};
@@ -354,6 +355,7 @@ impl Shell {
 
         div()
             .id(el_id)
+            .named(|| Mark::new(format!("card:{fk}")).on(is_in))
             .group(group.clone())
             .flex()
             .flex_col()
