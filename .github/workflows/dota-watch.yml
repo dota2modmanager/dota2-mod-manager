@@ -28,7 +28,8 @@ concurrency:
 jobs:
   watch:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # most of it is for the runs that build mm-ci
+    timeout-minutes: 30
     # Comments on and edits one issue. Nothing here pushes, labels or closes.
     permissions:
       contents: read
@@ -51,6 +52,20 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
+
+      # The tools ask the app's own Rust code (gpui/crates/mm-ci). Built once per change under
+      # gpui/crates and kept in the cache.
+      - name: Restore mm-ci
+        id: mm-ci
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: gpui/target/release/mm-ci
+          key: mm-ci-${{ runner.os }}-${{ hashFiles('gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml') }}
+      - name: Build mm-ci
+        if: steps.mm-ci.outputs.cache-hit != 'true'
+        # in the folder, so rustup takes its rust-toolchain.toml
+        working-directory: gpui
+        run: cargo build --release --locked -p mm-ci
 
       # The webhook address is a credential. The script never prints it, including in an error.
       - name: Report a new Dota build

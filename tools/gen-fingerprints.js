@@ -18,13 +18,16 @@
 // tools/dota-watch.mjs reads to say which catalog mods a Dota update reached.
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const AdmZip = require('adm-zip');
-const { RAW_BASE } = require('../src/catalog.ts');
-const { fingerprintVpk, fingerprintFiles, listVpkPaths, analyzeVpkPaths, subjectHeroes } = require('../src/vpk.ts');
+const { fingerprinter, mmCiPath } = require('./lib/mm-ci.mjs');
 const { jsonLinesFile } = require('./json-lines');
 const { MANIFEST_URLS, releaseFiles, sourcesMoved } = require('./release-files');
+
+// the catalog's repository, as mm-core names it (RAW_BASE)
+const RAW_BASE = 'https://raw.githubusercontent.com/h6rd/Dota2PornFxWeb/main';
 
 // tools aren't mods (they're utilities/programs) — never fingerprint them
 const SKIP_CATEGORIES = new Set(['tools']);
@@ -111,39 +114,47 @@ function looseFiles(entries, categoryId) {
 // Content fingerprint of a mod file. Prefers any VPK inside (hero skins use a *_dir.vpk,
 // terrains ship maps/dota.vpk), and falls back to hashing loose files (cursors, fonts).
 // Returns { fp, type: 'vpk'|'files' } or null when there's nothing to fingerprint.
+// mm-ci reads files, so what was downloaded is put down for as long as it takes to ask
+let scratch = null;
+let scratchCount = 0;
+async function asFiles(buffers, ask) {
+  scratch ||= fs.mkdtempSync(path.join(os.tmpdir(), 'd2mm-fingerprints-'));
+  const files = buffers.map((data) => {
+    const file = path.join(scratch, String(++scratchCount));
+    fs.writeFileSync(file, data);
+    return file;
+  });
+  try { return await ask(files); } finally { for (const f of files) fs.rmSync(f, { force: true }); }
+}
+
 /**
- * Which heroes a mod is actually about, read out of the archive it is packed in.
+ * What one archive says: its fingerprint, and which heroes the mod is actually about.
  *
- * The catalog does not record this: a hero mod is a name and a file, and "Bare Brewmaster"
+ * The catalog does not record the second: a hero mod is a name and a file, and "Bare Brewmaster"
  * says Brewmaster only to a human. The app works it out from the model paths inside the VPK
  * at install time, and this job already has every one of those archives open, so it costs a
  * second parse rather than another thousand downloads.
+ *
+ * The paths are the files a pak mod puts in the language folder, for tools/dota-watch.mjs to hold
+ * against what a Dota update changed. A whole-map terrain (maps/dota.vpk) replaces one file outside
+ * pak01, and the paths inside it are the map's own, so it has none: null, which also marks it as
+ * read.
+ *
+ * An archive mm-ci cannot read answers { error }.
  */
-function heroesOf(vpkBuf) {
-  try {
-    const a = analyzeVpkPaths(listVpkPaths(vpkBuf));
-    return {
-      kind: a.kind,
-      subjects: subjectHeroes(a).map((h) => ({ id: h.id, name: h.name, slots: h.slots, models: h.models })),
-    };
-  } catch {
-    return { kind: null, subjects: [] };
-  }
+async function readVpk(reader, buf, isPak) {
+  const r = await asFiles([buf], ([file]) => reader.ask(file));
+  if (r.error) return { error: r.error };
+  return { fp: r.fp, type: 'vpk', kind: r.kind, subjects: r.subjects, paths: isPak ? r.paths.sort() : null };
 }
 
-/**
- * The files a pak mod puts in the language folder, for tools/dota-watch.mjs to hold against what a
- * Dota update changed. A whole-map terrain (maps/dota.vpk) replaces one file outside pak01, and the
- * paths inside it are the map's own, so it has none: null, which also marks it as read.
- */
-function pathsOf(vpkBuf, isPak) {
-  if (!isPak) return null;
-  try { return listVpkPaths(vpkBuf).sort(); } catch { return null; }
-}
-
-function fingerprintBuf(buf, fileRef, categoryId) {
+async function fingerprintBuf(reader, buf, fileRef, categoryId) {
   const lower = fileRef.toLowerCase();
-  if (lower.endsWith('.vpk')) return { fp: fingerprintVpk(buf), type: 'vpk', ...heroesOf(buf), paths: pathsOf(buf, true) };
+  if (lower.endsWith('.vpk')) {
+    const r = await readVpk(reader, buf, true);
+    if (r.error) throw new Error(r.error);
+    return r;
+  }
   if (!lower.endsWith('.zip')) return null;
 
   const zip = new AdmZip(buf);
@@ -151,10 +162,12 @@ function fingerprintBuf(buf, fileRef, categoryId) {
   const vpkEntry = entries.find((e) => e.entryName.toLowerCase().endsWith('_dir.vpk'))
     || entries.find((e) => e.entryName.toLowerCase().endsWith('.vpk'));
   if (vpkEntry) {
-    try {
-      const inner = vpkEntry.getData();
-      return { fp: fingerprintVpk(inner), type: 'vpk', ...heroesOf(inner), paths: pathsOf(inner, vpkEntry.entryName.toLowerCase().endsWith('_dir.vpk')) };
-    } catch { /* fall through */ }
+    let inner = null;
+    try { inner = vpkEntry.getData(); } catch { /* a zip entry that will not unpack: fall through */ }
+    if (inner) {
+      const r = await readVpk(reader, inner, vpkEntry.entryName.toLowerCase().endsWith('_dir.vpk'));
+      if (!r.error) return r;
+    }
   }
   const files = looseFiles(entries, categoryId);
   if (!files.length) return null;
@@ -162,7 +175,9 @@ function fingerprintBuf(buf, fileRef, categoryId) {
   // (fonts): "are all of this mod's files present in panorama/fonts with matching content?"
   const hashes = {};
   for (const f of files) hashes[f.path] = crypto.createHash('sha1').update(f.data).digest('hex');
-  return { fp: fingerprintFiles(files), type: 'files', hashes };
+  const r = await asFiles(files.map((f) => f.data), (held) => reader.ask({ files: files.map((f, i) => ({ name: f.path, path: held[i] })) }));
+  if (r.error) throw new Error(r.error);
+  return { fp: r.fp, type: 'files', hashes };
 }
 
 // a stable per-mod version marker from the catalog, so unchanged mods are skipped
@@ -210,6 +225,8 @@ function loadJson(file, fallback) {
 }
 
 async function main() {
+  // before anything is downloaded: without it every mod would be written down as failed
+  mmCiPath();
   console.log('catalog:', `${RAW_BASE}/assets/data/mods.json`);
   const modsData = JSON.parse((await fetchBuf(`${RAW_BASE}/assets/data/mods.json`)).toString()).modsData;
   releaseUrl = await readReleases();
@@ -247,6 +264,7 @@ async function main() {
   console.log(`state: ${PROGRESS}\noutput: ${OUT}\nheroes: ${HEROES_OUT}
 concurrency: ${CONC}\n`);
 
+  const reader = fingerprinter();
   let done = 0, ok = 0, skip = 0, fail = 0;
   let sinceSave = 0;
 
@@ -345,7 +363,7 @@ concurrency: ${CONC}\n`);
       const base = { name: t.name, categoryId: t.categoryId, styleLabel: t.styleLabel || null, stamp: t.stamp, sha: t.sha };
       try {
         const buf = await fetchBuf(fileUrl(t.categoryId, t.fileRef));
-        const r = fingerprintBuf(buf, t.fileRef, t.categoryId);
+        const r = await fingerprintBuf(reader, buf, t.fileRef, t.categoryId);
         progress.processed[keyOf(t)] = { ...base, fp: r ? r.fp : null, type: r ? r.type : null, hashes: r && t.categoryId === 'fonts' ? r.hashes : undefined, subjects: r ? r.subjects : undefined, kind: r ? r.kind : undefined, paths: r ? (r.paths ?? null) : null, error: r ? null : 'no content to fingerprint' };
         if (r) { ok++; console.log(`[${n}/${pending.length}] ok   ${r.fp.slice(0, 8)} ${r.type === 'files' ? '(files)' : '       '} ${t.name}${t.styleLabel ? ` [${t.styleLabel}]` : ''}`); }
         else { skip++; console.log(`[${n}/${pending.length}] skip (empty)  ${t.name}`); }
@@ -362,6 +380,8 @@ concurrency: ${CONC}\n`);
 
   await Promise.all(Array.from({ length: Math.min(CONC, pending.length || 1) }, worker));
   save();
+  reader.close();
+  if (scratch) fs.rmSync(scratch, { recursive: true, force: true });
 
   const fpCount = Object.keys(loadJson(OUT, { mods: {} }).mods).length;
   console.log(`\ndone. ok=${ok} skip=${skip} fail=${fail}. unique fingerprints=${fpCount}. -> ${OUT}`);
