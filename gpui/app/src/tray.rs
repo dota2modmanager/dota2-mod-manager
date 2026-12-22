@@ -13,6 +13,7 @@ use serde_json::Value;
 use crate::Shell;
 
 /// What the icon's menu asked for.
+#[cfg(windows)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Open,
@@ -39,6 +40,7 @@ pub fn wanted_in(settings: &Value) -> bool {
 
 /// An installed copy: the installer leaves its uninstaller beside the program
 /// (%LOCALAPPDATA%\Programs\dota2-mod-manager), and a portable copy or a cargo build has none.
+#[cfg(any(windows, test))]
 fn looks_installed(exe: &std::path::Path) -> bool {
     !mm_core::update_install::built_by_cargo(exe) && exe.with_file_name(mm_core::portable_update::UNINSTALLER).is_file()
 }

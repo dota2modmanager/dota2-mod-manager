@@ -1,8 +1,9 @@
 //! The windows the app opens by itself at start (renderer/app.ts, the end of the start): the 18+
 //! question (core/adult.ts), what the version now running brought (ui/dialog.ts showWhatsNew), the
-//! word about the usage statistics (ui/telemetry.ts offerTelemetryNotice) and, from the third start, the request to support the project
-//! (ui/support.ts, crates/mm-core/src/app/support_prompt.rs). In that order, one at a time, each
-//! once the one before it is answered; asked once a start, after the catalog is in.
+//! word about the usage statistics (ui/telemetry.ts offerTelemetryNotice) and, from the third
+//! start, the request to support the project (ui/support.ts,
+//! crates/mm-core/src/app/support_prompt.rs). In that order, one at a time, each once the one
+//! before it is answered; asked once a start, after the catalog is in.
 
 use std::time::{Duration, Instant};
 
