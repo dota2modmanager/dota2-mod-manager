@@ -13,6 +13,7 @@ use serde_json::Value;
 use crate::Shell;
 
 /// What the icon's menu asked for.
+#[cfg(windows)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Open,
@@ -39,14 +40,24 @@ pub fn wanted_in(settings: &Value) -> bool {
 
 /// An installed copy: the installer leaves its uninstaller beside the program
 /// (%LOCALAPPDATA%\Programs\dota2-mod-manager), and a portable copy or a cargo build has none.
+#[cfg(any(windows, test))]
 fn looks_installed(exe: &std::path::Path) -> bool {
-    !crate::place::built_by_cargo(exe) && exe.with_file_name(mm_core::portable_update::UNINSTALLER).is_file()
+    !mm_core::update_install::built_by_cargo(exe) && exe.with_file_name(mm_core::portable_update::UNINSTALLER).is_file()
 }
 
 /// The app is leaving for good, whatever the setting says of closing its window.
 pub fn quit(cx: &mut App) {
     QUITTING.store(true, Ordering::Relaxed);
     cx.quit();
+}
+
+/// Whether the window is on screen; one minimised is, its owner comes back to it. Only Windows
+/// hides it.
+pub fn on_screen() -> bool {
+    #[cfg(windows)]
+    return imp::on_screen();
+    #[cfg(not(windows))]
+    true
 }
 
 /// The window in front of the others: up from the taskbar, out of the tray.
@@ -73,6 +84,7 @@ pub fn settings_read(settings: &Value) {
 pub fn attach(shell: &Entity<Shell>, window: &mut Window, cx: &mut App) {
     #[cfg(windows)]
     {
+        imp::remember(window);
         let weak = shell.downgrade();
         window.on_window_should_close(cx, move |window, cx| {
             weak.update(cx, |shell, cx| !shell.close_to_tray(window, cx)).unwrap_or(true)
@@ -132,6 +144,7 @@ impl Shell {
 #[cfg(windows)]
 mod imp {
     use std::ffi::c_void;
+    use std::sync::atomic::{AtomicIsize, Ordering};
     use std::sync::{Mutex, OnceLock};
 
     use futures::channel::mpsc;
@@ -229,6 +242,7 @@ mod imp {
         fn SetForegroundWindow(h: Hwnd) -> i32;
         fn ShowWindow(h: Hwnd, cmd: i32) -> i32;
         fn IsIconic(h: Hwnd) -> i32;
+        fn IsWindowVisible(h: Hwnd) -> i32;
         fn CreateIconFromResourceEx(bits: *const u8, size: u32, icon: i32, ver: u32, cx: i32, cy: i32, flags: u32) -> *mut c_void;
         fn DestroyIcon(i: *mut c_void) -> i32;
     }
@@ -454,6 +468,19 @@ mod imp {
             RawWindowHandle::Win32(h) => Some(h.hwnd.get() as Hwnd),
             _ => None,
         }
+    }
+
+    /// The app's window, for a thread that only asks whether it shows; 0 before it is made.
+    static WINDOW: AtomicIsize = AtomicIsize::new(0);
+
+    pub fn remember(window: &Window) {
+        WINDOW.store(hwnd_of(window).map_or(0, |h| h as isize), Ordering::Relaxed);
+    }
+
+    pub fn on_screen() -> bool {
+        let h = WINDOW.load(Ordering::Relaxed);
+        // SAFETY: only reads a window's state; Windows answers no for a handle whose window is gone
+        h == 0 || unsafe { IsWindowVisible(h as Hwnd) } != 0
     }
 
     pub fn hide(window: &Window) {

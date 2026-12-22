@@ -47,6 +47,7 @@ mod theme;
 mod theme_fx;
 mod tray;
 mod uninstall_window;
+mod update;
 mod words;
 #[cfg(windows)]
 mod win_frame;
@@ -226,6 +227,8 @@ pub struct Shell {
     list_head: Option<pages::ListHead>,
     /// the confirm, prompt or check box open over the window
     dialog: Option<dialog::Dialog>,
+    /// the bar about a new version (update.rs)
+    update: update::Ui,
     /// the 18+ question, the statistics word or the support request, opened by the start
     offer: Option<start_offers::Offer>,
     /// whether this start already looked for them
@@ -379,6 +382,7 @@ impl Shell {
             ward_query: String::new(),
             toasts: vec![],
             toast_id: 0,
+            update: update::Ui::default(),
             help_open: false,
             help_shut: None,
             drag_armed: None,
@@ -581,6 +585,8 @@ impl Shell {
             // another copy was started, or a link came (links.rs)
             "win.show" => self.come_forward(cx),
             "app.quit" => cx.defer(tray::quit),
+            "update" => self.update_said(&first, cx),
+            update::FAILED => self.update_failed(&first, cx),
             "preset-link" => self.preset_arrived(&first, cx),
             "mod-link" => self.open_mod_link(first, cx),
             "match:focus-restart" => self.restart_called(first.as_bool().unwrap_or(false), cx),
@@ -937,6 +943,8 @@ impl Render for Shell {
             .children(self.lib_overlay_layer(cx))
             .children(self.studio_layer(window, cx))
             .children(self.creator_layer(cx))
+            // feedback.css z-index 250: over the windows, under the questions
+            .children(self.update_layer(cx))
             .children(self.report_layer(cx))
             .children(self.offer_layer(cx))
             .children(self.dialog_layer(cx))
@@ -1135,7 +1143,7 @@ fn main() {
     }
     let saved = wear_settings();
     let removal = mm_core::uninstall::is_uninstall_run(&argv);
-    let _held = one_copy(&user_data, &argv, removal);
+    let held = one_copy(&user_data, &argv, removal);
     // somebody at a terminal who asked for the log reads it there
     if std::env::var_os("RUST_LOG").is_some() {
         system::attach_console();
@@ -1159,7 +1167,13 @@ fn main() {
             return;
         }
         text_input::bind_keys(cx);
-        cx.on_action(|_: &Quit, cx| cx.quit());
+        cx.on_action(|_: &Quit, cx| tray::quit(cx));
+        // on macOS the program ends inside `run`, so what is after it never comes there
+        cx.on_app_quit(|_| {
+            update::close();
+            async {}
+        })
+        .detach();
         // macOS: Cmd+Q and the app menu must always quit completely, even with runInBackground on
         // (matching Electron's before-quit -> app.quit() in src/main.ts and src/tray.ts).
         if cfg!(target_os = "macos") {
@@ -1219,4 +1233,9 @@ fn main() {
             cx.activate(true);
         }
     });
+    // the window is gone; the data folder is still held, so no copy starts while a file is replaced
+    update::at_quit();
+    drop(held);
+    // now nothing here stops it: with the lock still held it would hand over to this copy and go
+    update::start_again();
 }

@@ -890,6 +890,11 @@ impl Shell {
 
     /// ui/toast.ts `toast(text, kind, ms)`: shown top right, gone after a while or a click.
     pub fn toast(&mut self, text: impl Into<SharedString>, kind: ToastKind, cx: &mut Context<Self>) {
+        self.toast_for(text, kind, if kind == ToastKind::Error { 7000 } else { 4000 }, cx);
+    }
+
+    /// The same, on show for `ms`.
+    pub fn toast_for(&mut self, text: impl Into<SharedString>, kind: ToastKind, ms: u64, cx: &mut Context<Self>) {
         self.toast_id += 1;
         let id = self.toast_id;
         let since = std::time::Instant::now();
@@ -898,7 +903,6 @@ impl Shell {
         if self.toasts.len() > 4 {
             self.toasts.remove(0);
         }
-        let ms = if kind == ToastKind::Error { 7000 } else { 4000 };
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(std::time::Duration::from_millis(ms)).await;
             let _ = this.update(cx, |this, cx| {
