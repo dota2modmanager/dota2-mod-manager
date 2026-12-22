@@ -13,7 +13,7 @@ use crate::file_tx::{copy_into, write_into, FileTx};
 use crate::installer::{with_suffix, Installer};
 use crate::installer_files::MASTER_OFF;
 use crate::overlays::LibFile;
-use crate::safe_zip::{safe_join, OpenedZip, Source};
+use crate::safe_zip::{is_unsafe_name, safe_join, OpenedZip, Source};
 
 fn io(e: std::io::Error) -> String {
     e.to_string()
@@ -122,8 +122,7 @@ impl Installer {
 
     /// A tool from the catalog, unpacked into the app's own folder rather than the game's.
     pub fn install_tool(&self, local: &Path, mod_name: &str, tx: Option<&mut FileTx>) -> Result<Vec<LibFile>, String> {
-        let folder: String = mod_name.chars().map(|c| if "<>:\"/\\|?*".contains(c) { '_' } else { c }).collect();
-        let dest = self.tools_dir().join(&folder);
+        let dest = self.tools_dir().join(tool_folder(mod_name));
         fs::create_dir_all(&dest).map_err(io)?;
         if local.to_string_lossy().to_lowercase().ends_with(".zip") {
             OpenedZip::open(Source::File(local), Some(mod_name), None)?.extract_to(&dest, tx)?;
@@ -173,6 +172,10 @@ impl Installer {
             for f in &files {
                 let root = self.root_abs(&f.root)?;
                 if f.root == "tools" {
+                    // written down by a version that took such a name as it was: the folder of every tool
+                    if matches!(f.rel_path.as_str(), "" | "." | "..") {
+                        continue;
+                    }
                     tx.remove(&root.join(&f.rel_path)).map_err(io)?;
                     continue;
                 }
@@ -194,6 +197,14 @@ impl Installer {
         self.forget_written(&files);
         Ok(())
     }
+}
+
+/// The folder a tool gets under the tools' own, from the name its author gave it: never that folder
+/// itself, never one above it, and nothing Windows will not make.
+fn tool_folder(mod_name: &str) -> String {
+    let name: String = mod_name.chars().map(|c| if "<>:\"/\\|?*".contains(c) { '_' } else { c }).collect();
+    let name = name.trim_end_matches(['.', ' ']);
+    if is_unsafe_name(name) { format!("_{name}") } else { name.to_string() }
 }
 
 #[cfg(test)]
@@ -279,6 +290,31 @@ mod tests {
             inst.set_master_enabled(true).unwrap();
             assert_eq!(tree(&game), before, "way {how}");
             install(&inst, "huds", &zip).unwrap();
+        }
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_tool_stays_in_a_folder_of_its_own_whatever_it_is_called() {
+        let (root, inst) = setup();
+        let zip = archive(&root, &[("tool.exe", b"tool")]);
+        let other = inst.tools_dir().join("Other").join("other.exe");
+        fs::create_dir_all(other.parent().unwrap()).unwrap();
+        fs::write(&other, b"other").unwrap();
+        let before = tree(&root);
+        for name in ["..", ".", "", " ", "...", "../..", "CON", "Tool."] {
+            let files = inst.install_tool(&zip, name, None).unwrap();
+            let folder = inst.tools_dir().join(&files[0].rel_path);
+            assert_eq!(folder.parent(), Some(inst.tools_dir().as_path()), "{name:?} went to {folder:?}");
+            assert_eq!(fs::read(folder.join("tool.exe")).unwrap(), b"tool", "{name:?}");
+            inst.remove(&files, None, true).unwrap();
+            assert_eq!(tree(&root), before, "{name:?} took something else with it, or left something");
+        }
+        assert_eq!(tool_folder("My Tool 1.2: x"), "My Tool 1.2_ x");
+        // what an older version wrote down for such a name
+        for rel in ["", ".", ".."] {
+            inst.remove(&[LibFile::new("tools", rel)], None, true).unwrap();
+            assert_eq!(tree(&root), before, "{rel:?}");
         }
         let _ = fs::remove_dir_all(&root);
     }
