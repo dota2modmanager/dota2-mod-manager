@@ -64,7 +64,7 @@ outside `gpui/` goes into that key too, in `gpui.yml`, `macos.yml` and `test.yml
 
 - Linux x64, glibc 2.35 or newer (Mint 21, Ubuntu 22.04): the AppImage, the `.deb` or the `.rpm`. It
   needs a Vulkan driver.
-- macOS 11 or newer, `x64` for Intel and `arm64` for Apple silicon. The app is signed ad hoc, so
+- macOS 12 or newer, `x64` for Intel and `arm64` for Apple silicon. The app is signed ad hoc, so
   macOS blocks a downloaded copy: `xattr -cr "Dota 2 Mod Manager.app"` clears that. MoltenVK is
   inside.
 - The 3D view runs the game's own Vulkan shaders, from the free "Vulkan support" add-on of Dota 2.
