@@ -18,6 +18,9 @@ crc32fast = "1"
 hex = "0.4"
 mm-core = { path = "crates/mm-core" }
 
+# What a release is built with: one whole-program pass over everything, for the fastest program. The pass
+# is slow (11.3 minutes on GitHub's Windows runner and 8.6 on Linux), so the checks of a pull request
+# leave it out, by CARGO_PROFILE_RELEASE_LTO in their workflows.
 [profile.release]
 codegen-units = 1
 lto = true

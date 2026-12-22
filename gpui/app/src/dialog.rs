@@ -4,12 +4,14 @@
 
 use gpui::{div, prelude::*, px, AnyElement, Context, Entity, FontWeight, SharedString};
 
+use crate::hands::{Mark, Named};
 use crate::icons::icon;
 use crate::pages::widgets::{btn, Btn, Size};
 use crate::text_input::TextInput;
 use crate::theme::*;
 use crate::{Shell, L};
 
+type Closed = Box<dyn Fn(&mut Shell, &mut Context<Shell>)>;
 type Then = Box<dyn Fn(&mut Shell, Option<String>, &mut Context<Shell>)>;
 
 /// A line of a checklist: fine, worth knowing, or the reason something is wrong.
@@ -40,12 +42,14 @@ pub struct Dialog {
     /// promptDialog's allowEmpty: an emptied line is an answer too
     empty_ok: bool,
     then: Then,
+    /// what follows however the box was closed
+    closed: Option<Closed>,
 }
 
 impl Dialog {
     /// confirmDialog: Cancel, and `ok` in red (or the theme's colour when not `danger`).
     pub fn confirm(text: String, ok: String, danger: bool, then: impl Fn(&mut Shell, &mut Context<Shell>) + 'static) -> Self {
-        Dialog { body: Body::Text(text), input: None, ok, cancel: Some(L!("Отмена")), danger, extra: None, empty_ok: false, then: Box::new(move |s, _, cx| then(s, cx)) }
+        Dialog { body: Body::Text(text), input: None, ok, cancel: Some(L!("Отмена")), danger, extra: None, empty_ok: false, then: Box::new(move |s, _, cx| then(s, cx)), closed: None }
     }
 
     /// promptDialog: the line comes back trimmed, and an empty one is a Cancel.
@@ -68,16 +72,22 @@ impl Dialog {
                     then(s, v.trim().to_string(), cx)
                 }
             }),
+            closed: None,
         }
     }
 
     /// A box of lines with one button to close it.
     pub fn check(body: Body, ok: String) -> Self {
-        Dialog { body, input: None, ok, cancel: None, danger: false, extra: None, empty_ok: false, then: Box::new(|_, _, _| {}) }
+        Dialog { body, input: None, ok, cancel: None, danger: false, extra: None, empty_ok: false, then: Box::new(|_, _, _| {}), closed: None }
     }
 
     pub fn allow_empty(mut self) -> Self {
         self.empty_ok = true;
+        self
+    }
+
+    pub fn on_closed(mut self, closed: impl Fn(&mut Shell, &mut Context<Shell>) + 'static) -> Self {
+        self.closed = Some(Box::new(closed));
         self
     }
 
@@ -103,6 +113,9 @@ impl Shell {
             if d.empty_ok || v.as_ref().is_none_or(|v| !v.trim().is_empty()) {
                 (d.then)(self, v, cx);
             }
+        }
+        if let Some(closed) = &d.closed {
+            closed(self, cx);
         }
         cx.notify();
     }
@@ -158,6 +171,10 @@ impl Shell {
         Some(
             div()
                 .id("dialogOverlay")
+                .named(|| {
+                    let (Body::Text(said) | Body::Check { title: said, .. }) = &d.body;
+                    Mark::new("dialog").text(said).over()
+                })
                 .absolute()
                 .inset_0()
                 .flex()
@@ -193,19 +210,22 @@ impl Shell {
                                 .when_some(d.extra.as_ref(), |row, (label, ic, _)| {
                                     row.child(btn("dlgExtra", Btn::Plain, Size::Md, Some(ic), SharedString::from(label.clone())).on_click(cx.listener(
                                         |this, _, _, cx| {
-                                            if let Some(d) = this.dialog.take()
-                                                && let Some((_, _, then)) = &d.extra
-                                            {
-                                                then(this, None, cx);
+                                            if let Some(d) = this.dialog.take() {
+                                                if let Some((_, _, then)) = &d.extra {
+                                                    then(this, None, cx);
+                                                }
+                                                if let Some(closed) = &d.closed {
+                                                    closed(this, cx);
+                                                }
                                             }
                                             cx.notify();
                                         },
                                     )))
                                 })
                                 .when_some(d.cancel.clone(), |row, c| {
-                                    row.child(btn("dlgNo", Btn::Plain, Size::Md, None, c).on_click(cx.listener(|this, _, _, cx| this.close_dialog(false, cx))))
+                                    row.child(btn("dlgNo", Btn::Plain, Size::Md, None, c).named(|| Mark::new("dialog-no")).on_click(cx.listener(|this, _, _, cx| this.close_dialog(false, cx))))
                                 })
-                                .child(btn("dlgYes", ok_kind, Size::Md, None, d.ok.clone()).on_click(cx.listener(|this, _, _, cx| this.close_dialog(true, cx)))),
+                                .child(btn("dlgYes", ok_kind, Size::Md, None, d.ok.clone()).named(|| Mark::new("dialog-yes").text(&d.ok)).on_click(cx.listener(|this, _, _, cx| this.close_dialog(true, cx)))),
                         ),
                 )
                 .into_any_element(),

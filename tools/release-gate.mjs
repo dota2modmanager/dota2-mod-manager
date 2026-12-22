@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 /**
- * A release builds only a commit that has already passed its checks.
+ * A release goes out only from a commit that has already passed its checks.
  *
  * Until 2026-09-15 release.yml built whatever a tag pointed at. Tests ran on the same push, in a
  * different workflow, and nothing connected the two: 2.6.11 was tagged on a commit whose suite was
  * red, and the installer, the AppImage and the update feed all went out while the Tests run was
  * still failing next to them. On 2026-09-10 the same gap let four releases out in one evening.
  *
- * So the first job of release.yml runs this. It reads the check runs GitHub recorded for the
+ * So the `gate` job of release.yml runs this, beside the builds; the draft, the signatures and all that
+ * follows wait for it. It reads the check runs GitHub recorded for the
  * tagged commit, waits while any required one is still running or has not started, and fails the
  * moment one of them fails. The list of required checks lives in .github/required-checks.json,
  * the same file the branch ruleset is kept in line with, so "what a merge needs" and "what a
@@ -126,7 +127,7 @@ if (invokedDirectly) {
   }
   const where = await compareWithMain(repo, sha, token);
   if (!onMain(where)) {
-    console.error(`::error::${sha.slice(0, 7)} is not on main (compare says "${where}"). A release is built only from a commit that reached main through an approved pull request: merge it, then tag the merged commit.`);
+    console.error(`::error::${sha.slice(0, 7)} is not on main (compare says "${where}"). A release goes out only from a commit that reached main through an approved pull request: merge it, then tag the merged commit.`);
     process.exit(1);
   }
   console.log(`${sha.slice(0, 7)} is on main`);
@@ -140,7 +141,7 @@ if (invokedDirectly) {
       break;
     }
     if (result.state === 'fail') {
-      console.error(`::error::${sha.slice(0, 7)} did not pass ${result.failed.join(', ')}. Nothing is built from it: fix main, then tag the commit that passes.`);
+      console.error(`::error::${sha.slice(0, 7)} did not pass ${result.failed.join(', ')}. Nothing is signed or published from it: fix main, then tag the commit that passes.`);
       process.exitCode = 1;
       break;
     }

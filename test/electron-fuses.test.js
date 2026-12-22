@@ -7,6 +7,11 @@
  * changed back; electron-builder flips them at packaging time (package.json, build.electronFuses).
  * Integrity validation makes the app refuse an app.asar that was changed after the build, and
  * onlyLoadAppFromAsar stops it loading a loose folder put beside it instead.
+ *
+ * The program that is released is gpui/app, one executable with nothing of a runtime in it, and it has
+ * no such switches. What is left to hold there is that it takes no code from beside itself: every
+ * library is part of the exe, belongs to the system (package-win.mjs refuses any other), or is loaded
+ * by its full path.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -24,6 +29,27 @@ test('the packaged app has the ways in that it does not use switched off', () =>
   assert.equal(fuses.enableNodeCliInspectArguments, false, '--inspect would open a debugger on it');
   assert.equal(fuses.enableEmbeddedAsarIntegrityValidation, true, 'a changed app.asar would still load');
   assert.equal(fuses.onlyLoadAppFromAsar, true, 'a loose app folder could stand in for app.asar');
+});
+
+test('the GPUI program loads a library only by its full path, out of the game', () => {
+  const at = path.join(ROOT, 'gpui');
+  const loads = [];
+  for (const dir of ['app/src', 'crates/mm-core/src', 'crates/mm-render/src']) {
+    for (const f of fs.readdirSync(path.join(at, dir), { recursive: true }).filter((n) => n.endsWith('.rs'))) {
+      const text = fs.readFileSync(path.join(at, dir, f), 'utf8');
+      if (!/\blibloading\b|\bLoadLibrary|\bdlopen\b/.test(text)) continue;
+      for (const m of text.matchAll(/\bLibrary::(?:new|open|load_with_flags)\(([^,)]*)|\b(LoadLibrary\w*|dlopen)\(([^,)]*)/g)) loads.push(`${dir}/${f.replace(/\\/g, '/')}: ${m[1] ?? m[3]}`);
+    }
+  }
+  // the game's FFmpeg, whose own neighbours are looked for in the game's folder, not in the program's
+  assert.deepEqual([...new Set(loads)], ['app/src/video.rs: path'], 'a library asked for by a bare name is looked for beside the program first');
+  assert.match(fs.readFileSync(path.join(at, 'app/src/video.rs'), 'utf8'), /LOAD_WITH_ALTERED_SEARCH_PATH/);
+});
+
+test('what is released is stripped, and the installer takes only the program itself', () => {
+  const profile = /\n\[profile\.release\]\n([\s\S]*?)\n\n/.exec(fs.readFileSync(path.join(ROOT, 'gpui/Cargo.toml'), 'utf8').replace(/\r\n/g, '\n'))[1];
+  assert.match(profile, /^strip = true$/m);
+  assert.doesNotMatch(profile, /debug-assertions|^debug\b/m, 'a release with the checkout\'s test switches in it');
 });
 
 test('nothing in the app relies on what the fuses take away', () => {

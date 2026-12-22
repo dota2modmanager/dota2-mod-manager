@@ -46,7 +46,7 @@ runs, so the file loaded and every handler registered.
 - `test/ipc-contract.test.js` "every ipc module is handed everything it unpacks"
 - `tools/e2e.mjs`: installs, switches off, switches on and removes a mod by clicking, and checks
   the game folder after each step. On the 2.6.6 code it stops at Install with this exact error.
-- `.github/workflows/e2e.yml` "Install a mod through the window": runs it on Linux and Windows
+- `.github/workflows/gpui.yml` "Install a mod through the window": runs it on Linux and Windows
   for every pull request, as a required check.
 - `.github/workflows/release.yml` "Install a mod with the installer on the draft": a release stays
   a draft until the built installer and AppImage have both installed a mod.

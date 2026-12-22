@@ -11,6 +11,7 @@ use gpui::{
 use serde_json::json;
 
 use crate::motion;
+use crate::hands::{Mark, Named};
 use crate::icons::icon;
 use crate::theme::*;
 use crate::{Page, Shell, Toast, L};
@@ -112,6 +113,7 @@ impl Shell {
         let tab = |id: &'static str, label: String, page: Page, extra: Option<AnyElement>, this: &Self, cx: &mut Context<Self>| {
             tab_look(this.page == page)
                 .id(id)
+                .named(|| Mark::new(id).on(this.page == page))
                 .child(label)
                 .children(extra)
                 .on_click(cx.listener(move |this, _, _, cx| this.go(page, cx)))
@@ -712,6 +714,7 @@ impl Shell {
                     let shown = motion::ease_out(motion::part(t.since, motion::FADE));
                     div()
                         .id(("toast", id))
+                        .named(|| Mark::new("toast").text(t.text.to_string()).over())
                         .opacity(shown)
                         .left(px(40. * (1. - shown)))
                         .max_w(px(380.))
@@ -887,6 +890,11 @@ impl Shell {
 
     /// ui/toast.ts `toast(text, kind, ms)`: shown top right, gone after a while or a click.
     pub fn toast(&mut self, text: impl Into<SharedString>, kind: ToastKind, cx: &mut Context<Self>) {
+        self.toast_for(text, kind, if kind == ToastKind::Error { 7000 } else { 4000 }, cx);
+    }
+
+    /// The same, on show for `ms`.
+    pub fn toast_for(&mut self, text: impl Into<SharedString>, kind: ToastKind, ms: u64, cx: &mut Context<Self>) {
         self.toast_id += 1;
         let id = self.toast_id;
         let since = std::time::Instant::now();
@@ -895,7 +903,6 @@ impl Shell {
         if self.toasts.len() > 4 {
             self.toasts.remove(0);
         }
-        let ms = if kind == ToastKind::Error { 7000 } else { 4000 };
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(std::time::Duration::from_millis(ms)).await;
             let _ = this.update(cx, |this, cx| {
