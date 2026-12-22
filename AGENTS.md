@@ -32,8 +32,8 @@ has no checkout yet, [`skills/dota2-modding/SETUP.md`](skills/dota2-modding/SETU
 https://dota2modmanager.com/ai/setup.md) sets everything up. The rest of this file is about
 changing the app, and none of it is needed to make a mod.
 
-If you change the skill: its commands are `mm-ci` (`gpui/crates/mm-ci`: `src/modkit/`,
-`src/tools.rs`), tested there by `cargo test -p mm-ci`; the skill folder is also a Claude Code plugin
+If you change the skill: its commands are `mm-ci` (`gpui/crates/mm-ci`: `gpui/crates/mm-ci/src/modkit/`,
+`gpui/crates/mm-ci/src/tools.rs`), tested there by `cargo test -p mm-ci`; the skill folder is also a Claude Code plugin
 (`skills/.claude-plugin/plugin.json`, listed by `.claude-plugin/marketplace.json`), so keep
 the folder free of anything a user should not download.
 

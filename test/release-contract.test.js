@@ -123,11 +123,11 @@ test('both changelogs still reach the two places that read them', () => {
   assert.match(read('.github/workflows/release.yml'), /CHANGELOG\.md/,
     'release.yml no longer reads CHANGELOG.md for the release page');
 
-  const builtIn = /const FILES:[^=]*= \[([\s\S]*?)\n\];/.exec(read('gpui/app/build.rs').replace(/\r\n/g, '\n'))[1];
+  const builtIn = /const FILES:[^=]*=\s*\[([^\]]*)\];/.exec(read('gpui/app/build.rs').replace(/\r\n/g, '\n'))[1];
   // the Electron build people run from this tree still packs them itself
   const packaged = JSON.parse(read('package.json')).build.files;
   for (const f of ['CHANGELOG.md', 'CHANGELOG.ru.md']) {
-    assert.ok(builtIn.includes(`("${f}", &["${f}"])`), `${f} is not built in, so the app cannot show its notes`);
+    assert.ok(builtIn.includes(`"${f}"`), `${f} is not built in, so the app cannot show its notes`);
     assert.ok(packaged.includes(f), `${f} is not packaged with the Electron build`);
   }
   assert.match(read('gpui/crates/mm-core/src/app/app_info.rs'), /CHANGELOG\.ru\.md/, 'nothing in mm-core reads the Russian changelog');
