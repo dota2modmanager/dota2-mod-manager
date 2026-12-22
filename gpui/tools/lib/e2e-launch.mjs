@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { homeIn } from './e2e-sandbox.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -73,28 +74,25 @@ export function takePicture(pid, file, platform = process.platform) {
 
 /** What the app is started with, so that nothing of it lands outside the sandbox. */
 export function surroundings({ sandbox, userData }, steps, extra = {}) {
-  const at = (name) => path.join(sandbox, 'home', name);
-  const own = {
-    win32: { APPDATA: at('Roaming'), LOCALAPPDATA: at('Local') },
-    darwin: { HOME: at('') },
-  }[process.platform] || { XDG_CACHE_HOME: at('cache'), XDG_CONFIG_HOME: at('config') };
-  for (const dir of Object.values(own)) fs.mkdirSync(dir, { recursive: true });
-  return { ...process.env, ...own, MM_GPUI_USER_DATA: userData, ...(steps && { MM_GPUI_HANDS: steps }), ...extra };
+  return { ...process.env, ...homeIn(sandbox).env, MM_GPUI_USER_DATA: userData, ...(steps && { MM_GPUI_HANDS: steps }), ...extra };
 }
 
 /**
  * One launch: `steps` for the window's hands, `stays` when the last of them ends the app by itself,
- * no steps for a start that is to end on its own. Comes back once the app is gone, with what its
+ * `size` for the window whatever the screen, no steps for a start that is to end on its own. Comes back once the app is gone, with what its
  * hands said, or with why they said nothing.
  */
-export async function launch({ app, places, out, label, steps = null, stays = false, args = [], env = {}, timeoutMs = 180000 }) {
+export async function launch({ app, places, out, label, steps = null, stays = false, size = undefined, args = [], env = {}, timeoutMs = 180000 }) {
   const file = path.join(places.sandbox, 'hands', `${label}.json`);
   const log = fs.openSync(path.join(out, `${label}.log`), 'w');
   if (steps) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, JSON.stringify({ ms: timeoutMs, stays, steps }));
+    fs.writeFileSync(file, JSON.stringify({ ms: timeoutMs, stays, size, steps }));
   }
+  const began = Date.now();
   let gone = null;
+  let ended;
+  const end = new Promise((r) => { ended = r; });
   const child = spawn(app, [`--write-jail=${places.sandbox}`, ...args], {
     cwd: places.sandbox,
     env: surroundings(places, steps && file, env),
@@ -102,13 +100,13 @@ export async function launch({ app, places, out, label, steps = null, stays = fa
     detached: process.platform !== 'win32',
   });
   // a path that is not there fails at once, not after three minutes of waiting for a window
-  child.on('error', (e) => { gone ??= { error: `could not start ${app}: ${e.message}`, exitCode: null }; });
-  child.on('exit', (code, signal) => { gone ??= { error: signal && `ended by ${signal}`, exitCode: code }; });
+  child.on('error', (e) => { gone ??= { error: `could not start ${app}: ${e.message}`, exitCode: null }; ended(); });
+  child.on('exit', (code, signal) => { gone ??= { error: signal && `ended by ${signal}`, exitCode: code }; ended(); });
   // the app stops its hands by itself at timeoutMs, and a window that hangs a little after
   const deadline = Date.now() + timeoutMs + 30000;
   let pictures = 0;
   while (!gone && Date.now() < deadline) {
-    await sleep(200);
+    await Promise.race([end, sleep(100)]);
     const asked = jsonIfThere(`${file}.answer.json`)?.picture;
     if (asked > pictures) {
       pictures = asked;
@@ -117,10 +115,12 @@ export async function launch({ app, places, out, label, steps = null, stays = fa
     }
   }
   const timedOut = !gone;
-  stop(child);
-  await sleep(1000); // let Windows release the files before the disk is read
+  if (timedOut) {
+    stop(child);
+    await sleep(1000); // let Windows release the files before the disk is read
+  }
   fs.closeSync(log);
-  return { result: jsonIfThere(`${file}.answer.json`), exitCode: gone?.exitCode ?? null, error: gone?.error || null, timedOut };
+  return { result: jsonIfThere(`${file}.answer.json`), exitCode: gone?.exitCode ?? null, error: gone?.error || null, timedOut, seconds: (Date.now() - began) / 1000 };
 }
 
 /** One launch of an Electron release, which answers its script beside the picture it takes of itself. */
@@ -138,8 +138,9 @@ export async function launchElectron({ app, places, out, label, script, timeoutM
   child.on('error', (e) => { gone ??= { error: `could not start ${app}: ${e.message}`, exitCode: null }; });
   child.on('exit', (code) => { gone ??= { error: null, exitCode: code }; });
   const deadline = Date.now() + timeoutMs;
-  while (!gone && Date.now() < deadline && ![shot, `${shot}.err.txt`].some((f) => fs.existsSync(f))) await sleep(1000);
-  const timedOut = Date.now() >= deadline;
+  const there = () => [shot, `${shot}.err.txt`].some((f) => fs.existsSync(f));
+  while (!gone && !there() && Date.now() < deadline) await sleep(200);
+  const timedOut = !gone && !there();
   await sleep(1500);
   stop(child);
   await sleep(2500);

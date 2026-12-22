@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const FIXTURES = path.join(ROOT, 'test', 'fixtures', 'e2e');
 
-export const MOD = { categoryId: 'heroes', hero: 'Brewmaster', name: 'Brewmaster E2E Fixture', file: 'Brewmaster E2E Fixture.zip' };
+export const MOD = { categoryId: 'heroes', hero: 'Brewmaster', name: 'Brewmaster E2E Fixture', file: 'Brewmaster E2E Fixture.zip', preview: 'Brewmaster E2E Fixture.webp' };
 
 /** Where everything of a sandbox lies. */
 export function placesIn(sandbox) {
@@ -294,12 +294,31 @@ export function seedCaches({ userData, fixtures = FIXTURES, now = Date.now() }) 
   return { sha256, bytes: archive.length };
 }
 
+/** The folders of the person playing, inside the sandbox, by the variables that name them here. */
+export function homeIn(sandbox, platform = process.platform) {
+  const at = (...names) => path.join(sandbox, 'home', ...names);
+  if (platform === 'win32') return { env: { APPDATA: at('Roaming'), LOCALAPPDATA: at('Local') }, cache: at('Local') };
+  if (platform === 'darwin') return { env: { HOME: at() }, cache: at('Library', 'Caches') };
+  return { env: { XDG_CONFIG_HOME: at('config'), XDG_CACHE_HOME: at('cache') }, cache: at('cache') };
+}
+
+/* The fixture's preview is on no host, and finding that out takes the app as long as the slowest of
+   them. So the file the window keeps of it (mm-core's PreviewStore) is there already and is no
+   picture the window can draw: it fails at once, and with no network the same. */
+function seedBrokenPicture({ sandbox }) {
+  const { env, cache } = homeIn(sandbox);
+  for (const dir of Object.values(env)) fs.mkdirSync(dir, { recursive: true });
+  const rel = `assets/previews/${MOD.categoryId}/${encodeURIComponent(MOD.preview)}`;
+  put(path.join(cache, 'dota2-mod-manager-gpui', 'previews', crypto.createHash('sha1').update(rel).digest('hex')), Buffer.from([0, 0, 1, 0]));
+}
+
 /** A new sandbox in this folder, whatever was there gone. */
 export function seed(sandbox, version) {
   const places = placesIn(sandbox);
   fs.rmSync(sandbox, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
   seedGame(places);
   seedSteamAccount(places);
+  seedBrokenPicture(places);
   put(path.join(places.userData, 'settings.json'), `${JSON.stringify(settingsFor(places.game, version), null, 2)}\n`);
   return { ...places, ...seedCaches(places) };
 }
