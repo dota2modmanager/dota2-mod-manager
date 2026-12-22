@@ -166,6 +166,14 @@ switch ($PSCmdlet.ParameterSetName) {
     Start-Sleep -Seconds 3
     Check ((Get-App $usual).Count -eq 0) 'a silent update does not start the app'
 
+    # an update that installed itself while the app waited in the tray: it comes back there
+    Install $Setup '--updated /S --force-run --background'
+    Test-Installed $usual
+    Test-Alive $usual
+    $lines = @(Get-App $usual | ForEach-Object { (Get-CimInstance Win32_Process -Filter "ProcessId = $($_.Id)").CommandLine })
+    Check (@($lines | Where-Object { $_ -match ' --background( |$)' }).Count -gt 0) "it was told to stay in the tray ($($lines -join '; '))"
+    Stop-App $usual
+
     Uninstall $usual
     Check (-not (Test-Path -LiteralPath $usual)) 'the folder is gone'
   }

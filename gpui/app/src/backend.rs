@@ -105,6 +105,7 @@ impl Shell for GpuiShell {
             // match mode's heads-up; what the window's thread has to do comes to it as an event
             "app.notify" => crate::match_note::show(args, |args| self.event(method, args)),
             "app.notifyUpdate" => crate::match_note::update(args, |args| self.event(method, args)),
+            "app.updateInstall" => crate::update::press(self.events.clone()),
             "app.notifyHide" => crate::match_note::hide(|args| self.event(method, args)),
             // shown is in front already
             "win.focus" | "win.flash" => Ok(Value::Null),
@@ -218,7 +219,7 @@ impl Backend {
             if uninstall {
                 return;
             }
-            // what the Tauri shell started after the owner; no updater yet
+            // what the Tauri shell started after the owner
             mm_core::owner_watch::start(&owner);
             mm_core::owner_watch::start_patch(&owner);
             mm_core::owner_start::refresh(&owner);
@@ -229,6 +230,7 @@ impl Backend {
             if let Some(Ok(state)) = owner.invoke("match:state", &[json!(false)]) {
                 let _ = tx.unbounded_send(Event { channel: "match:changed".to_string(), args: vec![state] });
             }
+            crate::update::start(&owner, tx);
         });
         (Backend { owner: cell, events }, rx)
     }

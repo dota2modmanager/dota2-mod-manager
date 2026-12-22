@@ -110,6 +110,16 @@ pub fn way_of(os: Os, f: &CopyFacts) -> Way {
     }
 }
 
+/// A checkout's build, wherever it is asked (the app's place.rs too): under a `target` folder, or
+/// among what cargo leaves beside a program, for a target folder named otherwise (CARGO_TARGET_DIR).
+pub fn built_by_cargo(exe: &Path) -> bool {
+    let left = |name: &str| exe.with_file_name(name).exists();
+    exe.components().any(|c| c.as_os_str() == "target")
+        || exe.with_extension("d").is_file()
+        || left(".fingerprint")
+        || left(".cargo-lock")
+}
+
 /// The running copy's way. Asked once at start: after an install the answer is no longer there.
 pub fn this_copy() -> Way {
     let Ok(exe) = std::env::current_exe() else { return Way::Never("its own file is not known") };
@@ -119,7 +129,7 @@ pub fn this_copy() -> Way {
         Os::here(),
         &CopyFacts {
             debug: cfg!(debug_assertions),
-            in_target: [".fingerprint", ".cargo-lock"].iter().any(|n| dir.join(n).exists()),
+            in_target: built_by_cargo(&exe),
             jailed: !crate::write_jail::roots().is_empty(),
             portable: crate::portable_update::portable_dir_of(&exe, cfg!(windows)).is_some(),
             appimage: named("APPIMAGE").filter(|p| p.is_absolute()),
