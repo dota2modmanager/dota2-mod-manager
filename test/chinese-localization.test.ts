@@ -22,11 +22,10 @@ function renderer(lang: string) {
   return context;
 }
 
-test('Chinese covers both renderer dictionaries and the Rust pair-list dictionary with every placeholder', () => {
+test('Chinese covers both renderer dictionaries with every placeholder', () => {
   const context = renderer('zh-CN');
-  const nativeEnglish = Object.fromEntries(JSON.parse(read('crates/mm-core/data/i18n-en.json')));
-  const nativeChinese = Object.fromEntries(JSON.parse(read('crates/mm-core/data/i18n-zh-CN.json')));
-  for (const [english, chinese] of [[context.english, context.window.ZH_CN], [nativeEnglish, nativeChinese]]) {
+  // the window's dictionaries; the main process's own (src/i18n-zh-CN.ts) is held by test/chinese.test.js
+  for (const [english, chinese] of [[context.english, context.window.ZH_CN]]) {
     for (const key of Object.keys(english)) {
       assert.ok(Object.hasOwn(chinese, key), `missing Chinese: ${key}`);
       assert.ok(chinese[key].length, `empty Chinese: ${key}`);

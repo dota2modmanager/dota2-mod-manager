@@ -9,7 +9,7 @@ name: Fingerprints
 # (dota-watch.yml) holds against what a new build changed. Same downloads again.
 #
 # And patch-impact.json, the same comparison kept as data for the app: per recent Dota build, the
-# catalog mods whose files it changed (tools/ops/patch-impact.mjs). The app holds each build against
+# catalog mods whose files it changed (tools/patch-impact.mjs). The app holds each build against
 # the catalog's upload date and warns in the mod's window before anybody installs an old mod. It is made here,
 # not in dota-watch.yml, because this is the job that already writes to catalog-data.
 #
@@ -18,7 +18,7 @@ name: Fingerprints
 # the site then needs the catalog's preview for those same mods. Doing it anywhere else means
 # fetching the catalog twice and having two answers to when it last changed.
 #
-# Node 24 rather than 20: site/tools/catalog.mjs imports the site's TypeScript directly, which older
+# Node 24 rather than 20: tools/catalog.mjs imports the site's TypeScript directly, which older
 # Node cannot read.
 
 on:
@@ -63,13 +63,15 @@ jobs:
           cp data/fingerprints.json data/hero-index.json .
           cp data/site/src/data/heroes.json data/site/src/data/categories.json site/src/data/
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
           cache: npm
 
-      - name: Install deps
+      - name: Install deps (skip the electron binary — not needed here)
         run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
 
       # The pictures the pages already have, from the bucket, so the rebuild below only fetches
       # what the catalog gained. A gap is said and left for the rebuild to fill.
@@ -87,8 +89,22 @@ jobs:
           key: fingerprint-state-${{ github.run_id }}
           restore-keys: fingerprint-state-
 
+      # The tools ask the app's own Rust code (gpui/crates/mm-ci). Built once per change under
+      # gpui/crates and kept in the cache.
+      - name: Restore mm-ci
+        id: mm-ci
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: gpui/target/release/mm-ci
+          key: mm-ci-${{ runner.os }}-${{ hashFiles('gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml') }}
+      - name: Build mm-ci
+        if: steps.mm-ci.outputs.cache-hit != 'true'
+        # in the folder, so rustup takes its rust-toolchain.toml
+        working-directory: gpui
+        run: cargo build --release --locked -p mm-ci
+
       - name: Regenerate fingerprints (incremental)
-        run: node tools/catalog/gen-fingerprints.js --conc 8
+        run: node tools/gen-fingerprints.js --conc 8
 
       # GameTracking-Dota2's listing of pak01 for every build newer than the one the file names, each
       # against the one before it, with the file lists just written. A no-op between Dota builds; a
@@ -98,7 +114,7 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node tools/ops/patch-impact.mjs --catalog mod-paths.json --state data/patch-impact.json --out patch-impact.json
+        run: node tools/patch-impact.mjs --catalog mod-paths.json --state data/patch-impact.json --out patch-impact.json
 
       - name: Save the fingerprint checkpoint
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -128,9 +144,9 @@ jobs:
         working-directory: data
         run: |
           cp ../fingerprints.json ../hero-index.json ../mod-paths.json .
+          cp ../site/src/data/heroes.json ../site/src/data/categories.json site/src/data/
           # written only when a build was compared
           if [ -f ../patch-impact.json ]; then cp ../patch-impact.json .; fi
-          cp ../site/src/data/heroes.json ../site/src/data/categories.json site/src/data/
           # the pictures went to R2 above; the copies this branch held until 2026-11-19 go
           git rm -r -q --ignore-unmatch site/public/mods
           if [ -z "$(git status --porcelain)" ]; then
@@ -140,7 +156,7 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add -A
             git show HEAD:fingerprints.json > /tmp/fp-data-before.json 2>/dev/null || true
-            subject="$(node ../tools/catalog/index-delta.js /tmp/fp-data-before.json fingerprints.json)"
+            subject="$(node ../tools/index-delta.js /tmp/fp-data-before.json fingerprints.json)"
             # a Dota build and nothing else: say so rather than "Refresh the catalog index"
             if [ "$(git diff --cached --name-only)" = "patch-impact.json" ]; then
               subject="Compare Dota $(node -p "require('./patch-impact.json').last.build") with the catalog"

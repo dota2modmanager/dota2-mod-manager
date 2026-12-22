@@ -212,6 +212,13 @@
 .ward-paused .ms, .ward-rail-pause { font-size: var(--icon-sm); }
 .ward-rail-pause { vertical-align: -0.15em; margin-right: var(--space-1); color: color-mix(in srgb, var(--installed) 45%, var(--text-faint)); }
 .ward-rail-row.held .ward-thumb { box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--installed) 28%, var(--text-faint) 30%); }
+/* a choice waiting for the button that puts every slot's on (views/item-hero.ts): the row names it in
+   the window's own colour, and the head counts them with a way to forget them */
+.ward-rail-row.staged .ward-thumb { box-shadow: inset 0 -2px 0 var(--primary); }
+.ward-rail-staged { color: var(--primary); }
+.ward-rail-staged .ms { font-size: var(--icon-sm); vertical-align: -0.15em; margin-right: var(--space-1); }
+.ward-pending { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--text-sm); color: var(--primary); }
+.ward-pending > .ms { font-size: var(--icon-sm); }
 /* the row's take-off: in reach of the row it clears, quiet until the row is pointed at */
 .ward-off {
   position: absolute;

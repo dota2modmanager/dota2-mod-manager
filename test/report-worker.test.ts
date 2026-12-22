@@ -54,7 +54,7 @@ function send(e: ReturnType<typeof env>, body: Uint8Array = ZIP, m: object = { v
   return worker.fetch(new Request('https://report.test/report', {
     method: 'POST',
     headers: { 'X-Report-Meta': meta(m), 'CF-Connecting-IP': ip, 'Content-Type': 'application/zip' },
-    body,
+    body: body as BodyInit,
   }), e, {});
 }
 

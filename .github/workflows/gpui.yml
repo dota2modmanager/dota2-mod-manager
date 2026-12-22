@@ -1,0 +1,323 @@
+# The GPUI window (gpui/README.md) tested, built and started on Linux and macOS, and on Windows
+# packed into its installer, which is then run over the released versions. Nothing is published:
+# the builds are this run's artifacts.
+name: GPUI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'gpui/**'
+      - '.github/workflows/gpui.yml'
+  pull_request:
+    paths:
+      - 'gpui/**'
+      - '.github/workflows/gpui.yml'
+  workflow_dispatch:
+
+# The token reads the repository and nothing more.
+permissions:
+  contents: read
+
+concurrency:
+  group: gpui-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: gpui
+
+jobs:
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      # the C runtime goes into the exe: a clean Windows has no VCRUNTIME140.dll
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      - name: Tests
+        run: cargo test --release --workspace --no-fail-fast
+      - name: Build
+        run: cargo build --release -p mm-gpui
+      - name: NSIS
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe')) { choco install nsis --no-progress -y }
+          & 'C:\Program Files (x86)\NSIS\makensis.exe' /VERSION
+      - name: Pack the installer and the portable build
+        working-directory: .
+        run: node gpui/tools/package-win.mjs --exe gpui/target/release/mm-gpui.exe --out dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mm-gpui-windows-x64
+          path: dist/
+          if-no-files-found: error
+
+  windows-installer:
+    name: Installer (${{ matrix.name }})
+    needs: windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: .
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: over 5.1.0, mode: Previous, tag: v5.1.0 }
+          # the last of the Rust builds, whose copies are still updated through their own feed
+          - { name: over 4.15.2, mode: Previous, tag: v4.15.2 }
+          - { name: from nothing, mode: Fresh, tag: '' }
+          - { name: back to 5.1.0, mode: Back, tag: v5.1.0 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: mm-gpui-windows-x64
+          path: dist
+      - name: Download the released installer
+        if: matrix.tag != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ matrix.tag }}
+        run: |
+          set -euo pipefail
+          gh release download "$TAG" --repo "$REPO" --pattern '*[Ss]etup.exe' --output released.exe
+      - name: Install, update and remove it
+        shell: pwsh
+        env:
+          MODE: ${{ matrix.mode }}
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $with = @{ Setup = 'dist/Dota-2-Mod-Manager-Setup.exe'; Version = $version }
+          if ($env:MODE -eq 'Fresh') { $with.Fresh = $true } else { $with[$env:MODE] = 'released.exe' }
+          ./gpui/installer/windows/rehearse.ps1 @with
+
+  linux:
+    name: Linux
+    # the oldest image: a program linked against its glibc starts on Mint 21 and everything newer
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Libraries to link, a screen and a software Vulkan
+        timeout-minutes: 10
+        run: |
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y libxkbcommon-x11-dev libxkbcommon-dev libwayland-dev \
+            libx11-xcb-dev libfontconfig-dev mesa-vulkan-drivers libvulkan1
+      - name: Tests
+        run: cargo test --release --workspace --no-fail-fast
+      - name: Build
+        run: cargo build --release -p mm-gpui -p mm-render
+      - name: The renderer finds Vulkan
+        run: ./target/release/mm-render gpu 2>&1 | tail -n 30
+      - name: Pack
+        run: |
+          mkdir -p out/mm-gpui-linux
+          cp target/release/mm-gpui ../LICENSE out/mm-gpui-linux/
+          # an artifact is a zip, which forgets that a file may be run
+          tar -C out -czf mm-gpui-linux-x64.tar.gz mm-gpui-linux
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mm-gpui-linux-x64
+          path: gpui/mm-gpui-linux-x64.tar.gz
+          if-no-files-found: error
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      - name: rpmbuild and the AppImage tools
+        timeout-minutes: 10
+        env:
+          APPIMAGETOOL_SHA256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+          APPIMAGE_RUNTIME_SHA256: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+        run: |
+          set -euo pipefail
+          command -v rpmbuild > /dev/null || sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y rpm
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/appimagetool" https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/runtime" https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          echo "$APPIMAGETOOL_SHA256  $RUNNER_TEMP/appimagetool" | sha256sum -c
+          echo "$APPIMAGE_RUNTIME_SHA256  $RUNNER_TEMP/runtime" | sha256sum -c
+          chmod +x "$RUNNER_TEMP/appimagetool"
+      - name: Pack the AppImage and the packages
+        working-directory: .
+        env:
+          NEXT: require('./package.json').version.replace(/(\d+)$/, (n) => Number(n) + 1)
+        run: |
+          # a version after the released one, as an update has: dnf leaves an equal one alone
+          node gpui/tools/package-linux.mjs --exe gpui/target/release/mm-gpui --out dist --version "$(node -p "$NEXT")" \
+            --appimagetool "$RUNNER_TEMP/appimagetool" --runtime "$RUNNER_TEMP/runtime"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mm-gpui-linux-packages
+          path: dist/
+          if-no-files-found: error
+
+  linux-packages:
+    name: Linux packages (${{ matrix.name }})
+    needs: linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: .
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: deb, mode: deb, file: Dota-2-Mod-Manager-amd64.deb }
+          - { name: AppImage, mode: appimage, file: Dota-2-Mod-Manager.AppImage }
+          - { name: rpm on Fedora, mode: rpm, file: Dota-2-Mod-Manager-x86_64.rpm, image: 'fedora:latest' }
+          - { name: rpm on openSUSE, mode: rpm, file: Dota-2-Mod-Manager-x86_64.rpm, image: 'opensuse/tumbleweed:latest' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: mm-gpui-linux-packages
+          path: dist
+      - name: A screen, a software Vulkan and FUSE
+        if: matrix.mode != 'rpm'
+        timeout-minutes: 10
+        run: |
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y xvfb mesa-vulkan-drivers libvulkan1 \
+            xdg-utils desktop-file-utils fuse3
+      - name: Install, update and remove it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          MODE: ${{ matrix.mode }}
+          FILE: ${{ matrix.file }}
+          IMAGE: ${{ matrix.image }}
+          NEXT: require('./package.json').version.replace(/(\d+)$/, (n) => Number(n) + 1)
+        run: |
+          set -euo pipefail
+          mkdir -p released
+          # the last release made with Electron: what installed copies update from
+          gh release download v5.1.0 --repo "$REPO" --pattern "$FILE" --dir released
+          version=$(node -p "$NEXT")
+          case "$MODE" in
+            deb) bash gpui/installer/linux/rehearse.sh deb "dist/$FILE" "$version" "released/$FILE" ;;
+            appimage) bash gpui/installer/linux/rehearse.sh appimage "dist/$FILE" "released/$FILE" ;;
+            rpm) bash gpui/installer/linux/rehearse.sh rpm "$IMAGE" "dist/$FILE" "$version" "released/$FILE" ;;
+          esac
+
+  linux-window:
+    name: Linux window
+    needs: linux
+    # a newer image on purpose: the software Vulkan of 22.04 (Mesa 23.2) shows any of GPUI's windows
+    # black, and this also starts the build on a system it was not made on
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: A screen and a software Vulkan
+        timeout-minutes: 10
+        run: |
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y libxkbcommon-x11-0 mesa-vulkan-drivers libvulkan1 \
+            xvfb openbox imagemagick x11-apps
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: mm-gpui-linux-x64
+      - name: Start the window and photograph it
+        run: |
+          set -euo pipefail
+          tar xzf mm-gpui-linux-x64.tar.gz
+          mkdir -p "$RUNNER_TEMP/user" shots
+          export MM_GPUI_USER_DATA="$RUNNER_TEMP/user" RUST_LOG=warn,mm_gpui=debug
+          xvfb-run -a -s '-screen 0 1500x950x24' bash -c '
+            openbox & sleep 1
+            ./mm-gpui-linux/mm-gpui "--write-jail=$MM_GPUI_USER_DATA" > shots/linux.log 2>&1 &
+            pid=$!
+            sleep 25
+            xwd -root | convert xwd:- shots/linux.png
+            kill -0 $pid && kill $pid'
+          grep -v "progress {" shots/linux.log || true
+          # a window that never drew leaves a few hundred colours of its frame
+          [ "$(identify -format %k shots/linux.png)" -gt 5000 ] || { echo "::error::the window is empty"; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: shots-linux
+          path: shots/
+          if-no-files-found: warn
+
+  macos:
+    name: macOS ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, runner: macos-15 }
+          - { arch: x64, runner: macos-15-intel }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    env:
+      # MoltenVK's own minimum
+      MACOSX_DEPLOYMENT_TARGET: '12.0'
+      MOLTENVK: v1.4.2
+      MOLTENVK_SHA256: f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Tests
+        run: cargo test --release --workspace --no-fail-fast
+      - name: Build
+        run: cargo build --release -p mm-gpui -p mm-render
+      # macOS has no Vulkan of its own; MoltenVK (Apache-2.0) is Khronos's, over Metal
+      - name: MoltenVK
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/moltenvk.tar" \
+            "https://github.com/KhronosGroup/MoltenVK/releases/download/$MOLTENVK/MoltenVK-macos.tar"
+          echo "$MOLTENVK_SHA256  $RUNNER_TEMP/moltenvk.tar" | shasum -a 256 -c
+          mkdir -p "$RUNNER_TEMP/moltenvk"
+          tar -xf "$RUNNER_TEMP/moltenvk.tar" -C "$RUNNER_TEMP/moltenvk"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: 24
+      - name: The app and its image
+        working-directory: .
+        run: |
+          set -euo pipefail
+          lib=$(find "$RUNNER_TEMP/moltenvk" -path '*macOS*' -name libMoltenVK.dylib | head -1)
+          cp "$lib" gpui/target/release/
+          node gpui/tools/package-mac.mjs --exe gpui/target/release/mm-gpui --moltenvk "$lib" --arch ${{ matrix.arch }} --out dist
+      - name: The renderer finds Vulkan
+        # a runner's virtual GPU may lack what a Mac's has, which says nothing about the build
+        continue-on-error: true
+        run: ./target/release/mm-render gpu 2>&1 | tail -n 30
+      - name: Start the window and photograph it
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/user" shots
+          export MM_GPUI_USER_DATA="$RUNNER_TEMP/user" RUST_LOG=warn,mm_gpui=debug
+          "../dist/mac-${{ matrix.arch }}/Dota 2 Mod Manager.app/Contents/MacOS/Dota 2 Mod Manager" "--write-jail=$MM_GPUI_USER_DATA" > shots/macos.log 2>&1 &
+          pid=$!
+          sleep 25
+          screencapture -x shots/macos.png || true
+          cat shots/macos.log
+          kill -0 $pid
+          kill $pid
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: shots-macos-${{ matrix.arch }}
+          path: gpui/shots/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mm-gpui-macos-${{ matrix.arch }}
+          path: dist/Dota-2-Mod-Manager-macOS-${{ matrix.arch }}.dmg
+          if-no-files-found: error

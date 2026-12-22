@@ -199,8 +199,8 @@ export interface AppSettings extends StoredSettings {
   gameLang: {
     /** the language folder the game mounts, when it could be read */
     mounted: string | null;
-    /** a -language in Steam's launch options, which overrules everything */
-    launchLang: string | null;
+    /** from Steam's launch options: a -language, which overrules everything, and those Dota finds no match with */
+    launchLang: string | null; noMatchmaking: string[];
     folder: string;
     /** our mods left in a folder the game does not mount */
     stranded: { suffix: string; modFiles: number }[];

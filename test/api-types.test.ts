@@ -1,4 +1,4 @@
-// window.api as src-tauri/src/page/api.js builds it, against the type the window's TypeScript reads
+// window.api as src/page/api.js (which preload.js runs in the page) builds it, against the type the window's TypeScript reads
 // it through (renderer/api/). test/rust-channels.test.ts holds every channel to its Rust handler;
 // this holds the names: one the type lacks cannot be called from TypeScript, and one api.js lacks
 // is a TypeError the compiler said nothing about, a button that does nothing.
@@ -16,7 +16,7 @@ function bridge(): Record<string, unknown> {
   const window: Record<string, unknown> = {
     __mm: { invoke: () => Promise.resolve(), send() {}, on() {}, pathOf: () => '' },
   };
-  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'src-tauri', 'src', 'page', 'api.js'), 'utf8'), { window });
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'src', 'page', 'api.js'), 'utf8'), { window });
   return window.api as Record<string, unknown>;
 }
 

@@ -1,6 +1,6 @@
 /**
  * Problem reports from the app: what the user wrote, the screenshots they pasted, and the support
- * report the app builds (crates/mm-core/src/app/diagnostics.rs), sent with one button instead of a
+ * report the app builds (src/diagnostics.ts), sent with one button instead of a
  * round of "send a screenshot" in Discord.
  *
  *   POST   /report              a zip (the app builds it) and a small header of what is in it;
@@ -11,7 +11,7 @@
  *   GET    /admin/reports/:id   one report's zip
  *   POST   /admin/reports/:id   {status, fixed_in, signature}: what we did about it
  *
- *   POST   /ping                the app's daily usage statistics (crates/mm-core/src/app/telemetry.rs)
+ *   POST   /ping                the app's daily usage statistics (src/telemetry.ts)
  *   GET    /stats               the public totals the site draws: users, versions, top functions,
  *                               mods and heroes, out of `daily`
  *   GET    /admin/stats         the same for one day, worked out of the raw pings on the spot

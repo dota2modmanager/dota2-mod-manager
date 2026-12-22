@@ -1,7 +1,7 @@
-/* The catalog's patch marks, both halves: tools/ops/patch-impact.mjs, which keeps per Dota build the
+/* The catalog's patch marks, both halves: tools/patch-impact.mjs, which keeps per Dota build the
  * catalog mods it reached, and renderer/catalog/patch-mark.ts, which says it in a mod's window
- * before anybody installs the mod (the cards say nothing). The verdict between them is Rust's
- * (crates/mm-core/src/catalog/patch_impact.rs, tested there). */
+ * before anybody installs the mod (the cards say nothing). The verdict between them is
+ * src/patch-impact.ts's (test/stale-interface.test.ts). */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -11,7 +11,7 @@ globalThis.L = (strings, ...values) => (typeof strings === 'string'
   ? strings
   : strings.reduce((out, part, i) => out + part + (i < values.length ? String(values[i]) : ''), ''));
 
-const tool = () => import('../tools/ops/patch-impact.mjs');
+const tool = () => import('../tools/patch-impact.mjs');
 const words = () => import('../renderer/catalog/patch-mark.ts');
 
 const catalog = new Map([

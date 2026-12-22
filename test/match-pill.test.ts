@@ -18,7 +18,7 @@ const state = (over: Partial<MatchState> = {}): MatchState => ({
   on: false, pending: false, seen: false, listening: false, error: null, flag: null, restart: false, heard: false,
   phase: null, heroId: null, heroName: null, applied: null, appliedName: null, planEnded: null, planEndedName: null,
   looks: 0, others: 0, step: null, dotaRunning: false, silent: false, ...over,
-});
+}) as MatchState;
 /** match mode on and Dota running, as it is in a draft */
 const draft = (over: Partial<MatchState> = {}): MatchState => state({
   on: true, seen: true, listening: true, dotaRunning: true, heard: true,

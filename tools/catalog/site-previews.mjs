@@ -84,7 +84,7 @@ async function pull(bestEffort) {
 }
 
 async function push() {
-  const { createR2 } = createRequire(import.meta.url)('./r2-client.js');
+  const { createR2 } = createRequire(import.meta.url)('../r2-client.js');
   const r2 = createR2();
   if (!r2.configured) throw new Error('R2_ACCOUNT_ID, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY are needed to push');
   const have = await r2.list(PREFIX);

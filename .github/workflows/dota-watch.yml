@@ -2,7 +2,7 @@ name: Dota updates
 
 # Every thirty minutes: is there a Dota build the "Dota updates" issue has not seen? If so, a
 # comment there says what changed, starting with what the app's patch is built from, and which
-# catalog mods replace files the update touched. tools/ops/dota-watch.mjs says why this exists (build
+# catalog mods replace files the update touched. tools/dota-watch.mjs says why this exists (build
 # 6946 renamed a search-path key and mods stopped loading; the rename was public the same hour).
 #
 # A no-op most of the time: one call for the newest build, one for the issue.
@@ -28,7 +28,8 @@ concurrency:
 jobs:
   watch:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # most of it is for the runs that build mm-ci
+    timeout-minutes: 30
     # Comments on and edits one issue. Nothing here pushes, labels or closes.
     permissions:
       contents: read
@@ -38,7 +39,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # The catalog's file lists, written by the fingerprint job (tools/catalog/gen-fingerprints.js). Read
+      # The catalog's file lists, written by the fingerprint job (tools/gen-fingerprints.js). Read
       # only: the branch is checked out beside the code and nothing goes back to it from here.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -48,16 +49,23 @@ jobs:
           sparse-checkout: mod-paths.json
           sparse-checkout-cone-mode: false
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: 24
 
-      # Built here rather than by the script's first call to it (tools/dev/mm-cli.js): that call
-      # comes between reading the issue and commenting on it, and two minutes of compiling left the
-      # API connection idle until GitHub closed it, so the comment went out on a dead socket (EPIPE)
-      # every time a new build came in.
-      - name: Build mm-cli
-        run: cargo build -p mm-cli
+      # The tools ask the app's own Rust code (gpui/crates/mm-ci). Built once per change under
+      # gpui/crates and kept in the cache.
+      - name: Restore mm-ci
+        id: mm-ci
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: gpui/target/release/mm-ci
+          key: mm-ci-${{ runner.os }}-${{ hashFiles('gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml') }}
+      - name: Build mm-ci
+        if: steps.mm-ci.outputs.cache-hit != 'true'
+        # in the folder, so rustup takes its rust-toolchain.toml
+        working-directory: gpui
+        run: cargo build --release --locked -p mm-ci
 
       # The webhook address is a credential. The script never prints it, including in an error.
       - name: Report a new Dota build
@@ -67,7 +75,7 @@ jobs:
           DRY: ${{ inputs.dry }}
         run: |
           if [ "$DRY" = "true" ]; then
-            node tools/ops/dota-watch.mjs --dry --catalog data/mod-paths.json
+            node tools/dota-watch.mjs --dry --catalog data/mod-paths.json
           else
-            node tools/ops/dota-watch.mjs --catalog data/mod-paths.json
+            node tools/dota-watch.mjs --catalog data/mod-paths.json
           fi

@@ -2,7 +2,7 @@
 /// <reference path="../renderer/globals.d.ts" />
 /* The one list of the window's languages, and the way a further language plugs in.
  *
- * renderer/i18n.js (window.UI_LANGS) and crates/mm-core/src/app/i18n.rs (Lang::ALL) name the same
+ * renderer/i18n.js (window.UI_LANGS) and src/i18n.ts (Lang) name the same
  * languages, and a language on window.L10N reaches the screen through the real entry points, with
  * English for whatever it has not translated yet. */
 import test from "node:test";
@@ -28,9 +28,9 @@ test("the window and the core name the same languages", () => {
   const window = renderer("en").window;
   const ui: string[] = window.UI_LANGS.map((l: { code: string }) => l.code);
   // a Windows checkout has CRLF line ends, so the pattern stops at the comma, not at the newline
-  const core = [
-    ...read("crates/mm-core/src/app/i18n.rs").matchAll(/Lang::\w+ => "([a-zA-Z-]+)",/g),
-  ].map((m) => m[1]);
+  const lang = read("src/i18n.ts").match(/export type Lang = ([^;]+);/);
+  assert.ok(lang, "src/i18n.ts names its languages");
+  const core = [...lang[1].matchAll(/'([a-zA-Z-]+)'/g)].map((m) => m[1]);
   for (const code of ui) assert.ok(core.includes(code), `the core has no ${code}`);
   for (const code of ["en", "ru", "zh-CN"])
     assert.ok(ui.includes(code), `the window has no ${code}`);
