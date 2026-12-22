@@ -350,3 +350,10 @@ test('--revoked marks the mod for removal, and the listing says so', { skip: noM
   assert.deepEqual(describe(config, TODAY), ['revoked         heroes / Gridstudio Hero Meta: Black screen in a match']);
   assert.equal('revoked' in current.normalize(markIssue(EMPTY, { ...meta, revoked: false })).issues[0], false);
 });
+
+test('the note at the head of the file names every switch the app honours', { skip: noMmCi }, async () => {
+  // the person switching something off in an emergency reads the names there
+  const { readme } = await load();
+  for (const name of current.SWITCHABLE) assert.ok(readme().includes(name), `${name} is not in the note`);
+  assert.ok(readme().includes(current.BLOCKS_SINCE));
+});

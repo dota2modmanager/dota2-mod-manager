@@ -45,12 +45,13 @@ const cmpVersion = (a, b) => ask({ cmp: [a, b] }).cmp;
 const idHash = (id, salt) => ask({ idHash: [id, salt] }).idHash;
 const verify = (bytes, sig, key) => ask({ verify: { data: bytes.toString('base64'), sig, key } }).verify;
 // none named here: the app's own pinned key is asked for when something is signed
+/** @type {string | null} */
 const CONFIG_PUBLIC_KEY = null;
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const CONFIG = path.join(root, 'config', 'app.json');
 
-const readme = () => 'What the app reads after it has shipped: src/remote-config.js. Everything here is '
+export const readme = () => 'What the app reads after it has shipped: src/remote-config.js. Everything here is '
   + 'optional; an empty file means the app behaves exactly as built. Switch names the app honours: '
   + `${constants().switchable.join(', ')}. "features" switches one off in every version. "blocks" switch one off `
   + `for a range of versions until a day, and only copies from ${constants().blocksSince} read them. A notice needs `
