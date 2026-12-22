@@ -59,7 +59,10 @@
     "Награда от команды каталога": "An award from the catalog team",
     "Память об ивенте, в котором ты участвовал": "A keepsake of an event you took part in",
     "Получено {0} из {1}. Нажми на значок, чтобы вынести его к нику (до {2}).": "Earned {0} of {1}. Click a badge to put it by your name (up to {2}).",
-    "Стаж, пресеты, награды и ивенты считает сервер. Моды, скачивания и лайки берутся из каталога, часы и коллекция — из приложения. Другие видят твои значки, только если ты разрешил это в настройках профиля.": "The server counts tenure, presets, awards and events. Mods, downloads and likes come from the catalog, hours and the collection from the app. Others see your badges only if you allowed it in the profile settings."
+    "Стаж, пресеты, награды и ивенты считает сервер. Моды, скачивания и лайки берутся из каталога, часы и коллекция — из приложения. Другие видят твои значки, только если ты разрешил это в настройках профиля.": "The server counts tenure, presets, awards and events. Mods, downloads and likes come from the catalog, hours and the collection from the app. Others see your badges only if you allowed it in the profile settings.",
+    "Открыта прежняя версия Dota 2 Mod Manager. Закрой её (если окна не видно, правой кнопкой по значку в трее, «Выйти») и запусти приложение снова.": "The previous version of Dota 2 Mod Manager is open. Close it (if you see no window, right-click its tray icon and choose Quit) and start the app again.",
+    "Dota 2 Mod Manager уже открыт, но не отвечает. Закрой его или перезагрузи компьютер и запусти приложение снова.": "Dota 2 Mod Manager is already open but does not answer. Close it or restart the computer, then start the app again.",
+    "Dota 2 Mod Manager ещё открыт. Закрой его и начни удаление снова. Сейчас ничего не удалено.": "Dota 2 Mod Manager is still open. Close it and start the removal again. Nothing has been removed."
   },
   "zh": {
     "Для 3D нужно бесплатное дополнение Доты. В свойствах игры в Steam, в разделе DLC, включи «Dota 2 - Vulkan support»": "3D 预览需要 Dota 的免费附加内容。请在 Steam 的游戏属性中打开 DLC，勾选“Dota 2 - Vulkan support”",
@@ -121,6 +124,9 @@
     "Награда от команды каталога": "目录团队颁发的奖励",
     "Память об ивенте, в котором ты участвовал": "你参加过的活动的纪念",
     "Получено {0} из {1}. Нажми на значок, чтобы вынести его к нику (до {2}).": "已获得 {0}/{1}。点击徽章即可放在昵称旁（最多 {2} 个）。",
-    "Стаж, пресеты, награды и ивенты считает сервер. Моды, скачивания и лайки берутся из каталога, часы и коллекция — из приложения. Другие видят твои значки, только если ты разрешил это в настройках профиля.": "资历、预设、奖励和活动由服务器统计。模组、下载和点赞来自目录，时长和收藏来自应用。只有你在个人资料设置中允许后，其他人才能看到你的徽章。"
+    "Стаж, пресеты, награды и ивенты считает сервер. Моды, скачивания и лайки берутся из каталога, часы и коллекция — из приложения. Другие видят твои значки, только если ты разрешил это в настройках профиля.": "资历、预设、奖励和活动由服务器统计。模组、下载和点赞来自目录，时长和收藏来自应用。只有你在个人资料设置中允许后，其他人才能看到你的徽章。",
+    "Открыта прежняя версия Dota 2 Mod Manager. Закрой её (если окна не видно, правой кнопкой по значку в трее, «Выйти») и запусти приложение снова.": "旧版 Dota 2 Mod Manager 正在运行。请先关闭它（如果看不到窗口，请右键点击托盘图标并选择退出），然后重新启动应用。",
+    "Dota 2 Mod Manager уже открыт, но не отвечает. Закрой его или перезагрузи компьютер и запусти приложение снова.": "Dota 2 Mod Manager 已在运行，但没有响应。请关闭它或重启电脑，然后重新启动应用。",
+    "Dota 2 Mod Manager ещё открыт. Закрой его и начни удаление снова. Сейчас ничего не удалено.": "Dota 2 Mod Manager 仍在运行。请关闭它，然后重新开始卸载。目前没有删除任何内容。"
   }
 }

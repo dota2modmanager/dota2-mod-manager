@@ -64,7 +64,7 @@ pub fn may_send(app_root: &Path) -> bool {
     if !crate::write_jail::roots().is_empty() {
         return false;
     }
-    app_root.join("build").join("stats").join("download-stats.token").is_file()
+    crate::app_files::read(app_root, "build/stats/download-stats.token").is_some()
 }
 
 /// MM_TELEMETRY_URL is set: a test run, sending to the address it names.

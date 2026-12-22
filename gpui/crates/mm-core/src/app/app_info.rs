@@ -53,7 +53,7 @@ pub fn notes_range(versions: &[String], version: &str, seen: Option<&str>) -> Ve
 pub fn release_notes(version: &str, lang: &str, app_path: &Path, seen: Option<&str>) -> Option<String> {
     let names: &[&str] = if lang == "ru" { &["CHANGELOG.ru.md", "CHANGELOG.md"] } else { &["CHANGELOG.md"] };
     let files: Vec<String> =
-        names.iter().map(|n| std::fs::read_to_string(app_path.join(n)).unwrap_or_default()).collect();
+        names.iter().map(|n| crate::app_files::read_text(app_path, n).unwrap_or_default()).collect();
     let section = |v: &str| files.iter().find_map(|t| changelog_section(t, v));
     section(version)?;
     let parts: Vec<(String, String)> =

@@ -656,12 +656,7 @@ impl Shell {
         if let Some(p) = paths.iter().find(|p| is_preset_name(base_name(p))) {
             let p = p.clone();
             self.call("presets:importFile", vec![json!(p)], cx, |this, r, cx| match r {
-                Ok(v) if v["error"].is_string() => this.toast(v["error"].as_str().unwrap_or("").to_string(), ToastKind::Error, cx),
-                Ok(v) => {
-                    this.toast(L!("Пресет «{0}» добавлен — нажми «Установить»", v["preset"]["name"].as_str().unwrap_or("")), ToastKind::Ok, cx);
-                    this.load_presets(cx);
-                    this.go(Page::Presets, cx);
-                }
+                Ok(v) => this.preset_arrived(&v, cx),
                 Err(e) => this.toast(e, ToastKind::Error, cx),
             });
             return;
