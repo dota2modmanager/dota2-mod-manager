@@ -17,9 +17,9 @@ The hero picker and the hero page load only the voice file. The Scream set's tel
 the hero's main file and never played in the menu; moved to the voice file, it did.
 
 ```
-npm run modkit -- sounds <hero>                         every event: type and files
-npm run modkit -- sounds <hero> --vo                    the voice file
-npm run modkit -- sounds <hero> --show Hero_Necrolyte.DeathPulse
+mm-ci modkit sounds <hero>                         every event: type and files
+mm-ci modkit sounds <hero> --vo                    the voice file
+mm-ci modkit sounds <hero> --show Hero_Necrolyte.DeathPulse
 ```
 
 An event of type `dota_null_start` plays nothing (Necrophos' `Hero_Necrolyte.Death`). To give it
@@ -42,11 +42,11 @@ a sound, copy a real event with `--like`.
 ## Change the events
 
 ```
-npm run modkit -- sounds necrolyte --addon my_mod --out work/mod \
+mm-ci modkit sounds necrolyte --addon my_mod --out work/mod \
   --layer Hero_Necrolyte.DeathPulse=work/scream.wav@0.9 \
   --replace Hero_Necrolyte.Death=work/death.wav --like Hero_Necrolyte.DeathPulse
 
-npm run modkit -- sounds necrolyte --vo --addon my_mod --out work/mod \
+mm-ci modkit sounds necrolyte --vo --addon my_mod --out work/mod \
   --add Hero_Necrolyte.Scream.ring=work/ring.wav --like necrolyte_necr_spawn_01
 ```
 

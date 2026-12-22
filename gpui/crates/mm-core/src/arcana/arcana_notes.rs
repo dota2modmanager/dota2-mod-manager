@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 use crate::data;
 
 /// One base: a folder of the repository, and the picks it is for.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ArcanaBase {
     pub id: String,
     pub hero: String,

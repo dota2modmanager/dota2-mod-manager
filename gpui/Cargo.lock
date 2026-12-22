@@ -3284,8 +3284,10 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "ed25519-dalek",
+ "indexmap",
  "mm-core",
  "serde_json",
+ "sha1",
 ]
 
 [[package]]

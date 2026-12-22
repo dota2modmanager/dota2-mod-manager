@@ -13,14 +13,18 @@ assistant follows.
 
 ## The loop
 
-1. **Plan.** `npm run item-plan -- "<item name>"` (or its id) reads the item's `visuals` from
+`mm-ci` is `cargo run --release --manifest-path gpui/Cargo.toml -p mm-ci --` from the
+repository's root, or the program itself once `cargo install --locked --path gpui/crates/mm-ci` has put it
+on PATH.
+
+1. **Plan.** `mm-ci item-plan "<item name>"` (or its id) reads the item's `visuals` from
    `items_game` and lists every change it makes, how a build gives it, and whether the code
-   already does (`src/item-visuals.ts`). Sounds, the kill effect and voice lines come with the item
+   already does (`item_visuals.rs`). Sounds, the kill effect and voice lines come with the item
    at play time; the plan says so instead of leaving you to find out.
 2. **Build.** An item is a set in `src/arcana.ts` (`ARCANA_SETS`: models, pictures, the particle
    that hosts what the item creates) and `src/recolor.ts` (`RECOLOR_SETS`: the folders whose colour
-   follows the gem). `npm run recolor -- <colour> --arcana` writes the VPK.
-3. **Check without the game.** `npm run doctor -- <mod_dir.vpk>` (`src/mod-doctor.ts`) reads the
+   follows the gem). `mm-ci recolor <colour> --arcana` writes the VPK.
+3. **Check without the game.** `mm-ci doctor <mod_dir.vpk>` (`mod_doctor.rs`) reads the
    mod against `pak01`: animations that need a modifier only the item switches on, in the clips
    and in the sequences; a particle child that is missing or drawn on another attachment than it
    is made for. It takes seconds.
@@ -175,5 +179,5 @@ Online the server keeps the plain model and sends the client sequence numbers, s
 has to number its sequences as the hero's does. The numbers are the model's sequence name list,
 which also counts clips a sequence plays under a name of their own (`@@cast_ghost_shroud`); the
 "Scream" Necrophos model lost one of those in a recompile and numbered every sequence from 30 on
-one lower than the game. The doctor compares that list now (`sequenceNumbersOf` in
-`src/mod-doctor.ts`), and `npm run modkit -- clips` puts Valve's names and numbers back.
+one lower than the game. The doctor compares that list now (`sequence_numbers_of` in
+`mod_doctor.rs`), and `mm-ci modkit clips` puts Valve's names and numbers back.

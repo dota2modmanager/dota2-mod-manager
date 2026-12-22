@@ -9,16 +9,27 @@ they ask for custom models, sounds or animations.
 
 ## 1. Get the toolkit
 
-You need Node.js 24 or newer (`node --version`) and git. If either is missing, ask before you
-install it (https://nodejs.org, https://git-scm.com).
+You need Rust 1.100 or newer (`cargo --version`) and git. If either is missing, ask before you
+install it (https://rustup.rs, https://git-scm.com). On Windows Rust also needs the C++ Build Tools,
+which its installer offers. Node.js 24 is needed only for the bench (`npm run dota:bench`), which
+tries a mod in the real game.
 
 ```
 git clone --depth 1 https://github.com/dota2modmanager/dota2-mod-manager.git
 cd dota2-mod-manager
 ```
 
-Clone it where the person keeps projects; ask if you do not know. `npm ci` is **not** needed for
-the modding commands: they run on Node's own modules. Run it only to build the app itself.
+Clone it where the person keeps projects; ask if you do not know. Then build the modding commands
+once, which takes some minutes:
+
+```
+cargo install --locked --path gpui/crates/mm-ci
+```
+
+That puts `mm-ci` on PATH, the program every command of the skill is part of. Run it again after
+`git pull`. To install nothing, write
+`cargo run --release --manifest-path gpui/Cargo.toml -p mm-ci --` wherever the skill says
+`mm-ci`; it is the same program.
 
 ## 2. Install the skill
 
@@ -42,7 +53,7 @@ From now on, read `SKILL.md` at the start of any Dota 2 modding task.
 ## 3. Check the computer
 
 ```
-npm run modkit -- check
+mm-ci modkit check
 ```
 
 It reports each tool as ok or MISSING with the fix. Go through the missing ones with the person:

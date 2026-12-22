@@ -20,7 +20,7 @@ const pair = crypto.generateKeyPairSync('ed25519');
 const KEY = pair.publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
 const sign = (text: string, key = pair.privateKey) => crypto.sign(null, Buffer.from(text), key).toString('base64');
 
-/** What tools/arcana-bases-manifest.mjs writes for these files: each base under src/<id>/, its VPK left out. */
+/** What mm-ci arcana-bases-manifest writes for these files: each base under src/<id>/, its VPK left out. */
 function manifestOf(files: Record<string, string>): string {
   const bases: Listing = {};
   for (const [p, body] of Object.entries(files)) {

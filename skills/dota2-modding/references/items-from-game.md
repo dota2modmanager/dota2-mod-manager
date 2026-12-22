@@ -14,7 +14,7 @@ not offer.
 
 ## Order of work
 
-1. **Plan, a minute:** `npm run item-plan -- "<item name>"`. It reads the item's `visuals` from
+1. **Plan, a minute:** `mm-ci item-plan "<item name>"`. It reads the item's `visuals` from
    `items_game` and prints every change, how a build gives it, and what a mod cannot give (kill
    effects, voice lines, chat wheel). Do not read `items_game` by hand.
 2. **Build.** Each visual becomes a file at a stock path:
@@ -33,7 +33,7 @@ not offer.
    (drops the item's modifier and also takes the activity off the plain animations: the old way,
    right in demo mode, not checked in a lobby; do not copy it for a new item, follow the
    `activity` row), `bakeTint` (gem colours written in).
-3. **Doctor:** `npm run doctor -- <mod.vpk>`. Nothing may be reported.
+3. **Doctor:** `mm-ci doctor <mod.vpk>`. Nothing may be reported.
 4. **Bench:** `npm run dota:bench -- --vpk <mod.vpk> --hero <hero> --short`, then read
    `verdict.json` (`swings: true` means the attack animation plays).
 

@@ -86,10 +86,10 @@ const inProgram = all.filter((t) => !t.tests);
 test('the test can read every way the code takes a file in', () => {
   assert.deepEqual(rust.flatMap((r) => r.unread), [], 'teach test/program-inputs.test.js what this includes');
   // what is known to be built in is what it finds
-  for (const file of ['package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'renderer/styles/themes.css']) {
+  for (const file of ['package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'gpui/app/assets/themes.css']) {
     assert.ok(inProgram.some((t) => t.file === file), `${file} is built in, and the test did not see it`);
   }
-  assert.ok(inProgram.filter((t) => t.file.startsWith('renderer/public/assets/effects/')).length > 10, 'nor the effect pictures');
+  assert.ok(inProgram.filter((t) => t.file.startsWith('gpui/app/assets/effects/')).length > 10, 'nor the effect pictures');
 });
 
 test('everything built into the program is in the key its cached build is kept under', () => {
@@ -101,8 +101,8 @@ test('everything built into the program is in the key its cached build is kept u
     assert.deepEqual(patterns, programKeys[0].patterns, `${where} has a list of its own`);
   }
   // and a file taken off the list is noticed
-  const without = programKeys[0].patterns.filter((p) => p !== 'renderer/styles/themes.css');
-  assert.match(uncovered(without, inProgram).join(), /^renderer\/styles\/themes\.css \(gpui\/app\/src\/theme\.rs:\d+\)$/);
+  const without = programKeys[0].patterns.filter((p) => p !== 'CHANGELOG.md');
+  assert.match(uncovered(without, inProgram).join(), /^CHANGELOG\.md \(gpui\/app\/build\.rs:\d+\)/);
 });
 
 test('every pattern of the key still stands for something', () => {

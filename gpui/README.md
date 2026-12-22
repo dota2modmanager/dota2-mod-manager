@@ -14,7 +14,7 @@ Whether that holds up on the machines that broke the Tauri build is what this ex
 ```
 crates/mm-core     the core every 4.x window called: catalog, installer, VPK, schema, presets...
 crates/mm-render   the off-screen Vulkan renderer of the hero preview, with the game's own shaders
-crates/mm-ci       mm-core on a command line, for the CI tools under tools/ (tools/lib/mm-ci.mjs)
+crates/mm-ci       mm-core on a command line: modkit and the tools beside it, and what tools/ ask (tools/lib/mm-ci.mjs)
 app/               the GPUI window (binary mm-gpui)
   src/main.rs        the shell: title bar, status bar, catalog loading, pictures
   src/theme.rs       the 4.x default theme's tokens, worked out as constants
@@ -97,7 +97,9 @@ written from the TypeScript and keep its names and formats, so a feature is port
 1. What it does, into mm-core: the module of the same name, with a comment naming the TypeScript it
    follows. A file it writes must stay readable by the Electron app, which shares the user's data.
 2. What it shows, into `app/src/pages/`, taking colours and sizes from `theme.rs` and the
-   matching stylesheet in `renderer/styles/`.
+   matching stylesheet in `renderer/styles/`. The program builds in its own copies of the themes
+   and the effect pictures (`app/assets/themes.css`, `app/assets/effects/`): a change to the web
+   window's goes into both.
 
 What changed in the Node.js app since the Rust stopped:
 

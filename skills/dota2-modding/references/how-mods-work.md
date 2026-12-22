@@ -45,10 +45,10 @@ with `-condebug` and read the `[Filesystem]` section of `game/dota/console.log`.
 
 `<hero>` is the game's internal name, which differs from the display name for many heroes:
 necrolyte (Necrophos), nevermore (Shadow Fiend), zuus (Zeus), furion (Nature's Prophet),
-skeleton_king (Wraith King), queenofpain, rattletrap (Clockwerk), wisp (Io). `npm run modkit --
+skeleton_king (Wraith King), queenofpain, rattletrap (Clockwerk), wisp (Io). `mm-ci modkit
 find <word>` finds the real paths.
 
-The slot names come from the hero's default items: `npm run modkit -- find models/heroes/<hero>/
+The slot names come from the hero's default items: `mm-ci modkit find models/heroes/<hero>/
 vmdl_c` lists them. A slot item is a model with the hero's skeleton (or a subset), so a new model
 in that slot moves with the hero.
 

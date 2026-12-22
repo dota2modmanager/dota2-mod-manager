@@ -120,7 +120,7 @@ fn gradient_pair(t: &str) -> Option<(Rgba, Rgba)> {
 
 /// Every `[data-theme='x'] { --md-…: #hex; }` block of themes.css, by theme.
 static THEMES: LazyLock<HashMap<String, Palette>> = LazyLock::new(|| {
-    let css = include_str!("../../../renderer/styles/themes.css");
+    let css = include_str!("../assets/themes.css");
     let mut vars: HashMap<String, HashMap<String, String>> = HashMap::new();
     let mut rest = css;
     while let Some(at) = rest.find("[data-theme='") {

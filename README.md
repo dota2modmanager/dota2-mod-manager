@@ -137,7 +137,7 @@ In Claude Code it also installs as a plugin:
 ```
 
 The skill lives in [skills/dota2-modding](skills/dota2-modding): `SKILL.md`, references for each
-kind of mod, helper scripts for Blender and Python, and the `npm run modkit` commands it drives.
+kind of mod, helper scripts for Blender and Python, and the `mm-ci` commands (Rust) it drives.
 We wrote it down while building a full custom Necrophos set this way. The guide for people:
 [Make Dota 2 mods with AI](https://dota2modmanager.com/docs/ai-mods/).
 

@@ -13,7 +13,9 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { validateGamePath } = require('../src/steam.ts');
+
+/** A game folder the app would keep, as its settings check it (installer.rs validate_game_path). */
+const isGame = (game) => fs.existsSync(path.join(game, 'dota', 'pak01_dir.vpk'));
 
 /**
  * @param {string} userData the sandbox's --user-data-dir
@@ -23,7 +25,7 @@ const { validateGamePath } = require('../src/steam.ts');
  * @returns {string|null} why the run must not start, or null once the path is pinned
  */
 function pinGamePath(userData, game, log = () => {}, version = null) {
-  if (!validateGamePath(game)) return `no sandbox game at ${game}, run: npm run sandbox:seed`;
+  if (!isGame(game)) return `no sandbox game at ${game}, run: npm run sandbox:seed`;
   const file = path.join(userData, 'settings.json');
   let settings;
   try {
@@ -45,4 +47,4 @@ function pinGamePath(userData, game, log = () => {}, version = null) {
   return null;
 }
 
-module.exports = { pinGamePath };
+module.exports = { pinGamePath, isGame };

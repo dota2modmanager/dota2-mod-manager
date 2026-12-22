@@ -18,9 +18,9 @@ Draw at double size and scale down for sharper edges; keep the alpha of the orig
 ## Out and back in
 
 ```
-npm run modkit -- pictures <hero> --out work/pics
+mm-ci modkit pictures <hero> --out work/pics
 # edit the PNGs in place, add work/pics/minimap.png (32x32) and the .webm if you have them
-npm run modkit -- pictures <hero> --from work/pics --addon my_mod --out work/mod
+mm-ci modkit pictures <hero> --from work/pics --addon my_mod --out work/mod
 ```
 
 The first command writes every picture as PNG under its game path, plus the whole minimap sheet

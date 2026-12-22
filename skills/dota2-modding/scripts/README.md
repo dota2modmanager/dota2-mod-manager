@@ -1,6 +1,6 @@
 # Helper scripts
 
-Python for the steps Node cannot do: Blender, images, Valve's DMX clips. Each script says how to
+Python for the steps `mm-ci` cannot do: Blender, images, Valve's DMX clips. Each script says how to
 run it in its first lines. Blender scripts run with `blender -b <file.blend> --python <script> --
 <args>`; the others with Python 3.11+ and numpy (Pillow for images).
 
