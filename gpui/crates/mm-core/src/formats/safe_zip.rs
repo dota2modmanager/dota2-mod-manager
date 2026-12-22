@@ -175,7 +175,7 @@ impl OpenedZip {
         let damaged = || t("{0}: файл {1} в архиве повреждён", &[json!(self.label), json!(file.path)]);
         let mut entry = self.archive.by_index(file.index).map_err(|_| damaged())?;
         let mut out = Vec::with_capacity(file.size.min(64 * MB) as usize);
-        entry.read_to_end(&mut out).map_err(|_| damaged())?;
+        read_up_to(&mut entry, file.size, &mut out).map_err(|_| damaged())?;
         if out.len() as u64 != file.size {
             return Err(damaged());
         }
@@ -218,6 +218,12 @@ impl OpenedZip {
         }
         Ok(json!({ "label": self.label, "files": out }))
     }
+}
+
+/// No more than the size the header owned up to, which the budgets were counted from, and one byte over
+/// it to tell: an entry that unpacks to more would otherwise fill the memory before it is refused.
+fn read_up_to(from: &mut dyn Read, size: u64, out: &mut Vec<u8>) -> std::io::Result<usize> {
+    from.take(size.saturating_add(1)).read_to_end(out)
 }
 
 /// sha1 as lowercase hex, the hash install/overlays.rs records every write by.
@@ -345,6 +351,14 @@ mod tests {
             let f = z.files[0].clone();
             assert!(z.read(&f).is_err());
         }
+    }
+
+    #[test]
+    fn an_entry_is_not_unpacked_past_the_size_it_owned_up_to() {
+        let mut out = Vec::new();
+        // longer than any header says, and still not without an end, should the limit go
+        read_up_to(&mut std::io::repeat(7).take(MB), 10, &mut out).unwrap();
+        assert_eq!(out.len(), 11);
     }
 
     #[test]
