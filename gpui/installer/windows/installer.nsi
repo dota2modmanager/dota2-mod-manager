@@ -30,7 +30,7 @@ SetCompressorDictSize 32
 ; gpui/crates/mm-core/src/app/tray.rs: LOGIN_ITEM_NAME and BACKGROUND_ARG
 !define LOGIN_ITEM_NAME "Dota 2 Mod Manager"
 !define BACKGROUND_ARG "--background"
-; package.json build.fileAssociations: electron-builder's ProgID is the association's name
+; the ProgID electron-builder gave .d2mm in 3.x and 5.x: the association's name
 !define PROG_ID "Dota 2 Mod Manager preset"
 !define ELECTRON_UNINSTALLER "Uninstall Dota 2 Mod Manager.exe"
 !define TAURI_KEY "${LIST_KEY}\Dota 2 Mod Manager"

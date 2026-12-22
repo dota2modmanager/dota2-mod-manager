@@ -289,7 +289,7 @@ test('the checks leave the whole-program pass out, and only the release has it',
   assert.doesNotMatch(read('release.yml'), /CARGO_PROFILE/);
   assert.match(fs.readFileSync(path.join(ROOT, 'gpui', 'Cargo.toml'), 'utf8'), /\[profile\.release\]\r?\ncodegen-units = 1\r?\nlto = true\r?\n/);
   const keys = workflows.flatMap((f) => [...read(f).matchAll(/key: (mm-ci-[^\n]+)/g)].map((m) => m[1]));
-  assert.ok(keys.length >= 6);
+  assert.ok(keys.length >= 5, `mm-ci is kept in ${keys.length} places`);
   assert.equal(new Set(keys).size, 1, 'mm-ci is kept under two keys, and built once for each');
 });
 
@@ -515,11 +515,11 @@ test('CI runs the same gate as a person and the commit hook', () => {
   const pkg = json('package.json');
   assert.ok(pkg.scripts.verify, 'package.json has no verify script');
   assert.match(pkg.scripts.verify, /lint/, 'npm run verify does not lint');
-  assert.match(pkg.scripts.verify, /test:coverage/, 'npm run verify does not run the suite with its coverage floor');
+  assert.match(pkg.scripts.verify, /npm test/, 'npm run verify does not run the suite');
   // in two steps, so that mm-ci is compiled beside what does not need it: every part of the script is there
   const job = jobOf('test.yml', 'test');
   const parts = pkg.scripts.verify.split(' && ');
-  assert.ok(parts.length >= 4);
+  assert.ok(parts.length >= 3);
   assert.deepEqual(parts.filter((p) => !new RegExp(`(^|\\n) *(run: )?${p}\\n`).test(job)), [], 'the test job leaves out a part of npm run verify');
   assert.doesNotMatch(job, /continue-on-error/);
   for (const name of ['test', 'windows']) {
@@ -825,4 +825,18 @@ test('every job gives up on its own, well before the six hours GitHub would wait
   }
   assert.ok(jobs >= 30, `only ${jobs} jobs found, so the walk stopped finding them`);
   assert.deepEqual(missing, [], missing.join('\n'));
+});
+
+test('the fingerprint job writes to the branch the app reads, and to nothing else', () => {
+  const root = path.join(__dirname, '..');
+  const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
+  assert.match(read('gpui/crates/mm-core/src/catalog/fingerprints.rs'), /FP_URL[^;]*\/catalog-data\/fingerprints\.json/, 'the app reads another branch');
+  const job = read('.github/workflows/fingerprints.yml');
+  assert.match(job, /ref: catalog-data/, 'the job no longer checks out the branch the app reads');
+  assert.equal(job.split('\n').filter((l) => /^\s*git push\b/.test(l)).length, 1);
+  const pushStep = job.slice(job.lastIndexOf('- name:', job.indexOf('git push')), job.indexOf('git push'));
+  assert.match(pushStep, /working-directory: data\n/, 'the push is not made from the catalog-data checkout');
+  const codeCheckout = job.slice(job.indexOf('uses: actions/checkout'), job.indexOf('ref: catalog-data'));
+  assert.match(codeCheckout, /persist-credentials: false/, 'the code checkout keeps credentials a push to main could use');
+  assert.doesNotMatch(codeCheckout, /ssh-key/, 'the code checkout carries the deploy key');
 });

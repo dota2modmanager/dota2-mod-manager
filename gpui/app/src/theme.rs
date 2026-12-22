@@ -326,7 +326,7 @@ pub const RADIUS_MD: f32 = 14.;
 pub const RADIUS_LG: f32 = 18.;
 
 /// `--font-body` and `--font-head`: the app's own Inter and Exo 2, loaded at start from
-/// assets/fonts (gpui/tools/fonts.py cut them from renderer/fonts).
+/// assets/fonts (gpui/tools/fonts.py cut them from gpui/tools/fonts).
 pub const FONT: &str = "Inter";
 pub const HEAD: &str = "Exo 2";
 pub const MONO: &str = if cfg!(windows) {

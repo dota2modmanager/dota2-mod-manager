@@ -79,10 +79,10 @@ gpui::actions!(mm_gpui, [Quit]);
 
 /// The program's name, wherever the system shows one.
 pub const NAME: &str = "Dota 2 Mod Manager";
-/// The identity Windows files the program under, the same as package.json's appId: the installer's
+/// The identity Windows files the program under, the one electron-builder gave 3.x and 5.x: the installer's
 /// shortcut carries it, and the taskbar and notifications go by it.
 pub const APP_ID: &str = "com.thefleece.dota2modmanager";
-/// The .desktop file's name and its StartupWMClass (package.json desktopName, deep_links.rs).
+/// The .desktop file's name and its StartupWMClass (deep_links.rs).
 pub const LINUX_APP_ID: &str = "dota2-mod-manager";
 
 /// Said in a system box before the window, or instead of it.
@@ -1103,7 +1103,7 @@ pub fn give_back_freed_memory() {
 #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
 pub fn give_back_freed_memory() {}
 
-/// The app's own fonts (theme.rs FONT, HEAD and the icons), from the Electron app's.
+/// The app's own fonts (theme.rs FONT, HEAD and the icons), cut by gpui/tools/fonts.py.
 /// `.panel-grip.grip-h`: a strip between a bar and the body, lit under the pointer.
 fn grip_h(id: &'static str) -> impl IntoElement {
     div().id(id).h(px(6.)).flex_none().hover(|s| s.bg(primary_dim()))

@@ -221,7 +221,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 
 Загрузки лежат в `%APPDATA%/dota2-mod-manager/downloads`, манифест установки рядом. Полная
 картина — в [ARCHITECTURE.md](ARCHITECTURE.md), а все модули перечислены в
-[docs/API.md](docs/API.md), который генерируется из исходников, а не пишется руками.
+
 
 <br>
 
@@ -254,13 +254,13 @@ v1.14rc7 проверяет принадлежность перед чистко
 | [Моды с помощью ИИ](https://dota2modmanager.com/ru/docs/ai-mods/) · [skills/dota2-modding](skills/dota2-modding) · [docs/item-mods.md](docs/item-mods.md) | Скилл, которым ассистент собирает моды, и как мод предмета собирается из файлов игры |
 | [Все цифры, проверяемые](https://dota2modmanager.com/ru/facts/) | Версия, платформы, счётчики и как проверить каждую |
 | [docs/catalog-data.md](docs/catalog-data.md) | Весь каталог модов одним JSON-файлом, поле за полем: для твоего бота, сайта или скрипта |
-| [ARCHITECTURE.md](ARCHITECTURE.md) · [docs/API.md](docs/API.md) | Кто за какое решение отвечает и что экспортирует каждый модуль |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Какая часть за что отвечает |
 | [CONTRIBUTING.md](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) · [SECURITY.md](SECURITY.md) | Как работать над проектом, с ИИ-ассистентом и без, и как сообщить о дыре |
 | [docs/assurance-case.md](docs/assurance-case.md) | Что может пойти не так, что этому мешает и какой тест это держит |
 | [docs/evidence.md](docs/evidence.md) | Каждое заявление проекта: какая задача CI его проверяет и как проверить самому (на английском) |
 | [TRADEMARK.md](TRADEMARK.md) · [Неофициальные копии](docs/UNOFFICIAL-COPIES.ru.md) · [Политика подписи кода](docs/code-signing-policy.ru.md) | Что даёт лицензия и чего она не даёт, и что подписано сегодня |
 | [Статус](https://dota2modmanager.betteruptime.com) | Отвечают ли прямо сейчас фид обновлений, зеркало, каталог и сайт |
-| [PRIVACY.ru.md](PRIVACY.ru.md) | Что собирается (ничего) и каждый адрес, куда приложение может пойти |
+| [PRIVACY.ru.md](PRIVACY.ru.md) | Что собирается и каждый адрес, куда приложение может пойти |
 | [DECISIONS.md](DECISIONS.md) | Что решено осознанно, чего действительно не хватает, и команда, которой это проверяется |
 | [GOVERNANCE.md](GOVERNANCE.md) | Кто принимает решения, как изменение попадает в проект и что с ним будет без сопровождающего |
 | [docs/second-maintainer.md](docs/second-maintainer.md) | Вторая пара рук: что это за роль и что делать в день, когда она понадобится |
@@ -300,7 +300,7 @@ v1.14rc7 проверяет принадлежность перед чистко
 
 | | |
 |---|---|
-| [Тесты](.github/workflows/test.yml) | Сначала eslint, потом весь набор с порогом покрытия, на Linux и на Windows. Часть тестов проверяет не модуль, а проект на согласие с самим собой: у каждого IPC-канала есть обработчик и каждый обработчик запускается, каждый импорт в renderer находится, у каждой русской строки есть английский близнец, версия и оба чейнджлога сходятся, `docs/API.md` соответствует исходникам, а `DECISIONS.md` соответствует репозиторию |
+| [Тесты](.github/workflows/test.yml) | eslint и тесты скриптов и документов на Node, на Linux и на Windows, тесты на Rust и clippy. Версия и оба чейнджлога сходятся, а `DECISIONS.md` соответствует репозиторию |
 | [CodeQL](.github/workflows/codeql.yml) | Анализ на безопасность и качество, плюс прогон раз в неделю |
 | [GPUI](.github/workflows/gpui.yml) | Собирает программу и пакеты для Windows и Linux или берёт собранную на `main`, если в ней ничего не менялось. Запускает AppImage на песочнице, снимает первое окно и ищет в логе падение. На обеих системах кликами в окне ставит мод, выключает, включает и удаляет его, сверяя папку игры на диске после каждого запуска, без сети, на тестовом каталоге |
 | [macOS](.github/workflows/macos.yml) | То же для обоих Mac, когда менялась программа или её упаковка, и каждую ночь |
@@ -323,19 +323,19 @@ v1.14rc7 проверяет принадлежность перед чистко
 ## Разработка
 
 ```bash
+cd gpui
+cargo run -p mm-gpui      # запустить приложение
+cargo test --workspace    # тесты программы
+cd ..
 npm install
-npm start                 # запустить приложение
-npm test                  # весь набор тестов, без фреймворков и моков
-npm run test:coverage     # то же с порогом, который держит CI
-npm run docs              # пересобрать docs/API.md из src/
+npm test                  # скрипты и документы, без фреймворков и моков
 npm run sandbox:seed      # одноразовое дерево игры с настоящими модами
 npm run start:sandbox     # приложение против него, а не против своей игры
 npm run dota:diff         # что поменялось между двумя сборками Доты (6944 6952 или две последние)
 ```
 
-Node 24, Electron 45. Главный процесс на TypeScript, Node запускает его без сборки, а окно на
-TypeScript и React, его собирает Vite. Каждый релиз
-делает [`release.yml`](.github/workflows/release.yml) из того коммита, на который указывает тег.
+Программа написана на Rust, окно нарисовано на GPUI; на Node 24 работают скрипты вокруг неё. Каждый релиз
+собирает [`release.yml`](.github/workflows/release.yml) из коммита, на который указывает тег.
 
 **Если задумал больше, чем починку — сначала issue.** Это одно сообщение, и оно спасает от
 случая, когда одно и то же делают дважды по-разному, или когда ответ был «так задумано, и вот
@@ -350,7 +350,7 @@ TypeScript и React, его собирает Vite. Каждый релиз
 года и пишется так до сих пор. В коммитах для этого стоит строка `Co-Authored-By`.
 
 Написано здесь, потому что догадки хуже. Всё, по чему можно судить о коде, и так открыто: вся
-история коммитов, больше сорока файлов тестов, линтер и порог покрытия, которые CI держит на двух
+история коммитов, тесты и линтеры, которые CI запускает на двух
 операционных системах, и [DECISIONS.md](DECISIONS.md), где на частые вопросы ревьюеров отвечают
 командой, которую можно запустить самому.
 
@@ -367,26 +367,25 @@ GPL — в [NOTICE](NOTICE).
 
 | | Зачем | Лицензия |
 |---|---|---|
-| [Electron](https://github.com/electron/electron) | Окно и процесс за ним | MIT |
-| [electron-updater](https://github.com/electron-userland/electron-builder) | Проверка обновлений и их установка | MIT |
-| [adm-zip](https://github.com/cthackers/adm-zip) | Чтение архивов модов, за нашими проверками размера и путей | MIT |
-| [React](https://github.com/facebook/react) | Экраны окна, собранные в его страницу | MIT |
-| [Motion](https://github.com/motiondivision/motion) | Как движутся экраны окна, собрано в его страницу | MIT |
+| [GPUI](https://gpui.rs) | Окно, которое рисует видеокарта | Apache-2.0 |
+| [dota-loadout](https://github.com/justkiddingxd/dota-loadout) | Правила частиц в предпросмотре героя, переписаны на Rust | MIT |
+| [meshoptimizer](https://github.com/zeux/meshoptimizer) | Кодеки буферов моделей, переписаны на Rust | MIT |
 | [Source 2 Viewer](https://github.com/ValveResourceFormat/ValveResourceFormat) | Расшифровка текстур игры для иконок предметов. Качается по требованию, в сборку не входит | MIT |
 | [Inter](https://github.com/rsms/inter), [Exo 2](https://github.com/NDISCOVER/Exo-2.0), [Material Symbols](https://github.com/google/material-design-icons) | Шрифты и иконки, лежат внутри приложения, а не тянутся из сети | OFL-1.1, Apache-2.0 |
 | [Astro](https://github.com/withastro/astro) | Сайт документации, не приложение | MIT |
 | [GameTracking-Dota2](https://github.com/SteamTracking/GameTracking-Dota2) | Каждая сборка Доты текстом. Её читают проверки репозитория, чтобы сказать, что поменял патч. Не приложение | Не указана. Читается по сети, ничего из неё сюда не копируется |
 
 <!-- facts:deps-ru -->
-В `package.json` их 21: `adm-zip`, `electron-updater`, `meshoptimizer` и `undici` едут внутри приложения, `dota-loadout`, `motion`, `qrcode-generator`, `react`, `react-dom` и `three` собраны в его окно, `@types/react`, `@types/react-dom`, `@types/three`, `@vitejs/plugin-react`, `axe-core`, `electron`, `electron-builder`, `eslint`, `fast-check`, `typescript` и `vite` только собирают или проверяют его.
+В `package.json` их три: `adm-zip`, `eslint` и `typescript`. На них работают и ими проверяются скрипты вокруг приложения, внутри него ничего из этого нет.
 <!-- /facts:deps-ru -->
-Тесты не зависят ни от чего, а в `tools/` одна зависимость, `vite`: она собирает окно. Чтение и запись VPK, разбор KeyValues, защита от zip-бомб и логика обновления написаны
-здесь, потому что каждая зависимость — это чужак с правом записи в папку игры на десятках тысяч
-машин.
+Зависимости программы — это крейты Rust из `gpui/Cargo.lock`, в каждом релизе лежит их SBOM. То, что
+перечислено в `package.json`, только проверяет скрипты. Чтение и запись VPK, разбор KeyValues, защита
+от zip-бомб и логика обновления написаны здесь, потому что каждая зависимость — это чужак с правом
+записи в папку игры на десятках тысяч машин.
 
 Валвовский `vpk.exe` сюда сознательно **не** добавлен и добавлен не будет: он проприетарный, а
 проект, который его везёт, уже не открытый в том смысле, в каком это понимает SignPath. Поэтому
-и существует `src/vpk.ts`.
+и существует `gpui/crates/mm-core/src/formats/vpk.rs`.
 
 <br>
 
@@ -399,9 +398,9 @@ GPL — в [NOTICE](NOTICE).
 
 **[J0nathan550](https://github.com/J0nathan550)** добавил арканы в конструктор предметов, прогнал
 через него каждую и заново собрал вручную те, что ломаются на файлах Valve: теперь Razor бегает
-вперёд, а у Juggernaut на месте все анимации. Исправленные арканы, персоны и
-бессмертные лежат в [hero-base-fixes](https://github.com/dota2modmanager/hero-base-fixes),
-приложение скачивает их оттуда с подписью.
+вперёд, а у Juggernaut на месте все анимации. Его исправленные арканы, персоны и
+бессмертные лежат в [hero-base-fixes](https://github.com/dota2modmanager/hero-base-fixes); теперь
+приложение делает такие базы само из файлов игры.
 
 **[Harlord](https://discord.com/users/436420477511139329)** ([dota-studio.lol](https://dota-studio.lol/),
 [Telegram](https://t.me/harlord_mods)): отсюда многие идеи приложения. Посадка предметов на героя,

@@ -107,3 +107,46 @@ pub fn remove_everything(
     }
     (errors, removed)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_locked_mod_does_not_keep_the_others_in_the_game() {
+        let root = std::env::temp_dir().join(format!("mm-remove-all-{}", uuid::Uuid::new_v4().simple()));
+        let (game, user) = (root.join("game"), root.join("ud"));
+        let lang = game.join("dota_russian");
+        std::fs::create_dir_all(game.join("dota")).unwrap();
+        std::fs::create_dir_all(&lang).unwrap();
+        std::fs::write(game.join("dota").join("pak01_dir.vpk"), b"valve").unwrap();
+        std::fs::write(lang.join("pak40_dir.vpk"), b"somebody else's").unwrap();
+        let inst = Installer::new(Some(game), "russian").with_user_data(&user);
+        let mut lib = Library::new(&user);
+        for (name, pak) in [("One", "pak30_dir.vpk"), ("Two", "pak31_dir.vpk"), ("Three", "pak32_dir.vpk")] {
+            std::fs::write(lang.join(pak), name).unwrap();
+            lib.add(&json!({ "name": name, "categoryId": "huds", "files": [{ "root": "lang", "relPath": pak }] }), None).unwrap();
+        }
+        let mut settings = Settings::new(&user);
+        settings.set("matchMode", json!(true)).unwrap();
+        let mut schema = SchemaService::new(&user, false);
+        let what = What { revert: false, mods: true, notice: false };
+
+        let mut locked = |inst: &Installer, lib: &mut Library, rec: &Value| match rec["name"].as_str() {
+            Some("Two") => Err("the game holds it".to_string()),
+            _ => take_out(inst, lib, rec),
+        };
+        let (errors, removed) = remove_everything(&inst, &mut lib, &mut settings, &mut schema, Some(&mut locked), what);
+        assert_eq!((errors, removed), (vec!["Two: the game holds it".to_string()], 2));
+        assert_eq!(lib.list().len(), 1, "what stayed in the game stays on the list");
+        assert_eq!(settings.get("matchMode"), Some(&json!(false)));
+
+        let (errors, removed) = remove_everything(&inst, &mut lib, &mut settings, &mut schema, None, what);
+        assert_eq!((errors.len(), removed), (0, 1));
+        for pak in ["pak30_dir.vpk", "pak31_dir.vpk", "pak32_dir.vpk"] {
+            assert!(!lang.join(pak).exists(), "{pak}");
+        }
+        assert!(lang.join("pak40_dir.vpk").exists(), "a file that is not ours was taken");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

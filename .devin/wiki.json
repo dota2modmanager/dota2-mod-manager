@@ -31,7 +31,7 @@
       "content": "The main process answers only the app's own pages, from the top frame, and only with the arguments each IPC channel declares (src/window-guard.ts, src/channel-args.ts). The window runs with sandbox: true. The packaged app has Electron fuses set (package.json build.electronFuses): it cannot be run as plain Node, does not read NODE_OPTIONS or --inspect, and loads only its own integrity-checked app.asar."
     },
     {
-      "content": "Mod slots: mods are named pakNN_dir.vpk in the language folder, and a lower number wins a file both mods carry. Trees, river, shaders, hero effects, ranged attacks, hero items and optimization load first and get pak02 to pak29 by category; every other mod takes the first free number from pak30. pak64 is the app's own notice text, pak65 to pak67 are left to Minify. My mods marks the mod that loses a file as overruled and names the files. src/slot-zones.ts holds these numbers and test/slot-docs.test.ts holds the README and the site to them."
+      "content": "Mod slots: mods are named pakNN_dir.vpk in the language folder, and a lower number wins a file both mods carry. Trees, river, shaders, hero effects, ranged attacks, hero items and optimization load first and get pak02 to pak29 by category; every other mod takes the first free number from pak30. pak64 is the app's own notice text, pak65 to pak67 are left to Minify. My mods marks the mod that loses a file as overruled and names the files. gpui/crates/mm-core/src/install/slot_zones.rs holds these numbers."
     },
     {
       "content": "The catalog bot does not commit to main. The fingerprint index (fingerprints.json) and the other data the bot regenerates live on the catalog-data branch, and the app and tools read them from there."

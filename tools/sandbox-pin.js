@@ -1,5 +1,5 @@
 /* Point the sandbox's settings at the sandbox game before a run, or refuse to start.
- * `npm run start:sandbox` runs it through `node tools/sandbox.js pin`.
+ * `npm run start:sandbox` runs it before the app (tools/sandbox.js start).
  *
  * The app re-detects the game whenever the saved path stops being an install, and detection
  * finds the real one through Steam. On 2026-10-03 the sandbox settings still named a sandbox
@@ -18,7 +18,7 @@ const path = require('path');
 const isGame = (game) => fs.existsSync(path.join(game, 'dota', 'pak01_dir.vpk'));
 
 /**
- * @param {string} userData the sandbox's --user-data-dir
+ * @param {string} userData the sandbox's data folder
  * @param {string} game the sandbox game folder (...\dota 2 beta\game)
  * @param {(line: string) => void} [log]
  * @param {string|null} [version] the app's version, recorded as already seen

@@ -17,7 +17,7 @@ saves twenty minutes of hunting.
 ## Checks
 
 - [ ] `npm test` is green
-- [ ] Tried it in the sandbox (`npm run sandbox:seed`, `npm run start:sandbox`), not against a real Dota install
-- [ ] New user-facing strings exist in both Russian and English (`renderer/i18n.js`, `src/i18n.ts`)
+- [ ] Tried it in the sandbox (`npm run sandbox:seed`, then the app with `--write-jail=sandbox`), not against a real Dota install
+- [ ] New user-facing strings exist in both Russian and English (`gpui/app/assets/i18n.json`)
 - [ ] Screenshots below, if anything visual changed
 - [ ] Behaviour in `patcher`, `vpk`, `gamelang` or `schema` brings its own test

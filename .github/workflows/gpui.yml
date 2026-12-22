@@ -72,7 +72,7 @@ jobs:
             merge_group) installs=false ;;
             pull_request)
               if git diff --quiet HEAD^1 HEAD -- gpui build package.json LICENSE NOTICE tools/portable-manifest.js \
-                renderer/styles/themes.css .github/workflows/gpui.yml; then installs=false; fi ;;
+                .github/workflows/gpui.yml; then installs=false; fi ;;
           esac
           echo "installs=$installs" | tee -a "$GITHUB_OUTPUT"
       # raise the number in the key when the program is built another way
@@ -81,7 +81,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: gpui/target/release/mm-gpui.exe
-          key: mm-gpui-windows-crt-static-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'renderer/styles/themes.css', 'renderer/public/assets/effects/**') }}
+          key: mm-gpui-windows-crt-static-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png') }}
       - name: Build
         if: steps.program.outputs.cache-hit != 'true'
         # in the folder, so rustup takes its rust-toolchain.toml
@@ -295,7 +295,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: gpui/target/tests-passed
-          key: rust-tests-windows-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'renderer/styles/themes.css', 'renderer/public/assets/effects/**', 'config/**', 'test/fixtures/uploader-token.bin') }}
+          key: rust-tests-windows-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'config/**') }}
       - name: Tests
         if: steps.passed.outputs.cache-hit != 'true'
         working-directory: gpui
@@ -330,7 +330,7 @@ jobs:
             merge_group) installs=false ;;
             pull_request)
               if git diff --quiet HEAD^1 HEAD -- gpui build package.json LICENSE NOTICE tools/portable-manifest.js \
-                renderer/styles/themes.css .github/workflows/gpui.yml; then installs=false; fi ;;
+                .github/workflows/gpui.yml; then installs=false; fi ;;
           esac
           echo "installs=$installs" | tee -a "$GITHUB_OUTPUT"
       # needed with the program out of the cache too: the AppImage carries some of these libraries
@@ -345,7 +345,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: gpui/target/release/mm-gpui
-          key: mm-gpui-ubuntu-22.04-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'renderer/styles/themes.css', 'renderer/public/assets/effects/**') }}
+          key: mm-gpui-ubuntu-22.04-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png') }}
       - name: Build
         if: steps.program.outputs.cache-hit != 'true'
         # in the folder, so rustup takes its rust-toolchain.toml
@@ -426,11 +426,6 @@ jobs:
         run: |
           chmod +x dist/Dota-2-Mod-Manager.AppImage
           dist/Dota-2-Mod-Manager.AppImage --appimage-extract > /dev/null
-      # tools/sandbox.js reads the game's files with this repository's own code, which needs two packages
-      - name: Install dependencies
-        run: npm ci
-        env:
-          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       # The tree only: the mods themselves are a few hundred megabytes and prove nothing about
       # whether the app starts.
       - name: Seed the sandbox

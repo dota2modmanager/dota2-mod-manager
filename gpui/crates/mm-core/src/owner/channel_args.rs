@@ -994,3 +994,52 @@ pub fn check_args(channel: &str, args: &[Value]) -> Option<String> {
     }
     None
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn what_a_call_could_try_is_refused_before_any_handler_runs() {
+        let many: Vec<Value> = (0..10001).map(|i| json!(format!("{i}"))).collect();
+        for (channel, args) in [
+            ("grid:apply", json!(["winrate", "../../etc"])),
+            ("people:save", json!([{ "links": [{ "type": "site", "url": "http://example.org/x" }] }])),
+            ("people:save", json!([{ "links": [{ "type": "site", "url": "https://user@evil.example/" }] }])),
+            ("settings:set", json!(["dotaGamePath", "C:\\Windows"])),
+            ("settings:set", json!(["account", { "id": "1" }])),
+            ("settings:set", json!(["schemaStamp", null])),
+            ("settings:set", json!(["showAdult", "yes"])),
+            ("settings:set", json!(["modLabels", { "path:C:\\Windows": "x" }])),
+            ("settings:set", json!(["downloadProxy", "ftp://proxy.example:21"])),
+            ("settings:set", json!(["uiLang", "../../etc"])),
+            ("settings:testProxy", json!(["http://user:pass@proxy.example:8080"])),
+            ("misc:openExternal", json!(["file:///C:/Windows/System32/calc.exe"])),
+            ("misc:openExternal", json!(["javascript:alert(1)"])),
+            ("misc:openExternal", json!(["ms-settings:"])),
+            ("misc:openExternal", json!(["\\\\server\\share\\run.exe"])),
+            ("misc:cacheRemove", json!([{ "key": "../x" }])),
+            ("mods:install", json!([{ "categoryId": "heroes", "name": "x", "styleLabel": null, "fileRef": "a", "preview": null, "dest": "C:\\" }])),
+            ("mods:remove", json!(["id", "extra"])),
+            ("mods:remove", json!([42])),
+            ("mods:removeMany", json!([many])),
+            ("mods:importBuffers", json!([[{ "name": "x.vpk", "data": "not bytes" }]])),
+            ("mods:move", json!(["id", 7])),
+            ("map:install", json!(["roshan", "a", "b"])),
+            ("presets:export", json!(["id", { "skip": [], "author": "me", "note": "", "path": "C:\\" }])),
+            ("uninstall:run", json!([{ "revert": "yes" }])),
+            ("nonexistent:channel", json!([])),
+        ] {
+            assert!(check_args(channel, args.as_array().unwrap()).is_some(), "{channel}: {}", args.to_string().chars().take(90).collect::<String>());
+        }
+        for (channel, args) in [
+            ("misc:openExternal", json!(["https://dota2modmanager.com/docs/"])),
+            ("settings:set", json!(["telemetry", false])),
+            ("mods:remove", json!(["0b0b7c52-5c1f-4f3e-9f0e-6d6b8f6f4a11"])),
+            ("uninstall:run", json!([{ "revert": true, "mods": false, "data": false }])),
+        ] {
+            assert_eq!(check_args(channel, args.as_array().unwrap()), None, "{channel}");
+        }
+    }
+}

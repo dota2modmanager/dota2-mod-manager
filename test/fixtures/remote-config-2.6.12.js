@@ -3,8 +3,8 @@
  *
  * Kept so test/rollback.test.ts can prove, with the code actually running on people's machines,
  * that a block written for newer versions switches nothing off in these. An argument from how
- * the old code "should" behave is not proof; running it is. The only change from the tag is the
- * two require paths, pointed back at src/.
+ * the old code "should" behave is not proof; running it is. The only change from the tag is
+ * that the network and the signature check, which these tests never reach, are not here.
  *
  * Regenerate from: git show v2.6.12:src/remote-config.js
  */
@@ -31,8 +31,9 @@
 //   }
 const fs = require('fs');
 const path = require('path');
-const { fetchText } = require('../../src/net.ts');
-const { verify } = require('../../src/catalog-signature.ts');
+const absent = () => { throw new Error('not part of this copy'); };
+const fetchText = absent;
+const verify = absent;
 
 const CONFIG_URL = 'https://raw.githubusercontent.com/TheFleece/dota2-mod-manager/main/config/app.json';
 /** The signature, always the config's own address with .sig on the end. */

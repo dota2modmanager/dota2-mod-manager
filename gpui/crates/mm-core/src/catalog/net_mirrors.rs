@@ -317,3 +317,56 @@ impl Chain {
         self.mirrors.len()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn named(base: &str, host: &str) -> Value {
+        json!({ "id": "x", "base": base, "host": host })
+    }
+
+    #[test]
+    fn a_configured_host_joins_only_when_its_entry_is_well_formed() {
+        assert!(well_formed_mirror(&named("https://mirror.example/files/", "mirror.example")));
+        assert!(well_formed_mirror(&named("https://mirror.example:8443/files/", "mirror.example:8443")));
+        for (base, host) in [
+            ("http://mirror.example/files/", "mirror.example"),
+            ("https://mirror.example/files", "mirror.example"),
+            ("https://user:pass@mirror.example/files/", "mirror.example"),
+            ("https://mirror.example/files/?to=", "other.example"),
+            ("https://evil.example/files/", "mirror.example"),
+            ("https://raw.githubusercontent.com/x/", "raw.githubusercontent.com"),
+            ("nonsense", "nonsense"),
+        ] {
+            assert!(!well_formed_mirror(&named(base, host)), "{base}");
+        }
+        assert!(!well_formed_mirror(&json!({ "base": "https://mirror.example/" })));
+        assert!(!well_formed_mirror(&Value::Null));
+    }
+
+    #[test]
+    fn every_host_the_published_config_names_is_one_that_would_be_asked() {
+        let raw: Value = serde_json::from_str(include_str!("../../../../../config/app.json")).unwrap();
+        for m in crate::remote_config::normalize(&raw)["mirrors"].as_array().unwrap() {
+            assert!(well_formed_mirror(m), "{m}");
+        }
+    }
+
+    #[test]
+    fn a_file_for_trusted_hosts_only_never_goes_through_a_mirror() {
+        let mut chain = Chain::default();
+        let shipped = chain.mirrors().len();
+        assert_eq!(chain.apply_mirrors(&json!([named("https://mirror.example/assets/files/", "mirror.example"), named("http://bad.example/", "bad.example")])), shipped + 1);
+        let archive = format!("{CATALOG_FILES}huds/Big.zip");
+        let urls = chain.mirrors_for(&archive, false, false);
+        assert!(urls.contains(&"https://mirror.example/assets/files/huds/Big.zip".to_string()), "{urls:?}");
+        assert!(!urls.iter().any(|u| u.contains("dota2modmanager.com/mirror/")), "our site has no archives");
+        assert_eq!(chain.mirrors_for(&archive, false, true), std::slice::from_ref(&archive));
+        assert_eq!(chain.mirrors_for("https://example.org/x.zip", false, false), ["https://example.org/x.zip"]);
+        let origins: Vec<_> = chain.entries_for(&archive, false, false).into_iter().filter(|e| e.origin).collect();
+        assert_eq!(origins.len(), 1, "a host the config names is never the one believed over the published hash");
+        assert_eq!(origins[0].url, archive);
+        assert_eq!(chain.apply_mirrors(&json!([])), shipped);
+    }
+}

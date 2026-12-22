@@ -147,8 +147,8 @@ The item builder
 The item builder turns a hero's stock items into any of that hero's
 wearables, with particle effects on top. h6rd (https://github.com/h6rd)
 wrote it, and develops it further together with TheFleece. It is the code in
-the src/item-builder*.ts modules and the renderer/views/item-*.ts screens, and
-the parts of other files that say they belong to it.
+the modules in gpui/crates/mm-core/src/item_builder/, the item screens in
+gpui/app/src/, and the parts of other files that say they belong to it.
 
 Copyright (C) 2026 h6rd (https://github.com/h6rd)
 Copyright (C) 2026 TheFleece (https://github.com/TheFleece)
@@ -176,31 +176,27 @@ Source2Viewer-CLI, from ValveResourceFormat by SteamDatabase, MIT licensed. The
 app downloads it when a feature needs it and never bundles it:
 https://github.com/SteamDatabase/ValveResourceFormat
 
-meshoptimizer, Copyright (c) 2016-2026 Arseny Kapoulkine, MIT licensed, ships inside the app
-to read and write the vertex buffers of the game's models:
+meshoptimizer, Copyright (c) 2016-2026 Arseny Kapoulkine, MIT licensed. Its
+vertex and index buffer codecs are rewritten in Rust in
+gpui/crates/mm-core/src/formats/meshopt.rs:
 https://github.com/zeux/meshoptimizer
+Its MIT terms are those printed in full below, with this copyright line.
 
-The npm packages that ship inside the app (adm-zip, electron-updater,
-meshoptimizer and undici) carry their own license files in the installer, and
-Electron its LICENSE and Chromium's LICENSES.chromium.html beside the app. The
-installer also carries LICENSE and this file.
+GPUI, the UI framework of the window, by Zed Industries, Apache License 2.0:
+https://gpui.rs
+The window's text field (gpui/app/src/text_input.rs) is GPUI's own example,
+changed here.
 
-React and React DOM, Copyright (c) Meta Platforms, Inc. and affiliates, MIT
-licensed, are compiled into the window's page rather than shipped as packages:
-https://github.com/facebook/react
-Motion, Copyright (c) 2024 Motion B.V., MIT licensed, is compiled in the same way:
-https://github.com/motiondivision/motion
-Every package compiled into the page is listed with its full license text in
-THIRD-PARTY-LICENSES.md beside it (out/renderer), which the build writes and the
-installer carries.
+The other Rust crates the program is built from are listed, with their
+versions, in gpui/Cargo.lock, each under its own license. The installer also
+carries LICENSE and this file, and the macOS image MoltenVK's license.
 
 
 Fonts
 
-Three typefaces ship inside the app, under renderer/fonts. They used to be
-fetched from Google at every launch, which meant the interface arrived without
-them whenever that was slow, blocked or not reachable yet. They are copied
-unmodified from Google Fonts and remain under their own licenses:
+Three typefaces are built into the program, from gpui/app/assets/fonts. They are
+cut from Google Fonts' files by gpui/tools/fonts.py (static weights, subsets
+merged) and remain under their own licenses:
 
   Exo 2, by Natanael Gama - SIL Open Font License 1.1
   https://fonts.google.com/specimen/Exo+2
@@ -211,19 +207,60 @@ unmodified from Google Fonts and remain under their own licenses:
   Material Symbols Rounded, by Google - Apache License 2.0
   https://fonts.google.com/icons
 
-Refresh them with tools/dev/fonts.js, which reads the same stylesheets Google
-serves so the weights and character ranges stay the ones the app was built
-against.
 
-Dota loadout renderer
+Code rewritten from dota-loadout and Source 2 Viewer
 
-Dota-loadout 0.1.0, Copyright (c) 2026 dota-loadout contributors, MIT.
-Upstream: https://github.com/justkiddingxd/dota-loadout
-The local npm package includes the port author's modifications.
-Original MIT text: vendor/dota-loadout/LICENSE; provenance and local modifications:
-vendor/dota-loadout/NOTICE.md and vendor/dota-loadout/PROVENANCE.md.
-The renderer is bundled into the page; its license is also included in
-THIRD-PARTY-LICENSES.md.
+The particle rules of the hero preview (gpui/crates/mm-render/src/particle/)
+are those of dota-loadout 0.1.0 by justkiddingxd (MIT), with HarlordLeg's
+modifications, rewritten in Rust. Upstream:
+https://github.com/justkiddingxd/dota-loadout
+Most of them, the particle math among them, come from Source 2 Viewer
+(ValveResourceFormat, MIT), as does the layout of VTEX sheet metadata.
 
-VTEX sheet metadata uses the documented layout in ValveResourceFormat's
-Texture.GetSpriteSheetData (MIT); Source2Viewer attribution above applies.
+dota-loadout:
+
+MIT License
+
+Copyright (c) 2026 dota-loadout contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Source 2 Viewer:
+
+The MIT License (MIT)
+
+Copyright (c) 2015 ValveResourceFormat Contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

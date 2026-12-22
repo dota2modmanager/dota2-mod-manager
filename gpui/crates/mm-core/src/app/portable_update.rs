@@ -281,4 +281,24 @@ mod tests {
             "https://github.com/dota2modmanager/dota2-mod-manager/releases/download/v2.7.0/a.exe"
         );
     }
+
+    /// The file tools/portable-manifest.js writes, byte for byte as test/portable-update.test.ts pins it.
+    #[test]
+    fn the_manifest_the_release_writes_is_read() {
+        let m = parse_manifest(
+            "version: 2.3.0\nfile: Dota-2-Mod-Manager-Portable.exe\nsize: 37\nsha256: 08aaf98d9e4ea1b6e9e1a0a4c1c8b2b1\n",
+        );
+        assert!(m.is_err(), "a sum cut short");
+        let text = include_str!("../../tests/fixtures/portable.yml").replace("\r\n", "\n");
+        let m = parse_manifest(&text).unwrap();
+        assert_eq!((m.version.as_str(), m.file.as_str(), m.size), ("2.3.0", "Dota-2-Mod-Manager-Portable.exe", 37.0));
+        assert_eq!(m.sha256.len(), 64);
+        for field in ["file", "size", "sha256"] {
+            let without: String = text.lines().filter(|l| !l.starts_with(field)).map(|l| format!("{l}\n")).collect();
+            assert!(parse_manifest(&without).is_err(), "no {field}");
+        }
+        for name in ["sub/dir.exe", "C:\\evil.exe", "evil.bat", "evil.exe.txt"] {
+            assert!(parse_manifest(&text.replace("Dota-2-Mod-Manager-Portable.exe", name)).is_err(), "{name}");
+        }
+    }
 }

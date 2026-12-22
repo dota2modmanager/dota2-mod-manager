@@ -27,8 +27,6 @@ on:
       - 'CHANGELOG.ru.md'
       - 'build/icon.ico'
       - 'build/icon.png'
-      - 'renderer/styles/themes.css'
-      - 'renderer/public/assets/effects/**'
       - 'gpui/tools/package-mac.mjs'
       - 'gpui/tools/macos/**'
       - 'gpui/tools/lib/**'
@@ -48,8 +46,6 @@ on:
       - 'CHANGELOG.ru.md'
       - 'build/icon.ico'
       - 'build/icon.png'
-      - 'renderer/styles/themes.css'
-      - 'renderer/public/assets/effects/**'
       - 'gpui/tools/package-mac.mjs'
       - 'gpui/tools/macos/**'
       - 'gpui/tools/lib/**'
@@ -102,7 +98,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: gpui/target/release/mm-gpui
-          key: mm-gpui-macos-12-${{ matrix.arch }}-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'renderer/styles/themes.css', 'renderer/public/assets/effects/**') }}
+          key: mm-gpui-macos-12-${{ matrix.arch }}-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png') }}
       - name: Build
         if: steps.program.outputs.cache-hit != 'true'
         # in the folder, so rustup takes its rust-toolchain.toml
@@ -190,7 +186,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: gpui/target/tests-passed
-          key: rust-tests-macos-12-${{ matrix.arch }}-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'renderer/styles/themes.css', 'renderer/public/assets/effects/**', 'config/**', 'test/fixtures/uploader-token.bin') }}
+          key: rust-tests-macos-12-${{ matrix.arch }}-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'config/**') }}
       - name: Tests
         if: steps.passed.outputs.cache-hit != 'true'
         # in the folder, so rustup takes its rust-toolchain.toml

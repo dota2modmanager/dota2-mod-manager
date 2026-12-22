@@ -51,7 +51,7 @@ const CONFIG_PUBLIC_KEY = null;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const CONFIG = path.join(root, 'config', 'app.json');
 
-export const readme = () => 'What the app reads after it has shipped: src/remote-config.js. Everything here is '
+export const readme = () => 'What the app reads after it has shipped: crates/mm-core/src/catalog/remote_config.rs. Everything here is '
   + 'optional; an empty file means the app behaves exactly as built. Switch names the app honours: '
   + `${constants().switchable.join(', ')}. "features" switches one off in every version. "blocks" switch one off `
   + `for a range of versions until a day, and only copies from ${constants().blocksSince} read them. A notice needs `

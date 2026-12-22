@@ -43,14 +43,10 @@ parked rather than next.
 **Linux caught up with Windows.** The AppImage has shipped since 2.4.0 and CI installs a mod
 through it on every change, but Windows has a year of people using it and Linux has months.
 
-**The coverage floor measured on both platforms.** Today it is measured on one, which means a
-Windows-only path can lose its test without the floor noticing.
-
 ## Not planned
 
-**Telemetry, analytics, crash reporting or any other phone home.** The app contacts the catalog,
-the update feed and nothing else. Every address it can reach is listed in
-[PRIVACY.md](PRIVACY.md), and that list is kept short on purpose.
+**More telemetry than there is.** What the app sends is listed in [PRIVACY.md](PRIVACY.md), with
+the switches that turn it off, and that list is kept short on purpose.
 
 **An account to use the app.** Signing in with Discord is optional and buys exactly two things: a
 name on shared presets and, for a few people, the beta channel. Nothing about installing a mod

@@ -1,6 +1,5 @@
-# The window drawn with GPUI (Zed's UI framework) over mm-core, the Rust core of the 4.x Tauri
-# build. An experiment beside the Electron app, which does not read anything here. gpui/README.md
-# says what is ported and how.
+# The app: a window drawn with GPUI (Zed's UI framework) over mm-core, the Rust core that came with
+# the 4.x Tauri build. gpui/README.md says how it is put together.
 [workspace]
 resolver = "2"
 members = ["app", "crates/mm-ci", "crates/mm-core", "crates/mm-render"]
