@@ -353,12 +353,25 @@ jobs:
           compression-level: 0
           retention-days: 5
 
-  # The one job that signs, and the one that makes a release. It waits for the gate and for every build,
-  # so a commit that did not pass its checks, or a system whose build failed, leaves no draft and no
-  # signature of the project's key behind.
+  # What a pull request leaves to the night, run here for the tagged commit, so that a release never has to
+  # wait for the morning and nobody has to start anything by hand. They only read, and nothing they build
+  # goes out: `draft` takes the files of the three builds above and nothing else.
+  rust:
+    name: Rust
+    if: startsWith(github.ref, 'refs/tags/')
+    uses: ./.github/workflows/rust.yml
+
+  program:
+    name: Program
+    if: startsWith(github.ref, 'refs/tags/')
+    uses: ./.github/workflows/gpui.yml
+
+  # The one job that signs, and the one that makes a release. It waits for the gate, for every check and
+  # for every build, so a commit that did not pass its checks, or a system whose build failed, leaves no
+  # draft and no signature of the project's key behind.
   draft:
     name: Sign the builds and open the draft
-    needs: [gate, windows, linux, macos]
+    needs: [gate, rust, program, windows, linux, macos]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 20

@@ -306,11 +306,11 @@ is loading a tracker, and nothing has to be committed for the picture to move.
 | | |
 |---|---|
 | [Tests](.github/workflows/test.yml) | On every pull request and in the merge queue: eslint and the script and document tests with Node, on Linux and on Windows. The version and both changelogs agree, and `DECISIONS.md` still matches the repository |
-| [Rust](.github/workflows/rust.yml) | The program's own tests on Linux and Windows, and clippy: on a pull request that changes something they read, and every night |
+| [Rust](.github/workflows/rust.yml) | The program's own tests on Linux and Windows, and clippy: on a pull request that changes something they read, and with the Macs every night and in every release |
 | [CodeQL](.github/workflows/codeql.yml) | Security and quality analysis of the scripts and the site on every change, and of [the program's Rust](.github/workflows/codeql-rust.yml) every night |
 | [GPUI](.github/workflows/gpui.yml) | Builds the program and packs it for Windows and Linux, or takes the one `main` built when nothing in it changed. Starts the AppImage against the sandbox, photographs the first window and reads its log for a crash. On both systems installs a mod, switches it off and on and removes it by clicking in the window, checking the game folder on disk after each launch, offline, with a fixture catalog. Installing over older versions and the Linux packages run every night, and on a pull request that touches them |
 | [Main cache](.github/workflows/main-cache.yml) | Checks nothing: keeps the program `main` builds, for the pull requests after it |
-| [macOS](.github/workflows/macos.yml) | The same for both Macs, and the Rust tests there, every night and on a pull request that changes how the Mac build is packed |
+| [macOS](.github/workflows/macos.yml) | The same for both Macs, every night and on a pull request that changes how the Mac build is packed |
 | [Release](.github/workflows/release.yml) | On a tag only: builds the Windows installer, the portable build and the Linux AppImage from that commit into a draft release, installs the installer and the AppImage from the draft and clicks a mod through each, and publishes the release with its changelog section only when both pass |
 | [Site](.github/workflows/site.yml) | Rebuilds the documentation site so its counts, its version and this card stay true. On a pull request it only builds the site and checks the output |
 | [Mirror](.github/workflows/mirror.yml) | Pushes the same history to [GitLab](https://gitlab.com/TheFleece/dota2-mod-manager), so the code outlives this repository |

@@ -130,33 +130,3 @@ jobs:
           name: dmg-${{ matrix.arch }}
           path: dist/*.dmg
           if-no-files-found: error
-
-  # Beside the build, not after it: on the Intel runner the tests alone are the longest thing here.
-  tests:
-    name: Rust tests on macOS (${{ matrix.arch }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { arch: arm64, runner: macos-15 }
-          - { arch: x64, runner: macos-15-intel }
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
-    env:
-      MACOSX_DEPLOYMENT_TARGET: '12.0'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      # what is kept is only the word that they passed, under the hash of all they read
-      - name: Whether this tree's passed already
-        id: passed
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: gpui/target/tests-passed
-          key: rust-tests-macos-12-${{ matrix.arch }}-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'config/**') }}
-      - name: Tests
-        if: steps.passed.outputs.cache-hit != 'true'
-        # in the folder, so rustup takes its rust-toolchain.toml
-        working-directory: gpui
-        run: |
-          cargo test --release --locked --workspace --no-fail-fast
-          echo "$GITHUB_SHA" > target/tests-passed

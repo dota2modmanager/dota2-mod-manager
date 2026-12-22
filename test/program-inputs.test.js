@@ -116,7 +116,7 @@ test('every pattern of the key still stands for something', () => {
 });
 
 test('everything the Rust tests open is in the key their answer is kept under', () => {
-  assert.deepEqual(testKeys.map((k) => k.name), ['rust-tests-macos-12', 'rust-tests-linux-2', 'rust-tests-windows-2', 'rust-clippy-linux-2']);
+  assert.deepEqual(testKeys.map((k) => k.name), ['rust-tests-linux-2', 'rust-tests-windows-2', 'rust-tests-macos-12', 'rust-clippy-linux-2']);
   assert.ok(all.some((t) => t.tests && t.file.startsWith('config/')), 'the test did not see the tests of config/');
   for (const { where, patterns } of testKeys) {
     assert.deepEqual([...new Set(uncovered(patterns, all))], [], `${where}: a change to these would not be tested`);

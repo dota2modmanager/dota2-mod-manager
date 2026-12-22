@@ -25,6 +25,8 @@ on:
     # every night, with all the installs and packages below, which a pull request mostly leaves out
     - cron: '23 3 * * *'
   workflow_dispatch:
+  # a release, with all of it
+  workflow_call:
 
 # The token reads the repository and nothing more.
 permissions:
