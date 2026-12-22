@@ -270,6 +270,11 @@
 .creator-consent .modal-title { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
 .creator-consent ul { margin: var(--space-2) 0; padding-left: var(--space-4); display: flex; flex-direction: column; gap: var(--space-1); }
 .creator-consent li { font-size: var(--text-sm); color: var(--text-muted); }
+.creator-rules p { margin: 0; font-size: var(--text-sm); color: var(--text-muted); }
+.creator-rules-link { align-self: flex-start; display: inline-flex; align-items: center; gap: var(--space-1); color: var(--primary-soft); font-size: var(--text-sm); cursor: pointer; text-decoration: none; }
+.creator-rules-link:hover { text-decoration: underline; }
+.creator-rules-link .ms { font-size: var(--icon-sm); }
+.creator-rules .modal-actions { margin-top: var(--space-1); }
 .creator-history-scrim { position: fixed; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--bg-deep) 72%, transparent); backdrop-filter: blur(8px); z-index: 360; }
 .creator-history { width: min(620px, calc(100vw - var(--space-6))); max-height: calc(100vh - var(--space-6)); margin: 0; padding: var(--space-4) var(--space-5); border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface-solid); color: var(--text); overflow: auto; box-shadow: var(--shadow); }
 .creator-history .modal-title-row { padding-right: var(--space-6); align-items: center; }

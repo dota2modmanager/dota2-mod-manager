@@ -80,6 +80,15 @@ impl Answer {
     }
 }
 
+/// A small call's whole answer (`Net::direct_answer`).
+pub struct Direct {
+    pub status: u16,
+    pub kind: Option<String>,
+    /// Retry-After, as the service wrote it
+    pub retry_after: Option<String>,
+    pub body: Vec<u8>,
+}
+
 /// Options for one walk along the mirrors.
 #[derive(Default)]
 pub struct FetchOptions<'a> {
@@ -244,6 +253,18 @@ impl Net {
         body: Option<&[u8]>,
         timeout_ms: u64,
     ) -> Result<(u16, Option<String>, Vec<u8>), NetError> {
+        self.direct_answer(method, url, headers, body, timeout_ms).map(|a| (a.status, a.kind, a.body))
+    }
+
+    /// `direct`, with all an answer says that a caller here reads.
+    pub fn direct_answer(
+        &self,
+        method: &str,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: Option<&[u8]>,
+        timeout_ms: u64,
+    ) -> Result<Direct, NetError> {
         let agent = self.agent.read().unwrap_or_else(|e| e.into_inner()).1.clone();
         let timeout = Some(Duration::from_millis(timeout_ms));
         let err = |e: ureq::Error| {
@@ -277,10 +298,11 @@ impl Net {
             other => return Err(NetError::new(format!("unsupported method {other}"))),
         };
         let status = res.status().as_u16();
-        let kind = res.headers().get("content-type").and_then(|v| v.to_str().ok()).map(str::to_string);
+        let header = |name: &str| res.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
+        let (kind, retry_after) = (header("content-type"), header("retry-after"));
         let mut buf = Vec::new();
         res.into_body().into_reader().read_to_end(&mut buf).map_err(io_error)?;
-        Ok((status, kind, buf))
+        Ok(Direct { status, kind, retry_after, body: buf })
     }
 
     fn get(&self, url: &str, headers: &[(String, String)]) -> Result<Answer, NetError> {

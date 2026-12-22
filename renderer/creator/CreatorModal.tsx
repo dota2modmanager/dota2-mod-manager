@@ -9,8 +9,10 @@
  * The list has two tabs: the author's mods already in the catalog, each with a way to send it a new
  * version (MyMods.tsx), and the drafts. A draft that updates a published mod opens as the short
  * UpdatePanel.tsx instead of the wizard, and Back returns to the tab it was opened from. */
+import { useState } from 'react';
 import { HistoryPanel } from './HistoryPanel.tsx';
 import { Consent } from './Consent.tsx';
+import { markRulesSeen, RulesNotice, rulesSeen } from './RulesNotice.tsx';
 import { DraftWizard } from './DraftWizard.tsx';
 import { MyMods } from './MyMods.tsx';
 import { Header } from './Header.tsx';
@@ -122,6 +124,7 @@ const when = (ms: number) => new Date(ms).toLocaleDateString(window.I18N_LANG ==
 /** The author's window: the drafts, or the form of the one open. */
 export function CreatorModal({ m, actions }: { m: CreatorModel; actions: CreatorActions }) {
   const d = m.drafts.find((x) => x.id === m.open) || null;
+  const [seen, setSeen] = useState(rulesSeen);
   return (
     <div className="modal-body creator">
       <div className="modal-title-row creator-top">
@@ -140,7 +143,9 @@ export function CreatorModal({ m, actions }: { m: CreatorModel; actions: Creator
           </>
         )}
       {m.historyOpen && <HistoryPanel m={m} actions={actions} />}
-      {!m.consent.accepted && <Consent busy={m.busy} onAccept={actions.acceptTerms} />}
+      {!seen
+        ? <RulesNotice onDismiss={() => { markRulesSeen(); setSeen(true); }} />
+        : !m.consent.accepted && <Consent busy={m.busy} onAccept={actions.acceptTerms} />}
     </div>
   );
 }
