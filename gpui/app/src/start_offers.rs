@@ -10,6 +10,7 @@ use gpui::{div, prelude::*, px, AnyElement, ClipboardItem, Context, FontWeight};
 use serde_json::{json, Value};
 
 use crate::chrome::ToastKind;
+use crate::hands::{Mark, Named};
 use crate::icons::icon;
 use crate::pages::widgets::{btn, Btn, Size};
 use crate::theme::*;
@@ -225,6 +226,7 @@ impl Shell {
         Some(
             div()
                 .id("offerOverlay")
+                .named(|| Mark::new("dialog-offer").text(id).over())
                 .absolute()
                 .inset_0()
                 .flex()
