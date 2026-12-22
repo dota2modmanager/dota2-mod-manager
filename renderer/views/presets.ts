@@ -1,3 +1,4 @@
+import { refreshShuffle } from '../catalog/shuffle/store.ts';
 /* Presets: a named set of "these mods on, everything else off", and the file or link that carries
  * it to somebody else. This reads the presets and the installed mods from main and hands the
  * screen to React (presets/); sharing's two windows are views/presets/share.ts.
@@ -77,7 +78,7 @@ function ownCard(p: Preset, byId: Map<string, LibRecord>): OwnPreset {
     linkTitle: !link.count ? L`В пресете только свои моды — ссылка их не донесёт, отправь файлом`
       : link.skipped.length ? L`Ссылка донесёт ${link.count} из каталога; свои моды (${link.skipped.length}) в неё не влезут — для них нужен файл`
         : L`Скопировать короткую ссылку на пресет`,
-    body: !n && !picks.length ? null : {
+    body: !n && !picks.length && !Object.keys(p.shuffle || {}).length ? null : {
       strip: all.slice(0, STRIP),
       rest: all.length - Math.min(all.length, STRIP),
       cats: ordered.map(([id, list]) => cat(id, list.length)),
@@ -85,7 +86,7 @@ function ownCard(p: Preset, byId: Map<string, LibRecord>): OwnPreset {
         ...recs.map((r) => ({ kind: 'mod' as const, categoryId: r.categoryId || 'other', data: { name: r.name, thumb: recThumb(r) } })),
         ...absent.map((a) => ({ kind: 'mod' as const, categoryId: a.categoryId || 'other', data: { name: a.name, thumb: { icon: catIcon(a.categoryId || 'other') } as Thumb, absent: true } })),
         ...picks.map((pick) => lookEntry(pick.slot, pick.name)),
-      ]),
+      ], p.shuffle),
     },
   };
 }
@@ -195,6 +196,7 @@ const actions: PresetsActions = {
       }
     }
     await refreshInstalledIndex();
+    void refreshShuffle(); // a preset can switch a shuffle on or off and move no look
     await renderPresets();
   },
   share: (id) => { share(id); },
@@ -206,11 +208,13 @@ const actions: PresetsActions = {
       for (const err of (r.errors || []).slice(0, 3)) toast(err, 'warn', 7000);
     }
     await refreshInstalledIndex();
+    void refreshShuffle();
     await renderPresets();
   },
   remove: (id) => { remove(presets.find((x) => x.id === id)); },
   community: communityActions(draw, async () => {
     await refreshInstalledIndex();
+    void refreshShuffle();
     await renderPresets();
   }),
   menu: (id) => {

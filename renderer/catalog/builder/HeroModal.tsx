@@ -191,6 +191,6 @@ function Pane({ pane, m, actions, gems, gemCount }: { pane: HeroPane; m: HeroMod
     case 'sets': return <SetsPane m={pane.m} actions={pane.actions} />;
     case 'set': return <SetPane m={pane.m} actions={pane.actions} />;
     case 'pedestal': return <PedestalPane hero={pane.hero} onChange={actions.redraw} />;
-    default: return <LooksPane looks={pane.looks} canSave={pane.canSave} busy={m.busy} actions={actions} />;
+    default: return <LooksPane pane={pane} busy={m.busy} actions={actions} />;
   }
 }

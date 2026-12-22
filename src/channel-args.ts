@@ -204,6 +204,8 @@ export const CHANNEL_ARGS: Record<string, Check[]> = {
   // up to 5 hero ids (or one), or nothing/[] to clear the plan (src/match-plan.ts)
   'match:plan': [optional(either(str(64, 1), list(str(64, 1), 5)))],
   'cosmetics:icons': [list(str(500), 20000), optional(bool)],
+  'shuffle:state': [], 'shuffle:roll': [optional(str(200, 1))],
+  'shuffle:member': [str(200, 1), either(str(200, 1), list(str(200, 1), 20000)), bool], 'shuffle:setSwitch': [str(200, 1), bool, optional(list(str(200, 1), 20000))],
   'cosmetics:pick': [str(100, 1), either(str(100), num(0, 1e9)), optional(NAME), optional(either(str(100), num(0, 1e9))), optional(either(str(100), num(0, 1e9)))],
   'cosmetics:pickSet': [either(str(100, 1), num(0, 1e9)), optional(num(0, 64))],
   'cosmetics:wearLook': [str(200, 1), list(LOOK_PICK, 40)],

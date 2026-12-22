@@ -27,6 +27,7 @@ use crate::icons::icon;
 use crate::item_choice::option_of;
 use crate::item_drafts::{hero_prefix, Drafts};
 use crate::items_data::{rarity_color, ItemOption, ItemSet, ATTRIBUTES};
+use crate::shuffle::{can_shuffle, group_of};
 use crate::theme::*;
 use crate::Shell;
 use crate::L;
@@ -58,6 +59,11 @@ pub struct ItemsUi {
     /// a world slot open from the rail, or the builder's hub
     pub world: Option<usize>,
     pub worn_only: bool,
+    /// the world slot whose cards are narrowed to those in its shuffle list
+    pub shuffled_in: Option<String>,
+    /// monotonic guard for `cosmetics:slots`, as lib_gen is for the library: a roll reads the items
+    /// again at any moment, a pick being read among them
+    pub read_gen: u64,
     /// the set chosen in the window and not on yet
     pub staged_set: Option<String>,
     /// the items chosen on the hero's slots and not on yet
@@ -94,6 +100,8 @@ impl Default for ItemsUi {
         ItemsUi {
             world: None,
             worn_only: false,
+            shuffled_in: None,
+            read_gen: 0,
             staged_set: None,
             drafts: Drafts::default(),
             settling: false,
@@ -139,6 +147,8 @@ fn rarity_name(key: &str) -> String {
 impl Shell {
     pub fn load_items(&mut self, cx: &mut Context<Self>) {
         self.items_loading = true;
+        self.items_ui.read_gen = self.items_ui.read_gen.wrapping_add(1);
+        let seq = self.items_ui.read_gen;
         let backend = self.backend.clone();
         cx.spawn(async move |this, cx| {
             // read, parsed and its JSON dropped off the window's thread: the game's items are big
@@ -147,6 +157,9 @@ impl Shell {
                 .spawn(async move { backend.call("cosmetics:slots", vec![]).map(|v| crate::items_data::parse_items(&v)) })
                 .await;
             let _ = this.update(cx, |this, cx| {
+                if this.items_ui.read_gen != seq {
+                    return;
+                }
                 if let Err(e) = &answer {
                     log::warn!("cosmetics:slots: {e}");
                 }
@@ -613,8 +626,13 @@ impl Shell {
             return rail.children(pill.map(items_pill)).child(item("rail-hub".into(), None, "checkroom".into(), L!("Конструктор героев"), false, cx));
         };
         let any_worn = d.heroes.iter().any(|h| d.worn(h) > 0);
-        let world: Vec<(usize, String, String, bool)> =
-            d.world.iter().map(|&i| (i, d.slots[i].icon.clone(), d.slots[i].label.to_string(), d.slots[i].picked.is_some())).collect();
+        let world: Vec<(usize, String, String, bool, String)> = d
+            .world
+            .iter()
+            .map(|&i| &d.slots[i])
+            .zip(&d.world)
+            .map(|(s, &i)| (i, s.icon.clone(), s.label.to_string(), s.picked.is_some(), s.slot.clone()))
+            .collect();
         let hub = !d.heroes.is_empty();
         // where the active row sits: the rail's top, the hub row, the heading, then the world rows
         let at = match active {
@@ -644,8 +662,11 @@ impl Shell {
                     .text_color(faint())
                     .child(L!("Виды из игры").to_uppercase()),
             );
-            for (i, ic, label, dot) in world {
-                rail = rail.child(item(SharedString::from(format!("rail-w{i}")), Some(i), ic, label, dot, cx));
+            for (i, ic, label, dot, slot) in world {
+                // while the category shuffles, its sign stands where the dot would
+                let roll = self.rail_reshuffle(&slot, cx);
+                let row = item(SharedString::from(format!("rail-w{i}")), Some(i), ic, label, dot && roll.is_none(), cx);
+                rail = rail.child(row.when(roll.is_some(), |d| d.relative().pr(px(38.))).children(roll));
             }
         }
         rail
@@ -766,9 +787,52 @@ impl Shell {
     fn world_screen(&mut self, slot_ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(slot) = self.items.as_ref().and_then(|d| d.slots.get(slot_ix)) else { return centered(String::new()) };
         let title = slot.label.to_string();
+        let name = slot.slot.clone();
+        let every: Vec<String> = slot.options.iter().map(|o| o.id.clone()).collect();
         let avail = f32::from(window.viewport_size().width) - super::RAIL_W - 6. - 52. - 9.;
-        let options = self.slot_options(slot_ix, &self.items_query);
-        let rows = self.card_rows(slot_ix, SlotTab::Items, options, avail, ITEM_MIN, cx);
+        let mut options = self.slot_options(slot_ix, &self.items_query);
+        let group = group_of(&name);
+        let shuffles = can_shuffle(&name);
+        let listed = shuffles && !self.shuffle.groups.ids(&group).is_empty();
+        let narrowed = shuffles && self.shuffle.filtered(self.items_ui.shuffled_in.as_deref(), &name);
+        if narrowed {
+            options.retain(|o| self.shuffle.groups.has(&group, &o.id));
+        } else {
+            self.items_ui.shuffled_in = None;
+        }
+        let rows = if narrowed && options.is_empty() {
+            centered(L!("Ничего не найдено — сбрось фильтры"))
+        } else {
+            self.card_rows(slot_ix, SlotTab::Items, options, avail, ITEM_MIN, cx)
+        };
+        let filter = listed.then(|| {
+            fchip("cosShuffledChip", Some("shuffle"), L!("В смене"), narrowed).flex_none().whitespace_nowrap().on_click(cx.listener(move |this, _, _, cx| {
+                this.items_ui.shuffled_in = (!narrowed).then(|| name.clone());
+                cx.notify();
+            }))
+        });
+        let hint = L!("После каждого закрытия Dota здесь будет другой образ из списка");
+        let bar = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_2()
+            .child(self.search_field(self.items_input.clone(), 240.))
+            .children(filter)
+            .when(shuffles, |d| {
+                // "Shuffle all" means the whole category, whatever the search leaves
+                // the two go to the next line together in a narrow window
+                d.child(
+                    div()
+                        .ml_auto()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
+                        .children(self.shuffle_all_button(&group, every, true, cx))
+                        .child(self.shuffle_switch(&group, hint, true, cx)),
+                )
+            });
         div()
             .flex_1()
             .min_w_0()
@@ -778,7 +842,7 @@ impl Shell {
             .pt(px(22.))
             .px(px(26.))
             .child(div().mb_4().child(view_title(title)))
-            .child(toolbar().child(div().flex().items_center().gap_2().child(self.search_field(self.items_input.clone(), 240.))))
+            .child(toolbar().child(bar))
             .child(rows)
             .into_any_element()
     }
@@ -844,9 +908,14 @@ impl Shell {
                                 let busy = tab == SlotTab::Items && this.busy_item.as_deref() == Some(o.id.as_str());
                                 let empty = slot.empty_id() == Some(o.id.as_str());
                                 let fallback = if empty { "check_box_outline_blank".to_string() } else { slot.icon.clone() };
+                                let key = SharedString::from(format!("card-{slot_ix}-{}", o.id));
+                                let flag = (!in_window && !o.id.is_empty() && can_shuffle(&slot.slot))
+                                    .then(|| this.card_shuffle(&slot.slot, &o.id, key.clone(), cx));
                                 let pic = if o.id.is_empty() || empty { None } else { this.item_icon(&o.name, cx) };
                                 let id = o.id.clone();
-                                item_card(SharedString::from(format!("card-{slot_ix}-{}", o.id)), media_h, pic, &fallback, o, on, chosen, busy)
+                                item_card(key.clone(), media_h, pic, &fallback, o, on, chosen, busy)
+                                    .group(key)
+                                    .children(flag)
                                     .enters(CardIn { most: 24, ..this.cards_in() }, start + nth)
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         // a hidden item looks like any other card; only a keeper's press finds it

@@ -2,8 +2,10 @@
  * the catalog's names and glyphs and each thing its picture. */
 import { catName, catIcon } from '../../core/categories.ts';
 import { COSMETIC_PREFIX } from '../../core/constants.ts';
+import { state } from '../../core/store.ts';
 import { cosmeticName } from '../../ui/cosmetic-name.ts';
-import { sortInside, type InsideEntry } from '../../presets/inside.ts';
+import { sortInside, withShuffles, type InsideEntry } from '../../presets/inside.ts';
+import type { PresetRecord } from '../../api/content.ts';
 import type { InsideItem, InsideModel } from '../../presets/model.ts';
 
 /** A look that is not a hero's item, under the catalog's own name for its slot. */
@@ -25,10 +27,11 @@ export const lookEntry = (slot: string, name: string, absent = false): InsideEnt
   kind: 'look', slot, data: { name: cosmeticName(name), thumb: { key: name, icon: catIcon(lookGroup(slot)) }, absent },
 });
 
-export function insideModel(entries: InsideEntry<InsideItem>[]): InsideModel {
-  const s = sortInside(entries, lookGroup);
+export function insideModel(entries: InsideEntry<InsideItem>[], shuffles?: PresetRecord['shuffle']): InsideModel {
+  const looks = new Set((state.settings?.itemLooks || []).map((l) => l.id));
+  const s = withShuffles(sortInside(entries, lookGroup), shuffles, lookGroup, looks);
   return {
-    groups: s.groups.map((g) => ({ id: g.id, icon: catIcon(g.id), name: catName(g.id), n: g.entries.length, items: g.entries })),
-    heroes: s.heroes.map((h) => ({ hero: h.hero, items: h.entries.map((e) => ({ ...e.data, hint: slotLabel(e.slot) })) })),
+    groups: s.groups.map((g) => ({ id: g.id, icon: catIcon(g.id), name: catName(g.id), n: g.entries.length, items: g.entries, shuffle: g.shuffle })),
+    heroes: s.heroes.map((h) => ({ hero: h.hero, items: h.entries.map((e) => ({ ...e.data, hint: slotLabel(e.slot) })), shuffle: h.shuffle })),
   };
 }

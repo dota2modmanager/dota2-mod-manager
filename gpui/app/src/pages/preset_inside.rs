@@ -2,7 +2,7 @@
 //! catalog mods by category, a hero's items under the hero's portrait, other looks by their slot.
 //! The sorting is pure and tested; the pictures come from the library and the game as the strip does.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, SharedString};
@@ -120,16 +120,51 @@ pub fn sort_inside(entries: Vec<InsideEntry>) -> Sorted {
     Sorted { groups, heroes }
 }
 
+/// A shuffle list a preset saved, as its badge says it: how many looks are in it, and whether it was
+/// shuffling.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct InsideShuffle {
+    pub n: usize,
+    pub on: bool,
+}
+
+/// inside.ts withShuffles: a category's list by its group, a hero's by the hero. `saved` is the
+/// preset's `shuffle`, `looks` the saved looks there are now: a hero's list counts only those.
+pub fn saved_shuffles(saved: &Value, looks: &HashSet<&str>) -> Vec<(ListOf, InsideShuffle)> {
+    let name = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
+    let mut out = vec![];
+    for (key, list) in saved.as_object().into_iter().flatten() {
+        let ids = list["ids"].as_array().into_iter().flatten().filter_map(Value::as_str);
+        let hero = key.strip_prefix("hero:item:").and_then(|k| k.strip_suffix(':')).filter(|h| name(h));
+        let (of, n) = match (key.strip_prefix("slot:").filter(|s| name(s)), hero) {
+            (Some(slot), _) => (ListOf::Group(look_group(slot)), ids.count()),
+            (_, Some(hero)) => (ListOf::Hero(hero.to_string()), ids.filter(|id| looks.contains(id)).count()),
+            _ => continue,
+        };
+        if n > 0 {
+            out.push((of, InsideShuffle { n, on: list["on"] == true && n > 1 }));
+        }
+    }
+    out
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum ListOf {
+    Group(String),
+    Hero(String),
+}
+
 pub struct InsideGroup {
     pub icon: &'static str,
     pub name: String,
-    pub n: usize,
     pub items: Vec<InsideItem>,
+    pub shuffle: Option<InsideShuffle>,
 }
 
 pub struct InsideHero {
     pub hero: String,
     pub items: Vec<InsideItem>,
+    pub shuffle: Option<InsideShuffle>,
 }
 
 pub struct InsideModel {
@@ -137,19 +172,28 @@ pub struct InsideModel {
     pub heroes: Vec<InsideHero>,
 }
 
-/// views/presets/inside.ts insideModel: the sorted entries with the catalog's names and glyphs.
-pub fn inside_model(entries: Vec<InsideEntry>, catalog: &crate::data::CatalogData) -> InsideModel {
-    let s = sort_inside(entries);
+/// views/presets/inside.ts insideModel: the sorted entries with the catalog's names and glyphs, and
+/// the shuffle lists on them. A list saved with nothing on gets a group or a hero of its own at the
+/// end, or it would not show at all.
+pub fn inside_model(entries: Vec<InsideEntry>, lists: Vec<(ListOf, InsideShuffle)>, catalog: &crate::data::CatalogData) -> InsideModel {
+    let mut s = sort_inside(entries);
+    for (of, _) in &lists {
+        match of {
+            ListOf::Group(id) if !s.groups.iter().any(|(g, _)| g == id) => s.groups.push((id.clone(), vec![])),
+            ListOf::Hero(id) if !s.heroes.iter().any(|(h, _)| h == id) => s.heroes.push((id.clone(), vec![])),
+            _ => {}
+        }
+    }
+    let list_of = |of: ListOf| lists.iter().find(|(o, _)| *o == of).map(|(_, l)| *l);
     let groups = s
         .groups
         .into_iter()
         .map(|(id, items)| {
-            let n = items.len();
             let (name, icon) = match id.strip_prefix("cosmetic:") {
                 Some(slot) => cosmetic_meta(slot),
                 None => (cat_name(&id, catalog.category(&id).map(|c| c.label.as_str())), cat_icon(&id)),
             };
-            InsideGroup { icon, name, n, items }
+            InsideGroup { icon, name, items, shuffle: list_of(ListOf::Group(id)) }
         })
         .collect();
     let heroes = s
@@ -157,7 +201,7 @@ pub fn inside_model(entries: Vec<InsideEntry>, catalog: &crate::data::CatalogDat
         .into_iter()
         .map(|(hero, list)| {
             let items = list.into_iter().map(|(slot, mut item)| { item.hint = Some(slot_label(&slot)); item }).collect();
-            InsideHero { hero, items }
+            InsideHero { shuffle: list_of(ListOf::Hero(hero.clone())), hero, items }
         })
         .collect();
     InsideModel { groups, heroes }
@@ -228,7 +272,7 @@ impl Shell {
     pub fn preset_inside_view(
         &mut self,
         id: &str,
-        build_entries: impl FnOnce(&Self) -> Vec<InsideEntry>,
+        build_entries: impl FnOnce(&Self) -> (Vec<InsideEntry>, Value),
         avail_w: f32,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -260,7 +304,9 @@ impl Shell {
         let model = match self.preset_ui.inside_cache.get(id) {
             Some(m) => m.clone(),
             None => {
-                let built = Arc::new(inside_model(build_entries(self), &self.catalog));
+                let (entries, saved) = build_entries(self);
+                let looks = self.items_ui.looks.iter().filter_map(|l| l["id"].as_str()).collect();
+                let built = Arc::new(inside_model(entries, saved_shuffles(&saved, &looks), &self.catalog));
                 self.preset_ui.inside_cache.insert(id.to_string(), built.clone());
                 built
             }
@@ -268,6 +314,7 @@ impl Shell {
         let all_heroes = self.preset_ui.inside_all_heroes.contains(id);
         let hero_count = model.heroes.len();
         let item_count: usize = model.heroes.iter().map(|h| h.items.len()).sum();
+        let dressed = model.heroes.iter().filter(|h| !h.items.is_empty()).count();
         let shown_heroes = if all_heroes { hero_count } else { hero_count.min(HEROES_FIRST) };
         let more_id = id.to_string();
 
@@ -285,8 +332,11 @@ impl Shell {
                 div()
                     .flex()
                     .flex_col()
-                    .child(self.group_head(g.icon, &g.name, &g.n.to_string()))
-                    .child(div().mt(px(8.)).flex().flex_wrap().gap(px(8.)).children(mods))
+                    .child(match g.shuffle {
+                        Some(list) => self.group_head(g.icon, &g.name, "").child(shuffle_badge(list, format!("ishuf-{id}-{gi}"))),
+                        None => self.group_head(g.icon, &g.name, &g.items.len().to_string()),
+                    })
+                    .when(!mods.is_empty(), |d| d.child(div().mt(px(8.)).flex().flex_wrap().gap(px(8.)).children(mods)))
                     .into_any_element()
             })
             .collect();
@@ -299,11 +349,15 @@ impl Shell {
             .map(|(hi, h)| self.inside_hero_block(h, id, hi, cx))
             .collect();
         let hero_cols = (((avail_w + 8.) / (300. + 8.)).floor() as u16).max(1);
-        let heroes_word = format!(
-            "{item_count} {} · {hero_count} {}",
-            plural(item_count as i64, "предмет", "предмета", "предметов"),
-            plural(hero_count as i64, "герой", "героя", "героев")
-        );
+        let heroes_word = if item_count == 0 {
+            String::new()
+        } else {
+            format!(
+                "{item_count} {} · {dressed} {}",
+                plural(item_count as i64, "предмет", "предмета", "предметов"),
+                plural(dressed as i64, "герой", "героя", "героев")
+            )
+        };
 
         div()
             .flex()
@@ -343,7 +397,7 @@ impl Shell {
             .into_any_element()
     }
 
-    /// presets.css .preset-group-head: a glyph, a name and a count.
+    /// presets.css .preset-group-head: a glyph, a name and a count, if there is one.
     fn group_head(&self, ic: &'static str, name: &str, n: &str) -> gpui::Div {
         div()
             .flex()
@@ -354,7 +408,7 @@ impl Shell {
             .text_color(text())
             .child(icon(ic, 14.).text_color(primary()))
             .child(name.to_string())
-            .child(div().text_color(muted()).font_weight(FontWeight::MEDIUM).child(n.to_string()))
+            .when(!n.is_empty(), |d| d.child(div().text_color(muted()).font_weight(FontWeight::MEDIUM).child(n.to_string())))
     }
 
     /// PresetInside.tsx Tile title: absent mark, or slot hint, or the name itself.
@@ -451,22 +505,74 @@ impl Shell {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .mb(px(6.))
+                    .when(!items.is_empty(), |d| d.mb(px(6.)))
                     .child(
                         div().w(px(44.)).h(px(25.)).flex_none().rounded(px(4.)).overflow_hidden().bg(surface())
                             .flex().items_center().justify_center().child(pic),
                     )
-                    .child(div().flex_1().min_w_0().truncate().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(name))
-                    .child(div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(muted()).child(h.items.len().to_string())),
+                    .child(div().min_w_0().truncate().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).child(name))
+                    // the badge follows the name, and the count keeps the far end
+                    .children(h.shuffle.map(|list| shuffle_badge(list, format!("ihshuf-{card_id}-{hi}"))))
+                    .when(!h.items.is_empty(), |d| {
+                        d.child(div().ml_auto().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(muted()).child(h.items.len().to_string()))
+                    }),
             )
-            .child(div().flex().flex_wrap().gap(px(4.)).children(items))
+            .when(!items.is_empty(), |d| d.child(div().flex().flex_wrap().gap(px(4.)).children(items)))
             .into_any_element()
     }
+}
+
+/// PresetInside.tsx ShuffleBadge: the list saved for a category or a hero, lit if it was shuffling and
+/// quiet if it was switched off.
+fn shuffle_badge(list: InsideShuffle, elem_id: String) -> gpui::Stateful<gpui::Div> {
+    let looks = format!("{} {}", list.n, plural(list.n as i64, "образ", "образа", "образов"));
+    let hint = if list.on { L!("Случайная смена: {0}", looks) } else { L!("Случайная смена выключена, сохранено: {0}", looks) };
+    let (line, ink) = if list.on { (primary(), primary()) } else { (border(), muted()) };
+    div()
+        .id(SharedString::from(elem_id))
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(px(4.))
+        .px(px(7.))
+        .py(px(1.))
+        .rounded_full()
+        .border_1()
+        .border_color(line)
+        .when(list.on, |d| d.bg(primary_dim()))
+        .text_size(px(11.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(ink)
+        .tooltip(tip(hint))
+        .child(icon("shuffle", 13.))
+        .child(if list.on { list.n.to_string() } else { format!("{} {}", list.n, L!("выкл")) })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_saved_list_goes_on_its_group_and_one_with_nothing_on_gets_its_own() {
+        let saved = json!({
+            "slot:weather": { "ids": ["1", "2"], "on": true },
+            "slot:courier": { "ids": ["7"], "on": true },
+            "slot:ward": { "ids": [], "on": true },
+            "hero:item:axe:": { "ids": ["look-a", "look-b", "gone"], "on": false },
+            "hero:item:luna:": { "ids": ["gone"], "on": true },
+            "nonsense": { "ids": ["1", "2"], "on": true },
+        });
+        let lists = saved_shuffles(&saved, &["look-a", "look-b"].into());
+        let entries = vec![look_entry("weather", "Ash"), look_entry("item:lina:head", "Hair")];
+        let m = inside_model(entries, lists, &Default::default());
+        let groups: Vec<_> = m.groups.iter().map(|g| (g.items.len(), g.shuffle)).collect();
+        // one look cannot shuffle, whatever the switch said
+        assert_eq!(groups, [(1, Some(InsideShuffle { n: 2, on: true })), (0, Some(InsideShuffle { n: 1, on: false }))]);
+        let heroes: Vec<_> = m.heroes.iter().map(|h| (h.hero.as_str(), h.items.len(), h.shuffle)).collect();
+        assert_eq!(heroes, [("lina", 1, None), ("axe", 0, Some(InsideShuffle { n: 2, on: false }))]);
+        assert!(saved_shuffles(&Value::Null, &HashSet::new()).is_empty());
+    }
 
     fn item(name: &str) -> InsideItem {
         InsideItem { name: name.to_string(), preview: None, item: None, glyph: "widgets", absent: false, hint: None }

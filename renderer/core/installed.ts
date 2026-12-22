@@ -9,6 +9,8 @@ import { $ } from './dom.ts';
 import { invalidateViews } from './router.ts';
 import { keyOf } from './keys.ts';
 import { setCosmeticNames } from '../ui/cosmetic-name.ts';
+import { wornSignature } from '../catalog/shuffle/rules.ts';
+import { looksMoved } from '../catalog/shuffle/store.ts';
 import { catalogName, catalogLabel } from '../ui/catalog-name.ts';
 import type { LibRecord, Match } from '../library/types.ts';
 
@@ -59,11 +61,15 @@ export function applyInstalled(installed: LibRecord[]): void {
   // Sorted, because the folder is read again on every visit to the Library and the order it
   // comes back in is not promised. Comparing an unsorted join made an identical read look
   // like a change, and the catalog was thrown away for nothing.
-  const sig = installed.map((r) => `${r.id}:${r.enabled === false ? 0 : 1}:${r.slot ?? ''}:${r.targetItemId ?? ''}:${(r.members ?? []).map((m) => `${m.id}${m.enabled === false ? 0 : 1}`).join(',')}`).sort().join('|');
+  const sig = installed.map((r) => `${r.id}:${r.enabled === false ? 0 : 1}:${r.slot ?? ''}:${r.itemId ?? ''}:${r.targetItemId ?? ''}:${(r.members ?? []).map((m) => `${m.id}${m.enabled === false ? 0 : 1}`).join(',')}`).sort().join('|');
   if (sig !== lastInstalledSig) { lastInstalledSig = sig; invalidateViews(); }
+  // its own comparison: a hero's item with another effect is a change to Shuffle and not to the screens
+  const worn = wornSignature(installed);
+  if (worn !== lastWorn) { lastWorn = worn; looksMoved(); }
 }
 
 // what applyInstalled() last saw, so it can tell a real change from a re-read
+let lastWorn = '';
 let lastInstalledSig: string | null = null;
 
 // the record that currently dresses a cosmetic slot, if any

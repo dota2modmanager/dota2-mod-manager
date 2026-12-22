@@ -318,6 +318,7 @@ export interface PresetRecord {
   link?: { count: number; skipped: unknown[] };
   /** the looks it puts on, slot by slot (crates/mm-core/src/install/library.rs picksOn) */
   picks?: { slot: string; itemId: string; name: string; effectId: string }[];
+  shuffle?: Record<string, { ids: string[]; on: boolean }>; // the shuffle lists it was saved with (src/shuffle-preset.ts)
   /** a received preset, waiting to be installed */
   wanted?: unknown;
   /** published: its id among the community presets; community: the community preset it was taken from */

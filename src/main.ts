@@ -208,7 +208,7 @@ async function start(): Promise<void> {
   const { gameWatch, launched, expectedClose } = watchGame({ settings, library, diag, send: (ch, v) => win?.webContents.send(ch, v), onRunning: (open) => matchMode?.onRunning(open), onVerdict: (crashed) => { if (crashed) services.telemetry.count('crash:dota'); void bisect.outcome(crashed); },
     play: { masterOff: () => installer.masterIsOff(), count: (ms) => services.usage.count({ kind: 'played', ms }) } });
   const gameLaunched = () => { launched(); matchMode?.played(); services.usage.launched(library.list()); };
-  matchMode = matchModeForApp({ settings, library, diag, win: windowOpen, schemaService, isRunning: () => dotaIsRunning(), running: () => gameWatch.running(),
+  matchMode = matchModeForApp({ settings, library, diag, win: windowOpen, schemaService, blocked: (w) => ctx.blocked(w), modsOff: () => installer.masterIsOff(), isRunning: () => dotaIsRunning(), running: () => gameWatch.running(),
     expectClose: expectedClose, launch: () => startDota(ctx), focusRestart: (press) => focusRestart(windowOpen(), press) });
 
   /* Everything the IPC modules may ask for, in one place. What changes while the app runs (the

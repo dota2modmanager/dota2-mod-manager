@@ -143,6 +143,8 @@ impl Shell {
         self.search_input.update(cx, |input, cx| input.set_placeholder(hint, cx));
         self.load_catalog(false, cx);
         self.load_home(cx);
+        // why ReShuffle is grey comes from the core, in the app's language
+        self.refresh_shuffle(cx);
     }
 
     /// The language picked: applied at once, remembered, and the start goes on in it.

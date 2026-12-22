@@ -198,6 +198,7 @@ const VALID: Record<string, unknown[][]> = {
   'sounds:add': [['lion', 'Hero_Lion.Voodoo', 'layer', 0.8, new Uint8Array(44), 'ring.mp3']],
   'fx:search': [['axe']], 'fx:heroes': [[]], 'fx:hero': [['axe']], 'fx:load': [['particles/a.vpcf']], 'fx:preview': [['particles/a.vpcf', {}]], 'fx:install': [['particles/a.vpcf', {}], ['particles/a.vpcf', {}, true]],
   'match:state': [[], [true]], 'match:setEnabled': [[true]], 'match:setNotify': [[false]], 'match:setPlanStock': [[true]], 'match:restart': [[], [true]], 'match:plan': [[], ['luna'], [['luna', 'axe']]],
+  'shuffle:state': [[]], 'shuffle:roll': [[], ['slot:courier']], 'shuffle:member': [['slot:courier', '10888', true], ['slot:courier', ['10888', '10889'], false]], 'shuffle:setSwitch': [['slot:weather', false], ['slot:weather', true, ['10888', '10889']]],
   'hud:state': [[]], 'hud:install': [[[{ id: 'lower_hud', scale: 85 }]]],
   'decor:state': [[]], 'decor:scene': [[], ['winter']], 'decor:map': [[]], 'decor:paint': [['LowPoly.zip']], 'decor:ground': [[], ['winter', 'small']], 'decor:modTrees': [['Wooden Trees.zip']], 'decor:modModel': [['Wooden Trees.zip', 'models/props_tree/tree_pine_01.vmdl']], 'decor:install': [[['plants', 'debris']], [['base:game:winter', 'dark'], 'ff8800', 'small', 'map']],
   'rank:state': [[]], 'rank:pictures': [[]], 'rank:install': [[{ medal: null, levels: { axe: 30 }, every: null }]],

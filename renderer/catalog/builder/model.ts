@@ -165,7 +165,7 @@ export type HeroPane =
   | { kind: 'slot'; m: SlotPaneModel; actions: SlotPaneActions }
   | { kind: 'sets'; m: SetsPaneModel; actions: SetsPaneActions }
   | { kind: 'set'; m: SetPaneModel; actions: SetPaneActions }
-  | { kind: 'looks'; looks: LookRow[]; canSave: boolean }
+  | { kind: 'looks'; looks: LookRow[]; canSave: boolean; /** the prefix of the hero's slots */ hero: string }
   | { kind: 'pedestal'; hero: string };
 
 export interface HeroModalModel {

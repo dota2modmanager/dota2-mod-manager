@@ -30,6 +30,7 @@ import { registerIconsIpc } from './ipc-icons.ts';
 import { registerCreatorIpc } from './ipc-creator.ts';
 import { registerLooksIpc } from './ipc-looks.ts';
 import { registerMatchIpc } from './ipc-match.ts';
+import { registerShuffleIpc } from './ipc-shuffle.ts';
 import { registerModPartsIpc } from './ipc-mod-parts.ts';
 import { registerBisectIpc } from './ipc-bisect.ts';
 import { registerDressIpc } from './ipc-dress.ts';
@@ -77,6 +78,7 @@ export function registerIpc(ctx: AppContext): void {
   registerCreatorIpc(ctx);
   registerLooksIpc(ctx);
   registerMatchIpc(ctx);
+  registerShuffleIpc(ctx);
   registerModPartsIpc(ctx);
   registerBisectIpc(ctx);
   registerDressIpc(ctx);
