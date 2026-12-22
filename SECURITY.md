@@ -103,6 +103,6 @@ commit. `gh attestation verify <file> --repo dota2modmanager/dota2-mod-manager` 
 that workflow; the README shows the commands. Releases up to 2.7.0 were signed before the
 repository moved from TheFleece/dota2-mod-manager, and their attestations name that address, so
 check those with `--repo TheFleece/dota2-mod-manager`. The signed bundle is on the release as
-`SHA256SUMS.intoto.jsonl`, and a CycloneDX SBOM of what the app ships is beside it as
+`SHA256SUMS.intoto.jsonl`, and a CycloneDX SBOM of the crates the program is built from is beside it as
 `dota2-mod-manager.cdx.json`. A file that fails the check did not come from this repository's
 release job, whatever page it was downloaded from.

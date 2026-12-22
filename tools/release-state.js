@@ -27,7 +27,7 @@ const RUST_FEEDS = ['latest.json', 'beta.json', 'Dota-2-Mod-Manager-Setup.exe.si
 /** What somebody checking a download reads: checksums, their signed bundle, the SBOM. */
 const PROOF = ['SHA256SUMS', 'SHA256SUMS.intoto.jsonl', 'dota2-mod-manager.cdx.json'];
 /** Every file a published release carries, a beta included: a beta carries latest.yml too,
- *  because electron-builder names its feed that whatever the version says. */
+ *  because the packing scripts name their feeds that whatever the version says. */
 const REQUIRED_ASSETS = [...FEEDS, ...BINARIES, ...PACKAGES, ...MAC, ...RUST_FEEDS, ...PROOF];
 
 /** Which required files are not among `names`. */

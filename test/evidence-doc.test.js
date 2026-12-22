@@ -37,7 +37,7 @@ test('every npm script it tells you to run exists', () => {
 test('the workflows it names by their GitHub name are workflows here', () => {
   const names = new Set(fs.readdirSync(path.join(root, '.github', 'workflows'))
     .map((f) => /^name:\s*(.+)$/m.exec(fs.readFileSync(path.join(root, '.github', 'workflows', f), 'utf-8'))?.[1].trim()));
-  for (const n of ['Tests', 'Mutants', 'Window', 'Simulation', 'Update', 'CodeQL', 'Scorecard', 'Dota updates']) {
+  for (const n of ['Tests', 'Mutants', 'GPUI', 'Simulation', 'CodeQL', 'Scorecard', 'Dota updates']) {
     assert.ok(names.has(n), `no workflow is named ${n}`);
     assert.ok(doc.includes(n), `${n} is listed here but the page no longer mentions it`);
   }

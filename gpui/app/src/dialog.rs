@@ -4,6 +4,7 @@
 
 use gpui::{div, prelude::*, px, AnyElement, Context, Entity, FontWeight, SharedString};
 
+use crate::hands::{Mark, Named};
 use crate::icons::icon;
 use crate::pages::widgets::{btn, Btn, Size};
 use crate::text_input::TextInput;
@@ -170,6 +171,10 @@ impl Shell {
         Some(
             div()
                 .id("dialogOverlay")
+                .named(|| {
+                    let (Body::Text(said) | Body::Check { title: said, .. }) = &d.body;
+                    Mark::new("dialog").text(said).over()
+                })
                 .absolute()
                 .inset_0()
                 .flex()
@@ -218,9 +223,9 @@ impl Shell {
                                     )))
                                 })
                                 .when_some(d.cancel.clone(), |row, c| {
-                                    row.child(btn("dlgNo", Btn::Plain, Size::Md, None, c).on_click(cx.listener(|this, _, _, cx| this.close_dialog(false, cx))))
+                                    row.child(btn("dlgNo", Btn::Plain, Size::Md, None, c).named(|| Mark::new("dialog-no")).on_click(cx.listener(|this, _, _, cx| this.close_dialog(false, cx))))
                                 })
-                                .child(btn("dlgYes", ok_kind, Size::Md, None, d.ok.clone()).on_click(cx.listener(|this, _, _, cx| this.close_dialog(true, cx)))),
+                                .child(btn("dlgYes", ok_kind, Size::Md, None, d.ok.clone()).named(|| Mark::new("dialog-yes").text(&d.ok)).on_click(cx.listener(|this, _, _, cx| this.close_dialog(true, cx)))),
                         ),
                 )
                 .into_any_element(),

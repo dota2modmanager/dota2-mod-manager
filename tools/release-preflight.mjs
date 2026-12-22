@@ -6,7 +6,7 @@
  * bucket keys, the antivirus workflow, a changelog section in both languages. Each of them has been
  * wrong once, and each time the first sign came after the release was public, when there was no
  * stopping it: 2.7.1 reached neither the mirror nor Discord. Here, in the gate, a wrong one stops
- * the release while it is still a tag, before anything is built.
+ * the release while it is still a tag, before anything is signed or put on a draft.
  *
  * Nothing here changes anything. The webhook is read, not posted to: a GET on a Discord webhook
  * answers with its name and posts nothing.
