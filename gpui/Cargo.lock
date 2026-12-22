@@ -3279,6 +3279,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "mm-ci"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "ed25519-dalek",
+ "mm-core",
+ "serde_json",
+]
+
+[[package]]
 name = "mm-core"
 version = "0.1.0"
 dependencies = [

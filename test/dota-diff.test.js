@@ -11,6 +11,10 @@ const os = require('os');
 const path = require('path');
 const { crc32 } = require('zlib');
 const { buildVpk } = require('../src/vpk.ts');
+const { findMmCi, BUILD_HINT } = require('../tools/lib/mm-ci.mjs');
+
+// hero names are mm-core's, asked of the program built from it
+const noMmCi = findMmCi() ? false : `mm-ci is not built, ${BUILD_HINT}`;
 
 const load = () => import('../tools/dota-diff.mjs');
 
@@ -48,19 +52,23 @@ test('the diff sorts files into added, changed and removed, and leaves the same 
   assert.deepEqual(d.modified, ['panorama/layout/hud/versus/dota_hud_versus_scene_default.vxml_c', 'scripts/items/items_game.txt']);
 });
 
-test('changes are counted by folder and by hero', async () => {
-  const { byFolder, byHero, heroOf, parsePakList, diffLists } = await load();
+test('changes are counted by folder, and a file that is nobody\'s hero counts for none', async () => {
+  const { byFolder, heroOf } = await load();
   assert.deepEqual(byFolder(['a/b/c/d.txt', 'a/b/c/e.txt', 'a/x/f.txt', 'root.txt'], 3), [['a/b/c', 2], ['(root)', 1], ['a/x', 1]]);
+  assert.equal(heroOf('panorama/layout/hud/x.vxml_c'), null);
+});
+
+test('changes are counted by hero', { skip: noMmCi }, async () => {
+  const { byHero, heroOf, parsePakList, diffLists } = await load();
   assert.equal(heroOf('particles/units/heroes/hero_tidehunter/x.vpcf_c'), 'tidehunter');
   assert.equal(heroOf('models/items/pudge/arcana/a.vmdl_c'), 'pudge');
-  assert.equal(heroOf('panorama/layout/hud/x.vxml_c'), null);
   const heroes = byHero(diffLists(parsePakList(PAK_6944), parsePakList(PAK_6952)));
   assert.deepEqual(heroes, [{ hero: 'Pudge', added: 1, modified: 0, removed: 1 }], 'an unchanged voice line counts for nobody');
 });
 
 // #228: on 6944 -> 6952 the report listed nyx_assassin and nerubian_assassin as two heroes, and
 // a persona's folder as a hero of its own.
-test('a hero is one row whatever folder Valve files it under, by the name people know', async () => {
+test('a hero is one row whatever folder Valve files it under, by the name people know', { skip: noMmCi }, async () => {
   const { byHero, heroOf } = await load();
   assert.equal(heroOf('particles/econ/items/nyx_assassin/x.vpcf_c'), 'nerubian_assassin');
   assert.equal(heroOf('models/heroes/nerubian_assassin/x.vmdl_c'), 'nerubian_assassin');
