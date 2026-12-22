@@ -7,6 +7,7 @@ use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight};
 use serde_json::{json, Value};
 
 use super::creator::input_box;
+use crate::i18n::Lang;
 use crate::icons::icon;
 use crate::item_gems::from_hex;
 use crate::theme::*;
@@ -49,6 +50,28 @@ pub fn save_author(name: &str) {
         let _ = std::fs::remove_file(author_file());
     } else {
         let _ = std::fs::write(author_file(), name);
+    }
+}
+
+/// RulesNotice.tsx SEEN_KEY: the note about the upload rules was closed on this computer.
+fn rules_file() -> std::path::PathBuf {
+    crate::data::real_user_data().join("creator-rules-seen.txt")
+}
+
+pub fn rules_seen() -> bool {
+    rules_file().is_file()
+}
+
+/// A lost mark only means the note comes back once.
+pub fn mark_rules_seen() {
+    let _ = std::fs::write(rules_file(), "1");
+}
+
+/// The wiki page for the window's language: Russian, and English for anything else.
+pub fn rules_url(lang: Lang) -> &'static str {
+    match lang {
+        Lang::Ru => "https://h6rd.github.io/Dota2PornFxWiki/ru/upload.html",
+        _ => "https://h6rd.github.io/Dota2PornFxWiki/en/upload.html",
     }
 }
 
@@ -140,6 +163,13 @@ impl Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_rules_open_in_the_windows_language() {
+        assert!(rules_url(Lang::Ru).ends_with("/ru/upload.html"));
+        assert!(rules_url(Lang::En).ends_with("/en/upload.html"));
+        assert!(rules_url(Lang::Zh).ends_with("/en/upload.html"));
+    }
 
     #[test]
     fn lead_words() {

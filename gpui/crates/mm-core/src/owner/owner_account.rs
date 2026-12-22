@@ -4,7 +4,8 @@
 //! service (catalog/social.rs); the numbers on the report worker, under a key the service hands out.
 //!
 //! Every call reaches the network off the lock. A refusal is the service's own error code, kept in
-//! `code` beside the words, the way the community channels keep it.
+//! `code` beside the words, the way the community channels keep it. What the service answers is
+//! kept (catalog/service_kept.rs): opening mods and profiles again is not a call each time.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -16,7 +17,8 @@ use crate::i18n::t;
 use crate::js::{string, truthy};
 use crate::net_fetch::Net;
 use crate::owner::{arg, Owner, R};
-use crate::social::{Refused, Social};
+use crate::service_kept::{person_key, MINE_PAGE, PERSON};
+use crate::social::{read, Refused, Social};
 
 pub const CHANNELS: &[&str] = &[
     "authors:list",
@@ -44,6 +46,21 @@ pub const PROFILE_STATS_API: &str = "https://report.dota2modmanager.com";
 const PROFILE_STATS_VAR: &str = "MM_PROFILE_STATS_URL";
 const TIMEOUT_MS: u64 = 15_000;
 const AVATAR_MAX: usize = 256 * 1024;
+const HOUR_MS: f64 = 60.0 * 60.0 * 1000.0;
+/// How long each answer serves. The lists change when a moderator acts; a person's page, or that
+/// there is none, may be a day old in a mod's window.
+const LISTS_TTL_MS: f64 = 6.0 * HOUR_MS;
+const PERSON_TTL_MS: f64 = 24.0 * HOUR_MS;
+/// A page whose picture did not come is asked again sooner.
+const NO_PICTURE_TTL_MS: f64 = 10.0 * 60.0 * 1000.0;
+/// The person's own page and claims: what they change here is asked again at once.
+const MINE_TTL_MS: f64 = 30.0 * 60.0 * 1000.0;
+/// How often an event's own badge is asked for.
+const CLAIM_TTL_MS: f64 = HOUR_MS;
+const AUTHORS: &str = "authors";
+const EVENTS: &str = "badge-events";
+/// Which names are the person's, and whether they moderate: the profile's tabs are drawn by it.
+const MINE_NAMES: &str = "mine-names";
 /// The numbers are pushed at most this often unless the caller insists.
 const PUSH_EVERY_MS: f64 = 30.0 * 60.0 * 1000.0;
 const DEVICE_FILE: &str = "profile-device";
@@ -68,33 +85,15 @@ pub fn handle(o: &Owner, channel: &str, args: &[Value]) -> Option<R> {
 }
 
 fn plain(message: String) -> Refused {
-    Refused { status: 0, code: None, message }
+    Refused { message, ..Refused::default() }
 }
 
-/// The service's address and client, and the network client for the calls that need no session.
-fn service(o: &Owner) -> Result<(String, Arc<Social>, Arc<Net>), Refused> {
+/// The service's address and its client.
+fn service(o: &Owner) -> Result<(String, Arc<Social>), Refused> {
     match crate::owner_social::service(o) {
-        (Some(api), social) => Ok((api, social, o.core().net.clone())),
+        (Some(api), social) => Ok((api, social)),
         (None, _) => Err(plain(t("Аккаунт каталога пока выключен", &[]))),
     }
-}
-
-/// An answer's body as the service sends it: JSON, and for a refusal its `error` code.
-fn read(status: u16, body: &[u8]) -> Result<Value, Refused> {
-    let v: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
-    if (200..300).contains(&status) {
-        return Ok(v);
-    }
-    let code = v.get("error").and_then(Value::as_str).unwrap_or("").to_string();
-    let message = t("Сервис каталога ответил {0} {1}", &[json!(status), json!(code)]);
-    Err(Refused { status, code: Some(code), message })
-}
-
-/// A call that needs no session: the lists everybody may read.
-fn public(net: &Net, api: &str, path: &str) -> Result<Value, Refused> {
-    let (status, body) =
-        net.direct("GET", &format!("{api}/{path}"), &[], None, TIMEOUT_MS).map_err(|e| plain(e.message))?;
-    read(status, &body)
 }
 
 fn enc(s: &str) -> String {
@@ -105,13 +104,26 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Result<Value, Refused> {
     if channel == "profile:readStats" {
         return read_stats(o, &string(&arg(args, 0)));
     }
-    let (api, social, net) = service(o)?;
+    let (api, social) = service(o)?;
     let call = |method: &str, path: &str, body: Option<Value>| social.request(&api, method, path, body.as_ref());
+    let list = |key: &str, path: &str| {
+        social.kept_or(&api, key, false, &|| Ok((social.public(&api, path)?, LISTS_TTL_MS))).any()
+    };
     match channel {
-        "authors:list" => public(&net, &api, "api/authors"),
-        "authors:mine" => call("GET", "api/authors/mine", None),
-        "authors:claim" => call("POST", "api/authors/claim", Some(json!({ "name": string(&arg(args, 0)) }))),
-        "authors:unclaim" => call("DELETE", &format!("api/authors/claim?name={}", enc(&string(&arg(args, 0)))), None),
+        "authors:list" => list(AUTHORS, "api/authors"),
+        "authors:mine" => {
+            social.mine(&api, MINE_NAMES, "api/authors/mine", MINE_TTL_MS, false, &Value::clone).any()
+        }
+        "authors:claim" => {
+            let v = call("POST", "api/authors/claim", Some(json!({ "name": string(&arg(args, 0)) })))?;
+            names_changed(&social);
+            Ok(v)
+        }
+        "authors:unclaim" => {
+            let v = call("DELETE", &format!("api/authors/claim?name={}", enc(&string(&arg(args, 0)))), None)?;
+            names_changed(&social);
+            Ok(v)
+        }
         "authors:pending" => call("GET", "api/authors/claims", None),
         "authors:decide" => {
             let mut body = json!({ "name": string(&arg(args, 0)), "approve": arg(args, 1) == Value::Bool(true) });
@@ -119,25 +131,111 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Result<Value, Refused> {
             if !crate::js::trim(&reason).is_empty() {
                 body["reason"] = json!(reason);
             }
-            call("POST", "api/authors/claims/decide", Some(body))
+            let v = call("POST", "api/authors/claims/decide", Some(body))?;
+            names_changed(&social);
+            social.outdate(&person_key(&string(&arg(args, 0))));
+            Ok(v)
         }
-        "people:mine" => call("GET", "api/people/me", None),
-        "people:save" => call("PUT", "api/people/me", Some(arg(args, 0))),
-        "people:get" => person(&net, &api, &string(&arg(args, 0))),
-        "badges:events" => public(&net, &api, "api/badges/events"),
-        "badges:saveEvent" => call("PUT", "api/badges/events", Some(arg(args, 0))),
+        "people:mine" => my_page(&social, &api),
+        "people:save" => {
+            let v = call("PUT", "api/people/me", Some(arg(args, 0)))?;
+            my_page_changed(o, &api, &social);
+            Ok(v)
+        }
+        "people:get" => person(&social, &api, &string(&arg(args, 0))),
+        "badges:events" => list(EVENTS, "api/badges/events"),
+        "badges:saveEvent" => {
+            let v = call("PUT", "api/badges/events", Some(arg(args, 0)))?;
+            social.outdate(EVENTS);
+            Ok(v)
+        }
         "badges:grant" => {
-            call("POST", "api/badges/grant", Some(grant_body(&arg(args, 0), &arg(args, 1), &arg(args, 2))))
+            let v = call("POST", "api/badges/grant", Some(grant_body(&arg(args, 0), &arg(args, 1), &arg(args, 2))))?;
+            badges_changed(&social);
+            Ok(v)
         }
-        "badges:revoke" => call("DELETE", &revoke_path(&arg(args, 0), &arg(args, 1)), None),
+        "badges:revoke" => {
+            let v = call("DELETE", &revoke_path(&arg(args, 0), &arg(args, 1)), None)?;
+            badges_changed(&social);
+            Ok(v)
+        }
         "badges:setLevel" => {
-            call("POST", "api/badges/level", Some(level_body(&arg(args, 0), &arg(args, 1), &arg(args, 2))))
+            let v = call("POST", "api/badges/level", Some(level_body(&arg(args, 0), &arg(args, 1), &arg(args, 2))))?;
+            badges_changed(&social);
+            Ok(v)
         }
-        "badges:claimPumpkin" => claim_pumpkin(o, &api, &social),
+        "badges:claimPumpkin" => {
+            let v = claim_pumpkin(o, &api, &social)?;
+            if granted(&v) {
+                my_page_changed(o, &api, &social);
+            }
+            Ok(v)
+        }
         // an event's own badge: the service asks the event Worker what this account earned
-        "badges:claimEvent" => call("POST", "api/badges/claim", Some(json!({ "event": string(&arg(args, 0)) }))),
+        "badges:claimEvent" => {
+            let v = claim_event(&social, &api, &string(&arg(args, 0)))?;
+            if granted(&v) {
+                my_page_changed(o, &api, &social);
+            }
+            Ok(v)
+        }
         "profile:syncStats" => sync_stats(o, &api, &social, truthy(&arg(args, 0))),
         other => Err(plain(format!("no handler for {other}"))),
+    }
+}
+
+/// The signed-in person's own page, with the key their numbers are written with.
+fn my_page(social: &Social, api: &str) -> Result<Value, Refused> {
+    social.mine(api, MINE_PAGE, "api/people/me", MINE_TTL_MS, false, &Value::clone).any()
+}
+
+/// The person's page is another one now: theirs, and the public one by each of their names.
+fn my_page_changed(o: &Owner, api: &str, social: &Social) {
+    let account = o.core().settings.get("account").cloned().unwrap_or(Value::Null);
+    let names = social.last(api, MINE_NAMES).unwrap_or(Value::Null);
+    let claims = names["claims"].as_array().into_iter().flatten().map(|c| &c["author"]);
+    let known = account["authors"].as_array().into_iter().flatten().chain([&account["handle"]]);
+    for who in claims.chain(known).filter_map(Value::as_str) {
+        social.outdate(&person_key(who));
+    }
+    social.outdate(MINE_PAGE);
+}
+
+/// Somebody's name was claimed, given up or decided on.
+fn names_changed(social: &Social) {
+    for key in [MINE_NAMES, MINE_PAGE, AUTHORS] {
+        social.outdate(key);
+    }
+}
+
+/// A moderator gave or took a badge: the targets are named in several ways, so every page goes.
+fn badges_changed(social: &Social) {
+    for key in [PERSON, MINE_PAGE, EVENTS] {
+        social.outdate(key);
+    }
+}
+
+fn granted(v: &Value) -> bool {
+    v.get("granted").and_then(Value::as_u64).is_some_and(|n| n > 0)
+}
+
+/// An event's own badge: the service asks the event Worker what this account earned. Every visit
+/// to the profile asks for it, so an answer, a no as well, serves for an hour and is `skipped`.
+fn claim_event(social: &Social, api: &str, event: &str) -> Result<Value, Refused> {
+    let asked = std::cell::Cell::new(false);
+    let got = social.kept_or(api, &format!("mine-badge-{event}"), false, &|| {
+        asked.set(true);
+        match social.request(api, "POST", "api/badges/claim", Some(&json!({ "event": event }))) {
+            Err(r) if r.status < 500 && r.code.as_deref().is_some_and(|c| !c.is_empty()) => {
+                Ok((json!({ "error": r.message, "code": r.code }), CLAIM_TTL_MS))
+            }
+            other => Ok((other?, CLAIM_TTL_MS)),
+        }
+    });
+    match got {
+        crate::social::Got { why: Some(r), .. } => Err(r),
+        crate::social::Got { value: Some(v), .. } if asked.get() => Ok(v),
+        _ => Ok(json!({ "skipped": true })),
     }
 }
 
@@ -177,33 +275,45 @@ fn claim_pumpkin(o: &Owner, api: &str, social: &Social) -> Result<Value, Refused
     }
 }
 
-/// A person's public profile, by handle or by an author name; their picture comes along as a data URI.
-fn person(net: &Net, api: &str, who: &str) -> Result<Value, Refused> {
-    let by_author = || public(net, api, &format!("api/people?author={}", enc(who)));
+/// A person's public profile, by handle or by an author name, with their picture as a data URI;
+/// `profile` is null for an author without an account, which is an answer to keep like any other.
+fn person(social: &Social, api: &str, who: &str) -> Result<Value, Refused> {
+    social.kept_or(api, &person_key(who), false, &|| ask_person(social, api, who)).any()
+}
+
+fn ask_person(social: &Social, api: &str, who: &str) -> Result<(Value, f64), Refused> {
+    let nobody = |r: Refused| if r.status == 404 { Ok(json!({ "profile": null })) } else { Err(r) };
+    let by_author = || social.public(api, &format!("api/people?author={}", enc(who))).or_else(nobody);
     let mut v = if crate::social::is_handle(who) {
-        match public(net, api, &format!("api/people/{who}")) {
+        match social.public(api, &format!("api/people/{who}")) {
             Err(r) if r.status == 404 => by_author()?,
             other => other?,
         }
     } else {
         by_author()?
     };
+    let mut ttl = PERSON_TTL_MS;
     if let Some(p) = v.get_mut("profile").and_then(Value::as_object_mut) {
         let path = p.get("avatar").and_then(Value::as_str).unwrap_or("").to_string();
-        p.insert("avatar".into(), avatar_of(net, api, &path));
+        let picture = avatar_of(social, api, &path).unwrap_or_else(|_| {
+            ttl = NO_PICTURE_TTL_MS;
+            Value::Null
+        });
+        p.insert("avatar".into(), picture);
     }
-    Ok(v)
+    Ok((v, ttl))
 }
 
-/// `/api/people/<handle>/avatar` on the service as a data URI, when it is a picture of a sane size.
-fn avatar_of(net: &Net, api: &str, path: &str) -> Value {
+/// `/api/people/<handle>/avatar` on the service as a data URI, null when there is none or it is
+/// not a picture of a sane size; an error when it could not be asked.
+fn avatar_of(social: &Social, api: &str, path: &str) -> Result<Value, Refused> {
     let ok =
         path.strip_prefix("/api/people/").and_then(|r| r.strip_suffix("/avatar")).is_some_and(crate::social::is_handle);
     if !ok {
-        return Value::Null;
+        return Ok(Value::Null);
     }
-    match net.direct_typed("GET", &format!("{api}{path}"), &[], None, TIMEOUT_MS) {
-        Ok((200, Some(kind), body)) if body.len() <= AVATAR_MAX && !body.is_empty() => {
+    Ok(match social.send(api, "GET", path.trim_start_matches('/'), &[], None)? {
+        (200, Some(kind), body) if body.len() <= AVATAR_MAX && !body.is_empty() => {
             let kind = kind.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
             let image = kind.strip_prefix("image/").is_some_and(|k| {
                 !k.is_empty() && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'+' || b == b'-')
@@ -216,7 +326,7 @@ fn avatar_of(net: &Net, api: &str, path: &str) -> Value {
             }
         }
         _ => Value::Null,
-    }
+    })
 }
 
 /// The numbers store's address: the test variable when it is acceptable, else the production one.
@@ -273,7 +383,7 @@ fn stats_call(net: &Net, method: &str, url: &str, key: &str, body: Option<&Value
 
 /// Put the numbers where the profile reads them, or take them down, as the person chose.
 fn sync_stats(o: &Owner, api: &str, social: &Social, force: bool) -> Result<Value, Refused> {
-    let me = social.request(api, "GET", "api/people/me", None)?;
+    let me = my_page(social, api)?;
     let choice = &me["choice"];
     let key = me.get("statsKey").and_then(Value::as_str).unwrap_or("").to_string();
     let stats_id = me.get("statsId").cloned().unwrap_or(Value::Null);
@@ -421,9 +531,100 @@ mod tests {
 
     #[test]
     fn only_a_services_own_avatar_path_is_fetched() {
-        let net = Net::new(|| 0.0);
+        let dir = std::env::temp_dir().join(format!("mm-account-{}", uuid::Uuid::new_v4().simple()));
+        let social = Social::new(&dir, Arc::new(Net::new(|| 0.0)), Box::new(|| 0.0), Box::new(|_| {}));
         for bad in ["", "https://evil.example/a.png", "/api/people/ABC/avatar", "/api/people/abc0123xyz/avatar/x"] {
-            assert_eq!(avatar_of(&net, "http://127.0.0.1:1", bad), Value::Null);
+            assert_eq!(avatar_of(&social, "http://127.0.0.1:1", bad), Ok(Value::Null));
         }
+    }
+
+    /// A service with one author, Alice, and nobody else.
+    fn alices() -> (String, Arc<Mutex<Vec<String>>>) {
+        crate::social::tests::serve(|req| {
+            let json = "Content-Type: application/json\r\n".to_string();
+            let path = req.split(' ').nth(1).unwrap_or("");
+            match path {
+                "/api/people?author=Alice" => (
+                    200,
+                    json,
+                    json!({ "profile": { "handle": "abc0123xyz", "avatar": "/api/people/abc0123xyz/avatar" } }).to_string(),
+                ),
+                "/api/people/abc0123xyz/avatar" => (200, "Content-Type: image/png\r\n".into(), "png".into()),
+                "/api/presets" => (200, json, json!({ "presets": [] }).to_string()),
+                "/api/counts" | "/api/social" | "/api/presets/mine" => (200, json, "{}".into()),
+                "/api/badges/claim" => (403, json, r#"{"error":"not_earned"}"#.into()),
+                "/api/authors/mine" => (200, json, json!({ "claims": [], "moderator": true }).to_string()),
+                _ => (404, json, r#"{"error":"not_found"}"#.into()),
+            }
+        })
+    }
+
+    #[test]
+    fn two_starts_and_ten_mods_of_one_author_are_four_calls() {
+        use crate::social::tests::{run, NOW};
+        let (api, asked) = alices();
+        let dir = std::env::temp_dir().join(format!("mm-account-{}", uuid::Uuid::new_v4().simple()));
+        let now = Arc::new(Mutex::new(NOW));
+        for _start in 0..2 {
+            let social = run(&dir, &now);
+            social.snapshot(Some(&api), false);
+            for _mod in 0..10 {
+                let v = person(&social, &api, "Alice").unwrap();
+                assert_eq!(v["profile"]["avatar"], "data:image/png;base64,cG5n");
+            }
+            let com = crate::community_presets::CommunityPresets::new(&dir);
+            for _visit in 0..3 {
+                assert_eq!(com.refresh(&social, &api, false, &mut |_| {}).1, None);
+            }
+            *now.lock().unwrap() += 10.0 * 60_000.0;
+        }
+        assert_eq!(
+            *asked.lock().unwrap(),
+            [
+                "GET /api/counts",
+                "GET /api/people?author=Alice",
+                "GET /api/people/abc0123xyz/avatar",
+                "GET /api/presets"
+            ]
+        );
+        // nobody by that name is an answer as well, for a day
+        asked.lock().unwrap().clear();
+        let social = run(&dir, &now);
+        for _ in 0..3 {
+            assert_eq!(person(&social, &api, "Nobody").unwrap()["profile"], Value::Null);
+        }
+        assert_eq!(asked.lock().unwrap().len(), 1);
+        *now.lock().unwrap() += 25.0 * HOUR_MS;
+        person(&social, &api, "Nobody").unwrap();
+        assert_eq!(asked.lock().unwrap().len(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_role_is_known_while_the_service_rests_and_a_badge_is_claimed_once_an_hour() {
+        use crate::social::tests::{run, NOW};
+        let (api, asked) = alices();
+        let dir = std::env::temp_dir().join(format!("mm-account-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("cloud-session"), "s".repeat(43)).unwrap();
+        let now = Arc::new(Mutex::new(NOW));
+        let social = run(&dir, &now);
+        let names = |s: &Social| s.mine(&api, MINE_NAMES, "api/authors/mine", MINE_TTL_MS, false, &Value::clone).any();
+        assert_eq!(names(&social).unwrap()["moderator"], true);
+        assert_eq!(claim_event(&social, &api, "season-2-road").unwrap()["code"], "not_earned");
+        assert_eq!(claim_event(&social, &api, "season-2-road").unwrap()["skipped"], true);
+        assert_eq!(asked.lock().unwrap().len(), 2);
+
+        // a claim just made has outdated it, the service is out of requests, the app starts again
+        names_changed(&social);
+        let (spent, _) = crate::social::tests::serve(|_| (429, String::new(), "error code: 1027".into()));
+        let file = dir.join("catalog-service").join(format!("{MINE_NAMES}.json"));
+        std::fs::write(&file, std::fs::read_to_string(&file).unwrap().replace(&api, &spent)).unwrap();
+        let social = run(&dir, &now);
+        let got = social.mine(&spent, MINE_NAMES, "api/authors/mine", MINE_TTL_MS, false, &Value::clone);
+        assert!(got.why.is_some_and(|r| r.resting));
+        assert_eq!(got.value.unwrap()["moderator"], true);
+        assert!(social.signed_in());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

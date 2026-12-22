@@ -422,7 +422,7 @@ impl Shell {
             mascot_menu: None,
             glow_hot: None,
         };
-        // MM_GPUI_PAGE=mymods | settings | map | cat:<category id> | mod:<category id>/<name> | fx:<particle path>: where the window opens
+        // MM_GPUI_PAGE=mymods | settings | map | creator | cat:<category id> | mod:<category id>/<name> | fx:<particle path>: where the window opens
         match std::env::var("MM_GPUI_PAGE").as_deref() {
             Ok("catalog") => me.page = Page::Catalog,
             Ok("mymods") => me.page = Page::MyMods,
@@ -432,6 +432,7 @@ impl Shell {
             Ok("items") => me.page = Page::Items,
             Ok("event") => me.page = Page::Event,
             Ok("map") => me.studio_open(pages::studio::StudioTool::Map, cx),
+            Ok("creator") => me.open_creator(None, cx),
             Ok(p) if p.starts_with("hero:") => {
                 me.page = Page::Items;
                 me.items_hero = Some(p[5..].to_string());
@@ -613,6 +614,8 @@ impl Shell {
                 self.lib.banners.repair = first;
                 self.lib.banners.rev = self.lib.banners.rev.wrapping_add(1);
             }
+            // the sign-in got as far as the browser (it may be refused before)
+            "account:browser" => self.toast(L!("Открыл Discord в браузере — подтверди вход там"), chrome::ToastKind::Ok, cx),
             // the web window dispatches mm:account after a sign-in or out (shell/titlebar.ts)
             "account:changed" => {
                 self.load_settings(cx);
@@ -643,7 +646,8 @@ impl Shell {
                         this.status = Status::Ready { stale: v["stale"].as_str().map(str::to_string) };
                         this.load_library(cx);
                         this.start_offers(cx);
-                        this.call("social:state", vec![], cx, |this, r, _| {
+                        // a refresh by hand is for the likes as well
+                        this.call("social:state", vec![json!(force)], cx, |this, r, _| {
                             if let Ok(v) = r {
                                 this.likes = data::Likes::from(&v);
                                 this.profile.social = v;

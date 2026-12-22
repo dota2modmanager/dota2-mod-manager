@@ -500,7 +500,6 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             "catalog:terrainAges",
             "catalog:patchImpact",
             "catalog:downloadCounts",
-            "social:state",
             "profile:stats",
             "authors:list",
             "authors:mine",
@@ -606,6 +605,8 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             ("profile:submissions", vec![str_(crate::submissions::MAX_AUTHOR, 1)]),
             ("support:choose", vec![one_of(&[Some("later"), Some("done")])]),
             ("catalog:load", vec![optional(bool_())]),
+            // whether a person pressed refresh
+            ("social:state", vec![optional(bool_())]),
             (
                 "social:mark",
                 vec![one_of(&[Some("like"), Some("follow")]), str_(crate::social::MAX_MOD_KEY, 1), bool_()],
@@ -692,7 +693,8 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
                 ],
             ),
             ("presets:importFile", vec![PATH()]),
-            ("community:list", vec![optional(bool_())]),
+            // ask for what is old; a person pressed refresh
+            ("community:list", vec![optional(bool_()), optional(bool_())]),
             ("community:publish", vec![ID(), optional(str_(500, 0))]),
             ("community:unpublish", vec![ID()]),
             ("community:vote", vec![ID(), num(-1.0, 1.0)]),
