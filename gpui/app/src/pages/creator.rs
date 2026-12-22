@@ -203,6 +203,8 @@ pub struct CreatorUi {
     pub open_draft: Option<String>,
     pub drafts: Vec<Draft>,
     pub consent: bool,
+    /// the note about the upload rules was closed on this computer
+    pub rules_seen: bool,
     pub uploader: bool,
     pub tab: Tab,
     /// a file is being attached or exported, or a draft saved
@@ -327,6 +329,7 @@ impl Shell {
             this.creator.drafts = v["drafts"].as_array().into_iter().flatten().map(Draft::from_value).collect();
             this.creator.consent = v["consent"]["accepted"].as_bool() == Some(true);
             this.creator.uploader = v["uploader"].as_bool() == Some(true);
+            this.creator.rules_seen = super::creator_extra::rules_seen();
             this.creator.open = true;
             this.creator.history_open = false;
             this.creator.step = 0;
@@ -857,10 +860,63 @@ impl Shell {
         if self.creator.history_open {
             layer = layer.child(self.creator_history_panel(cx));
         }
-        if !self.creator.consent {
+        // one note at a time: the rules, then the terms
+        if !self.creator.rules_seen {
+            layer = layer.child(self.creator_rules(cx));
+        } else if !self.creator.consent {
             layer = layer.child(self.creator_consent(cx));
         }
         Some(layer.into_any_element())
+    }
+
+    /// RulesNotice.tsx: where the catalog's upload rules are, shown once when the desk first opens.
+    fn creator_rules(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        div()
+            .id("creatorRulesScrim")
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(gpui::rgba(0x030306e6))
+            .occlude()
+            .child(
+                div()
+                    .id("creatorRules")
+                    .w(px(520.))
+                    .p(px(24.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(10.))
+                    .bg(surface_solid())
+                    .border_1()
+                    .border_color(border_strong())
+                    .rounded(px(RADIUS_LG))
+                    .text_size(px(TEXT_SM))
+                    .child(div().flex().items_center().gap(px(8.)).font_family(HEAD).text_size(px(16.)).font_weight(FontWeight::BOLD).child(icon("policy", 18.)).child(L!("Правила загрузки")))
+                    .child(div().text_color(muted()).child(L!("Перед загрузкой мода прочитай правила каталога: что можно загружать и что модерация не примет. Это займёт пару минут.")))
+                    .child(
+                        div().flex().child(
+                            div()
+                                .id("creatorRulesLink")
+                                .flex()
+                                .items_center()
+                                .gap(px(4.))
+                                .text_color(primary())
+                                .cursor_pointer()
+                                .hover(|s| s.underline())
+                                .child(L!("Открыть правила загрузки"))
+                                .child(icon("open_in_new", 16.))
+                                .on_click(cx.listener(|this, _, _, cx| this.open_external(super::creator_extra::rules_url(crate::i18n::lang()), cx))),
+                        ),
+                    )
+                    .child(div().flex().justify_end().mt(px(6.)).child(btn("creatorRulesBtn", Btn::Primary, Size::Md, None, L!("Понятно")).on_click(cx.listener(|this, _, _, cx| {
+                        super::creator_extra::mark_rules_seen();
+                        this.creator.rules_seen = true;
+                        cx.notify();
+                    })))),
+            )
+            .into_any_element()
     }
 
     /// Consent.tsx: the upload terms, shown once.
