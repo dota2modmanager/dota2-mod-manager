@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs><radialGradient id="g" cx="60" cy="60" r="60" gradientUnits="userSpaceOnUse"><stop offset=".55" stop-color="#fff" stop-opacity="0"/><stop offset=".8" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>
+  <path transform="rotate(0 60 60)" d="M60 2 C73 28.099999999999998 73 60 60 60 C47 60 47 28.099999999999998 60 2 Z" fill="url(#g)" opacity="1"/>
+  <path transform="rotate(72 60 60)" d="M60 10 C71 32.5 71 60 60 60 C49 60 49 32.5 60 10 Z" fill="url(#g)" opacity="0.8"/>
+  <path transform="rotate(150 60 60)" d="M60 4 C74 29.199999999999996 74 60 60 60 C46 60 46 29.199999999999996 60 4 Z" fill="url(#g)" opacity="1"/>
+  <path transform="rotate(215 60 60)" d="M60 12 C70 33.599999999999994 70 60 60 60 C50 60 50 33.599999999999994 60 12 Z" fill="url(#g)" opacity="0.7"/>
+  <path transform="rotate(285 60 60)" d="M60 4 C73 29.199999999999996 73 60 60 60 C47 60 47 29.199999999999996 60 4 Z" fill="url(#g)" opacity="0.9"/>
+</svg>
