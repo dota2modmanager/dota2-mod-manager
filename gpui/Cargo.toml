@@ -3,7 +3,7 @@
 # says what is ported and how.
 [workspace]
 resolver = "2"
-members = ["app", "crates/mm-core", "crates/mm-render"]
+members = ["app", "crates/mm-ci", "crates/mm-core", "crates/mm-render"]
 
 [workspace.package]
 edition = "2021"

@@ -2,8 +2,8 @@
 /*
  * A copy of the pinned toolchain that does not share GitHub's fate.
  *
- * src/toolchain.ts downloads Source 2 Viewer from its own project's GitHub release, pinned by
- * version and SHA-256, to read item icons out of the game's own files. Every mirror src/net.ts
+ * The app (mm-core, tools/toolchain.rs) downloads Source 2 Viewer from its own project's GitHub release, pinned by
+ * version and SHA-256, to read item icons out of the game's own files. Every mirror the app
  * knows is a proxy standing in front of GitHub, so when GitHub is down the whole chain is, and
  * the feature falls back to scraping the wiki.
  *
@@ -17,14 +17,13 @@
  * Usage: node tools/r2-toolchain.mjs [--dry]
  */
 import crypto from 'node:crypto';
-import { createRequire } from 'node:module';
+import { mmCi } from './lib/mm-ci.mjs';
 import { createR2 } from './r2-client.js';
-
-const require = createRequire(import.meta.url);
-const { BUILT_IN_PINS, fallbackName } = require('../src/toolchain.ts');
 
 const dry = process.argv.includes('--dry');
 const PREFIX = 'tools/';
+// The tools the bucket holds. mm-core pins ffmpeg too, which has never had a copy here
+const MIRRORED = ['vrf'];
 
 const r2 = createR2();
 if (!r2.configured) {
@@ -40,11 +39,11 @@ console.log(`${PREFIX} holds ${before.size} object(s)`);
 const keep = new Set();
 let failed = 0;
 
-// one archive per build of each tool, under the name src/toolchain.ts asks the bucket for
-const pins = Object.entries(BUILT_IN_PINS).flatMap(([name, builds]) => Object.entries(builds).map(([build, pin]) => ({ name, build, pin })));
+// one archive per build of each tool, under the name the app asks the bucket for
+const pins = mmCi(['toolchain-pins']).filter((p) => MIRRORED.includes(p.name));
 
-for (const { name, build, pin } of pins) {
-  const key = `${PREFIX}${fallbackName(name, pin.version, build)}`;
+for (const { name, build, pin, fallback } of pins) {
+  const key = `${PREFIX}${fallback}`;
   keep.add(key);
 
   if (before.get(key) === pin.bytes) {

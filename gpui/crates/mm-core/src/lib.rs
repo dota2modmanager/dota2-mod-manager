@@ -118,7 +118,8 @@ pub(crate) use schema::{
 };
 pub use schema::{schema_deploy, schema_merge, schema_service};
 pub use tools::ffmpeg::wav_seconds;
-pub(crate) use tools::{creator, own_compiler, resource_compiler, run_process, toolchain, wine, workshop_tools};
+pub use tools::toolchain;
+pub(crate) use tools::{creator, own_compiler, resource_compiler, run_process, wine, workshop_tools};
 #[cfg(test)]
 pub(crate) use tools::vrf;
 pub(crate) use util::memo;

@@ -11,6 +11,11 @@ fn alias(id: &str) -> Option<&'static str> {
     data::hero_alias().get(id).map(String::as_str).filter(|a| !a.is_empty())
 }
 
+/// The folder the game files this hero under, for a spelling that is not it.
+pub fn canonical(id: &str) -> &str {
+    alias(id).unwrap_or(id)
+}
+
 /// Each word's first letter upper case, as `/\b\w/g` with toUpperCase does.
 fn title_case(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
