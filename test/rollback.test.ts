@@ -4,7 +4,9 @@
  * in the copies already on people's machines, which read only `features` and `notices` and will
  * never be updated to read anything else. A block that leaked into what they act on would switch
  * the feature off for all of them. So those copies are tested with their own code:
- * test/fixtures/remote-config-2.6.12.js is the module exactly as 2.6.12 shipped it.
+ * test/fixtures/remote-config-2.6.12.js is the module exactly as 2.6.12 shipped it. The copies people
+ * have now are asked through mm-ci what they read in the file; what they then do on a given day and
+ * version is tested in gpui/crates/mm-core/src/catalog/remote_config.rs.
  */
 import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,15 +15,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import * as current from '../src/remote-config.ts';
 import shipped from './fixtures/remote-config-2.6.12.js';
-import { verify } from '../src/catalog-signature.ts';
-import { isTester } from '../src/beta.ts';
-import { findMmCi, BUILD_HINT } from '../tools/lib/mm-ci.mjs';
+import { findMmCi, mmCi, BUILD_HINT } from '../tools/lib/mm-ci.mjs';
 
 const load = () => import('../tools/rollback.mjs');
 // the rules the tool refuses by are mm-core's, asked of the program built from it
 const noMmCi = findMmCi() ? false : `mm-ci is not built, ${BUILD_HINT}`;
+/** One question to the app's own reader of this file (`mm-ci config check`). */
+const ask = (request: object) => mmCi(['config', 'check'], JSON.stringify(request));
+const read = (config: object) => ask({ normalize: config }).normalize;
 const TODAY = '2026-09-16';
 /** The config as tools/rollback.mjs writes it, as far as these tests read it back. */
 type Config = {
@@ -39,52 +41,33 @@ const INSTALL_270 = {
   ru: 'В 2.7.0 установка на паузе. Обнови до 2.7.1.',
 };
 
-/** What every generation of the module answers, the one 2.6.12 shipped included. */
+/** What the module 2.6.12 shipped answers. */
 type Copy = {
   feature(name: string, lang?: string): { off: boolean; note: string };
   notices(lang?: string): { id: string; text: string; level: string }[];
 };
 type Generation = { createRemoteConfig(opts: { userDataDir: string; appVersion: () => string; now: () => number }): Copy };
 
-/** One copy of the app, of one version and one module generation, reading a config it has cached. */
-function copyOf(t: TestContext, lib: Generation, config: object, version: string, day = TODAY): Copy {
+/** A copy of 2.6.12, reading a config it has cached. */
+function oldCopy(t: TestContext, config: object): Copy {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'd2mm-rollback-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   fs.writeFileSync(path.join(dir, 'remote-config.json'), JSON.stringify(config));
-  return lib.createRemoteConfig({ userDataDir: dir, appVersion: () => version, now: at(day) });
+  return (shipped as Generation).createRemoteConfig({ userDataDir: dir, appVersion: () => '2.6.12', now: at(TODAY) });
 }
 
-test('a block switches a feature off for the broken versions and nowhere else', { skip: noMmCi }, async (t) => {
+test('a block names the broken versions, the last day and the reason in both languages', { skip: noMmCi }, async () => {
   const { addBlock } = await load();
-  const { config } = addBlock(EMPTY, { ...INSTALL_270, versions: '2.7.0-2.7.1' }, TODAY);
+  const { config, id } = addBlock(EMPTY, { ...INSTALL_270, versions: '2.7.0-2.7.1' }, TODAY);
+  const { blocks, notices, features } = read(config);
 
-  for (const [version, off] of [['2.6.13', false], ['2.7.0', true], ['2.7.1', true], ['2.7.2', false]] as [string, boolean][]) {
-    assert.equal(copyOf(t, current, config, version).feature('install').off, off, `install in ${version}`);
-  }
-  assert.equal(copyOf(t, current, config, '2.7.0').feature('cosmetics').off, false,
-    'a switch nobody named was caught up in it');
-});
-
-test('the people it stops are told why, in their language, and nobody else is', { skip: noMmCi }, async (t) => {
-  const { addBlock } = await load();
-  const { config } = addBlock(EMPTY, INSTALL_270, TODAY);
-
-  const broken = copyOf(t, current, config, '2.7.0');
-  assert.deepEqual(broken.feature('install', 'ru'), { off: true, note: INSTALL_270.ru });
-  assert.equal(broken.notices('en')[0].text, INSTALL_270.en);
-  assert.equal(broken.notices('en')[0].level, 'warn');
-  assert.deepEqual(copyOf(t, current, config, '2.7.1').notices(), [], 'the fixed release was told about the broken one');
-});
-
-test('a block holds through its last day and lets go the day after', { skip: noMmCi }, async (t) => {
-  // nobody has to remember to take it out for the switch to come back on
-  const { addBlock } = await load();
-  const { config } = addBlock(EMPTY, INSTALL_270, TODAY);
-
-  assert.equal(copyOf(t, current, config, '2.7.0', '2026-09-30').feature('install').off, true);
-  const after = copyOf(t, current, config, '2.7.0', '2026-10-01');
-  assert.equal(after.feature('install').off, false);
-  assert.deepEqual(after.notices(), []);
+  const { feature, until, en, ru } = INSTALL_270;
+  const bounds = { minVersion: '2.7.0', maxVersion: '2.7.1', until };
+  assert.equal(blocks.length, 1);
+  assert.partialDeepStrictEqual(blocks[0], { id, feature, en, ru, ...bounds });
+  assert.equal(notices.length, 1);
+  assert.partialDeepStrictEqual(notices[0], { id, level: 'warn', en, ru, ...bounds }, 'the notice goes to the same copies for as long');
+  assert.deepEqual(features, {}, 'nothing is switched off for everybody');
 });
 
 test('copies already in the field ignore a block, running their own code', { skip: noMmCi }, async (t) => {
@@ -94,7 +77,7 @@ test('copies already in the field ignore a block, running their own code', { ski
   const { addBlock } = await load();
   const { config } = addBlock(EMPTY, INSTALL_270, TODAY);
 
-  const old = copyOf(t, shipped, config, '2.6.12');
+  const old = oldCopy(t, config);
   assert.equal(old.feature('install').off, false, 'a copy of 2.6.12 switched installing off');
   assert.deepEqual(old.notices(), [], 'a copy of 2.6.12 was shown a notice meant for 2.7.0');
   assert.deepEqual(shipped.normalize(config).features, {}, 'the block leaked into what old copies act on');
@@ -102,7 +85,7 @@ test('copies already in the field ignore a block, running their own code', { ski
 
 test('a block aimed at versions that cannot read it is refused, with what to do instead', { skip: noMmCi }, async () => {
   const { addBlock } = await load();
-  assert.ok(current.cmpVersion(current.BLOCKS_SINCE, '2.6.12') > 0, '2.6.12 shipped without blocks');
+  assert.ok(ask({ cmp: [ask({}).constants.blocksSince, '2.6.12'] }).cmp > 0, '2.6.12 shipped without blocks');
   assert.throws(() => addBlock(EMPTY, { ...INSTALL_270, versions: '2.6.12' }, TODAY), /2\.6\.13/);
   assert.throws(() => addBlock(EMPTY, { ...INSTALL_270, versions: '2.6.0-2.7.0' }, TODAY), /everywhere/);
 });
@@ -111,11 +94,11 @@ test('the fallback for old copies reaches them, and so does taking it back', { s
   const { switchOff, switchOn } = await load();
   const off = switchOff(EMPTY, { feature: 'voice', en: 'Voices are paused.', ru: 'Озвучка на паузе.' });
 
-  assert.equal(copyOf(t, shipped, off, '2.6.12').feature('voice').off, true, '2.6.12 did not honour the switch');
-  assert.equal(copyOf(t, current, off, '2.7.0').feature('voice').off, true);
+  assert.equal(oldCopy(t, off).feature('voice').off, true, '2.6.12 did not honour the switch');
+  assert.equal(read(off).features.voice.off, true);
 
   const on = switchOn(off, 'voice');
-  assert.equal(copyOf(t, shipped, on, '2.6.12').feature('voice').off, false);
+  assert.equal(oldCopy(t, on).feature('voice').off, false);
   assert.throws(() => switchOn(on, 'voice'), /not switched off/);
 });
 
@@ -158,10 +141,10 @@ test('nonsense is refused before anything is written', { skip: noMmCi }, async (
   }
 });
 
-test('a block with a damaged last day is dropped, not held forever', () => {
-  /* The module fails open. A notice with a typo in its day shows with no end, which is harmless;
+test('a block with a damaged last day is dropped, not held forever', { skip: noMmCi }, () => {
+  /* The app fails open. A notice with a typo in its day shows with no end, which is harmless;
      a switch with one would be an outage nobody can end from the user's side. */
-  const out = current.normalize({
+  const out = read({
     blocks: [
       { id: 'a', feature: 'install', minVersion: '2.7.0', until: 'soon' },
       { id: 'b', feature: 'install', minVersion: '2.7.0' },
@@ -186,7 +169,7 @@ test('a key the app does not pin is refused, because every copy would ignore wha
   const bytes = Buffer.from(serialize(EMPTY));
 
   const sig = signFor(bytes, pem, pinned);
-  assert.ok(verify(bytes, sig, pinned), 'a signature from the pinned key does not verify');
+  assert.ok(ask({ verify: { data: bytes.toString('base64'), sig, key: pinned } }).verify, 'a signature from the pinned key does not verify');
   assert.throws(() => signFor(bytes, pem), /not the one the app pins/);
 });
 
@@ -233,13 +216,12 @@ test('the salt is made once: a second invitation does not throw the first one of
 });
 
 test('what the tool writes is what the app lets in', { skip: noMmCi }, async () => {
-  // the whole point of the file: hashed here, hashed the same way in src/beta.ts
+  // the whole point of the file: hashed here, hashed the same way in mm-core
   const { invite, serialize } = await load();
   const written = JSON.parse(serialize(invite(EMPTY, TESTER).config));
-  const read = current.normalize(written).beta;
+  const { salt, ids } = read(written).beta;
 
-  assert.equal(isTester(TESTER, read), true);
-  assert.equal(isTester('234567890123456789', read), false, 'and nobody else');
+  assert.deepEqual(ids, [ask({ idHash: [TESTER, salt] }).idHash], 'and nobody else');
 });
 
 test('a typo is refused rather than written as somebody who will never match', { skip: noMmCi }, async () => {
@@ -252,13 +234,14 @@ test('a typo is refused rather than written as somebody who will never match', {
 });
 
 test('the tool stops where the app stops reading', { skip: noMmCi }, async () => {
-  /* src/remote-config.ts keeps the first MAX_TESTERS and drops the rest without a word, so a list
+  /* The app keeps the first maxTesters and drops the rest without a word, so a list
      past that point would leave somebody on it who is never offered anything. */
   const { invite } = await load();
+  const { maxTesters } = ask({}).constants;
   let config = EMPTY;
-  for (let i = 0; i < current.MAX_TESTERS; i++) config = invite(config, String(100000000000000000n + BigInt(i))).config;
+  for (let i = 0; i < maxTesters; i++) config = invite(config, String(100000000000000000n + BigInt(i))).config;
 
-  assert.equal((config as Config).beta?.ids.length, current.MAX_TESTERS);
+  assert.equal((config as Config).beta?.ids.length, maxTesters);
   assert.throws(() => invite(config, '999999999999999999'), /take somebody off/);
 });
 
@@ -290,7 +273,7 @@ test('a mirror the app would ignore is refused rather than written', { skip: noM
 
   assert.equal(id, 'gitlab.com', 'with no id of its own it is known by its host');
   assert.deepEqual(config.mirrors, [{ id: 'gitlab.com', base: GITLAB }]);
-  assert.deepEqual(current.normalize(config).mirrors, [{ id: 'gitlab.com', base: GITLAB, host: 'gitlab.com' }]);
+  assert.deepEqual(read(config).mirrors, [{ id: 'gitlab.com', base: GITLAB, host: 'gitlab.com' }]);
 
   for (const bad of ['http://plain.example/files/', 'https://no-slash.example/files', GITLAB]) {
     assert.throws(() => addMirror(config, bad), /would not take/, `"${bad}" should be refused`);
@@ -332,7 +315,7 @@ test('a mod marked as misbehaving is what the app reads, and comes off again by 
   const pudge = { cat: 'heroes', mod: 'Pudge Arcana', en: 'Artifacts on the back', ru: 'Артефакты на спине', until: '' };
   let config = markIssue(EMPTY, pudge);
   config = markIssue(config, { ...pudge, en: 'Back fixed, hook still wrong', until: '2026-10-01' });
-  assert.deepEqual(current.normalize(config).issues, [{ ...pudge, en: 'Back fixed, hook still wrong', until: '2026-10-01' }], 'marking again replaces');
+  assert.deepEqual(read(config).issues, [{ ...pudge, en: 'Back fixed, hook still wrong', until: '2026-10-01' }], 'marking again replaces');
   assert.deepEqual(describe(config, TODAY), ['issue           heroes / Pudge Arcana: Back fixed, hook still wrong (until 2026-10-01)']);
 
   assert.throws(() => markIssue(EMPTY, { ...pudge, ru: '' }), /--en and --ru/);
@@ -346,14 +329,15 @@ test('--revoked marks the mod for removal, and the listing says so', { skip: noM
   const { markIssue, describe } = await load();
   const meta = { cat: 'heroes', mod: 'Gridstudio Hero Meta', en: 'Black screen in a match', ru: 'Чёрный экран в матче', revoked: true };
   const config = markIssue(EMPTY, meta);
-  assert.equal(current.normalize(config).issues[0].revoked, true);
+  assert.equal(read(config).issues[0].revoked, true);
   assert.deepEqual(describe(config, TODAY), ['revoked         heroes / Gridstudio Hero Meta: Black screen in a match']);
-  assert.equal('revoked' in current.normalize(markIssue(EMPTY, { ...meta, revoked: false })).issues[0], false);
+  assert.equal('revoked' in read(markIssue(EMPTY, { ...meta, revoked: false })).issues[0], false);
 });
 
 test('the note at the head of the file names every switch the app honours', { skip: noMmCi }, async () => {
   // the person switching something off in an emergency reads the names there
   const { readme } = await load();
-  for (const name of current.SWITCHABLE) assert.ok(readme().includes(name), `${name} is not in the note`);
-  assert.ok(readme().includes(current.BLOCKS_SINCE));
+  const { switchable, blocksSince } = ask({}).constants;
+  for (const name of switchable) assert.ok(readme().includes(name), `${name} is not in the note`);
+  assert.ok(readme().includes(blocksSince));
 });

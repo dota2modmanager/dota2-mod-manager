@@ -1,5 +1,7 @@
-/* mm-ci against the TypeScript the tools under tools/ used to import: the same mod, hero name, pin
- * and signed config must be read the same way, while both are still here. Goes away with src/. */
+/* mm-ci, which answers for the app whatever the tools under tools/ ask: how a mod is fingerprinted, how
+ * a hero is named, which toolchain is pinned, what the signed config says. The expected values were
+ * written down from the TypeScript the tools used to import, so the published fingerprints and the
+ * hashes in config/app.json go on matching. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -8,7 +10,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const { findMmCi, mmCi, fingerprinter, BUILD_HINT } = require('../tools/lib/mm-ci.mjs');
-const vpk = require('../src/vpk.ts');
+const { vpk } = require('../gpui/tools/lib/e2e-sandbox.mjs');
 
 const skip = findMmCi() ? false : `mm-ci is not built, ${BUILD_HINT}`;
 
@@ -20,50 +22,74 @@ function tmp(t) {
   return dir;
 }
 
-const pak = (paths) => vpk.buildVpk(paths.map((p) => vpk.entryAt(p, Buffer.from(p))));
+/** An archive whose files hold their own names. */
+const pak = (paths) => vpk(Object.fromEntries(paths.map((p) => [p, Buffer.from(p)])));
 
 const MODS = [
-  ['models/heroes/pudge/pudge_weapon.vmdl_c', 'models/heroes/pudge/pudge.vmdl_c', 'materials/models/heroes/pudge/a.vmat_c'],
-  ['models/items/antimage_female/set/antimage_female_head.vmdl_c', 'models/items/antimage_female/set/antimage_female_belt.vmdl_c'],
-  ['models/items/axe/a/axe_armor.vmdl_c', 'models/items/axe/a/axe_weapon.vmdl_c', 'models/items/axe/a/axe_head.vmdl_c',
-    'models/items/axe/a/axe_belt.vmdl_c', 'models/items/axe/a/axe_back.vmdl_c', 'models/items/pudge/prop/hook.vmdl_c'],
-  ['models/props_gameplay/observer_ward/ward.vmdl_c'],
-  ['models/courier/greevil/greevil.vmdl_c'],
-  ['panorama/images/heroes/npc_dota_hero_axe_png.vtex_c', 'sounds/weapons/hero/axe/a.vsnd_c'],
-  ['maps/dota.vmap_c', 'материалы/Юникод имя.vmat_c', 'README'],
+  {
+    paths: ['models/heroes/pudge/pudge_weapon.vmdl_c', 'models/heroes/pudge/pudge.vmdl_c', 'materials/models/heroes/pudge/a.vmat_c'],
+    fp: '0cd316216834d5cc54f771afdf11158f0daa032b', kind: 'hero',
+    subjects: [{ id: 'pudge', name: 'Pudge', slots: ['weapon'], models: 2 }],
+  },
+  {
+    paths: ['models/items/antimage_female/set/antimage_female_head.vmdl_c', 'models/items/antimage_female/set/antimage_female_belt.vmdl_c'],
+    fp: 'ee1245eb30a71dd1ea744b4c9ce0d273b77225d7', kind: 'hero',
+    subjects: [{ id: 'antimage_female', name: 'Anti-Mage', slots: ['head', 'belt'], models: 2 }],
+  },
+  {
+    paths: ['models/items/axe/a/axe_armor.vmdl_c', 'models/items/axe/a/axe_weapon.vmdl_c', 'models/items/axe/a/axe_head.vmdl_c', 'models/items/axe/a/axe_belt.vmdl_c', 'models/items/axe/a/axe_back.vmdl_c', 'models/items/pudge/prop/hook.vmdl_c'],
+    fp: '724bfb13cbf3584cbceb378320f5000a28360428', kind: 'hero',
+    subjects: [{ id: 'axe', name: 'Axe', slots: ['arms', 'weapon', 'head', 'belt', 'back'], models: 5 }],
+  },
+  {
+    paths: ['models/props_gameplay/observer_ward/ward.vmdl_c'],
+    fp: '6ec5885a3f6841ac89b2122de2e8aebcf91d60da', kind: 'wards',
+    subjects: [],
+  },
+  {
+    paths: ['models/courier/greevil/greevil.vmdl_c'],
+    fp: 'c656d64e1eb05054b0a0dcde8904db88b598cd41', kind: 'courier',
+    subjects: [],
+  },
+  {
+    paths: ['panorama/images/heroes/npc_dota_hero_axe_png.vtex_c', 'sounds/weapons/hero/axe/a.vsnd_c'],
+    fp: '71b846febb473912f50ea08da9be1741fa6f04d7', kind: 'ui',
+    subjects: [],
+  },
+  {
+    paths: ['maps/dota.vmap_c', 'материалы/Юникод имя.vmat_c', 'README.txt'],
+    fp: '4d6f4699e8bc9744eae35b9d819e9123ccb369ef', kind: 'terrain',
+    subjects: [],
+  },
 ];
 
-test('an archive is fingerprinted, listed and read the same way', { skip }, async (t) => {
+test('an archive is fingerprinted, listed and read as it always was', { skip }, async (t) => {
   const dir = tmp(t);
   const reader = fingerprinter();
   t.after(() => reader.close());
-  for (const [i, paths] of MODS.entries()) {
-    const buf = pak(paths);
+  for (const [i, { paths, fp, kind, subjects }] of MODS.entries()) {
+    const names = paths.map((p) => p.toLowerCase()).sort();
     const file = path.join(dir, `${i}_dir.vpk`);
-    fs.writeFileSync(file, buf);
+    fs.writeFileSync(file, pak(paths));
     const r = await reader.ask(file);
-    const listed = vpk.listVpkPaths(buf);
-    const analysis = vpk.analyzeVpkPaths(listed);
-    assert.equal(r.fp, vpk.fingerprintVpk(buf));
-    assert.deepEqual(r.paths, listed);
-    assert.equal(r.kind, analysis.kind);
-    assert.deepEqual(r.subjects, vpk.subjectHeroes(analysis).map((h) => ({ id: h.id, name: h.name, slots: h.slots, models: h.models })));
-    assert.deepEqual(mmCi(['vpk-paths', file]), vpk.listVpkPathsFile(file));
+    assert.equal(r.fp, fp, paths[0]);
+    assert.deepEqual([...r.paths].sort(), names);
+    assert.equal(r.kind, kind);
+    assert.deepEqual(r.subjects, subjects);
+    assert.deepEqual([...mmCi(['vpk-paths', file])].sort(), names);
   }
 });
 
-test('what one side cannot read the other cannot either, and the run goes on', { skip }, async (t) => {
+test('a file it cannot read is an error of its own, and the run goes on', { skip }, async (t) => {
   const dir = tmp(t);
   const reader = fingerprinter();
   t.after(() => reader.close());
-  const whole = pak(MODS[0]);
+  const whole = pak(MODS[0].paths);
   for (const [i, buf] of [Buffer.alloc(0), Buffer.from('not an archive'), whole.subarray(0, 20), whole].entries()) {
     const file = path.join(dir, `${i}.vpk`);
     fs.writeFileSync(file, buf);
-    let expected = null;
-    try { expected = vpk.fingerprintVpk(buf); } catch { /* refused */ }
     const r = await reader.ask(file);
-    assert.equal(r.error ? null : r.fp, expected, `file ${i}`);
+    assert.equal(r.error ? null : r.fp, buf === whole ? MODS[0].fp : null, `file ${i}`);
   }
 });
 
@@ -72,69 +98,64 @@ test('loose files are fingerprinted by name and content', { skip }, async (t) =>
   const reader = fingerprinter();
   t.after(() => reader.close());
   const files = [['b.cur', 'two'], ['a.cur', 'one'], ['a.cur', 'again'], ['я.ttf', '']]
-    .map(([name, text], i) => ({ name, data: Buffer.from(text), held: path.join(dir, String(i)) }));
-  for (const f of files) fs.writeFileSync(f.held, f.data);
-  const r = await reader.ask({ files: files.map((f) => ({ name: f.name, path: f.held })) });
-  assert.equal(r.fp, vpk.fingerprintFiles(files.map((f) => ({ path: f.name, data: f.data }))));
+    .map(([name, text], i) => ({ name, text, path: path.join(dir, String(i)) }));
+  for (const f of files) fs.writeFileSync(f.path, f.text);
+  const r = await reader.ask({ files: files.map((f) => ({ name: f.name, path: f.path })) });
+  assert.equal(r.fp, '88a70c2c6bdb9e6944c207dc70d7dd9e663a2884');
 });
 
-test('every hero spelling is folded and named the same way', { skip }, () => {
-  const h = require('../src/hero-names.ts');
-  const ids = [...new Set([...Object.keys(h.HERO_ALIAS), ...Object.keys(h.HERO_DISPLAY), 'axe', 'mars', 'tiny_05', 'some_new-hero'])];
-  const got = mmCi(['hero-names'], ids.join('\n'));
-  for (const id of ids) {
-    assert.deepEqual(got[id], { canon: h.HERO_ALIAS[id] || id, name: h.heroDisplayName(id), key: h.heroKey(id) }, id);
+test('a hero is folded and named the way the catalog and the window name it', { skip }, () => {
+  const names = {
+    axe: ['axe', 'Axe', 'axe'], antimage_female: ['antimage', 'Anti-Mage', 'antimage'], nevermore: ['nevermore', 'Shadow Fiend', 'shadowfiend'],
+    wisp: ['wisp', 'Io', 'io'], tiny_05: ['tiny_05', 'Tiny 05', 'tiny05'], 'some_new-hero': ['some_new-hero', 'Some New-Hero', 'somenewhero'],
+  };
+  const got = mmCi(['hero-names'], Object.keys(names).join('\n'));
+  for (const [id, [canon, name, key]] of Object.entries(names)) assert.deepEqual(got[id], { canon, name, key }, id);
+});
+
+test('every pinned toolchain is a fixed file with its hash and size', { skip }, () => {
+  const pins = mmCi(['toolchain-pins']);
+  assert.ok(pins.some((p) => p.name === 'vrf' && p.build === 'win32-x64'));
+  for (const { name, build, pin, fallback } of pins) {
+    const what = `${name} for ${build}`;
+    assert.match(pin.sha256, /^[0-9a-f]{64}$/, what);
+    assert.ok(Number.isInteger(pin.bytes) && pin.bytes > 0, what);
+    assert.match(pin.url, /^https:\/\/github\.com\/[^/]+\/[^/]+\/releases\/download\//, what);
+    assert.ok(pin.url.includes(`/${pin.version}/`) && fallback.startsWith(`${name}-${pin.version}`), what);
   }
 });
 
-test('the pins the TypeScript knew are the ones mm-core has', { skip }, () => {
-  const { BUILT_IN_PINS, fallbackName } = require('../src/toolchain.ts');
-  const pins = mmCi(['toolchain-pins']).filter((p) => p.name in BUILT_IN_PINS);
-  const expected = Object.entries(BUILT_IN_PINS).flatMap(([name, builds]) => Object.entries(builds).map(([build, pin]) => ({
-    name, build, pin: { version: pin.version, url: pin.url, sha256: pin.sha256, bytes: pin.bytes }, fallback: fallbackName(name, pin.version, build),
-  })));
-  assert.deepEqual(pins, expected);
-});
-
-test('the signed config is held to the same rules', { skip }, () => {
-  const config = require('../src/remote-config.ts');
-  const { idHash } = require('../src/beta.ts');
+test('the signed config is held to its rules', { skip }, () => {
   const ask = (request) => mmCi(['config', 'check'], JSON.stringify(request));
-
-  assert.deepEqual(ask({}).constants, {
-    switchable: [...config.SWITCHABLE], blocksSince: config.BLOCKS_SINCE, maxTesters: config.MAX_TESTERS,
-    maxMirrors: config.MAX_MIRRORS, publicKey: config.CONFIG_PUBLIC_KEY,
-  });
-  for (const [a, b] of [['2.6.12', '2.6.13'], ['10.0.0', '2.0.0'], ['2.7', '2.7.0'], ['x', '0.0.1']]) {
-    assert.equal(ask({ cmp: [a, b] }).cmp, config.cmpVersion(a, b), `${a} against ${b}`);
+  const read = (raw) => ask({ normalize: raw }).normalize;
+  for (const [a, b, sign] of [['2.6.12', '2.6.13', -1], ['10.0.0', '2.0.0', 1], ['2.7', '2.7.0', 0]]) {
+    assert.equal(Math.sign(ask({ cmp: [a, b] }).cmp), sign, `${a} against ${b}`);
   }
-  assert.equal(ask({ idHash: [' 123456789012345678 ', 'salt'] }).idHash, idHash(' 123456789012345678 ', 'salt'));
+  assert.equal(ask({ idHash: [' 123456789012345678 ', 'salt'] }).idHash, '1f875b2b55f806ac62083a2a28cb3c61caa00e5b875229e4ae84620e69a8c787');
 
-  const long = 'я'.repeat(600);
-  const entry = { id: 'x', feature: 'install', until: '2026-02-31', en: long, ru: 'да', minVersion: '2.7.0', url: 'http://no' };
-  const hostile = [
-    null, 7, [], {},
-    JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'app.json'), 'utf8')),
-    { features: { install: { off: true, en: long }, other: { off: true }, voice: { off: 1 } } },
-    { notices: [entry, { ...entry, url: 'HTTPS://yes', until: '2026-13-01' }, null, {}], blocks: [entry, { ...entry, feature: 'nope' }, { ...entry, until: 'soon' }] },
-    { beta: { salt: 's', ids: [`  ${'A'.repeat(64)} `, 'short', 7] } },
-    { mirrors: ['https://a.example/x/', 'https://a.example/x/', 'http://b.example/', 'https://u@c.example/', 'https://d.example/?q=1', 'https://raw.githubusercontent.com/x/', 'https://e.example/file', 'nonsense'].map((base) => ({ base })) },
-    { issues: [{ cat: 'heroes', mod: 'A', en: 'e', revoked: true }, { cat: 'heroes', mod: '' }, { cat: 'h', mod: 'm', ru: 'р', until: '2026-12-01' }] },
-    { cloud: { api: 'https://api.example/' } }, { cloud: { api: 'https://api.example/path' } },
-  ];
-  for (const raw of hostile) assert.deepEqual(ask({ normalize: raw }).normalize, config.normalize(raw), JSON.stringify(raw)?.slice(0, 120));
+  const nothing = { features: {}, notices: [], blocks: [], beta: null, mirrors: [], issues: [], cloud: null };
+  for (const raw of [null, 7, [], {}]) assert.deepEqual(read(raw), nothing);
+  assert.deepEqual(read({ features: { install: { off: true, en: 'x' }, other: { off: true }, voice: { off: 1 } } }).features, { install: { off: true, ru: '', en: 'x' } });
+  assert.deepEqual(read({
+    mirrors: ['https://a.example/x/', 'https://a.example/x/', 'http://b.example/', 'https://u@c.example/', 'https://d.example/?q=1',
+      'https://raw.githubusercontent.com/x/', 'https://e.example/file', 'nonsense'].map((base) => ({ base })),
+  }).mirrors.map((m) => m.base), ['https://a.example/x/']);
+  assert.equal(read({ cloud: { api: 'http://api.example/' } }).cloud, null);
+  assert.deepEqual(read({ beta: { salt: 's', ids: [`  ${'A'.repeat(64)} `, 'short', 7] } }).beta.ids, ['a'.repeat(64)]);
 
-  const { verify } = require('../src/catalog-signature.ts');
   const { privateKey, publicKey } = crypto.generateKeyPairSync('ed25519');
   const key = publicKey.export({ format: 'der', type: 'spki' }).toString('base64');
   const bytes = Buffer.from('{"features":{}}\n');
   const sig = crypto.sign(null, bytes, privateKey).toString('base64');
-  for (const [data, signature, pinned] of [[bytes, `${sig}\n`, key], [bytes, '', key], [Buffer.from('other'), sig, key], [bytes, sig, 'junk'], [bytes, sig, config.CONFIG_PUBLIC_KEY]]) {
-    assert.equal(ask({ verify: { data: data.toString('base64'), sig: signature, key: pinned } }).verify, verify(data, signature, pinned));
+  const { publicKey: pinned } = ask({}).constants;
+  for (const [data, signature, by, ok] of [[bytes, `${sig}\n`, key, true], [bytes, '', key, false], [Buffer.from('other'), sig, key, false],
+    [bytes, sig, 'junk', false], [bytes, sig, pinned, false]]) {
+    assert.equal(ask({ verify: { data: data.toString('base64'), sig: signature, key: by } }).verify, ok);
   }
 });
 
 test('the catalog is asked for where the app asks', () => {
-  const tool = fs.readFileSync(path.join(__dirname, '..', 'tools', 'gen-fingerprints.js'), 'utf8');
-  assert.ok(tool.includes(`const RAW_BASE = '${require('../src/catalog.ts').RAW_BASE}';`));
+  const read = (...parts) => fs.readFileSync(path.join(__dirname, '..', ...parts), 'utf8');
+  const [, base] = /const RAW_BASE: &str = "([^"]+)";/.exec(read('gpui', 'crates', 'mm-core', 'src', 'catalog', 'mod.rs'));
+  assert.ok(read('tools', 'gen-fingerprints.js').includes(`const RAW_BASE = '${base}';`));
 });

@@ -136,6 +136,6 @@ test('the purge URLs use the address the app downloads from, not a secret that c
   const HOST = 'https://cdn.dota2modmanager.com';
   assert.ok(sync.includes(`const PUBLIC_BASE = '${HOST}';`), 'r2-sync no longer writes the public address in');
   assert.ok(!sync.includes('process.env.R2_PUBLIC_BASE'), 'r2-sync reads the public address from a secret again');
-  const net = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'core', 'constants.ts'), 'utf8');
-  assert.ok(net.includes(HOST.replace('https://', '')), 'the window no longer loads pictures from the address the purge uses');
+  const app = fs.readFileSync(path.join(__dirname, '..', 'gpui', 'crates', 'mm-core', 'src', 'app', 'updater.rs'), 'utf8');
+  assert.ok(app.includes(`"${HOST}/updates/"`), 'the app no longer updates from the address the purge uses');
 });

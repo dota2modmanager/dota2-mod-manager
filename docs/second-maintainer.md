@@ -44,7 +44,7 @@ and GOVERNANCE.md change to match, and nothing else is said about it.
 
 ## A review here, in practice
 
-The checks already cover what a machine can see: the suite on two systems, lint, types, coverage,
+The checks already cover what a machine can see: the suite on two systems, lint, clippy,
 CodeQL, installing a mod through the window. A review covers what they cannot. Read the
 description and the diff, and ask:
 
@@ -55,10 +55,10 @@ description and the diff, and ask:
 
 Read hardest where a mistake costs a user something:
 
-- anything that writes into the game folder (`src/patcher.ts`, `src/vpk.ts`, `src/gamelang.ts`,
-  `src/schema.ts`, `src/file-tx.ts`, `src/overlays.ts`),
-- anything that decides what gets downloaded or whether it is trusted (`src/net.ts`,
-  `src/catalog-signature.ts`, `src/remote-config.ts`),
+- anything that writes into the game folder (`patcher.rs`, `vpk.rs`, `gamelang.rs`, `file_tx.rs`,
+  `overlays.rs` and `schema/` under `gpui/crates/mm-core/src/`),
+- anything that decides what gets downloaded or whether it is trusted (`net_fetch.rs`,
+  `catalog_signature.rs`, `remote_config.rs` under `gpui/crates/mm-core/src/catalog/`),
 - the workflows, the release workflow above all,
 - and any text a user reads, where a second reader catches what the first stopped seeing.
 

@@ -414,4 +414,40 @@ mod tests {
         drop(held);
         assert!(super::one_at_a_time(a).try_lock().is_ok());
     }
+
+    /// The names come out of the catalog, percent-encoded: none of them may be a path.
+    #[test]
+    fn a_name_from_the_catalog_cannot_walk_out_of_the_downloads_folder() {
+        let root = std::env::temp_dir().join(format!("mm-downloads-{}", uuid::Uuid::new_v4().simple()));
+        let inst = super::Installer::new(None, "russian").with_user_data(&root);
+        let downloads = inst.downloads_dir();
+        for (category, file) in [
+            ("heroes", "..%2F..%2F..%2Fevil.exe"),
+            ("heroes", "..%5C..%5Cevil.exe"),
+            ("heroes", "C%3A%5CWindows%5Cevil.exe"),
+            ("../../..", "Mod.zip"),
+            ("..", ".."),
+            ("", ""),
+        ] {
+            let (dest, _, _) = inst.download_target(category, file);
+            let rel = dest.strip_prefix(&downloads).unwrap_or_else(|_| panic!("{category} {file}: {}", dest.display()));
+            let parts: Vec<_> = rel.components().collect();
+            assert!(
+                parts.len() == 2 && parts.iter().all(|c| matches!(c, std::path::Component::Normal(_))),
+                "{category} {file}: {}",
+                dest.display()
+            );
+        }
+        assert!(inst.download_target("huds", "Big%20HUD%20(v2).zip").0.ends_with("huds/Big HUD (v2).zip"));
+
+        std::fs::create_dir_all(downloads.join("huds")).unwrap();
+        std::fs::write(downloads.join("huds").join("a.zip"), b"a").unwrap();
+        std::fs::write(root.join("settings.json"), b"{}").unwrap();
+        for key in ["../settings.json", "huds/../../settings.json", "huds", ""] {
+            assert!(!inst.remove_cached_download(key), "{key}");
+        }
+        assert!(root.join("settings.json").exists());
+        assert!(inst.remove_cached_download("huds/a.zip"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

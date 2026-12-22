@@ -164,3 +164,43 @@ pub fn refresh_desktop_database(dir: &Path) {
     crate::host_env::apply(&mut cmd);
     let _ = cmd.arg(dir).spawn();
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// The site builds these links and its tests read them with site/test/helpers/app-links.mjs;
+    /// test/app-links.test.ts holds that module to the same file.
+    #[test]
+    fn the_links_the_site_writes_name_the_same_mod_here() {
+        let shared: serde_json::Value = serde_json::from_str(include_str!("../../tests/fixtures/app-links.json")).unwrap();
+        for m in shared["mods"].as_array().unwrap() {
+            let url = m["url"].as_str().unwrap();
+            assert_eq!(serde_json::to_value(parse_mod_link(url)).unwrap(), m["mod"], "{url}");
+            if let Some(mod_) = parse_mod_link(url).filter(|_| m["canonical"] == json!(true)) {
+                assert_eq!(mod_link_url(&mod_), url);
+            }
+        }
+    }
+
+    #[test]
+    fn a_link_is_found_on_a_command_line_and_parks_a_preset_or_opens_a_mod_and_nothing_else() {
+        let argv = [json!("C:\\app.exe"), json!(7), json!("--flag"), json!("d2mm://preset/abc"), json!("d2mm://mod/x/y")];
+        assert_eq!(first_link(&argv).as_deref(), Some("d2mm://preset/abc"));
+        assert_eq!(first_link(&argv[..3]), None);
+
+        let mut asked = Vec::new();
+        let mut import = |code: &str| {
+            asked.push(code.to_string());
+            json!({ "ok": true })
+        };
+        assert_eq!(route(Some("d2mm://preset/abc"), &mut import), Some(("preset-link", json!({ "ok": true }))));
+        assert_eq!(route(Some("d2mm://mod/huds/Big"), &mut import).unwrap().1["name"], "Big");
+        assert_eq!(route(Some("d2mm://mod/"), &mut import), Some(("mod-link", serde_json::Value::Null)));
+        for other in ["https://dota2modmanager.com/p/#abc", "file:///C:/x.d2mm", "d2mm:preset/abc", ""] {
+            assert_eq!(route(Some(other), &mut import), None, "{other}");
+        }
+        assert_eq!(asked, ["abc"], "a mod link never reaches the preset importer");
+    }
+}

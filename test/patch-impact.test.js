@@ -1,18 +1,9 @@
-/* The catalog's patch marks, both halves: tools/patch-impact.mjs, which keeps per Dota build the
- * catalog mods it reached, and renderer/catalog/patch-mark.ts, which says it in a mod's window
- * before anybody installs the mod (the cards say nothing). The verdict between them is
- * src/patch-impact.ts's (test/stale-interface.test.ts). */
+/* The catalog's patch marks: tools/patch-impact.mjs, which keeps per Dota build the catalog mods it
+ * reached. What a mod's window makes of them is mm-core's (catalog/patch_impact.rs). */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-globalThis.window = { I18N_LANG: 'ru', i18nLocale: () => 'en-GB' };
-globalThis.tr = (s) => s;
-globalThis.L = (strings, ...values) => (typeof strings === 'string'
-  ? strings
-  : strings.reduce((out, part, i) => out + part + (i < values.length ? String(values[i]) : ''), ''));
-
 const tool = () => import('../tools/patch-impact.mjs');
-const words = () => import('../renderer/catalog/patch-mark.ts');
 
 const catalog = new Map([
   ['huds/Old HUD', { name: 'Old HUD', categoryId: 'huds', styleLabel: null, paths: ['panorama/layout/hud.vxml_c', 'panorama/styles/hud.vcss_c', 'panorama/images/a.vtex_c'] }],
@@ -72,30 +63,4 @@ test('the state keeps builds that reached a mod, newest first, and always moves 
   assert.deepEqual(back, s, 'what it writes it reads back');
   assert.equal(back.format, FORMAT);
   assert.deepEqual(readState({ format: 99, builds: [] }).builds, [], 'another format starts over');
-});
-
-const mark = (extra) => ({
-  level: 'layout', build: 6978, date: Date.UTC(2026, 10, 5), uploaded: Date.UTC(2026, 9, 1),
-  changed: 4, removed: 1, layout: 3, models: 0, looks: [], builds: 2, ...extra,
-});
-
-test('only an interface the update changed is said, and only in the window', async () => {
-  const { patchNote } = await words();
-  const layout = patchNote(mark());
-  assert.match(layout, /^Dota 6978 \(5 Nov 2026\)/);
-  assert.match(layout, /файлы интерфейса.*: 3\./);
-  assert.match(layout, /1 Oct 2026/);
-  assert.match(layout, /Многие такие моды работают и дальше/, 'a guess, not a verdict');
-  assert.equal(patchNote(mark({ level: 'models', layout: 0, models: 2 })), null, 'a model: nothing');
-  assert.equal(patchNote(mark({ level: 'minor', layout: 0 })), null, 'anything else: nothing');
-  assert.equal(patchNote(null), null);
-});
-
-test('the note for the author names the mod, the look and the dates, and nothing about the player', async () => {
-  const { reportText } = await words();
-  const t = reportText('heroes', 'Lina', 'Fire', mark({ level: 'models', layout: 0, models: 2 }));
-  assert.match(t, /Lina \[Fire\] \(heroes\)/);
-  assert.match(t, /Dota 6978 \(2026-11-05\) changed 2 model file\(s\)/);
-  assert.match(t, /from 2026-10-01/);
-  assert.doesNotMatch(t, /\\Users|C:\\|steam/i);
 });

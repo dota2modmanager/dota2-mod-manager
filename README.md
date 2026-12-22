@@ -227,8 +227,7 @@ Nothing is injected into Dota's process, and no file of the game is opened while
   if something in the game looks wrong after a patch, that is where to look first
 
 Downloads live in `%APPDATA%/dota2-mod-manager/downloads`, the install manifest beside them.
-The full picture is in [ARCHITECTURE.md](ARCHITECTURE.md), and every module is listed in
-[docs/API.md](docs/API.md), which is generated from the source rather than written.
+The full picture is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 <br>
 
@@ -261,13 +260,13 @@ installed here survives its uninstall.
 | [Make mods with AI](https://dota2modmanager.com/docs/ai-mods/) · [skills/dota2-modding](skills/dota2-modding) · [docs/item-mods.md](docs/item-mods.md) | The skill an assistant builds mods with, and how an item mod is built from the game's files |
 | [Every fact, checkable](https://dota2modmanager.com/facts/) | Version, platforms, counts, and how to verify each one |
 | [docs/catalog-data.md](docs/catalog-data.md) | The whole mod catalog as one JSON file, field by field, for your own bot, site or script |
-| [ARCHITECTURE.md](ARCHITECTURE.md) · [docs/API.md](docs/API.md) | Which file owns which decision, and every module's exports |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Which part owns which decision |
 | [CONTRIBUTING.md](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md) · [SECURITY.md](SECURITY.md) | How to work on it, with or without an assistant, and how to report a hole |
 | [docs/assurance-case.md](docs/assurance-case.md) | What could go wrong, what stops it, and the test that proves each answer |
 | [docs/evidence.md](docs/evidence.md) | Every claim above with the CI job that runs it and the command that runs it on your machine |
 | [TRADEMARK.md](TRADEMARK.md) · [Unofficial copies](docs/UNOFFICIAL-COPIES.md) · [Code signing policy](docs/code-signing-policy.md) | What the licence gives you and what it does not, and what is signed today |
 | [Status](https://dota2modmanager.betteruptime.com) | Whether the update feed, the mirror, the catalog and the site are answering right now |
-| [PRIVACY.md](PRIVACY.md) | What is collected (nothing), and every address the app can contact |
+| [PRIVACY.md](PRIVACY.md) | What is collected, and every address the app can contact |
 | [DECISIONS.md](DECISIONS.md) | What was decided on purpose, what is genuinely missing, and the command that checks each one |
 | [GOVERNANCE.md](GOVERNANCE.md) | Who decides what, how a change is accepted, and what happens to the project without its maintainer |
 | [docs/second-maintainer.md](docs/second-maintainer.md) | The second pair of hands: what the role is, and what to do on the day it matters |
@@ -306,7 +305,7 @@ is loading a tracker, and nothing has to be committed for the picture to move.
 
 | | |
 |---|---|
-| [Tests](.github/workflows/test.yml) | eslint first, then the full suite with a coverage floor, on Linux and on Windows. Several of the tests hold the project against itself rather than testing a module: every IPC channel has a handler and every handler runs, every renderer import resolves, every Russian string has an English twin, the version and both changelogs agree, `docs/API.md` still matches the source, and `DECISIONS.md` still matches the repository |
+| [Tests](.github/workflows/test.yml) | eslint and the script and document tests with Node, on Linux and on Windows, and the Rust tests and clippy. The version and both changelogs agree, and `DECISIONS.md` still matches the repository |
 | [CodeQL](.github/workflows/codeql.yml) | Security and quality analysis, plus a weekly scheduled run |
 | [GPUI](.github/workflows/gpui.yml) | Builds the program and packs it for Windows and Linux, or takes the one `main` built when nothing in it changed. Starts the AppImage against the sandbox, photographs the first window and reads its log for a crash. On both systems installs a mod, switches it off and on and removes it by clicking in the window, checking the game folder on disk after each launch, offline, with a fixture catalog |
 | [macOS](.github/workflows/macos.yml) | The same for both Macs, where the program or its packing changed, and every night |
@@ -329,18 +328,18 @@ a bot commit per run is how a log stops being readable.
 ## Development
 
 ```bash
+cd gpui
+cargo run -p mm-gpui      # run the app
+cargo test --workspace    # the program's tests
+cd ..
 npm install
-npm start                 # run the app
-npm test                  # the whole suite, no framework, no mocks library
-npm run test:coverage     # the same with the floor CI enforces
-npm run docs              # regenerate docs/API.md from src/
+npm test                  # scripts and documents, no framework, no mocks library
 npm run sandbox:seed      # a throwaway game tree with real mods in it
 npm run start:sandbox     # the app against it, never your own game
 npm run dota:diff         # what changed between two Dota builds (6944 6952, or the last two)
 ```
 
-Node 24, Electron 45. The main process is TypeScript that Node runs without a build, and the
-window is TypeScript and React, built by Vite. Every release
+The program is Rust, its window drawn with GPUI; Node 24 runs the scripts around it. Every release
 is produced by [`release.yml`](.github/workflows/release.yml) from the commit its tag names.
 
 **Open an issue before building anything larger than a fix.** It costs one message and saves the
@@ -356,8 +355,7 @@ This project has been written with [Claude Code](https://claude.com/claude-code)
 commit on 20 July 2026, and still is. Commits carry a `Co-Authored-By` trailer saying so.
 
 It says so here because guessing is worse. Everything that would tell you whether the code is any
-good is already in the open: every commit, more than forty test files, a linter and a coverage
-floor that CI enforces on two operating systems, and
+good is already in the open: every commit, the tests and linters CI runs on two operating systems, and
 [DECISIONS.md](DECISIONS.md), which answers the questions reviewers keep asking with a command
 you can run yourself.
 
@@ -374,26 +372,25 @@ the additional terms this project adds under section 7 of the GPL.
 
 | | What for | Licence |
 |---|---|---|
-| [Electron](https://github.com/electron/electron) | The window and the process behind it | MIT |
-| [electron-updater](https://github.com/electron-userland/electron-builder) | Update checks and installing them | MIT |
-| [adm-zip](https://github.com/cthackers/adm-zip) | Reading mod archives, behind our own size and path guards | MIT |
-| [React](https://github.com/facebook/react) | The window's screens, compiled into its page | MIT |
-| [Motion](https://github.com/motiondivision/motion) | How the window's screens move, compiled into its page | MIT |
+| [GPUI](https://gpui.rs) | The window, drawn on the GPU | Apache-2.0 |
+| [dota-loadout](https://github.com/justkiddingxd/dota-loadout) | The hero preview's particle rules, rewritten in Rust | MIT |
+| [meshoptimizer](https://github.com/zeux/meshoptimizer) | The codecs of the models' buffers, rewritten in Rust | MIT |
 | [Source 2 Viewer](https://github.com/ValveResourceFormat/ValveResourceFormat) | Decoding Dota's own textures for item icons. Downloaded on demand, never bundled | MIT |
 | [Inter](https://github.com/rsms/inter), [Exo 2](https://github.com/NDISCOVER/Exo-2.0), [Material Symbols](https://github.com/google/material-design-icons) | The typefaces and icons, shipped inside the app rather than fetched | OFL-1.1, Apache-2.0 |
 | [Astro](https://github.com/withastro/astro) | The documentation site, not the app | MIT |
 | [GameTracking-Dota2](https://github.com/SteamTracking/GameTracking-Dota2) | Every Dota build as text, read by this repository's checks to report what an update changed. Not the app | None stated. Read over the network; nothing from it is copied here |
 
 <!-- facts:deps-en -->
-`package.json` lists 21: `adm-zip`, `electron-updater`, `meshoptimizer` and `undici` ship inside the app, `dota-loadout`, `motion`, `qrcode-generator`, `react`, `react-dom` and `three` are built into its window, `@types/react`, `@types/react-dom`, `@types/three`, `@vitejs/plugin-react`, `axe-core`, `electron`, `electron-builder`, `eslint`, `fast-check`, `typescript` and `vite` only build or check it.
+`package.json` lists three: `adm-zip`, `eslint` and `typescript`. They run and check the scripts around the app, and nothing of them is inside it.
 <!-- /facts:deps-en -->
-The tests use no dependencies at all, and `tools/` uses one, `vite`, to build the window. The VPK reader and writer, the KeyValues parser, the zip guards and the
-update logic are written here, because every dependency is a stranger with write access to a
-game folder on tens of thousands of machines.
+The program's dependencies are Rust crates, listed in `gpui/Cargo.lock`; each release carries an
+SBOM of them. The VPK reader and writer, the
+KeyValues parser, the zip guards and the update logic are written here, because every dependency is
+a stranger with write access to a game folder on tens of thousands of machines.
 
 Valve's own `vpk.exe` is deliberately **not** here and must not be added: it is proprietary, and
 a project that bundles it is not open source in the sense SignPath's terms mean. Reading and
-writing VPK archives is done by this repository's own code, which is why `src/vpk.ts` exists.
+writing VPK archives is done by this repository's own code, which is why `gpui/crates/mm-core/src/formats/vpk.rs` exists.
 
 <br>
 
@@ -406,9 +403,9 @@ writing VPK archives is done by this repository's own code, which is why `src/vp
 - Community tools (VPKMerge, Background Changer, Compiler, ItemsFix) belong to their authors.
 - **[J0nathan550](https://github.com/J0nathan550)** brought the arcanas into the item builder,
   played every one of them through it, and compiled again by hand the ones Valve's files break
-  there, so Razor runs forward and Juggernaut keeps all his animations. The fixed arcanas, personas and
-  immortals live in [hero-base-fixes](https://github.com/dota2modmanager/hero-base-fixes), and the
-  app downloads them from there, signed.
+  there, so Razor runs forward and Juggernaut keeps all his animations. His fixed arcanas, personas and
+  immortals are in [hero-base-fixes](https://github.com/dota2modmanager/hero-base-fixes); the app now
+  makes such bases from the game's own files.
 - **[Harlord](https://discord.com/users/436420477511139329)** ([dota-studio.lol](https://dota-studio.lol/),
   [Telegram](https://t.me/harlord_mods)) gave this app many of its ideas: how items sit on the hero,
   the look of the 3D preview, and building items as files with no item table. Harlord let us test

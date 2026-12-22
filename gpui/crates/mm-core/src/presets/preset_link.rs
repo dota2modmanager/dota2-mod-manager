@@ -227,4 +227,36 @@ mod tests {
         assert!(decode_preset_link(&json!("not a link!")).is_err());
         assert!(decode_preset_link(&json!("")).is_err());
     }
+
+    /// Links as the app has made them and as the site makes them: old ones are out in chats, and
+    /// test/app-links.test.ts holds the site's own reader to the same file.
+    #[test]
+    fn links_made_by_older_copies_and_by_the_site_still_read() {
+        let shared: Value = serde_json::from_str(include_str!("../../tests/fixtures/app-links.json")).unwrap();
+        for p in shared["presets"].as_array().unwrap() {
+            let d = decode_preset_link(&p["link"]).unwrap();
+            assert_eq!(json!({ "name": d.name, "author": d.author, "mods": d.mods }), p["preset"]);
+        }
+        let mods = shared["presets"][0]["preset"]["mods"].as_array().unwrap().clone();
+        let again = encode_preset_link(&json!("Winter"), &json!("misha"), &mods);
+        assert_eq!(decode_preset_link(&json!(again.web)).unwrap().mods, mods);
+        for bad in shared["refused"].as_array().unwrap() {
+            assert!(decode_preset_link(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_link_that_unpacks_past_its_bounds_is_refused() {
+        let pack = |v: &Value| {
+            let mut enc = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::best());
+            std::io::Write::write_all(&mut enc, v.to_string().as_bytes()).unwrap();
+            json!(b64().encode(enc.finish().unwrap()))
+        };
+        let river = json!(["river", "Blue River"]);
+        assert!(decode_preset_link(&pack(&json!({ "v": 1, "n": "x", "m": [river] }))).is_ok());
+        assert!(decode_preset_link(&pack(&json!({ "v": 1, "n": "a".repeat(MAX_JSON), "m": [river] }))).is_err(), "a bomb");
+        assert!(decode_preset_link(&pack(&json!({ "v": 1, "n": "x", "m": vec![river.clone(); MAX_MODS + 1] }))).is_err());
+        assert!(decode_preset_link(&pack(&json!({ "v": 2, "n": "x", "m": [river] }))).is_err(), "a newer format");
+        assert!(decode_preset_link(&json!("A".repeat(MAX_CODE + 1))).is_err());
+    }
 }

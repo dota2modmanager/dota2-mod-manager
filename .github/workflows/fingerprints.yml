@@ -68,10 +68,8 @@ jobs:
           node-version: 24
           cache: npm
 
-      - name: Install deps (skip the electron binary — not needed here)
+      - name: Install dependencies
         run: npm ci
-        env:
-          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
 
       # The pictures the pages already have, from the bucket, so the rebuild below only fetches
       # what the catalog gained. A gap is said and left for the rebuild to fill.

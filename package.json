@@ -2,30 +2,15 @@
   "name": "dota2-mod-manager",
   "productName": "Dota 2 Mod Manager",
   "version": "5.1.0",
-  "desktopName": "dota2-mod-manager.desktop",
   "description": "Mod manager and modding toolkit for Dota 2: a catalog of 1000+ mods, an item builder with a 3D preview, and a Workshop of editors for effects, the HUD, the map and sounds",
-  "main": "src/main.ts",
   "scripts": {
-    "start": "node tools/ui-build.mjs && electron .",
-    "test:preview": "node --test \"test/loadout-*.test.ts\" \"test/loadout-*.test.js\" test/hero-preview.test.ts test/particle-snapshot.test.ts test/sprite-frames.test.ts test/sprite-texture-selection.test.js \"test/tinker-cosmic-*.test.js\"",
-    "dev": "node tools/dev.mjs",
-    "build:ui": "node tools/ui-build.mjs --force",
-    "dist": "electron-builder --win",
-    "dist:linux": "electron-builder --linux",
-    "dist:mac": "electron-builder --mac --arm64 --x64",
     "test": "node --test \"test/**/*.test.js\" \"test/**/*.test.ts\"",
     "lint": "eslint .",
-    "typecheck": "node tools/typecheck.mjs",
-    "size": "node tools/size-budget.mjs",
-    "verify": "npm run lint && npm run typecheck && npm run size && npm run test:coverage",
-    "test:coverage": "node tools/coverage.mjs",
+    "verify": "node tools/deps-check.mjs && npm run lint && npm test",
     "sandbox:seed": "node tools/sandbox.js seed",
     "sandbox:reset": "node tools/sandbox.js reset",
     "sandbox:status": "node tools/sandbox.js status",
-    "guide-shots": "node tools/guide-shots.mjs",
-    "start:sandbox": "node tools/ui-build.mjs && node tools/sandbox.js pin && electron . --user-data-dir=sandbox/userdata --write-jail=sandbox",
-    "e2e": "node tools/e2e.mjs",
-    "sim": "node tools/sim/run.mjs",
+    "start:sandbox": "node tools/sandbox.js start",
     "dota:diff": "node tools/dota-diff.mjs",
     "dota:bench": "node tools/dota-bench.mjs",
     "doctor": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- doctor",
@@ -36,10 +21,8 @@
     "tower-looks": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- tower-looks",
     "trees": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- trees",
     "fuzz": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- fuzz",
-    "mutate": "node tools/mutate.mjs",
     "rollback": "node tools/rollback.mjs",
-    "docs": "node tools/gen-api-docs.js && node tools/gen-doc-facts.js && node tools/gen-incidents.js",
-    "docs:check": "node tools/gen-api-docs.js --check",
+    "docs": "node tools/gen-doc-facts.js && node tools/gen-incidents.js",
     "aur": "node tools/gen-aur.js",
     "modkit": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- modkit"
   },
@@ -51,139 +34,12 @@
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/dota2modmanager/dota2-mod-manager",
   "devDependencies": {
-    "@types/react": "^19.3.3",
-    "@types/react-dom": "^19.3.0",
-    "@types/three": "^0.187.0",
-    "@vitejs/plugin-react": "^6.3.1",
-    "axe-core": "^4.14.0",
-    "electron": "^45.2.3",
-    "electron-builder": "^26.18.0",
-    "eslint": "^10.16.0",
-    "fast-check": "^4.11.0",
-    "motion": "^14.14.0",
-    "qrcode-generator": "^2.0.4",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "three": "^0.187.0",
-    "typescript": "^5.9.3",
-    "vite": "^8.4.2",
-    "dota-loadout": "file:vendor/dota-loadout"
-  },
-  "dependencies": {
     "adm-zip": "^0.6.1",
-    "electron-updater": "^6.8.11",
-    "meshoptimizer": "^1.3.0",
-    "undici": "^7.30.2"
-  },
-  "build": {
-    "appId": "com.thefleece.dota2modmanager",
-    "productName": "Dota 2 Mod Manager",
-    "icon": "build/icon.ico",
-    "files": [
-      "preload.js",
-      "preload-uninstall.js",
-      "src/**/*",
-      "!src/tsconfig.json",
-      "renderer/**/*",
-      "out/renderer/**/*",
-      "build/icon.png",
-      "package.json",
-      "CHANGELOG.md",
-      "CHANGELOG.ru.md",
-      "LICENSE",
-      "NOTICE",
-      "vendor/dota-loadout/**/*"
-    ],
-    "beforePack": "./tools/before-pack.cjs",
-    "protocols": [
-      {
-        "name": "Dota 2 Mod Manager preset",
-        "schemes": [
-          "d2mm"
-        ]
-      }
-    ],
-    "fileAssociations": [
-      {
-        "ext": "d2mm",
-        "name": "Dota 2 Mod Manager preset",
-        "role": "Editor",
-        "mimeType": "application/x-d2mm"
-      }
-    ],
-    "win": {
-      "target": [
-        "nsis",
-        "portable"
-      ],
-      "icon": "build/icon.ico",
-      "artifactName": "Dota-2-Mod-Manager-Setup.${ext}"
-    },
-    "portable": {
-      "artifactName": "Dota-2-Mod-Manager-Portable.${ext}",
-      "requestExecutionLevel": "user"
-    },
-    "linux": {
-      "target": [
-        "AppImage",
-        "deb",
-        "rpm"
-      ],
-      "icon": "build/icon.png",
-      "syncDesktopName": true,
-      "category": "Game",
-      "artifactName": "Dota-2-Mod-Manager.${ext}",
-      "synopsis": "Mods for Dota 2, without the file juggling",
-      "maintainer": "TheFleece <hello@dota2modmanager.com>"
-    },
-    "deb": {
-      "packageName": "dota-2-mod-manager",
-      "artifactName": "Dota-2-Mod-Manager-amd64.${ext}"
-    },
-    "rpm": {
-      "packageName": "dota-2-mod-manager",
-      "artifactName": "Dota-2-Mod-Manager-x86_64.${ext}"
-    },
-    "mac": {
-      "target": [
-        "dmg"
-      ],
-      "icon": "build/icon.png",
-      "category": "public.app-category.utilities",
-      "identity": "-",
-      "hardenedRuntime": false,
-      "artifactName": "Dota-2-Mod-Manager-macOS-${arch}.${ext}"
-    },
-    "dmg": {
-      "artifactName": "Dota-2-Mod-Manager-macOS-${arch}.${ext}"
-    },
-    "nsis": {
-      "oneClick": true,
-      "perMachine": false,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "Dota 2 Mod Manager",
-      "deleteAppDataOnUninstall": false,
-      "include": "build/installer.nsh"
-    },
-    "publish": {
-      "provider": "github",
-      "owner": "dota2modmanager",
-      "repo": "dota2-mod-manager",
-      "releaseType": "release"
-    },
-    "electronFuses": {
-      "runAsNode": false,
-      "enableNodeOptionsEnvironmentVariable": false,
-      "enableNodeCliInspectArguments": false,
-      "enableEmbeddedAsarIntegrityValidation": true,
-      "onlyLoadAppFromAsar": true,
-      "enableCookieEncryption": true
-    }
+    "eslint": "^10.16.0",
+    "typescript": "^5.9.3"
   },
   "overrides": {
     "minimatch@>=7.0.0 <11.0.8": "^11.0.13",
-    "cross-spawn@>=7.0.0 <7.1.1": "^7.1.2",
-    "tar@<8.0.2": "^8.1.8"
+    "cross-spawn@>=7.0.0 <7.1.1": "^7.1.2"
   }
 }

@@ -270,4 +270,25 @@ mod tests {
             "https://discord.com/oauth2/authorize?response_type=token&client_id=1529830456697163867&redirect_uri=http%3A%2F%2F127.0.0.1%3A53174%2Fcallback&scope=identify&state=ab12&prompt=consent"
         );
     }
+
+    /// Any page open in the browser can post to the loopback port while a sign-in waits.
+    #[test]
+    fn a_token_that_answers_somebody_elses_request_is_refused() {
+        let answer = |body: &'static str| {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let at = listener.local_addr().unwrap();
+            let page = std::thread::spawn(move || {
+                let mut s = TcpStream::connect(at).unwrap();
+                write!(s, "POST /token HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+                let _ = s.read(&mut [0u8; 256]);
+            });
+            let got = await_token(listener, "ab12", Duration::from_secs(10));
+            page.join().unwrap();
+            got
+        };
+        assert_eq!(answer("state=ab12&access_token=tok").as_deref(), Ok("tok"));
+        assert!(answer("state=other&access_token=tok").is_err());
+        assert!(answer("access_token=tok").is_err());
+        assert!(answer("state=ab12").is_err());
+    }
 }

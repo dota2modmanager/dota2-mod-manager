@@ -67,3 +67,21 @@ pub fn release_notes(version: &str, lang: &str, app_path: &Path, seen: Option<&s
         parts.iter().map(|(v, b)| format!("## {v}\n\n{b}")).collect::<Vec<_>>().join("\n\n")
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_release_and_its_beta_each_find_their_own_section_whichever_is_on_top() {
+        for text in [
+            "## 2.8.0\n\nthe release\n\n## 2.8.0-beta.1\n\nthe beta\n\n## 2.7.1\n\nbefore\n",
+            "## 2.8.0-beta.1\r\n\r\nthe beta\r\n\r\n## 2.8.0\r\n\r\nthe release\r\n\r\n## 2.7.1\r\n\r\nbefore\r\n",
+        ] {
+            assert_eq!(changelog_section(text, "2.8.0").as_deref(), Some("the release"));
+            assert_eq!(changelog_section(text, "2.8.0-beta.1").as_deref(), Some("the beta"));
+            assert_eq!(changelog_section(text, "2.7.1").as_deref(), Some("before"));
+            assert_eq!(changelog_section(text, "2.8"), None);
+        }
+    }
+}

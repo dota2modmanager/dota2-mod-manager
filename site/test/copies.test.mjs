@@ -5,8 +5,7 @@
  * behind a login. A visitor can land on any page first, so every page carries a line about it in
  * the footer; the landing says it beside the download, and in its questions, which search engines
  * and assistants read as FAQPage data; the guide at /docs/copies/ says it at length; and llms.txt
- * says it to answer engines before anything else. The repository's own copies are checked by
- * test/copies-warning.test.js.
+ * says it to answer engines before anything else.
  *
  * Run from site/ after npm run build: node --test test/
  */

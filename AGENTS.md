@@ -39,29 +39,18 @@ the folder free of anything a user should not download.
 
 ## What this is
 
-A desktop mod manager and modding toolkit for Dota 2. Electron 45 on Node 24. The window is **TypeScript and React,
-with Motion for animation**, built by Vite (`vite.config.mjs`, into `out/renderer`). New screens
-and components are written that way: one component per file, logic that decides things in plain
-modules with tests, and no file past 300 lines (`npm run size` fails one). The main process in
-`src/` is TypeScript too, run without a build: Node strips the types when it loads a file.
-`preload.js` stays CommonJS JavaScript checked through its JSDoc. DECISIONS.md, "The window is
-built by Vite", says why.
+A desktop mod manager and modding toolkit for Dota 2, written in Rust. The window is
+`gpui/app`, drawn with GPUI; everything that thinks is `gpui/crates/mm-core`. New code keeps
+logic that decides things in mm-core with tests, and the window only asks and draws.
 
 ```
-src/main.ts        the order the app starts in, and auto-update. Nothing else belongs here
-src/services.ts    every long-lived service, built once in the order they depend on each other
-src/ipc.ts         every IPC module, registered in one place
-preload.js         the only bridge the renderer gets. Every channel is listed once
-renderer/api/      its types: every name on window.api, and what each handler answers
-src/               everything that thinks: installer, vpk, schema, gamelang, catalog…
-src/ipc-*.ts       one file per group of channels, each naming what it needs
-renderer/          the UI. views/ draw screens, ui/ are shared pieces, core/ is state
-renderer/shell/    what is not a screen: title bar, status bar, search, drops, updates
-renderer/catalog/  the catalog's React components, and the rules they draw in .ts with tests
-renderer/library/  the same for My mods; renderer/presets/ and renderer/settings/ for the rest
-test/              node:test, no framework, no mocks library
-tools/             scripts that are not shipped: fingerprints, i18n check, sandbox
-site/              the documentation site (Astro). Separate from the app
+gpui/app/              the window: screens in src/pages/, tray, updates, single instance
+gpui/crates/mm-core/   installer, VPK, schema, game language, catalog… and the Owner the window calls
+gpui/crates/mm-render/ the 3D preview through Vulkan
+gpui/crates/mm-ci/     mm-core on a command line
+test/                  node:test for the scripts and documents, no framework, no mocks library
+tools/                 scripts that are not shipped: sandbox, release, mirror, signing
+site/                  the documentation site (Astro). Separate from the app
 ```
 
 ## Before you change anything
@@ -75,39 +64,37 @@ back after they stopped being true. Every entry carries a command that settles i
 here to review rather than to change something, that file is the whole brief.
 
 **Do not read whole source files to orient yourself.** Find the symbol, then read its slice.
-`src/schema.ts`, `src/item-builder.ts` and `src/icons.ts` are over 500 lines, and reading one end
-to end wastes more than it tells you.
+Many modules of mm-core are over 500 lines, and reading one end to end wastes more than it tells
+you.
 
 **The domain is unusual and the obvious assumption is usually wrong.** Three examples that have
 each cost real time:
 
 - Dota mounts **one** language folder, named after the **voice** language, and a `-language` in
-  Steam's launch options outranks the game's own setting. `src/gamelang.ts` opens with the full
-  rule. It is the rule, not a summary of one; change it only by measuring.
-- `items_game.txt` is ~50 MB with non-UTF8 bytes in it. `src/schema.ts` works on latin1 strings
-  on purpose. A round trip through a "cleaner" encoding mangles it.
-- A pak slot decides which of two mods the game loads. Lower wins. `src/installer.ts` allocates
-  them, and 65 to 67 are never handed out because another program writes them.
+  Steam's launch options outranks the game's own setting. `gpui/crates/mm-core/src/game/gamelang.rs` carries the
+  rule. Change it only by measuring.
+- `items_game.txt` is ~50 MB with non-UTF8 bytes in it. `gpui/crates/mm-core/src/schema/` works on bytes on
+  purpose. A round trip through a "cleaner" encoding mangles it.
+- A pak slot decides which of two mods the game loads. Lower wins. `gpui/crates/mm-core/src/install/installer.rs` and `slot_zones.rs`
+  allocate them, and 65 to 67 are never handed out because another program writes them.
 
 ## How to know your change works
 
 ```bash
-npm run lint              # eslint: names that do not exist, not style
-npm test                  # node:test, no dependencies
-npm run test:coverage     # the same with the floor CI enforces
-node tools/check-i18n.js  # every Russian string has an English twin
+cargo test --workspace                                      # in gpui/
+cargo clippy --workspace --all-targets -- -D warnings       # in gpui/
+npm run lint              # eslint over the JavaScript: names that do not exist, not style
+npm test                  # node:test, for the scripts and documents
 npm run sandbox:seed      # a throwaway game tree with real mods in it
 npm run start:sandbox     # the app against that tree, never against a real game
 ```
 
 **Never point the app at a real Dota installation to test.** The sandbox exists because that
 mistake is expensive: `sandbox/` is a disposable copy of the game's folder shape, and
-`npm run start:sandbox` runs against it with its own user data.
+`npm run start:sandbox` runs against it with its own user data and a write jail.
 
-For a UI change, `MM_SHOT=<path>` takes a screenshot after load; `MM_EVAL=<js>` writes the
-answer to a question about the finished DOM beside it. Both are dev-only and documented in
-`src/dev-harness.ts`. A screenshot proves a layout; `MM_EVAL` proves the text, the language and the
-state, and it is the one that catches real bugs.
+For a UI change, `gpui/README.md` lists the switches that open the window on a page, and
+`gpui/tools/live/README.md` the live window.
 
 The website has tests of its own, in `site/test/`, run against the built pages in the Chrome or
 Edge already on the machine:
@@ -118,9 +105,6 @@ npm --prefix site test        # links, markup, every kind of page at 320-1440 px
                               # the catalog and its preset links, a mod's own page, and the
                               # same pages in WebKit
 npm --prefix site run look    # pictures of every kind of page, desktop and phone
-npm run guide-shots           # the app's own pictures in the guides, taken in the sandbox
-node tools/site-shots.mjs <dir>  # the site's and the README's big pictures, on the real game through a write jail
-node tools/site-tour.mjs <dir>   # the tour on the site, filmed off the app in both languages, after site-shots
 ```
 
 The tests are what CI runs before the site deploys. The WebKit ones (every browser on an iPhone
@@ -132,13 +116,12 @@ it.
 
 ## What the tests will not let you do
 
-Four of them check the project against itself rather than checking code:
+Some of them check the project against itself rather than checking code:
 
-- `test/ipc-contract.test.js` — every channel the renderer can call has a handler, every
-  handler is reachable, none registered twice, every `src/ipc-*.ts` wired into main.
-- `test/release-contract.test.js` — the version, both changelogs and what CI reads all agree.
-- `test/coverage.test.ts` — which mod supplies a file when two carry the same path.
-- `tools/check-i18n.js` — no Russian string without an English one.
+- `test/release-contract.test.js`: the version, both changelogs and what CI reads all agree.
+- `test/docs-current.test.js`: the documents name files and scripts
+  that exist.
+- a test in `gpui/app/src/i18n.rs`: no text in the code without its English and Chinese.
 
 If one of these fails, the fix is almost never the test.
 
@@ -177,11 +160,11 @@ How work on the renderer is done:
 - **Comments say why, not what.** A comment that restates the line below it is noise; a comment
   naming the bug that produced the line is worth more than the line.
 - **Both languages, always.** Russian is the source, English is keyed by the exact Russian
-  string. A new user-facing string without its twin fails `check-i18n`.
+  string. A new user-facing string without its twin fails the test.
 - **Errors are for people.** "Свободных слотов pakNN не осталось" beats "ENOENT".
 - **Anything that needs the network fails quietly.** The app has to work offline with what it
   cached. A feature that throws because GitHub is unreachable is a bug.
-- **Writing into the game folder is a transaction.** `src/file-tx.ts`. If a step fails,
+- **Writing into the game folder is a transaction.** `gpui/crates/mm-core/src/install/file_tx.rs`. If a step fails,
   everything goes back, including files displaced to make room.
 - No emoji in code, comments, commits, UI or documentation.
 

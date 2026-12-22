@@ -841,4 +841,51 @@ Connection: close
         assert!(r.is_err());
         assert_eq!(calls, 5);
     }
+
+    /// A mod whose bytes are not the ones the catalog published does not reach the disk.
+    #[test]
+    fn a_file_with_another_hash_than_the_published_one_is_refused_and_leaves_nothing() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/mod.zip", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for sock in listener.incoming() {
+                let mut sock = sock.unwrap();
+                let mut buf = [0u8; 8192];
+                let _ = sock.read(&mut buf);
+                let _ = sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc");
+            }
+        });
+        let dir = std::env::temp_dir().join(format!("mm-hash-{}", uuid::Uuid::new_v4().simple()));
+        let dest = dir.join("mod.zip");
+        let net = super::Net::new(|| 0.0);
+        let ask = |sha: &str| super::DownloadOptions {
+            expect_sha256: Some(sha.into()),
+            from_published_list: true,
+            ..Default::default()
+        };
+        let err = net.download_file(&url, &dest, ask(&"0".repeat(64))).unwrap_err();
+        assert!(err.checksum, "{err:?}");
+        assert_eq!(std::fs::read_dir(&dir).map_or(0, |d| d.count()), 0, "the refused bytes stayed on the disk");
+        let right = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        assert_eq!(net.download_file(&url, &dest, ask(right)).unwrap().bytes, 3);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_proxy_is_an_address_and_a_port_and_a_refusal_does_not_repeat_it() {
+        use serde_json::json;
+        let ask = |v: &str| super::validate_download_proxy(&json!(v));
+        assert_eq!(ask("  "), Ok(None));
+        assert_eq!(ask(" http://127.0.0.1:8080 "), Ok(Some("http://127.0.0.1:8080".into())));
+        assert_eq!(ask("https://proxy.example"), Ok(Some("https://proxy.example".into())));
+        for bad in [
+            "proxy.example:8080", "ftp://proxy.example:21", "socks5://proxy.example:1080", "http:///x", "file:///C:/x",
+            "http://user:secret@proxy.example:8080", "http://proxy.example/path", "http://proxy.example/?a=1", "http://proxy.example:0",
+        ] {
+            let why = ask(bad).expect_err(bad);
+            assert!(!why.contains("proxy.example") && !why.contains("secret"), "{why}");
+        }
+        assert!(super::validate_download_proxy(&json!(7)).is_err());
+    }
 }

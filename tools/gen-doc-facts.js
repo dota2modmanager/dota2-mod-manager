@@ -25,41 +25,13 @@ const RU = ['ни одной', 'одна', 'две', 'три', 'четыре', '
 const code = (name) => `\`${name}\``;
 const list = (items, and) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} ${and} ${items[items.length - 1]}`);
 
-/**
- * The packages the window's own code imports. They are devDependencies, because Vite bundles
- * them into out/renderer and the installer has no use for the packages themselves, but their
- * code runs in the app all the same, and a sentence calling them build tools would be false.
- */
-function bundledPackages(dir = path.join(ROOT, 'renderer')) {
-  const found = new Set();
-  const walk = (d) => {
-    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
-      const p = path.join(d, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (/\.(m?js|jsx|tsx?)$/.test(e.name)) {
-        for (const m of fs.readFileSync(p, 'utf8').matchAll(/(?:from|import)\s*['"]([^'"./][^'"]*)['"]/g)) {
-          const parts = m[1].split('/');
-          found.add(m[1].startsWith('@') ? parts.slice(0, 2).join('/') : parts[0]);
-        }
-      }
-    }
-  };
-  walk(dir);
-  return [...found];
-}
-
 /** Every generated sentence, by block name. */
-function render(pkg, bundled = bundledPackages()) {
-  const dev = Object.keys(pkg.devDependencies || {}).sort();
-  const ship = Object.keys(pkg.dependencies || {}).sort().map(code);
-  const window = dev.filter((n) => bundled.includes(n)).map(code);
-  const build = dev.filter((n) => !bundled.includes(n)).map(code);
-  const total = ship.length + window.length + build.length;
-  const inWindowEn = window.length ? ` ${list(window, 'and')} are built into its window,` : '';
-  const inWindowRu = window.length ? ` ${list(window, 'и')} собраны в его окно,` : '';
+function render(pkg) {
+  const names = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).sort().map(code);
+  const total = names.length;
   return {
-    'deps-en': `\`package.json\` lists ${EN[total] || total}: ${list(ship, 'and')} ship inside the app,${inWindowEn} ${list(build, 'and')} only build or check it.`,
-    'deps-ru': `В \`package.json\` их ${RU[total] || total}: ${list(ship, 'и')} едут внутри приложения,${inWindowRu} ${list(build, 'и')} только собирают или проверяют его.`,
+    'deps-en': `\`package.json\` lists ${EN[total] || total}: ${list(names, 'and')}. They run and check the scripts around the app, and nothing of them is inside it.`,
+    'deps-ru': `В \`package.json\` их ${RU[total] || total}: ${list(names, 'и')}. На них работают и ими проверяются скрипты вокруг приложения, внутри него ничего из этого нет.`,
   };
 }
 
@@ -77,7 +49,7 @@ function apply(text, facts) {
   ));
 }
 
-module.exports = { render, apply, bundledPackages, FILES };
+module.exports = { render, apply, FILES };
 
 if (require.main === module) {
   const check = process.argv.includes('--check');

@@ -11,11 +11,9 @@ is genuinely missing, and which claims keep coming back with the command that se
 disagrees with what is written above it, the check is right and the text is stale, and an issue
 saying so is welcome.
 
-The countable claims are held to the code by `test/decisions.test.js`, and the wider ones by
-`test/docs-current.test.js`: between them they fail when this file and the repository disagree
-about how long the main process's entry file is, how many test files there are, what the app depends on, where the
-fingerprint index is fetched from, whether there is a linter, which npm scripts exist, or whether
-a link in any document points at a file that is gone. The date below is left out of that on
+`test/docs-current.test.js` fails when this file and the repository disagree about how many test
+files there are, whether there is a linter, which npm scripts exist, or whether a link in any
+document points at a file that is gone. The date below is left out of that on
 purpose: it records when the whole file was last read against the repository, and a test that kept
 it current would be forging a read-through nobody did.
 
@@ -46,6 +44,8 @@ where it runs before the suite.
 
 ### The app ships four dependencies
 
+*Superseded on 2026-12-23: the program is Rust, its dependencies are the crates in `gpui/Cargo.lock`, and `package.json` holds only what checks the scripts. See "The window is drawn by GPUI, and Electron is gone". The entry stays as the record; a check that names a removed file or script runs on the tag `v5.1.0`.*
+
 `adm-zip`, `electron-updater`, `undici` and `meshoptimizer` ship inside it. `undici` supplies the supported
 HTTP/HTTPS `ProxyAgent` used when a user configures a download proxy; implementing CONNECT and
 streaming transport here would duplicate a networking client in the app. `electron`, `electron-builder`, `eslint`,
@@ -56,7 +56,7 @@ of machines. That is a bias rather than a ban: a pull request adding one has to 
 replaces and why writing it here is worse.
 
 `meshoptimizer` was added on 2026-10-31 to make a persona's items as big as its body
-(`src/model-scale.ts`). Most of the game's item models keep their vertices in meshopt's vertex
+(`git show v5.1.0:src/model-scale.ts`). Most of the game's item models keep their vertices in meshopt's vertex
 codec, 107 of the 168 buffers the five scaled personas' items have, and a position cannot be
 changed without decoding the buffer and encoding it again. The codec is Valve's own choice and has
 one reference implementation, this package, by its author: a decoder written here would be a
@@ -75,14 +75,14 @@ draws it with WebGL; the models never leave the computer, and the library makes 
 A glTF loader, skinning, an orbit camera and physically based lighting are each a project of their
 own, and the window loads the 640 KB with `import()` only when someone opens the preview.
 
-`dota-loadout` is bundled by Vite from a local npm package in `vendor/dota-loadout`.
+`dota-loadout` is bundled by Vite from a local npm package in `git show v5.1.0:vendor/dota-loadout`.
 The bundled version is based on 0.1.0. It replaces the independent approximate particle renderer: three.js supplies
 WebGL, loaders and geometry, but not Dota's particle operators, snapshots, material
 semantics or attachment rules. The desktop adapter is TypeScript; the library runtime
 is retained in JavaScript, with MIT notices and the import provenance alongside it.
 Both the dressed hero and recolor preview use it. The renderer receives only local
 resource packets over IPC; it never loads models from the upstream hosting service.
-Run `npm run test:preview` to verify the integration.
+Run the `test:preview` script of that time to verify the integration.
 
 `eslint` was added on 2026-09-10 and is the one case where writing it here would have been the
 wrong answer. Two releases shipped in which no mod could be installed, because splitting a file
@@ -98,22 +98,22 @@ answering two features with "Cannot find module" for as long as they existed, an
 whose JSDoc described a different signature than the code below it. Inferring types across thirty
 thousand lines is not something to write by hand either. Since then the main process and the window
 have become TypeScript themselves (below), and the count of what is left, per file in
-`.github/typecheck-baseline.json`, is zero; `tools/typecheck.mjs` refuses a run where it grows.
+`git show v5.1.0:.github/typecheck-baseline.json`, is zero; `git show v5.1.0:tools/typecheck.mjs` refuses a run where it grows.
 
 `fast-check` was added on 2026-09-20, and it replaces something written here rather than adding a
 habit. The parsers were already fuzzed with generators of our own (`mm-ci fuzz`,
-`test/safe-zip-fuzz.test.js`), and those have one flaw that cannot be written around cheaply: when
+`git show v5.1.0:test/safe-zip-fuzz.test.js`), and those have one flaw that cannot be written around cheaply: when
 they find something they hand over the four kilobytes of rubbish that broke it instead of the two
 bytes that mattered. fast-check shrinks a failure to the smallest input that still fails, which is
 the difference between "an archive broke it" and "a name of one dot breaks it". Its properties are
-in `test/properties.test.js`, and the first of them already earns its keep: our hand-written crc32
+in `git show v5.1.0:test/properties.test.js`, and the first of them already earns its keep: our hand-written crc32
 is checked against `zlib.crc32` on random bytes rather than on the cases somebody chose.
 
 `axe-core` was added on 2026-10-11, for the accessibility scenario in the simulator
-(`tools/sim/scenarios/a11y.js`). It holds the window to WCAG 2.0, 2.1 and 2.2 at level AA, which
+(`git show v5.1.0:tools/sim/scenarios/a11y.js`). It holds the window to WCAG 2.0, 2.1 and 2.2 at level AA, which
 is a few hundred rules with years of edge cases behind each, the kind of thing that is wrong in its
 own ways when written by hand. It runs inside the simulated window and nowhere else; the installer
-does not carry `tools/`, and nothing in `src/` or `renderer/` imports it. What it cannot decide by
+does not carry `tools/`, and nothing in `git show v5.1.0:src/` or `git show v5.1.0:renderer/` imports it. What it cannot decide by
 itself, and what a keyboard and a screen reader need beyond its rules, is in
 [docs/accessibility.md](docs/accessibility.md).
 
@@ -127,19 +127,21 @@ devDependencies in all. `vite` and
 that page once a screen imports them, which makes them part of the app in every sense but the
 installer's: Vite copies their code into `out/renderer`, and the packages themselves stay behind.
 `@types/react` and `@types/react-dom` only check it. The facts block in the README names which of
-them the window imports (`tools/gen-doc-facts.js` reads `renderer/` for that).
+them the window imports (`tools/gen-doc-facts.js` reads `git show v5.1.0:renderer/` for that).
 
 *Check:* `node -e "const p=require('./package.json');console.log(p.dependencies,p.devDependencies)"`
-and `npm run typecheck`
+and the `typecheck` script of that time
 
 ### Valve's `vpk.exe` is deliberately absent
 
 It is proprietary, and a project that bundles it is not open source in the sense a code-signing
 programme means. Reading and writing VPK archives is this repository's own code.
 
-*Check:* `src/vpk.ts`, and `test/vpk.test.ts`, which runs the writer against the reader.
+*Check:* `gpui/crates/mm-core/src/formats/vpk.rs`, and `gpui/crates/mm-core/tests/vpk.rs`, which runs the writer against the reader.
 
 ### The window is built by Vite, in TypeScript and React
+
+*Superseded on 2026-12-23: the window is GPUI, and there is no page to build. See "The window is drawn by GPUI, and Electron is gone". The entry stays as the record; a check that names a removed file or script runs on the tag `v5.1.0`.*
 
 Until 2026-09-27 the renderer was plain JavaScript with no build step, so that a reviewer reading
 renderer/app.js read the program itself. That cost more every month. The catalog screen reached
@@ -152,7 +154,7 @@ Motion for animation: one component per file, and no new file past 300 lines. Th
 at a time, and the last of them on 2026-10-02.
 Types catch a wrong property before a run does, and the model that writes most of this code makes
 fewer mistakes in TypeScript and React than in anything else, because that is what it has read the
-most of. `npm run dev` serves the page with hot reload.
+most of. the `dev` script of that time serves the page with hot reload.
 
 Tauri was weighed and not taken. On Windows its window is the same Chromium, but its back end is
 Rust: the VPK writer, the patcher and everything else that writes to a game folder would be
@@ -165,20 +167,22 @@ cards), scrolling 14,400 px, a search and memory came out the same within noise,
 150 fps, 190 ms and 690 MB for both. Each screen that moves is measured the same way before it
 reaches `main`.
 
-The uninstall window still loads `renderer/uninstall.html` as written. The documentation site
+The uninstall window still loads `git show v5.1.0:renderer/uninstall.html` as written. The documentation site
 under `site/` is a separate package, built by Astro.
 
-*Check:* `npm run build:ui`, `vite.config.mjs`, and `src/app-page.ts`, which names the only page the
+*Check:* the `build:ui` script of that time, `vite.config.mjs`, and `git show v5.1.0:src/app-page.ts`, which names the only page the
 window loads.
 
 ### Back on Electron after a release line on Tauri
+
+*Superseded on 2026-12-23: the window left Electron again. See "The window is drawn by GPUI, and Electron is gone". The entry stays as the record; a check that names a removed file or script runs on the tag `v5.1.0`.*
 
 From 4.0 to 4.15 the app was rebuilt on Tauri, with its core in Rust. The installer was ten times
 smaller and Dota's files were read faster, but its window was the system's own browser engine,
 WebView2 on Windows and WebKitGTK on Linux, and on machines where that engine was missing, old or
 broken the app ran badly or not at all. 5.0.0 returns to Electron: the window carries its own
 Chromium, so there is nothing to install besides the app, and the 130 MB download is the price.
-Everything 4.x added was ported to TypeScript first (`docs/NODE-PORT.md`), and the Rust copies
+Everything 4.x added was ported to TypeScript first (`git show v5.1.0:docs/NODE-PORT.md`), and the Rust copies
 update to this build through their own updater (`tools/tauri-release.mjs`, `RELEASING.md`).
 
 *Check:* `package.json` `devDependencies.electron`; `git log --oneline -- src-tauri` on any commit
@@ -210,8 +214,8 @@ the bypass list, and `main` holds code and documents only. The copies on `main` 
 were that day, so a copy that never updates keeps reading them and still runs: it only stops
 recognising mods added to the catalog after that.
 
-*Check:* `src/fingerprints.ts`, the `FP_URL` constant, `ref: catalog-data` in
-`.github/workflows/fingerprints.yml`, and `test/decisions.test.js`, which fails if that job
+*Check:* `gpui/crates/mm-core/src/catalog/fingerprints.rs`, the `FP_URL` constant, `ref: catalog-data` in
+`.github/workflows/fingerprints.yml`, and `test/workflows.test.js`, which fails if that job
 pushes from anywhere but the catalog-data checkout.
 
 ### The catalog job commits every thirty minutes, and its commits stay readable
@@ -249,7 +253,7 @@ over the network, and the issue quotes counts, folder names and the few search-p
 changed.
 
 *Check:* `tools/dota-diff.mjs`, `tools/dota-watch.mjs` and `.github/workflows/dota-watch.yml`
-are the only code that reads GameTracking, and nothing under `src/` names it.
+are the only code that reads GameTracking, and nothing under `gpui/` asks it anything.
 
 ### The source is mirrored, and the workflow does not name where
 
@@ -329,6 +333,8 @@ that 404 as an unguarded branch.
 
 ### The coverage numbers are a floor, not a target
 
+*Superseded on 2026-12-23: the coverage gate went with the code it measured, and no floor is held today. See "The window is drawn by GPUI, and Electron is gone". The entry stays as the record; a check that names a removed file or script runs on the tag `v5.1.0`.*
+
 They sit just under what the suite reaches, so the gate does not fail on the state it was written
 in and does fail the moment somebody adds code nothing exercises. Node only reports files a test
 loaded, so a module with no test at all is invisible here rather than counted as zero. The gate
@@ -339,7 +345,7 @@ holds the line; it does not claim the line is where it should be.
 
 ### The catalog is verified, and the key was pinned later than it arrived
 
-`src/catalog-signature.ts` checks an ed25519 signature over every catalog file the app reads, so
+`gpui/crates/mm-core/src/catalog/catalog_signature.rs` checks an ed25519 signature over every catalog file the app reads, so
 a proxy handing over a rewritten `mods.json` fails here rather than at the point where somebody's
 machine acts on it. The catalog's author holds the private half.
 
@@ -355,7 +361,7 @@ The whole chain this belongs to - what carries a proof, what each failed check c
 none of it covers - is written out in [ARCHITECTURE.md](ARCHITECTURE.md) under "Who is allowed
 to have written this".
 
-*Check:* `src/catalog-signature.ts`, `test/catalog-signature.test.ts`, and, in the catalog's own
+*Check:* `gpui/crates/mm-core/src/catalog/catalog_signature.rs` and its tests, and, in the catalog's own
 repository, [update-catalog.yml](https://github.com/h6rd/Dota2PornFxWeb/blob/main/.github/workflows/update-catalog.yml),
 where one `git add` stages the data and the signatures.
 
@@ -363,18 +369,20 @@ where one `git add` stages the data and the signatures.
 
 `config/app.json` can turn a feature off after a release and put a notice in front of everyone
 who opens the app, and it travels the same public proxies as everything else. It is signed with a
-key of this project's own, pinned in `src/remote-config.ts`.
+key of this project's own, pinned in `gpui/crates/mm-core/src/catalog/remote_config.rs`.
 
 A copy that does not verify is treated as no file at all, which is what that module already does
 with every other failure. Refusing to start would be the wrong trade: the worst an attacker gets
 from breaking the signature is that the notices stop arriving, and dropping the request achieved
 that already. What they no longer get is to put words on the screen in this project's name.
 
-*Check:* `test/remote-config-signature.test.ts`, which fails the build when the committed file
+*Check:* `gpui/crates/mm-core/tests/published_config.rs`, which fails the build when the committed file
 and its signature disagree - the failure an unsigned edit would otherwise cause in silence, on
 the day somebody reached for a switch and it did not work.
 
 ### The hero bases are signed, by a key of their own
+
+*Out of date since the app makes the bases from the game's own files (`gpui/crates/mm-core/src/arcana/game_base.rs`): it downloads none, and drops the ones an earlier version kept.*
 
 Since 2.13.0 the item builder puts on arcanas, personas and some immortals that J0nathan550
 compiled again by hand, downloaded the first time somebody picks one. Until 2026-10-30 the app
@@ -383,7 +391,7 @@ was pushed to `main` reached everybody who picked that arcana, with no signature
 
 Now the repository is the organisation's (`dota2modmanager/hero-base-fixes`, renamed because it
 fixes more than arcanas), and the app takes the list of bases only from `manifest.json` with a
-good signature in `manifest.json.sig`, against a key pinned in `src/arcana-base-store.ts`. Every
+good signature in `manifest.json.sig`, against a key pinned in `git show v5.1.0:src/arcana-base-store.ts`. Every
 file is still checked against its hash in that list, so the list and the files can both travel
 the mirrors. A push without the key changes nothing anybody downloads: the list from last time
 stays, and the bases already here keep being built with. The tree is no longer read at all: a
@@ -393,7 +401,7 @@ The key is not the catalog's. The catalog's author holds that one, and these fil
 to vouch for; J0nathan550 compiles them and holds this one. Pinning a commit in the app was the
 other way, and was turned down because every fix would then wait for a release.
 
-*Check:* `BASES_PUBLIC_KEY` in `src/arcana-base-store.ts`, `test/arcana-base-store.test.ts`, and
+*Check:* `BASES_PUBLIC_KEY` in `git show v5.1.0:src/arcana-base-store.ts`, `git show v5.1.0:test/arcana-base-store.test.ts`, and
 `mm-ci arcana-bases-manifest`, which writes and signs the manifest in one step and refuses a
 key that is not the pinned one's pair.
 
@@ -405,7 +413,7 @@ opt out of. That held while the people asking for help could also say what broke
 say how many people still ran a version with a known bug. The maintainers asked in
 #dev-mod-manager on 2026-11-24, and the thread that followed raised no objection.
 
-So the app now sends one small JSON a day (`src/telemetry.ts`): a random install
+So the app now sends one small JSON a day (`gpui/crates/mm-core/src/app/telemetry.rs`): a random install
 number, version, system, language, mod counts, the public keys of catalog mods that are on, item
 builder picks per hero, and calls per function by name. It names nobody: no Discord ID, no paths,
 no names of the user's own mods, no log. The server keeps a keyed hash of the address only for its
@@ -425,13 +433,13 @@ Opt-in was turned down: a statistic only the most engaged users switch on descri
 the people whose problems it is meant to find.
 
 The full problem report stays manual: *Report a problem* sends only when the user presses *Send*
-(`src/ipc-report.ts`). A crash of the app sends a short report on its own at
+(`gpui/crates/mm-core/src/owner/owner_report.rs`). A crash of the app sends a short report on its own at
 the next start (the error, the statistics' JSON, the end of the log without the home folder), on by
 default and off in Settings → Privacy. It carries no game path, settings or screenshots: those are
 what the user decides to send, the crash is what we need to fix.
 
-*Check:* `PRIVACY.md`, the field list in `src/telemetry.ts` and its test
-`the ping has exactly these fields`, and `readPing` in `tools/ops/report-worker/worker.mjs`, which
+*Check:* `PRIVACY.md`, the field list in `gpui/crates/mm-core/src/app/telemetry.rs` and its test
+`the_ping_has_exactly_these_fields`, and `readPing` in `tools/ops/report-worker/worker.mjs`, which
 drops any field it does not know.
 
 ### The catalog's preview images live in the R2 bucket, not in git
@@ -454,8 +462,10 @@ fetches what the page data names.
 
 ### TypeScript stays on 5.x, for its compiler API
 
+*Superseded on 2026-12-23: the main process and its type check are gone; `typescript` is left for the tests under `test/`. See "The window is drawn by GPUI, and Electron is gone". The entry stays as the record; a check that names a removed file or script runs on the tag `v5.1.0`.*
+
 The type check here is not a compiler step for the main process: nothing is emitted, and Node
-strips the types when it loads a file (below). `.github/typecheck-baseline.json` holds the count of
+strips the types when it loads a file (below). `git show v5.1.0:.github/typecheck-baseline.json` holds the count of
 errors, which is zero, so it can only stay there.
 
 On 2026-09-22 TypeScript 7, the Go rewrite, took the tree from 66 known errors to 303, nearly all
@@ -463,7 +473,7 @@ of them `Property does not exist on type 'object'` in JSDoc, and taking it meant
 shapes first. That reason is gone. Measured again on 2026-10-14, now that the code is TypeScript:
 7.0.2 checks all four projects with no errors, the main process's 304 files in a tenth of a second.
 
-What still holds it back is that 7 has no stable compiler API. `test/api-types.test.ts` and
+What still holds it back is that 7 has no stable compiler API. `git show v5.1.0:test/api-types.test.ts` and
 `test/suite-integrity.test.ts` parse source through `ts.createSourceFile`, and the `typescript` 7
 package offers only an API it marks unstable. Moving those two tests to it, or keeping 5.x beside
 7 for them alone, is a piece of work rather than a dependency bump, so the bot is told to stop
@@ -474,8 +484,10 @@ offering the major version until somebody does it.
 
 ### The main process is TypeScript, with no build step
 
+*Superseded on 2026-12-23: there is no main process. See "The window is drawn by GPUI, and Electron is gone". The entry stays as the record; a check that names a removed file or script runs on the tag `v5.1.0`.*
+
 Every file of the main process is TypeScript since 2026-10-01, the entry included: package.json
-starts `src/main.ts`. Nothing compiles it. Electron 45 runs on Node 24, which strips the types
+starts `git show v5.1.0:src/main.ts`. Nothing compiles it. Electron 45 runs on Node 24, which strips the types
 itself when it loads a `.ts` file, and it does so from inside `app.asar` as well: checked with a
 packed test app before the first module moved, and again with the installer built from the last
 one, which installed, switched and removed a mod through the window. So the installer, the updater
@@ -484,12 +496,12 @@ that can drift from the source.
 
 That rules some TypeScript out. Only syntax that can simply be erased is allowed (no enums, no
 namespaces, `erasableSyntaxOnly`), and imports name the `.ts` file, because that is the path Node
-loads. The modules are ES modules, and `src/package.json` says so, so Node reads each one once
+loads. The modules are ES modules, and `git show v5.1.0:src/package.json` says so, so Node reads each one once
 instead of trying CommonJS first. A CommonJS `.ts` file has no way to type a `require` without
 syntax that would need compiling.
 
 The compiler is also the lint for these files. `eslint.config.js` reads the JavaScript; for the
-TypeScript, `src/tsconfig.json` turns on what strict leaves out: a name nobody reads, code nothing
+TypeScript, `git show v5.1.0:src/tsconfig.json` turns on what strict leaves out: a name nobody reads, code nothing
 reaches, a switch case falling into the next. Adding `typescript-eslint` instead would be a second
 parser for rules the compiler already holds.
 
@@ -500,13 +512,13 @@ are `.test.ts` importing it, because Node's coverage leaves out a `.ts` file tha
 loaded through `require`, and a module tested that way would drop out of the coverage baseline
 without anything else changing.
 
-*Check:* `src/tsconfig.json` and `test/tsconfig.json`, both strict and with nothing in the
-baseline, run by `npm run typecheck`; `ls src/*.js` finds nothing.
+*Check:* `git show v5.1.0:src/tsconfig.json` and `git show v5.1.0:test/tsconfig.json`, both strict and with nothing in the
+baseline, run by the `typecheck` script of that time; `ls src/*.js` finds nothing.
 
 ### Simplified Chinese is kept by the people who wrote it, and falls back to English
 
 The project writes Russian and English itself, and a string without its English twin fails the
-build (`tools/check-i18n.js`). Simplified Chinese arrived on 2026-10-14 from a contributor,
+build (a test in `gpui/app/src/i18n.rs`). Simplified Chinese arrived on 2026-10-14 from a contributor,
 [#240](https://github.com/dota2modmanager/dota2-mod-manager/pull/240), who keeps it up on a best-effort
 basis, about once a week. Nothing here waits for them: a string with no Chinese yet shows in
 English, in the window, in native dialogs and in the removal window, and never as an empty label
@@ -514,8 +526,7 @@ or a key. Cosmetic names are read from the player's own game in Chinese where Va
 catalog titles and guide text from the contributor's dictionaries, which only display and never
 change what is installed or where a link goes.
 
-*Check:* `translation` in `renderer/i18n.js` and `t` in `src/i18n.ts` for the fallback, and
-`test/chinese.test.js`, `test/chinese-localization.test.ts` and `test/chinese-heroes.test.ts`.
+*Check:* `gpui/app/src/i18n.rs` for the fallback.
 
 ### Hero items go in as files, and the item table keeps only what files cannot do
 
@@ -528,15 +539,15 @@ The table needs `gameinfo_branchspecific.gi` patched and signed in `dota.signatu
 | `particle_create` | `particle_cfg_list` in the wearable's key values, the mechanism 68 of the game's own models use |
 | `model_skin` | the material set made the model's default |
 | `activity` | the hero body with the modifier taken off, one body per hero for all picks |
-| the rest (`TABLE_ONLY` in `src/item-files.ts`) | nothing yet |
+| the rest (`TABLE_ONLY` in `gpui/crates/mm-core/src/schema/item_files.rs`) | nothing yet |
 
-An added effect also has to reach the item's surface. Calvin's constructor at dota-studio showed how: hitboxes from the item's vertices and a copy of the effect that starts on them. We use the idea, not his code. `src/model-hitboxes.ts` and `src/particle-surface.ts` were written from the game's files, and his way of merging items into the hero's body stays out: he reports bone conflicts on some items, a wearable under a stock path has none, and a merged body would lose the item's own motions and hide rules.
+An added effect also has to reach the item's surface. Calvin's constructor at dota-studio showed how: hitboxes from the item's vertices and a copy of the effect that starts on them. We use the idea, not his code. `gpui/crates/mm-core/src/models/model_hitboxes.rs` and `particle_surface.rs` were written from the game's files, and his way of merging items into the hero's body stays out: he reports bone conflicts on some items, a wearable under a stock path has none, and a merged body would lose the item's own motions and hide rules.
 
 What stays on the table: a slot with no stock model, a second model (`additional_wearable`), hidden hero parts (`bodygroup_visibility`), item scale, kill effects, the game's non-hero looks, personas, and mods that carry item blocks. A pick with such a part still goes in, and the window counts it as waiting for the table.
 
 Someone who already allowed the table stays on it. New picks with the table off go as files. Moving everyone is a later step, after enough items have been compared in the game.
 
-*Check:* `test/item-files.test.ts` for what a pick's block asks of its files, and `npm run dota:bench -- --vpk <the pak> --hero axe` for the real game.
+*Check:* the tests in `gpui/crates/mm-core/src/schema/item_files.rs` for what a pick's block asks of its files, and `npm run dota:bench -- --vpk <the pak> --hero axe` for the real game.
 
 ### The anti-cheat notice is rewritten, and there is no switch for it
 
@@ -551,7 +562,24 @@ to do next, and turning it off would put back the wording that caused the issues
 never listed as a mod either, so nobody removes it by accident; the site says it is there, and
 the uninstaller takes it out.
 
-*Check:* `node --test test/notice-text.test.ts`, and `src/notice-texts.ts` for every word of it.
+*Check:* `gpui/crates/mm-core/src/app/notice_text.rs` for every word of it, and its tests.
+
+### The window is drawn by GPUI, and Electron is gone
+
+Decided on 2026-12-23. The program is Rust: the window in `gpui/app` is drawn with GPUI, which has
+no browser engine and draws on the GPU itself, and everything behind it is `gpui/crates/mm-core`,
+rewritten from the TypeScript and keeping its file formats, so an update keeps the library. The
+Electron app left the tree: the `src` and `renderer` folders, the preloads, the Vite build and the tools and
+tests that drove its window. The tag `v3.8.0` and the history hold it.
+
+This does not go back to what 4.x was. That release line failed where the system's browser engine
+was missing, old or broken, and there is none here. What it costs: GPUI needs a working GPU driver
+(Vulkan on Linux), and the checks that only the Electron window had are gone with it, among them
+the simulator, the accessibility scenario and the coverage floor. Copies of 3.x and 5.x update
+through the feeds they already read, which the Rust releases keep publishing.
+
+*Check:* `git ls-files src renderer preload.js` prints nothing; `gpui/README.md`; the `try-update`
+job of `.github/workflows/release.yml`, which puts a release over the last one.
 
 ---
 
@@ -561,6 +589,8 @@ Real ones. Listed here so a review does not have to find them and so the answer 
 whoever asks.
 
 ### One advisory in the build tools has no fix, and is accepted until a date
+
+*Since 2026-12-23 `electron-builder` is gone and `sprintf-js` with it; `osv-scanner.toml` accepts nothing today.*
 
 `sprintf-js` (GHSA-hp3w-g68c-fv3c, moderate) has no fixed version: 1.1.3 is the newest and is
 affected. It reaches this repository only through the build: `electron-builder` asks for
@@ -578,6 +608,8 @@ it the radar asks again.
 with its test in `test/radar.test.js`.
 
 ### A second advisory in the build tools, fixed only in a major they do not take
+
+*Since 2026-12-23 `electron-builder` is gone; `eslint` brings `minimatch` 11, which has the fix, so the acceptance is gone.*
 
 `minimatch` (GHSA-g3hv-75wg-m249, moderate) is fixed in 11.0.1 and in no older line. Every tool
 here that uses it asks for one: `electron-builder` 26 and 27-alpha bring 3.x, 5.x, 9.x and 10.x
@@ -622,17 +654,19 @@ GOVERNANCE.md.
 
 ### The coverage floor is measured on one platform only
 
+*Superseded on 2026-12-23: the coverage gate went with the code it measured, and no floor is held today. See "The window is drawn by GPUI, and Electron is gone". The entry stays as the record; a check that names a removed file or script runs on the tag `v5.1.0`.*
+
 The suite runs on both since 2026-09-09, which is what issue
 [#5](https://github.com/dota2modmanager/dota2-mod-manager/issues/5) asked for: `ubuntu-latest` carries
 the coverage gate, `windows-latest` runs the same tests for correctness, and that job earned
 itself on its first run by finding a libuv abort Linux cannot see.
 
-What is still one-sided is the floor. `src/steam.ts` takes a different half of itself on each
+What is still one-sided is the floor. `git show v5.1.0:src/steam.ts` takes a different half of itself on each
 operating system, so the two platforms report different figures, and a number calibrated against
 one of them fails on the other.
 
-Since 2026-09-16 the gate is two things. `tools/coverage.mjs` reads the suite's own lcov and holds
-the aggregate floor in `.github/coverage-baseline.json` on every platform, because a floor that
+Since 2026-09-16 the gate is two things. `git show v5.1.0:tools/coverage.mjs` reads the suite's own lcov and holds
+the aggregate floor in `git show v5.1.0:.github/coverage-baseline.json` on every platform, because a floor that
 sits under both is honest everywhere. The per-file lines are held per platform, in a map keyed by
 the operating system they were measured on: a line measured on one machine is not evidence about
 another, but it is evidence about that machine, and holding only one of them left the per-file
@@ -642,10 +676,10 @@ to the aggregate and nothing else, and says so. The Linux numbers are taken by r
 that is manual because a baseline that rewrites itself on every push is not a ratchet.
 
 Per file, because the aggregate hid the thing worth catching: it read 76.10% on the day this
-changed, while `src/presets-service.ts` sat at 13.8% of its lines and `src/installer.ts` at 48.5%,
+changed, while `git show v5.1.0:src/presets-service.ts` sat at 13.8% of its lines and `git show v5.1.0:src/installer.ts` at 48.5%,
 and a new module with no tests at all moves the aggregate by a fraction of a point.
 
-*Check:* `.github/coverage-baseline.json`, `tools/coverage.mjs`, and the `test:coverage` script in
+*Check:* `git show v5.1.0:.github/coverage-baseline.json`, `git show v5.1.0:tools/coverage.mjs`, and the `test:coverage` script in
 `package.json`.
 
 ### A mod the published hash list is wrong about is installed anyway
@@ -664,35 +698,38 @@ a proxy are the ones the catalog's author signed for, and that is the part worth
 Mods the list has not caught up with at all are a smaller version of the same thing: they fall
 back to the hash remembered from the first download.
 
-*Check:* `src/net.ts`, `downloadFile`, and `test/net.test.ts` for the four cases it separates - a
-stale mirror, a stale list, a proxy inventing bytes, and a hash pinned in this repository, which
-is never waived.
+*Check:* `gpui/crates/mm-core/src/catalog/net_fetch.rs`, `download_file`: the cases it separates are a stale mirror, a
+stale list and a proxy inventing bytes.
 
 ### The five biggest files are split, and a budget keeps them that way
 
+*Superseded on 2026-12-23: the files and the size budget are gone. See "The window is drawn by GPUI, and Electron is gone". The entry stays as the record; a check that names a removed file or script runs on the tag `v5.1.0`.*
+
 `main.js` was the first file on this list. It went from 3,102 lines to about 1,300 when the IPC
-handlers moved into `src/ipc-*.ts`, and to about 1,150 on 2026-09-16, when the cursor rules went to
-`src/cursors.ts` and everything a freshly landed VPK goes through before it counts as a mod went to
-`src/adopt.ts`. On 2026-09-30 the log, the "What's new" text, the Discord status, d2mm:// links,
+handlers moved into `git show v5.1.0:src/ipc-*.ts`, and to about 1,150 on 2026-09-16, when the cursor rules went to
+`git show v5.1.0:src/cursors.ts` and everything a freshly landed VPK goes through before it counts as a mod went to
+`git show v5.1.0:src/adopt.ts`. On 2026-09-30 the log, the "What's new" text, the Discord status, d2mm:// links,
 the window, the screenshot harness and the upkeep of the game folder went to modules of their own,
-each with tests, which took it to about 450. What was left moved to `src/main.ts` the same day,
+each with tests, which took it to about 450. What was left moved to `git show v5.1.0:src/main.ts` the same day,
 TypeScript like the rest of the main process: the order the app starts in, which services exist,
 what each one is handed, and auto-update. That is one subject, and main.js no longer exists.
 
 On 2026-09-16 it was one of five files carrying 6,754 lines between them while the median module
-in `src/` was 171: src/installer.js, renderer/views/catalog.js, renderer/views/library.js, this one
+in `git show v5.1.0:src/` was 171: src/installer.js, renderer/views/catalog.js, renderer/views/library.js, this one
 and src/vpk.js. All five have since been split along their subjects: the installer into
-`src/installer.ts` and `src/installer-*.ts`, the VPK code into `src/vpk-*.ts`, the two screens into
-`renderer/views/catalog/` and `renderer/views/library/` on 2026-09-28, and this file as told above.
+`git show v5.1.0:src/installer.ts` and `git show v5.1.0:src/installer-*.ts`, the VPK code into `git show v5.1.0:src/vpk-*.ts`, the two screens into
+`git show v5.1.0:renderer/views/catalog/` and `git show v5.1.0:renderer/views/library/` on 2026-09-28, and this file as told above.
 None of them arrived that size; each grew a hundred lines at a time with nobody deciding to. Each
-has its length written in `.github/size-budget.json`, and `tools/size-budget.mjs` fails a run
+has its length written in `git show v5.1.0:.github/size-budget.json`, and `git show v5.1.0:tools/size-budget.mjs` fails a run
 where one grows, or where a file nobody listed crosses 300 lines. The budget does not split
 anything: it stops the drift, and every split shows up in it as a number going down.
 
-*Check:* `npm run size`, `.github/size-budget.json`, and `ARCHITECTURE.md` for what is supposed to
+*Check:* the `size` script of that time, `git show v5.1.0:.github/size-budget.json`, and `ARCHITECTURE.md` for what is supposed to
 live where.
 
 ### CI clicks through one mod, and only one
+
+*Since 2026-12-23 the simulator it mentions is gone with the Electron window; what `gpui.yml` does is unchanged.*
 
 `.github/workflows/gpui.yml` builds and packs the program on every change, starts the AppImage against the
 sandbox under xvfb, photographs the first window and fails on a panic in its log. It also runs
@@ -704,7 +741,7 @@ error that left installing dead in 2.6.5 and 2.6.6
 a pull request merges and before a release builds.
 
 Since 2026-10-11 the same tool also answers the removal window the uninstaller opens, three ways,
-and checks the game folder is byte for byte what it was. The simulator (`tools/sim/`) drives more
+and checks the game folder is byte for byte what it was. The simulator (`git show v5.1.0:tools/sim/`) drives more
 through the window every night, on Windows and on Linux: presets, imports, the item
 builder, mod switches checked against what the game would load, and the keyboard alone. And
 the `update` job of `.github/workflows/gpui.yml` takes the installer built from a pull request that
@@ -726,9 +763,11 @@ from). So what they try is the same code compiled another way, and a fault only 
 the release's own `try-windows`, `try-linux` and `try-update`, before anybody gets it.
 
 *Check:* `.github/workflows/gpui.yml` and the `e2e-linux` and `e2e-windows` artifacts it uploads;
-`test/program-inputs.test.js`; `.github/workflows/sim.yml`.
+`test/program-inputs.test.js`; the `sim.yml` workflow.
 
 ### The simulator runs at night
+
+*Superseded on 2026-12-23: the simulator drove the Electron window and was removed with it. See "The window is drawn by GPUI, and Electron is gone". The entry stays as the record; a check that names a removed file or script runs on the tag `v5.1.0`.*
 
 Until 2026-11-05 the simulator ran on every pull request, in the merge queue and on every commit to
 `main`. It never blocked a merge, yet of the 60 commits on `main` from 2026-11-03 it marked 17 red,
@@ -743,7 +782,7 @@ pull request would double a fifteen-minute wait whenever a run fails. A failure 
 the pinned "Project status" issue the next morning, since the radar reads a scheduled workflow's
 last run. The required checks are unchanged.
 
-*Check:* `.github/workflows/sim.yml`, `--retry` in `tools/sim/run.mjs`.
+*Check:* the `sim.yml` workflow, `--retry` in `git show v5.1.0:tools/sim/run.mjs`.
 
 ### A preset is the whole state, looks included
 
@@ -768,10 +807,11 @@ says nothing about loses its list. Which look a shuffling category shows is not 
 preset would stop being the one you are in at the first roll
 ([#964](https://github.com/dota2modmanager/dota2-mod-manager/issues/964)).
 
-*Check:* `node --test test/presets-service.test.ts`, the tests under "the looks in a preset", and
-`node --test test/shuffle-preset.test.ts`.
+*Check:* `gpui/crates/mm-core/src/presets/presets_service.rs` and `gpui/crates/mm-core/src/presets/shuffle_preset_tests.rs`.
 
 ### Nothing holds the main process for long
+
+*Superseded on 2026-12-23: long work runs on its own threads, off the window's. See "The window is drawn by GPUI, and Electron is gone". The entry stays as the record; a check that names a removed file or script runs on the tag `v5.1.0`.*
 
 Electron runs the main process's JavaScript on the thread that draws the window. In 2.13.0 a new
 version of the app made every built item table stale, and the repair at start built it again in
@@ -780,16 +820,18 @@ second at a time. With many items picked the window stayed black
 ([#286](https://github.com/dota2modmanager/dota2-mod-manager/issues/286)).
 
 Long work in the main process is now a generator that pauses every few dozen milliseconds
-(`src/steps.ts`): run at once with `drain` where the caller needs the answer before it returns,
+(`git show v5.1.0:src/steps.ts`): run at once with `drain` where the caller needs the answer before it returns,
 or a step at a time with the rest of the app let in between. The item table, the game's index,
 the list of free looks and the check of a built table all work this way. Measured on the installed
 game with 60 picks and six arcana bases, the longest stretch is 0.27 s, one arcana's model with no
 base; the cold list of free looks at start holds it for 0.08 s.
 
 *Check:* `node --test test/schema-service.test.ts` (the tests under "building in the background"
-and "the window first, the table behind it"), and `src/steps.ts`.
+and "the window first, the table behind it"), and `git show v5.1.0:src/steps.ts`.
 
 ### No macOS build, and the Linux one is young
+
+*Out of date: releases carry a `.dmg` for both Macs. See `gpui/README.md`.*
 
 Windows has a year behind it. Linux has shipped an AppImage since 2.4.0 and is started against a
 game tree by CI, but it has a fraction of the running time. macOS is not built at all, and Dota's
@@ -824,14 +866,14 @@ Each of these has arrived in a review. Each is answered by one command.
 | Claim | What is true | Check |
 |---|---|---|
 | "The repository cannot be opened, so the open-source promise is unverifiable" | It is public and has been. A fetch failing at one moment is not a private repository | `gh repo view dota2modmanager/dota2-mod-manager --json visibility` |
-| "`main.js` is a 3,100 line monolith" | It is gone. The main process starts from `src/main.ts`, about 320 lines; since 2026-09-06 the IPC handlers went to `src/ipc-*.ts` and every other job to a module of its own, each with tests | `wc -l src/main.ts` |
+| "`main.js` is a 3,100 line monolith" | It is gone, with the rest of the Electron app. The program is `gpui/`, one module per subject | `ls gpui/crates/mm-core/src` |
 | "The catalog counts on the site disagree between pages" | They are counted when each page is built. Two pages built an hour apart show two numbers, and both were right when they were made | `site/src/lib/stats.ts` |
 | "The state files in the root are why the repository is 61 MB" | The generated JSON at the root is 1.3 MB of the pack. The preview images are 47.3 MB of 57.2 MB | the command under the open question above |
 | "It is a Windows-only app" | Every release since 2.4.0 also carries a Linux AppImage | `gh release view --json assets` |
 | "`main` is unprotected" | It is guarded by a ruleset, which the branch-protection endpoint does not report | `gh api repos/dota2modmanager/dota2-mod-manager/rulesets` |
-| "There are 25 test files" | More than 150 of them, run on Linux and on Windows on every push | `ls test/*.test.* \| wc -l` then `npm test` |
+| "There are 25 test files" | More than 40 of them, run on Linux and on Windows on every push for the scripts and the documents; the program's own tests are in the crates | `ls test/*.test.* \| wc -l` then `npm test`, and `cargo test --workspace` in `gpui/` |
 | "An open issue asks for tests that already exist" | Issue #4 was closed on 2026-09-08 when that was pointed out, and `#5` on 2026-09-09 when Windows CI landed. `#6`, `#7` and `#9` were closed when the work landed; what is open is open | `gh issue list --state open` |
-| "There is no static analysis, only tests" | `eslint` runs before the suite in CI and again in the commit guard, with rules about code that cannot run rather than about style | `npm run lint` |
+| "There is no static analysis, only tests" | `eslint` runs before the suite in CI and again in the commit guard, with rules about code that cannot run rather than about style | `npm run lint`, and the `rust-clippy` job |
 
 ---
 

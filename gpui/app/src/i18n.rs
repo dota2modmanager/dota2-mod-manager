@@ -1,8 +1,12 @@
-//! The window's words: renderer/i18n.js. Russian is the source, as there, and the other languages
-//! are keyed by the exact Russian text, `{0}`, `{1}` standing for values; a word with no
-//! translation stays Russian, which is what the web window shows too. The tables are the web
-//! renderer's own, written out by gpui/tools/i18n.mjs; what only this window says is in
-//! assets/i18n-own.json.
+//! The window's words. Russian is the source, written in the code as `L!("…")`, and the other
+//! languages are keyed by the exact Russian text, `{0}`, `{1}` standing for values; a word with no
+//! Chinese is shown in English, and with no English in Russian.
+//!
+//! The tables are edited by hand: `en` and `zh`, one line a text, and `enPlural`, `zhPlural` for
+//! `plural`, keyed by its last form. Both files hold the same kind of lines. assets/i18n.json came
+//! with the app's first window; a new text goes into assets/i18n-own.json, which wins where both
+//! have it. Changing a Russian text in the code means changing its key too: the test below reads
+//! the code and names every text a table lacks.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -90,7 +94,7 @@ pub fn trf(ru: &str, values: &[&dyn std::fmt::Display]) -> String {
     out
 }
 
-/// renderer/ui/format.ts `plural(n, one, few, many)`: Russian's three forms, English's two keyed
+/// `plural(n, one, few, many)`: Russian's three forms, English's two keyed
 /// by the Russian "many", Chinese's one.
 pub fn plural(n: i64, one: &str, few: &str, many: &str) -> String {
     let t = &*TABLES;
@@ -127,9 +131,134 @@ pub fn number(n: i64) -> String {
     if n < 0 { format!("-{out}") } else { out }
 }
 
-/// `L!("Каталог")`, `L!("Пак «{0}» сохранён", name)`: the web renderer's L`…` tag.
+/// `L!("Каталог")`, `L!("Пак «{0}» сохранён", name)`: the text in the window's language.
 #[macro_export]
 macro_rules! L {
     ($s:expr) => { $crate::i18n::tr($s) };
     ($s:expr, $($v:expr),+ $(,)?) => { $crate::i18n::trf($s, &[$(&$v as &dyn std::fmt::Display),+]) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::{Path, PathBuf};
+
+    fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                sources(&path, out);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                out.push(path);
+            }
+        }
+    }
+
+    /// The string literal `code` starts with, and what follows it.
+    fn literal(code: &str) -> Option<(String, &str)> {
+        let body = code.trim_start().strip_prefix('"')?;
+        let mut text = String::new();
+        let mut chars = body.char_indices();
+        while let Some((at, c)) = chars.next() {
+            match c {
+                '"' => return Some((text, &body[at + 1..])),
+                '\\' => match chars.next()?.1 {
+                    'n' => text.push('\n'),
+                    't' => text.push('\t'),
+                    // a line broken in the code: the next one's indent is not part of the text
+                    '\n' => {
+                        let rest = chars.as_str();
+                        for _ in 0..rest.len() - rest.trim_start().len() {
+                            chars.next();
+                        }
+                    }
+                    'u' => {
+                        let hex: String =
+                            chars.by_ref().map(|(_, c)| c).take_while(|c| *c != '}').filter(|c| *c != '{').collect();
+                        text.push(char::from_u32(u32::from_str_radix(&hex, 16).ok()?)?);
+                    }
+                    other => text.push(other),
+                },
+                _ => text.push(c),
+            }
+        }
+        None
+    }
+
+    /// The code with its comments left out: an example in one is not a text of the window.
+    fn code(path: &Path) -> String {
+        let text = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
+        text.lines().filter(|l| !l.trim_start().starts_with("//")).collect::<Vec<_>>().join("\n")
+    }
+
+    /// The file a text stands in, and the text.
+    type Said = Vec<(String, String)>;
+
+    /// Every text given to `L!`, `tr` or `trf` as it stands in the code, and every last form of a `plural`.
+    fn said() -> (Said, Said) {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut files = Vec::new();
+        sources(&root, &mut files);
+        let (mut texts, mut plurals) = (Vec::new(), Vec::new());
+        // this file says nothing itself, and these very lines would read as calls
+        for file in files.into_iter().filter(|f| !f.ends_with("i18n.rs")) {
+            let code = code(&file);
+            let name = file.strip_prefix(&root).unwrap().display().to_string();
+            for call in ["L!(", "tr(", "trf("] {
+                for (at, _) in code.match_indices(call) {
+                    let whole = !code[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_');
+                    if let Some((text, _)) = literal(&code[at + call.len()..]).filter(|_| whole) {
+                        texts.push((name.clone(), text));
+                    }
+                }
+            }
+            for (at, _) in code.match_indices("plural(") {
+                // the forms are the three literals in a row, after the number
+                let rest = &code[at..];
+                let Some(first) = rest.find('"').filter(|q| !rest[..*q].contains([';', '{'])) else { continue };
+                let forms = literal(&rest[first..])
+                    .and_then(|(_, rest)| literal(rest.trim_start().strip_prefix(',')?))
+                    .and_then(|(_, rest)| literal(rest.trim_start().strip_prefix(',')?));
+                if let Some((many, _)) = forms {
+                    plurals.push((name.clone(), many));
+                }
+            }
+        }
+        (texts, plurals)
+    }
+
+    #[test]
+    fn every_text_in_the_code_has_its_english_and_chinese() {
+        let t = &*TABLES;
+        let (texts, plurals) = said();
+        // the reading of the code still finds them
+        assert!(texts.len() > 2000 && plurals.len() > 10, "{} texts, {} plurals", texts.len(), plurals.len());
+        let mut missing = std::collections::BTreeSet::new();
+        for (file, ru) in &texts {
+            for lang in ["en", "zh"] {
+                if !table_has(lang, ru) {
+                    missing.insert(format!("{lang} {file}: {ru}"));
+                }
+            }
+        }
+        for (file, many) in &plurals {
+            if !t.en_plural.contains_key(many) {
+                missing.insert(format!("enPlural {file}: {many}"));
+            }
+            if !t.zh_plural.contains_key(many) {
+                missing.insert(format!("zhPlural {file}: {many}"));
+            }
+        }
+        let missing: Vec<_> = missing.into_iter().collect();
+        assert!(missing.is_empty(), "add to app/assets/i18n-own.json:\n{}", missing.join("\n"));
+    }
+
+    #[test]
+    fn a_translation_takes_the_values_its_russian_does() {
+        let t = &*TABLES;
+        let values = |s: &str| (0..10).filter(|i| s.contains(&format!("{{{i}}}"))).collect::<Vec<_>>();
+        for (ru, said) in t.en.iter().chain(&t.zh) {
+            assert_eq!(values(ru), values(said), "{ru} => {said}");
+        }
+    }
 }

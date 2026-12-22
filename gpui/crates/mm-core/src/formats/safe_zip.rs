@@ -236,3 +236,129 @@ pub fn write_zip(entries: &[(String, Vec<u8>)]) -> Result<Vec<u8>, String> {
     }
     Ok(w.finish().map_err(|e| e.to_string())?.into_inner())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("mm-zip-{label}-{}", uuid::Uuid::new_v4().simple()));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        write_zip(&entries.iter().map(|(n, d)| (n.to_string(), d.to_vec())).collect::<Vec<_>>()).unwrap()
+    }
+
+    fn open(bytes: Vec<u8>, limits: Option<Limits>) -> Result<OpenedZip, String> {
+        OpenedZip::open(Source::Bytes(bytes), Some("Mod"), limits)
+    }
+
+    /// The archive with another unpacked size written in both of its headers for the first file.
+    fn claiming(mut bytes: Vec<u8>, size: u32) -> Vec<u8> {
+        for (mark, at) in [(b"PK\x03\x04", 22), (b"PK\x01\x02", 24)] {
+            let i = bytes.windows(4).position(|w| w == mark).unwrap() + at;
+            bytes[i..i + 4].copy_from_slice(&size.to_le_bytes());
+        }
+        bytes
+    }
+
+    #[test]
+    fn names_that_would_leave_the_folder_or_that_windows_refuses_are_unsafe() {
+        for bad in [
+            "", "/etc/passwd", "//server/share/x", "C:/Windows/x.dll", "c:x.dll", "../x", "a/../../x", "a/..", "con",
+            "a/NUL.txt", "com1.vpk", "lpt9", "a/x.", "a/x ", "a /x",
+        ] {
+            assert!(is_unsafe_name(bad), "{bad:?}");
+        }
+        for good in ["pak01_dir.vpk", "a/b/c.txt", "a/..b/c", "console/x.txt", "a/.hidden", "./a.txt"] {
+            assert!(!is_unsafe_name(good), "{good:?}");
+        }
+    }
+
+    #[test]
+    fn a_path_is_joined_inside_its_folder_or_refused() {
+        let root = temp("join");
+        assert_eq!(safe_join(&root, "a/b.txt").unwrap(), root.join("a").join("b.txt"));
+        assert_eq!(safe_join(&root, "a/../b.txt").unwrap(), root.join("b.txt"));
+        let next_door = format!("../{}-next/x", root.file_name().unwrap().to_string_lossy());
+        for out in ["../x", "a/../../x", next_door.as_str()] {
+            assert!(safe_join(&root, out).is_err(), "{out}");
+        }
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_hostile_archive_writes_under_its_folder_and_nowhere_else() {
+        let root = temp("out");
+        let dest = root.join("in");
+        let bytes = zip(&[
+            ("mod/pak01_dir.vpk", b"payload"),
+            ("../evil.txt", b"x"),
+            ("..\\evil2.txt", b"x"),
+            ("mod/../../evil3.txt", b"x"),
+            ("/evil4.txt", b"x"),
+            ("C:\\evil5.txt", b"x"),
+            ("mod/aux.txt", b"x"),
+        ]);
+        let mut z = open(bytes, None).unwrap();
+        assert_eq!(z.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["mod/pak01_dir.vpk"]);
+        assert_eq!(z.extract_to(&dest, None).unwrap(), 1);
+        assert_eq!(fs::read(dest.join("mod").join("pak01_dir.vpk")).unwrap(), b"payload");
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 1, "something was written beside the folder");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn each_budget_refuses_on_its_own() {
+        let big = vec![0u8; 3 * MB as usize];
+        let bytes = zip(&[("a", &[1; 100]), ("b", &[2; 100])]);
+        assert!(open(bytes.clone(), None).is_ok());
+        for lim in [
+            Limits { archive_bytes: 10, ..LIMITS },
+            Limits { entries: 1, ..LIMITS },
+            Limits { entry_bytes: 99, ..LIMITS },
+            Limits { total_bytes: 199, ..LIMITS },
+        ] {
+            let err = open(bytes.clone(), Some(lim)).err().unwrap_or_else(|| panic!("{lim:?} let it through"));
+            assert!(err.contains("Mod"), "the archive is named: {err}");
+        }
+        assert!(open(zip(&[("zeros", &big)]), None).is_err(), "a bomb that tells the truth");
+        assert!(open(claiming(zip(&[("a", b"a few bytes")]), 4_000_000_000), None).is_err(), "4 GB in the header");
+    }
+
+    #[test]
+    fn a_damaged_archive_or_file_is_refused() {
+        assert!(open(b"<html>404</html>".to_vec(), None).is_err());
+        let whole = zip(&[("a.txt", b"the bytes of a file that does not repeat: 0123456789")]);
+        assert!(open(whole[..whole.len() / 2].to_vec(), None).is_err(), "cut short");
+
+        let mut flipped = whole.clone();
+        flipped[30 + "a.txt".len() + 10] ^= 0xff;
+        let mut z = open(flipped, None).unwrap();
+        let f = z.files[0].clone();
+        assert!(z.read(&f).is_err(), "the bytes do not match their checksum");
+
+        // more bytes than the header owned up to
+        if let Ok(mut z) = open(claiming(whole, 5), None) {
+            let f = z.files[0].clone();
+            assert!(z.read(&f).is_err());
+        }
+    }
+
+    #[test]
+    fn an_unpack_inside_a_change_goes_back_with_it() {
+        let root = temp("tx");
+        fs::write(root.join("a.txt"), b"old").unwrap();
+        let mut z = open(zip(&[("a.txt", b"new"), ("sub/b.txt", b"new")]), None).unwrap();
+        let r: Result<(), String> = FileTx::run(None, Box::new(|_| {}), |tx| {
+            z.extract_to(&root, Some(tx))?;
+            Err("later step failed".into())
+        });
+        assert!(r.is_err());
+        assert_eq!(fs::read(root.join("a.txt")).unwrap(), b"old");
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+        let _ = fs::remove_dir_all(&root);
+    }
+}

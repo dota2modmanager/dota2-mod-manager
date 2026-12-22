@@ -2,7 +2,7 @@
 /**
  * patch-impact.json: for each recent Dota build, which catalog mods replace files that build
  * changed or removed. The app reads it to warn in a mod's window before anybody installs the mod
- * (src/patch-impact.ts), not only after, as the pre-patch pill in My mods does.
+ * (mm-core's patch_impact.rs), not only after, as the pre-patch pill in My mods does.
  *
  * The same comparison tools/dota-watch.mjs posts to the "Dota updates" issue, kept as data. The
  * issue is for the maintainer and the mod authors; nobody choosing a HUD reads it. This file holds
@@ -68,7 +68,7 @@ export function pending(commits, last, seed) {
 
 /* What kind of file decides what the app can say. A Panorama layout or script of an older game is
  * what stopped Dota at start after 7.42 ("Unable to load layout file hud/hud_reborn.xml",
- * src/hud-repatch.ts); a model of an older game can lose animations the new
+ * hud_repatch.rs); a model of an older game can lose animations the new
  * one has. A style, picture, material or sound that is a little off never stops anything. */
 const LAYOUT = /^panorama\/.*\.(vxml_c|vjs_c)$/i;
 const MODEL = /\.vmdl_c$/i;

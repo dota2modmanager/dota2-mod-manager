@@ -7,7 +7,8 @@
  *   node tools/sandbox.js seed     build the tree, download real mods, seed userData
  *   node tools/sandbox.js reset    restore the tree to pristine, wipe userData, keep mods
  *   node tools/sandbox.js status   what is on disk right now
- *   node tools/sandbox.js pin      point the settings at the sandbox game (start:sandbox runs it)
+ *   node tools/sandbox.js pin      point the settings at the sandbox game (start does it first)
+ *   node tools/sandbox.js start [app]  the app on the sandbox: the one built here, or the program named
  *   node tools/sandbox.js item "Ancient Exile - Head" [more names] [--game <sandbox game>]
  *                                  an item's files from the real game into the sandbox's pak01,
  *                                  with every effect the item builder can put on it
@@ -21,12 +22,13 @@
  * With no game to read, as on CI, a seed with --no-mods needs neither it nor anything from npm.
  *
  * Nothing here changes app code. The app is pointed at the sandbox purely through
- * --user-data-dir plus a seeded settings.json, so a sandbox run and a real run are the same
- * binary with different data. Run it with:  npm run start:sandbox
+ * MM_GPUI_USER_DATA plus a seeded settings.json, and held to it with --write-jail, so a sandbox run
+ * and a real run are the same binary with different data. Run it with:  npm run start:sandbox
  */
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { spawnSync } = require('child_process');
 const { crc32 } = require('zlib');
 
 const { mmCi } = require('./lib/mm-ci.mjs');
@@ -401,7 +403,7 @@ const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file
  * at the Steam root the game path implies (sandbox/ here) and, on Windows, going on to
  * Program Files\Steam when that root has no account. With no account of its own, a sandbox run
  * on a machine where Dota starts with -language dutch (Minify sets exactly that) installed into
- * dota_dutch, and tools/e2e.mjs watched an empty dota_russian. An account whose launch options
+ * dota_dutch, and the end-to-end run watched an empty dota_russian. An account whose launch options
  * say nothing answers first and ends the search there, on every platform.
  *
  * Steam's userdata folder and the app's --user-data-dir are both sandbox/userdata. They share it
@@ -433,7 +435,7 @@ function seedUserData() {
     langPromptSeen: true,
     // the Source 2 Viewer offer; unanswered, it opened in front of every sandbox launch
     toolsPromptSeen: true,
-    // the 18+ question (renderer/core/adult.ts), answered no, which shows what an unanswered one
+    // the 18+ question, answered no, which shows what an unanswered one
     // does; unanswered, it opened in front of every sandbox launch
     showAdult: false,
     lastSeenVersion: require('../package.json').version,
@@ -482,6 +484,23 @@ function pin() {
   }
 }
 
+/** The app on the sandbox's data, unable to write outside the sandbox. */
+function start() {
+  pin();
+  if (process.exitCode) return;
+  const jail = `--write-jail=${SANDBOX}`;
+  const [program, args] = process.argv[3]
+    ? [path.resolve(process.argv[3]), [jail]]
+    : ['cargo', ['run', '--release', '-p', 'mm-gpui', '--', jail]];
+  const ran = spawnSync(program, args, {
+    cwd: path.join(ROOT, 'gpui'), // rustup reads rust-toolchain.toml there
+    env: { ...process.env, MM_GPUI_USER_DATA: USERDATA },
+    stdio: 'inherit',
+  });
+  if (ran.error) throw ran.error;
+  process.exitCode = ran.status ?? 1;
+}
+
 function status() {
   const count = (dir, re) => {
     try { return fs.readdirSync(dir).filter((f) => re.test(f)).length; } catch { return 0; }
@@ -498,9 +517,9 @@ function status() {
 }
 
 const cmd = process.argv[2] || 'status';
-const commands = { seed, reset, status, pin, item };
+const commands = { seed, reset, status, pin, start, item };
 if (!commands[cmd]) {
-  log('usage: node tools/sandbox.js <seed|reset|status|pin|item>');
+  log('usage: node tools/sandbox.js <seed|reset|status|pin|start|item>');
   process.exitCode = 1;
 } else {
   Promise.resolve(commands[cmd]()).catch((e) => {

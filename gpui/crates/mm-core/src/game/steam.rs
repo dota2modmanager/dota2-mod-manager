@@ -277,4 +277,21 @@ mod tests {
         assert_eq!(libs[0], "/Users/mac/Library/Application Support/Steam");
         assert!(libs.iter().all(|l| !l.contains(".local")), "no Linux roots leak in on a Mac");
     }
+
+    #[test]
+    fn the_leftovers_of_a_moved_library_are_not_the_game() {
+        let root = std::env::temp_dir().join(format!("mm-steam-{}", uuid::Uuid::new_v4().simple()));
+        let game = |lib: &str| root.join(lib).join("steamapps").join("common").join("dota 2 beta").join("game");
+        std::fs::create_dir_all(game("steam").join("dota").join("cfg")).unwrap();
+        std::fs::create_dir_all(game("second").join("dota")).unwrap();
+        std::fs::write(game("second").join("dota").join("pak01_dir.vpk"), b"valve").unwrap();
+        let path = |lib: &str| root.join(lib).to_string_lossy().into_owned();
+        let vdf = format!("\"libraryfolders\"\n{{\n\t\"1\"\n\t{{\n\t\t\"path\"\t\t\"{}\"\n\t}}\n}}\n", path("second").replace('\\', "\\\\"));
+        std::fs::write(root.join("steam").join("steamapps").join("libraryfolders.vdf"), vdf).unwrap();
+        let find = |steam: Option<&str>, more: &[String]| find_dota_in(cfg!(windows), steam, more).map(std::path::PathBuf::from);
+        assert_eq!(find(Some(&path("steam")), &[]), Some(game("second")));
+        assert_eq!(find(None, &[path("steam"), path("second")]), Some(game("second")));
+        assert_eq!(find(None, &[path("steam"), path("nowhere")]), None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

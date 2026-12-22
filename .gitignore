@@ -27,22 +27,18 @@ seo-state.json
 # The catalog download counter's token, written into a release build by tools/stats-token.mjs
 # from a repository secret. A copy in git would hand it to every scraper.
 build/stats/
-src/download-stats.token
-src/uploader-token.bin
 
-# Signing keys. The public halves are pinned in src/; the private halves live outside this
+# Signing keys. The public halves are pinned in gpui/crates/mm-core; the private halves live outside this
 # tree and a stray one committed here would look like protection while being the opposite.
 *.pem
 catalog-key.pem
 # written by tools/check-credentials.mjs in radar.yml
 credentials-status.json
-# screenshots, window results and the app log of tools/e2e.mjs
+# screenshots, window results and the app log of gpui/tools/e2e.mjs
 e2e-output/
 # inputs mm-ci fuzz kept because a parser mishandled them; the seed reproduces them
 fuzz-output/
 
-# The window page Vite builds (npm run build:ui); main.js loads it from here.
-out/
 # pictures and failure shots of the site tests (site/test, site/tools/look.mjs)
 test-output/
 

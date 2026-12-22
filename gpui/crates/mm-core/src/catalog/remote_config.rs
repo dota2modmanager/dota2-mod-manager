@@ -432,3 +432,115 @@ mod cloud_tests {
         assert_eq!(normalize(&json!([]))["cloud"], Value::Null);
     }
 }
+
+#[cfg(test)]
+mod switch_tests {
+    use super::*;
+    use crate::net_mirrors::{Map as Route, Mirror};
+    use std::io::{Read, Write};
+
+    fn temp() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("mm-config-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// 16 September 2026, noon.
+    const DAY: f64 = 1_789_560_000_000.;
+
+    fn copy_of(dir: &Path, version: &str, now: f64) -> RemoteConfig {
+        RemoteConfig::new(dir, version, None, Box::new(move || now))
+    }
+
+    #[test]
+    fn a_block_holds_for_the_broken_versions_through_its_last_day_and_nowhere_else() {
+        let dir = temp();
+        let config = json!({
+            "features": { "voice": { "off": true, "en": "Voices are paused.", "ru": "Озвучка на паузе." } },
+            "blocks": [
+                { "id": "b", "feature": "install", "minVersion": "2.7.0", "maxVersion": "2.7.1", "until": "2026-09-30", "en": "Update.", "ru": "Обнови." },
+                { "id": "typo", "feature": "cosmetics", "until": "soon", "en": "x" },
+            ],
+            "notices": [
+                { "id": "old", "date": "2026-09-01", "en": "first", "until": "2026-09-16" },
+                { "id": "new", "date": "2026-09-10", "en": "second", "url": "http://plain.example" },
+                { "id": "aimed", "date": "2026-09-11", "en": "third", "maxVersion": "2.7.0" },
+            ],
+        });
+        std::fs::write(dir.join("remote-config.json"), config.to_string()).unwrap();
+        for (version, off) in [("2.6.13", false), ("2.7.0", true), ("2.7.1", true), ("2.7.2", false), ("2.10.0", false)] {
+            assert_eq!(copy_of(&dir, version, DAY).feature("install", "en").0, off, "{version}");
+        }
+        let days = |n: f64| DAY + n * 86_400_000.;
+        assert_eq!(copy_of(&dir, "2.7.0", DAY).feature("install", "ru"), (true, "Обнови.".into()));
+        assert!(copy_of(&dir, "2.7.0", days(14.)).feature("install", "en").0, "the last day still counts");
+        assert!(!copy_of(&dir, "2.7.0", days(15.)).feature("install", "en").0);
+        assert!(!copy_of(&dir, "2.7.0", DAY).feature("cosmetics", "en").0, "a block with a damaged day is dropped");
+        assert!(copy_of(&dir, "9.0.0", days(999.)).feature("voice", "en").0, "a plain switch is for every version");
+
+        let ids = |version: &str, now: f64| -> Vec<Value> {
+            copy_of(&dir, version, now).notices("en").iter().map(|n| n["id"].clone()).collect()
+        };
+        assert_eq!(ids("2.7.1", DAY), [json!("new"), json!("old")], "newest first");
+        assert_eq!(ids("2.7.0", days(1.)), [json!("aimed"), json!("new")]);
+        assert_eq!(copy_of(&dir, "2.7.1", DAY).notices("en")[0]["url"], Value::Null, "a link must be https");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_damaged_file_switches_nothing_off() {
+        let dir = temp();
+        for text in ["", "{ torn", "[1]", "null", "{\"features\":{\"selfDestruct\":{\"off\":true}},\"blocks\":7}"] {
+            std::fs::write(dir.join("remote-config.json"), text).unwrap();
+            let c = copy_of(&dir, "5.1.0", DAY);
+            for name in SWITCHABLE.iter().chain(&["selfDestruct"]) {
+                assert!(!c.feature(name, "en").0, "{text:?} {name}");
+            }
+            assert!(c.notices("en").is_empty());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The config comes through public proxies: one that rewrites it is not believed, and the last
+    /// good copy stays in force.
+    #[test]
+    fn a_config_the_pinned_key_did_not_sign_is_thrown_away() {
+        use base64::Engine;
+        use ed25519_dalek::{Signer, SigningKey};
+        let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
+        let signer = SigningKey::from_bytes(&[7; 32]);
+        let mut der = vec![0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00];
+        der.extend_from_slice(signer.verifying_key().as_bytes());
+        let good = json!({ "features": { "voice": { "off": true, "en": "x" } } }).to_string();
+        let forged = json!({ "features": { "install": { "off": true, "en": "x" } } }).to_string();
+        let sig = b64(&signer.sign(good.as_bytes()).to_bytes());
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}/", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            // each refresh asks for the config and then for its signature
+            for (body, sig) in [(&good, &sig), (&forged, &sig)] {
+                for reply in [body, sig] {
+                    let (mut sock, _) = listener.accept().unwrap();
+                    let mut buf = [0u8; 8192];
+                    let _ = sock.read(&mut buf).unwrap();
+                    write!(sock, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}", reply.len()).unwrap();
+                }
+            }
+        });
+        let net = Net::new(|| 0.0);
+        let mirror = Mirror { host: "test".into(), map: Route::Prefix(base), origin: true, small_only: false, pictures: None };
+        net.chain().set_mirrors(Some(vec![mirror]));
+        let dir = temp();
+        let config = RemoteConfig::new(&dir, "5.1.0", Some(&b64(&der)), Box::new(|| DAY));
+        let mut said = Vec::new();
+        config.refresh(&net, &mut |l| said.push(l.to_string()));
+        config.refresh(&net, &mut |l| said.push(l.to_string()));
+        server.join().unwrap();
+        assert!(said[1].contains("signature does not match"), "{said:?}");
+        for c in [&config, &copy_of(&dir, "5.1.0", DAY)] {
+            assert!(c.feature("voice", "en").0 && !c.feature("install", "en").0);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

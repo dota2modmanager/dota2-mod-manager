@@ -12,7 +12,7 @@ Work in `work/` at the repo root: git ignores it. This rewrites the colours writ
 and `particles/status_fx/status_effect_<hero>*`). Add an item's folder with
 `--include particles/econ/items/<hero>/<item>/`.
 
-It works in two passes (`src/recolor.ts` `shade`). The first gives every colour the target's hue
+It works in two passes (`gpui/crates/mm-core/src/looks/recolor.rs`). The first gives every colour the target's hue
 and keeps its own saturation and brightness; the second scales saturation and brightness toward
 the target. A single pass that rotates hues by one angle fails on heroes whose effects span
 several hues: Necrophos' greens run from yellow-green to teal and came out purple and orange.

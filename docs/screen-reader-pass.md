@@ -1,9 +1,9 @@
 # The screen reader pass
 
-The simulator checks the accessibility tree on every change ([accessibility.md](accessibility.md)):
-every control has a role and a name, Tab reaches everything, windows hold and return the focus. It
-cannot tell whether the app makes sense when you listen to it. This page is the fifteen minutes a
-person spends finding out, with NVDA or Narrator, before a release that changes a screen.
+No automated check covers this ([accessibility.md](accessibility.md)). This page is the fifteen
+minutes a person spends finding out whether the app makes sense when you listen to it, with NVDA or
+Narrator, before a release that changes a screen. The results below up to 2.11.0 were heard in the
+Electron window.
 
 Run it against the sandbox so nothing touches your game: `npm run sandbox:seed`, then
 `npm run start:sandbox`. Turn the reader on (Narrator: Ctrl+Win+Enter; NVDA: Ctrl+Alt+N) and put

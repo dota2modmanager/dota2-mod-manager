@@ -32,6 +32,8 @@ serves, and that the published list described either of them.
 
 ## What catches it now
 
+- `gpui/crates/mm-core/src/catalog/net_fetch.rs` "a_file_with_another_hash_than_the_published_one_is_refused_and_leaves_nothing"
+- `.github/workflows/test.yml` "Rust tests on Linux": runs these on every pull request.
 - `tools/mirror-plan.js`: the two decisions the mirror job was missing. It measures each file
   against the published hash before copying it, and copies again an object whose size no longer
   matches the source.
@@ -40,10 +42,3 @@ serves, and that the published list described either of them.
 - `test/mirror-plan.test.js` "bytes that do not match the published hash are not uploaded"
 - `test/r2-purge.test.js` "the replaced urls go to the zone, once each": a replaced copy is also
   dropped from the cache in front of the mirror.
-- `test/net.test.ts` "a mirror serving a stale copy costs that mirror its turn, not the mod"
-- `test/net.test.ts` "half a file from a stale mirror is not resumed from the next one"
-- `test/net.test.ts` "a published hash no copy matches is a stale list, and the origin wins"
-- `test/net.test.ts` "a file every mirror disowns is still refused": the fallback in 2.6.6 does
-  not turn into accepting anything.
-- `test/net.test.ts` "a hash this project pinned itself is never waived": app updates and the
-  toolchain stay held to their pinned hashes.

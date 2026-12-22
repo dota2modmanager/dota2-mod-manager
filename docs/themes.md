@@ -34,7 +34,7 @@ Right-click the hero mascot in the title bar. The menu has three entries:
 ```
 
 The names are Material 3 roles, the same ones the built-in themes use
-(`renderer/styles/themes.css`):
+(`gpui/app/assets/themes.css`):
 
 | Role | Where you see it |
 |---|---|
