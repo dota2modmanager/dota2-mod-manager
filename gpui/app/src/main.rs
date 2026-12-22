@@ -593,6 +593,8 @@ impl Shell {
                 self.lib.banners.repair = first;
                 self.lib.banners.rev = self.lib.banners.rev.wrapping_add(1);
             }
+            // the sign-in got as far as the browser (it may be refused before)
+            "account:browser" => self.toast(L!("Открыл Discord в браузере — подтверди вход там"), chrome::ToastKind::Ok, cx),
             // the web window dispatches mm:account after a sign-in or out (shell/titlebar.ts)
             "account:changed" => {
                 self.load_settings(cx);
@@ -623,7 +625,8 @@ impl Shell {
                         this.status = Status::Ready { stale: v["stale"].as_str().map(str::to_string) };
                         this.load_library(cx);
                         this.start_offers(cx);
-                        this.call("social:state", vec![], cx, |this, r, _| {
+                        // a refresh by hand is for the likes as well
+                        this.call("social:state", vec![json!(force)], cx, |this, r, _| {
                             if let Ok(v) = r {
                                 this.likes = data::Likes::from(&v);
                                 this.profile.social = v;
