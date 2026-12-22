@@ -61,7 +61,7 @@ artifacts (GitHub asks for a login to download them).
 
 - Linux x64, glibc 2.35 or newer (Mint 21, Ubuntu 22.04): unpack the `.tar.gz` and run `mm-gpui`. It
   needs `libxkbcommon-x11-0` and a Vulkan driver.
-- macOS 11 or newer, `x64` for Intel and `arm64` for Apple silicon. The app is signed ad hoc, so
+- macOS 12 or newer, `x64` for Intel and `arm64` for Apple silicon. The app is signed ad hoc, so
   macOS blocks a downloaded copy: `xattr -cr "Dota 2 Mod Manager GPUI.app"` clears that. MoltenVK is
   inside.
 - The 3D view runs the game's own Vulkan shaders, from the free "Vulkan support" add-on of Dota 2.
