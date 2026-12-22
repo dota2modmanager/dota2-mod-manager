@@ -259,7 +259,7 @@ impl Stand {
     fn quiet(&self) {
         self.o.settled();
         for _ in 0..500 {
-            if self.told.1.load(Ordering::SeqCst) % 2 == 0 {
+            if self.told.1.load(Ordering::SeqCst).is_multiple_of(2) {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
