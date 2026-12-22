@@ -170,8 +170,9 @@ updates itself:
 **On a Mac** download the .dmg for [Apple Silicon (M1 and later)](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-macOS-arm64.dmg)
 or for an [Intel Mac](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-macOS-x64.dmg),
 and drag the app into Applications. It is not notarized, so the first start needs **Open Anyway**
-in System Settings → Privacy & Security. It does not update itself: it tells you when a new
-version is out and opens the release page.
+in System Settings → Privacy & Security. If macOS still refuses it or calls it damaged, run
+`xattr -cr "/Applications/Dota 2 Mod Manager.app"` in Terminal and open it again. It does not update
+itself: it tells you when a new version is out and opens the release page.
 
 > [!IMPORTANT]
 > Windows will call the publisher unknown, because the installer carries no paid signature.
