@@ -12,14 +12,12 @@
  * Usage: node gpui/tools/package-win.mjs --exe <mm-gpui.exe> [--version x.y.z] [--out dist] [--makensis <path>]
  */
 import { execFileSync } from 'node:child_process';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import portableManifest from '../../tools/portable-manifest.js';
+import { ROOT, readPackage, releaseVersion, runAsScript, updateYml } from './lib/release.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = path.join(ROOT, 'gpui', 'installer', 'windows', 'installer.nsi');
 export const SETUP = 'Dota-2-Mod-Manager-Setup.exe';
 
@@ -94,25 +92,8 @@ export function fourNumbers(version) {
 /** A value inside a double-quoted NSIS string. */
 export const nsisText = (text) => String(text).replace(/[\r\n]+/g, ' ').replace(/\$/g, '$$$$').replace(/"/g, '$\\"');
 
-/**
- * latest.yml as electron-builder writes it. `path` and the outer `sha512` repeat the first file:
- * older electron-updaters read those. electron-updater refuses a file without its sha512 and a
- * version that is not semver, and compares the size with what it downloaded.
- */
-export function latestYml({ version, file, bytes, date }) {
-  const sha512 = crypto.createHash('sha512').update(bytes).digest('base64');
-  return [
-    `version: ${version}`,
-    'files:',
-    `  - url: ${file}`,
-    `    sha512: ${sha512}`,
-    `    size: ${bytes.length}`,
-    `path: ${file}`,
-    `sha512: ${sha512}`,
-    `releaseDate: '${date.toISOString()}'`,
-    '',
-  ].join('\n');
-}
+/** latest.yml: the installer is the only file in it. */
+export const latestYml = ({ version, file, bytes, date }) => updateYml({ version, files: [{ file, bytes }], date });
 
 /** The -D switches installer.nsi reads. */
 export function nsisDefines({ version, exe, exeBytes, out, root, pkg }) {
@@ -145,9 +126,8 @@ function main() {
     options: { exe: { type: 'string' }, version: { type: 'string' }, out: { type: 'string', default: 'dist' }, makensis: { type: 'string' } },
   });
   if (!values.exe) throw new Error('usage: node gpui/tools/package-win.mjs --exe <mm-gpui.exe> [--version x.y.z] [--out dist] [--makensis <path>]');
-  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  const version = (values.version || pkg.version).replace(/^v/, '');
-  fourNumbers(version);
+  const pkg = readPackage();
+  const version = releaseVersion(values.version);
   const exe = path.resolve(values.exe);
   const out = path.resolve(values.out);
   const bytes = fs.readFileSync(exe);
@@ -172,11 +152,4 @@ function main() {
   for (const name of [SETUP, portableManifest.FILE, 'portable.yml', 'latest.yml']) console.log(path.join(out, name), fs.statSync(path.join(out, name)).size);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try {
-    main();
-  } catch (e) {
-    console.error(e.message);
-    process.exit(1);
-  }
-}
+runAsScript(import.meta.url, main);
