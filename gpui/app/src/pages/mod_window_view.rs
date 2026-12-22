@@ -10,6 +10,7 @@ use super::mod_window_info::{
 use super::person::{is_my_author, lookup_key, same_name};
 use super::widgets::{btn, check_box, Btn, Size};
 use crate::data::{self, ModCard};
+use crate::hands::{Mark, Named};
 use crate::icons::{icon, icon_filled};
 use crate::theme::*;
 use crate::{L, Shell};
@@ -266,10 +267,10 @@ impl Shell {
             tall(btn("modal-link", Btn::Plain, Size::Md, Some("open_in_new"), label)).on_click(cx.listener(move |this, _, _, cx| this.open_mod_url(url.clone(), cx)))
         };
         let remove = |cx: &mut Context<Self>| {
-            tall(btn("modal-remove", Btn::Danger, Size::Md, Some("delete"), L!("Удалить"))).on_click(cx.listener(|this, _, window, cx| this.remove_open_mod_ask(window, cx)))
+            tall(btn("modal-remove", Btn::Danger, Size::Md, Some("delete"), L!("Удалить"))).named(|| Mark::new("mod-remove")).on_click(cx.listener(|this, _, window, cx| this.remove_open_mod_ask(window, cx)))
         };
         let install = |label: String, ic: &str, off: bool, cx: &mut Context<Self>| {
-            let b = tall(btn("modal-install", Btn::Primary, Size::Md, Some(ic), label));
+            let b = tall(btn("modal-install", Btn::Primary, Size::Md, Some(ic), label)).named(|| Mark::new("mod-install").off(off));
             if off { b.opacity(0.5) } else { b.on_click(cx.listener(|this, _, window, cx| this.install_open_mod(window, cx))) }
         };
         if is_tool {
