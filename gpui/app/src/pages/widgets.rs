@@ -5,7 +5,7 @@ use gpui::{anchored, deferred, div, prelude::*, px, AnyElement, Context, Div, Fo
 
 use crate::icons::icon;
 use crate::theme::*;
-use crate::Shell;
+use crate::{Shell, L};
 
 /// One choice of a dropdown: what it sets, and what it reads.
 pub struct Choice {
@@ -100,6 +100,30 @@ pub fn btn(id: impl Into<gpui::ElementId>, kind: Btn, size: Size, ic: Option<&st
             .text_color(muted())
             .hover(|s| s.bg(surface()).text_color(text())),
     }
+}
+
+/// `.studio-new`, `.md-new`: "New", on what the player has not opened yet.
+pub fn new_tag() -> Div {
+    div()
+        .flex_none()
+        .px_2()
+        .rounded_full()
+        .bg(primary())
+        .text_color(on_primary())
+        .text_size(px(TEXT_XS))
+        .font_weight(FontWeight::SEMIBOLD)
+        .line_height(px(18.))
+        .whitespace_nowrap()
+        .child(L!("Новое"))
+}
+
+/// A list this long gets a search field on its own (ui/dropdown-logic.ts SEARCH_FROM).
+const SEARCH_FROM: usize = 12;
+
+/// The choices whose label holds the query, case aside; an empty one keeps them all.
+fn filter_choices(choices: Vec<Choice>, query: &str) -> Vec<Choice> {
+    let q = query.trim().to_lowercase();
+    if q.is_empty() { choices } else { choices.into_iter().filter(|c| c.label.to_lowercase().contains(&q)).collect() }
 }
 
 /// `.lib-check`: a tick box, with the dash of "some of them".
@@ -239,6 +263,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let open = self.open_dropdown == Some(id);
+        let long = choices.len() + usize::from(first.is_some()) >= SEARCH_FROM;
         let filter_on = !value.is_empty() && first.is_some();
         let shown = display.unwrap_or_else(|| {
             choices
@@ -274,8 +299,13 @@ impl Shell {
             .child(icon(ic, 16.).text_color(if filter_on || open { primary() } else { faint() }))
             .child(div().flex_1().min_w_0().truncate().child(shown))
             .child(icon(if open { "expand_less" } else { "expand_more" }, 18.).text_color(if filter_on || open { primary() } else { faint() }))
-            .on_click(cx.listener(move |this, _, _, cx| {
+            .on_click(cx.listener(move |this, _, window, cx| {
                 this.open_dropdown = if this.open_dropdown == Some(id) { None } else { Some(id) };
+                if long && this.open_dropdown.is_some() {
+                    this.drop_input.update(cx, |i, cx| i.set_text("", cx));
+                    let focus = this.drop_input.read(cx).focus_handle.clone();
+                    focus.focus(window, cx);
+                }
                 cx.notify();
             }));
         let menu = open.then(|| {
@@ -284,10 +314,30 @@ impl Shell {
                 items.push(Choice { value: String::new(), label: f });
             }
             items.extend(choices);
+            if long {
+                items = filter_choices(items, self.drop_input.read(cx).text());
+            }
+            let search = long.then(|| {
+                div()
+                    .mb_1()
+                    .px_3()
+                    .py(px(6.))
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .border_b_1()
+                    .border_color(border())
+                    .text_size(px(TEXT_SM))
+                    .child(icon("search", 15.).text_color(faint()))
+                    .child(div().flex_1().min_w_0().child(self.drop_input.clone()))
+            });
+            let none = items.is_empty().then(|| div().px_3().py(px(7.)).text_size(px(TEXT_SM)).text_color(faint()).child(L!("Ничего не найдено")));
             deferred(
                 anchored().snap_to_window_with_margin(px(8.)).child(
                     div()
                         .id((id, 1usize))
+                        // a choice is not also a click on the card under it
+                        .occlude()
                         .mt_1()
                         .min_w(px(160.))
                         .max_w(px(290.))
@@ -303,6 +353,8 @@ impl Shell {
                             this.open_dropdown = None;
                             cx.notify();
                         }))
+                        .children(search)
+                        .children(none)
                         .children(items.into_iter().enumerate().map(|(i, c)| {
                             let chosen = c.value == value;
                             let pick = pick.clone();

@@ -189,6 +189,8 @@ pub struct Motion {
     pub toast: Option<Instant>,
     /// when the update bar came (update.rs)
     pub update: Option<Instant>,
+    /// when the bar about a game that closed early came or changed (crash_hunt.rs)
+    pub hunt: Option<Instant>,
     /// when the mascot began its turn (theme.ts spin)
     pub spin: Option<Instant>,
 }
@@ -205,6 +207,7 @@ impl Motion {
             || fresh(self.progress)
             || fresh(self.toast)
             || fresh(self.update)
+            || fresh(self.hunt)
             || fresh(self.spin)
     }
 }

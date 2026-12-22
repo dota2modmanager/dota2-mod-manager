@@ -67,6 +67,19 @@ fn heroes(v: &Value) -> Vec<(String, String)> {
         .collect()
 }
 
+/// settings/hero-suggest.ts: a name that starts with what was typed first ("sk": Skywrath Mage
+/// before Tusk), then one with a word that does, then any that holds it.
+fn suggestion_rank(name: &str, q: &str) -> u8 {
+    let name = name.to_lowercase();
+    if name.starts_with(q) {
+        0
+    } else if name.split([' ', '\'', '-']).any(|w| w.starts_with(q)) {
+        1
+    } else {
+        2
+    }
+}
+
 impl Shell {
     /// studio-options.ts save: read the whole settings back after a write.
     fn studio_match_reread(&mut self, cx: &mut Context<Self>) {
@@ -171,11 +184,11 @@ impl Shell {
         let matches: Vec<(String, String)> = if q.is_empty() {
             vec![]
         } else {
-            all.iter()
-                .filter(|(id, name)| !excluded.contains(id) && (name.to_lowercase().contains(&q) || id.contains(&q)))
-                .take(8)
-                .cloned()
-                .collect()
+            let mut found: Vec<(String, String)> =
+                all.iter().filter(|(id, name)| !excluded.contains(id) && (name.to_lowercase().contains(&q) || id.contains(&q))).cloned().collect();
+            found.sort_by_cached_key(|(_, name)| (suggestion_rank(name, &q), name.clone()));
+            found.truncate(8);
+            found
         };
         let mut picker = div()
             .flex()
@@ -339,6 +352,12 @@ impl Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_that_starts_with_it_comes_before_one_that_holds_it() {
+        assert_eq!((suggestion_rank("Skywrath Mage", "sk"), suggestion_rank("Tusk", "sk")), (0, 2));
+        assert_eq!(suggestion_rank("Nature's Prophet", "pro"), 1);
+    }
 
     #[test]
     fn excluded_toggles_both_ways() {

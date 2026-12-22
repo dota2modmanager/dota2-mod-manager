@@ -193,6 +193,7 @@ impl Shell {
             if let Ok(v) = r {
                 let list = v["notices"].as_array().cloned().unwrap_or_default();
                 this.home.notices = latest_news(&list);
+                this.news_said(&v);
             }
         });
         if self.home.stars.is_none() {

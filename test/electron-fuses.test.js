@@ -38,10 +38,10 @@ test('the GPUI program loads a library only by its full path, out of the game', 
     for (const f of fs.readdirSync(path.join(at, dir), { recursive: true }).filter((n) => n.endsWith('.rs'))) {
       const text = fs.readFileSync(path.join(at, dir, f), 'utf8');
       if (!/\blibloading\b|\bLoadLibrary|\bdlopen\b/.test(text)) continue;
-      for (const m of text.matchAll(/\bLibrary::(?:new|open|load_with_flags)\(([^,)]*)|\b(LoadLibrary\w*|dlopen)\(([^,)]*)/g)) loads.push(`${dir}/${f.replace(/\\/g, '/')}: ${m[1] ?? m[3]}`);
+      for (const m of text.matchAll(/\bLibrary::(?:new|open|load_with_flags)\(([^,)]*)(, 0x800 \/\* LOAD_LIBRARY_SEARCH_SYSTEM32 \*\/)?|\b(LoadLibrary\w*|dlopen)\(([^,)]*)/g)) if (!m[2]) loads.push(`${dir}/${f.replace(/\\/g, '/')}: ${m[1] ?? m[4]}`);
     }
   }
-  // the game's FFmpeg, whose own neighbours are looked for in the game's folder, not in the program's
+  // Windows' own come from System32 and nowhere else; the rest is the game's FFmpeg, whose own neighbours are looked for in the game's folder, not in the program's
   assert.deepEqual([...new Set(loads)], ['app/src/video.rs: path'], 'a library asked for by a bare name is looked for beside the program first');
   assert.match(fs.readFileSync(path.join(at, 'app/src/video.rs'), 'utf8'), /LOAD_WITH_ALTERED_SEARCH_PATH/);
 });

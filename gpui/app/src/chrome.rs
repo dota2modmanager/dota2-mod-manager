@@ -5,8 +5,7 @@
 
 use gpui::{
     div, img, linear_color_stop, linear_gradient, prelude::*, px, relative, svg, AnyElement,
-    Context, CursorStyle, Decorations, Div, FontWeight, MouseButton, Pixels, Point, ResizeEdge, SharedString, Size,
-    Window,
+    Context, CursorStyle, Decorations, Div, FontWeight, MouseButton, Pixels, Point, ResizeEdge, SharedString, Window,
 };
 use serde_json::json;
 
@@ -14,6 +13,8 @@ use crate::motion;
 use crate::hands::{Mark, Named};
 use crate::icons::icon;
 use crate::theme::*;
+use crate::pages::widgets::{btn, Btn, Size};
+use crate::toast_help::{self, Act};
 use crate::{Page, Shell, Toast, L};
 
 /// tokens.css `--tb-h`, `--status-h`
@@ -72,7 +73,7 @@ pub fn new_dot() -> Div {
     div().size(px(7.)).flex_none().rounded_full().bg(primary()).shadow(vec![shadow_of(primary_glow(), 0., 0., 8.)])
 }
 
-pub fn resize_edge(pos: Point<Pixels>, size: Size<Pixels>) -> Option<ResizeEdge> {
+pub fn resize_edge(pos: Point<Pixels>, size: gpui::Size<Pixels>) -> Option<ResizeEdge> {
     let e = px(EDGE);
     let (top, bottom, left, right) = (pos.y < e, pos.y > size.height - e, pos.x < e, pos.x > size.width - e);
     Some(match (top, bottom, left, right) {
@@ -292,7 +293,8 @@ impl Shell {
                     .h(px(32.))
                     .px(px(12.))
                     .flex()
-                    .flex_shrink(1.)
+                    // out of room, the tabs come first: the search gives its width up before they do
+                    .flex_shrink(if focused { 1. } else { 1000. })
                     .items_center()
                     .gap(px(7.))
                     .rounded_full()
@@ -367,7 +369,7 @@ impl Shell {
             .sum::<f32>()
             + 8.;
         if self.studio_new {
-            tabs += 12.;
+            tabs += 13.;
         }
         if !self.installed.is_empty() {
             tabs += 6. + w(&self.installed.len().to_string(), FONT, 10.5, FontWeight::BOLD) + 12.;
@@ -651,7 +653,7 @@ impl Shell {
     }
 
     /// `#progressBar`: a card over the status bar while the core works, filled as far as it counted.
-    pub fn progress_bar(&self) -> Option<Div> {
+    pub fn progress_bar(&self, cx: &mut Context<Self>) -> Option<Div> {
         let p = self.progress.as_ref()?;
         let words = match &p.stage {
             Some(stage) if !p.label.is_empty() => format!("{} · {stage}", p.label),
@@ -681,7 +683,15 @@ impl Shell {
                         .text_size(px(12.))
                         .text_color(muted())
                         .child(div().text_color(text()).font_weight(FontWeight::MEDIUM).child(words))
-                        .child(div().ml_auto().children(p.count.clone())),
+                        .child(div().ml_auto().children(p.count.clone()))
+                        .when(p.cancel, |d| {
+                            d.child(
+                                btn("progressCancel", Btn::Ghost, Size::Xs, None, L!("Отмена"))
+                                    .my(px(-4.))
+                                    .ml_3()
+                                    .on_click(cx.listener(|this, _, _, cx| this.cancel_build(cx))),
+                            )
+                        }),
                 )
                 .child(
                     div().h(px(4.)).w_full().rounded(px(3.)).bg(surface_hover()).overflow_hidden().child(
@@ -735,6 +745,9 @@ impl Shell {
                         }))
                         .cursor_pointer()
                         .child(t.text.clone())
+                        .children(self.toast_acts(t, cx))
+                        // a button must not vanish under the click: it stays while the pointer is on it
+                        .on_hover(cx.listener(move |this, on: &bool, _, cx| this.toast_held(id, *on, cx)))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.toasts.retain(|t| t.id != id);
                             cx.notify();
@@ -795,7 +808,9 @@ impl Shell {
             .child(div().size(px(7.)).flex_none().rounded_full().bg(dot).when(dot == success(), |d| {
                 d.shadow(vec![shadow_of(gpui::rgba(0x34d39980), 0., 0., 8.)])
             }))
-            .child(div().min_w_0().truncate().child(label))
+            .child(div().id("statusWords").min_w_0().truncate().child(label).when(self.dota_running, |d| {
+                d.tooltip(crate::pages::tip(L!("Пока игра открыта, она держит свои файлы, и моды не ставятся и не переключаются. Каталог, избранное и пресеты работают.")))
+            }))
             .child(
                 div()
                     .ml_auto()
@@ -810,14 +825,13 @@ impl Shell {
                     .child(
                         group()
                             .child(part("openModsFolderBtn").child(icon("folder_open", 17.)).child(L!("Папка модов")).on_click(
-                                cx.listener(|this, _, _, _| {
-                                    if let Some(p) = &this.dota_path {
-                                        // the language folder the mods are written into, the game's own when there is none
-                                        let game = std::path::Path::new(p);
-                                        let lang = game.join(format!("dota_{}", this.settings.game_lang));
-                                        let folder = if lang.is_dir() { lang } else { game.join("dota") };
-                                        let _ = crate::backend::open_with_system(&folder.to_string_lossy());
-                                    }
+                                // the core knows the folder the mods are written into, and says why there is none
+                                cx.listener(|this, _, _, cx| {
+                                    this.call("misc:openLangFolder", vec![], cx, |this, r, cx| {
+                                        if let Err(e) = r {
+                                            this.toast(e, ToastKind::Error, cx);
+                                        }
+                                    });
                                 }),
                             ))
                             .child(div().w(px(1.)).bg(border()))
@@ -885,10 +899,44 @@ pub enum ToastKind {
 impl Shell {
     /// Play: the core's launch, shared by the title bar's button and the tray's menu.
     pub fn launch_game(&mut self, cx: &mut Context<Self>) {
-        self.call("game:launch", vec![], cx, |this, r, cx| {
-            if let Some(w) = r.ok().and_then(|v| v["warning"].as_str().map(str::to_string)) {
-                this.toast(w, ToastKind::Info, cx);
+        if !self.settings.dota_path_valid {
+            self.toast(L!("Сначала укажи путь к Dota 2 в настройках"), ToastKind::Info, cx);
+            return;
+        }
+        self.call("game:launch", vec![], cx, |this, r, cx| match r {
+            Ok(v) => match v["warning"].as_str() {
+                Some(w) => this.toast_with(w.to_string(), ToastKind::Info, 9000, vec![Act::SteamDownloads], cx),
+                None => this.toast(if this.master_off { L!("Запуск Dota 2 без модов…") } else { L!("Запуск Dota 2 с модами…") }, ToastKind::Ok, cx),
+            },
+            Err(e) => this.toast(e, ToastKind::Error, cx),
+        });
+    }
+
+    /// shell/progress.ts: the item table's build stops, and the change that started it goes back.
+    fn cancel_build(&mut self, cx: &mut Context<Self>) {
+        if let Some(p) = self.progress.as_mut() {
+            p.cancel = false;
+        }
+        cx.notify();
+        self.call("schema:cancel", vec![], cx, |this, r, cx| {
+            let v = match r {
+                Ok(v) => v,
+                Err(e) => return this.toast(e, ToastKind::Error, cx),
+            };
+            if v["ok"] != true {
+                if v["reason"] == "unknown" {
+                    this.toast(L!("Эту сборку нельзя отменить: приложение не знает, что было в игре до неё"), ToastKind::Error, cx);
+                }
+                return;
             }
+            this.progress = None;
+            let left: Vec<&str> = v["left"].as_array().into_iter().flatten().filter_map(|n| n.as_str()).collect();
+            if left.is_empty() {
+                this.toast(L!("Сборка отменена, моды как были"), ToastKind::Ok, cx);
+            } else {
+                this.toast_for(L!("Сборка отменена. Не вернулись: {0}", left.join(", ")), ToastKind::Error, 8000, cx);
+            }
+            this.load_library(cx);
         });
     }
 
@@ -899,22 +947,46 @@ impl Shell {
 
     /// The same, on show for `ms`.
     pub fn toast_for(&mut self, text: impl Into<SharedString>, kind: ToastKind, ms: u64, cx: &mut Context<Self>) {
+        self.toast_with(text, kind, ms, vec![], cx);
+    }
+
+    /// The same with buttons of its own; an error without any gets the ones every error has.
+    pub fn toast_with(&mut self, text: impl Into<SharedString>, kind: ToastKind, ms: u64, acts: Vec<Act>, cx: &mut Context<Self>) {
+        let text = text.into();
+        let (acts, ms) = if kind == ToastKind::Error && acts.is_empty() { toast_help::for_error(&text, ms) } else { (acts, ms) };
         self.toast_id += 1;
         let id = self.toast_id;
         let since = std::time::Instant::now();
         self.motion.toast = Some(since);
-        self.toasts.push(Toast { id, text: text.into(), kind, since });
+        self.toasts.push(Toast { id, text, kind, since, acts, ms, wait: 0 });
         if self.toasts.len() > 4 {
             self.toasts.remove(0);
         }
+        self.toast_wait(id, cx);
+        cx.notify();
+    }
+
+    /// Gone after its time, unless another wait was started for it since.
+    fn toast_wait(&mut self, id: usize, cx: &mut Context<Self>) {
+        let Some(t) = self.toasts.iter_mut().find(|t| t.id == id) else { return };
+        t.wait += 1;
+        let (wait, ms) = (t.wait, t.ms);
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(std::time::Duration::from_millis(ms)).await;
             let _ = this.update(cx, |this, cx| {
-                this.toasts.retain(|t| t.id != id);
+                this.toasts.retain(|t| t.id != id || t.wait != wait);
                 cx.notify();
             });
         })
         .detach();
-        cx.notify();
+    }
+
+    /// ui/toast.ts hold and release: under the pointer it waits, and its time starts over after.
+    fn toast_held(&mut self, id: usize, on: bool, cx: &mut Context<Self>) {
+        if !on {
+            self.toast_wait(id, cx);
+        } else if let Some(t) = self.toasts.iter_mut().find(|t| t.id == id) {
+            t.wait += 1;
+        }
     }
 }

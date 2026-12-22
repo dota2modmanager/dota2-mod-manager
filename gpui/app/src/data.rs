@@ -86,6 +86,8 @@ pub struct ModCard {
     pub date: f64,
     /// one of the user's own packs (pages/custom_packs.rs)
     pub custom: bool,
+    /// catalog/preview.ts playablePreview: the clip or sound the preview player opens, whole address
+    pub playable: Option<String>,
     /// `type == "pack"` in mods.json (ModCard.tsx isPack)
     pub is_pack: bool,
     /// `type == "guide"` in mods.json (queueing.ts canQueue)
@@ -128,6 +130,8 @@ pub struct CatalogData {
     pub queue_allowed_mods: HashMap<String, Vec<String>>,
     /// `guides.json`: inline how-tos keyed by guideId (ui/guide.ts)
     pub guides: HashMap<String, Value>,
+    /// `constants.categoryNotes`: what its maintainer says over a category
+    pub notes: HashMap<String, String>,
 }
 
 /// core/social.ts: the mods liked, by the downloads' key, and how many liked each; `enabled`
@@ -242,6 +246,17 @@ fn encode(s: &str) -> String {
     out
 }
 
+/// catalog/preview.ts playablePreview: the first preview link that is a clip or a sound, a path in
+/// the catalog made a whole address (ui/media.ts resolveUrl).
+fn playable_preview(m: &Value) -> Option<String> {
+    let url = m["links"].as_array()?.iter().filter(|l| l["type"] == "preview").filter_map(|l| l["url"].as_str()).find(|u| crate::pages::is_clip(u))?;
+    let low = url.to_ascii_lowercase();
+    if low.starts_with("https://") || low.starts_with("http://") {
+        return Some(url.to_string());
+    }
+    Some(format!("{}/{}", mm_core::RAW_BASE, url.split('/').map(encode).collect::<Vec<_>>().join("/")))
+}
+
 /// A catalog picture's path as `PreviewStore` takes it (preview_cache::pictures_in).
 pub fn picture_rel(cat: &str, name: &str) -> Option<String> {
     let l = name.to_ascii_lowercase();
@@ -307,8 +322,27 @@ pub fn mod_authors(m: &Value) -> Vec<String> {
     out
 }
 
+/// core/catalog-translation.ts: a category's name out of the catalog's translations, keyed by the
+/// language ({ "en": { "shaders": ... } }) or in the old flat map; the window's language first.
+fn catalog_word<'a>(translations: &'a Value, id: &str, lang: &str) -> Option<&'a str> {
+    let word = |v: &'a Value| v.as_str().filter(|w| !w.trim().is_empty());
+    let base = lang.split('-').next().unwrap_or(lang);
+    [lang, base, "en"].into_iter().find_map(|l| word(&translations[l][id])).or_else(|| word(&translations[id]))
+}
+
+/// catalog/category-note.ts: the catalog maintainer's notes, HTML by category, those switched on.
+fn category_notes(v: &Value) -> HashMap<String, String> {
+    let on = |n: &Value| n["enabled"] != false && n["text"].as_str().is_some_and(|t| !t.trim().is_empty());
+    v.as_object().into_iter().flatten().filter(|(_, n)| on(n)).map(|(id, n)| (id.clone(), n["text"].as_str().unwrap_or("").to_string())).collect()
+}
+
 pub fn parse_catalog(v: &Value) -> CatalogData {
     let tr = &v["constants"]["translations"];
+    let ui_lang = match crate::i18n::lang() {
+        crate::i18n::Lang::Ru => "ru",
+        crate::i18n::Lang::En => "en",
+        crate::i18n::Lang::Zh => "zh-CN",
+    };
     let guides = v["guides"].as_object();
     let heroes: Vec<String> =
         v["constants"]["HEROES_LIST"].as_array().into_iter().flatten().filter_map(|h| h.as_str().map(str::to_string)).collect();
@@ -353,7 +387,7 @@ pub fn parse_catalog(v: &Value) -> CatalogData {
         .flatten()
         .map(|(k, val)| (k.clone(), val.clone()))
         .collect();
-    let label = |id: &str| -> SharedString { crate::words::cat_name(id, tr[id].as_str()).into() };
+    let label = |id: &str| -> SharedString { crate::words::cat_name(id, catalog_word(tr, id, ui_lang)).into() };
     let Some(data) = v["mods"]["modsData"].as_object() else { return CatalogData::default() };
     let meta: Vec<&Value> = v["constants"]["categories"].as_array().map(|a| a.iter().collect()).unwrap_or_default();
 
@@ -422,6 +456,7 @@ pub fn parse_catalog(v: &Value) -> CatalogData {
                     date: m["meta"]["date"].as_f64().unwrap_or(0.0),
                     custom: false,
                     is_pack: m["type"] == "pack",
+                    playable: playable_preview(m),
                     is_guide: m["type"] == "guide",
                     guide_id: m["guideId"].as_str().map(str::to_string),
                     has_source_code: m["links"].as_array().into_iter().flatten().any(|l| l["type"] == "source-code"),
@@ -492,6 +527,7 @@ pub fn parse_catalog(v: &Value) -> CatalogData {
         queue_hidden_cats,
         queue_allowed_mods,
         guides: guides_map,
+        notes: category_notes(&v["constants"]["categoryNotes"]),
     }
 }
 
@@ -972,6 +1008,37 @@ mod tests {
         assert!(f.dup && f.splittable && f.adopt.is_none());
         assert_eq!(f.size.as_deref(), Some("2.0 MB"));
         assert!(f.tags.iter().any(|t| matches!(t.kind, TagKind::Dup)));
+    }
+
+    #[test]
+    fn a_category_is_named_from_either_shape_of_the_translations() {
+        let flat = serde_json::json!({ "shaders": "Shaders" });
+        assert_eq!(catalog_word(&flat, "shaders", "ru"), Some("Shaders"));
+        let keyed = serde_json::json!({ "en": { "shaders": "Shaders", "new": "New" }, "ru": { "shaders": "Шейдеры" }, "zh": { "shaders": "着色器" } });
+        assert_eq!(catalog_word(&keyed, "shaders", "ru"), Some("Шейдеры"));
+        assert_eq!(catalog_word(&keyed, "shaders", "zh-CN"), Some("着色器"));
+        assert_eq!(catalog_word(&keyed, "new", "ru"), Some("New"));
+        assert_eq!(catalog_word(&keyed, "none", "ru"), None);
+    }
+
+    #[test]
+    fn a_clip_in_the_catalog_gets_its_whole_address_and_a_video_site_is_no_clip() {
+        let of = |url: &str| playable_preview(&serde_json::json!({ "links": [{ "type": "author", "url": "a.mp4" }, { "type": "preview", "url": url }] }));
+        assert_eq!(of("assets/previews/huds/My HUD.mp4"), Some(format!("{}/assets/previews/huds/My%20HUD.mp4", mm_core::RAW_BASE)));
+        assert_eq!(of("https://x.dev/a.webm").as_deref(), Some("https://x.dev/a.webm"));
+        assert_eq!(of("https://youtu.be/abc"), None);
+        assert_eq!(playable_preview(&serde_json::json!({})), None);
+    }
+
+    #[test]
+    fn only_a_note_switched_on_and_not_empty_is_shown() {
+        let notes = category_notes(&serde_json::json!({
+            "emblems": { "text": "Type <code>x</code>" },
+            "parts": { "enabled": false, "text": "off" },
+            "huds": { "enabled": true, "text": "  " }
+        }));
+        assert_eq!(notes.len(), 1);
+        assert!(notes.contains_key("emblems"));
     }
 
     #[test]

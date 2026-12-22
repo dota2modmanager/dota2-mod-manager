@@ -526,6 +526,15 @@ impl Run {
                 let on = m.shown.center();
                 return Aim::Turn(on, f32::from(at.x - on.x).signum());
             }
+            // wholly past its strip's end: something of the same row that is in sight shows where the
+            // strip is (Windows' runner, 1024 wide: the tabs ran out of room before "My mods")
+            let beside = |n: &&Mark| n.in_sight() && n.at.top() == m.at.top() && n.at.size.height == m.at.size.height;
+            if !m.in_sight()
+                && let Some(n) = marks.iter().find(beside)
+            {
+                let on = n.shown.center();
+                return Aim::Turn(on, f32::from(at.x - on.x).signum());
+            }
             let middle = if m.in_sight() { m.shown.center().y } else { h / 2. };
             let far = f32::from(at.y - middle);
             let notches = (far.abs() / crate::smooth_scroll::NOTCH_PX).ceil().clamp(1., NOTCHES) * far.signum();
@@ -583,9 +592,12 @@ mod tests {
             let mut button = mark(if self.installed { "mod-remove" } else { "mod-install" }, b).off(self.grey).on(self.installed);
             button.shown = if b.intersects(&window) { b.intersect(&window) } else { Bounds::default() };
             if self.cut > 0. {
-                button.shown.size.width -= px(self.cut);
+                button.shown.size.width = px((100. - self.cut).max(0.));
             }
             let mut out = if self.list && !b.intersects(&window) { vec![] } else { vec![button] };
+            if self.cut > 0. {
+                out.push(mark("beside", at(290., 300., 100., 40.)));
+            }
             if self.dead && self.clicks > 0 {
                 self.looks.set(self.looks.get() + 1);
                 if self.looks.get() < 20 {
@@ -609,7 +621,7 @@ mod tests {
         }
         fn wheel(&mut self, at: Point<Pixels>, notches: f32) {
             if self.cut > 0. {
-                assert!(self.marks()[0].shown.contains(&at), "the wheel is turned over the strip");
+                assert!(self.marks().iter().any(|m| m.shown.contains(&at)), "the wheel is turned over the strip");
                 self.cut -= notches * 100.;
                 return;
             }
@@ -724,6 +736,9 @@ mod tests {
         assert!(go(install(), &mut Fake { scrolled: 900., ..Default::default() }).passed(), "and back up");
         let mut f = Fake { cut: 90., ..Default::default() };
         assert!(go(install(), &mut f).passed(), "and sideways");
+        assert_eq!(f.scrolled, 0.);
+        let mut f = Fake { cut: 250., ..Default::default() };
+        assert!(go(install(), &mut f).passed(), "and when none of it shows");
         assert_eq!(f.scrolled, 0.);
     }
 

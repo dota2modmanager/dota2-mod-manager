@@ -226,7 +226,7 @@ impl Shell {
                     false,
                     move |this, cx| {
                         this.queue_drop(&qkey, cx);
-                        this.install_open_mod_now(cx);
+                        this.install_over_maps(cx);
                     },
                 ),
                 window,
@@ -234,7 +234,29 @@ impl Shell {
             );
             return;
         }
-        self.install_open_mod_now(cx);
+        self.install_over_maps(cx);
+    }
+
+    /// install.ts: Dota reads one map archive, so a terrain replaces whatever is there. The app's own
+    /// passes without a word; another program's is asked about before the download.
+    fn install_over_maps(&mut self, cx: &mut gpui::Context<Self>) {
+        let Some(m) = self.modal.as_ref() else { return };
+        if m.card.cat_id != "terrains" {
+            return self.install_open_mod_now(cx);
+        }
+        let key = fav_key(&m.card.cat_id, &m.card.name);
+        self.call("mods:mapsOwner", vec![], cx, move |this, r, cx| {
+            // the window was closed or shows another mod by now
+            if this.modal.as_ref().is_none_or(|m| fav_key(&m.card.cat_id, &m.card.name) != key) {
+                return;
+            }
+            match r.ok().as_ref().and_then(maps_question) {
+                Some(text) => {
+                    this.dialog = Some(Dialog::confirm(text, L!("Заменить"), false, |this, cx| this.install_open_mod_now(cx)));
+                }
+                None => this.install_open_mod_now(cx),
+            }
+        });
     }
 
     fn install_open_mod_now(&mut self, cx: &mut gpui::Context<Self>) {
@@ -265,10 +287,10 @@ impl Shell {
                 }
             }
             match r {
-                Err(e) => this.toast(format!("{name}: {e}"), ToastKind::Error, cx),
+                Err(e) => this.toast(install_failed(&name, &e), ToastKind::Error, cx),
                 Ok(v) if v["already"] == true => {}
                 Ok(v) if v["error"].is_string() => {
-                    this.toast(format!("{name}: {}", v["error"].as_str().unwrap_or("")), ToastKind::Error, cx);
+                    this.toast(install_failed(&name, v["error"].as_str().unwrap_or("")), ToastKind::Error, cx);
                 }
                 Ok(v) => {
                     let joined = |k: &str| {
@@ -635,6 +657,33 @@ impl Shell {
 }
 
 /// install.ts doInstall's payload: the look's file and picture, or the mod's own.
+/// What to ask before a terrain takes the map file, from `mods:mapsOwner`: nothing when it is free
+/// or the app's own.
+fn maps_question(maps: &Value) -> Option<String> {
+    (maps["present"] == true).then(|| {
+        if maps["owner"] == "minify" {
+            L!("В папке карт лежит мод Minify. Ландшафт займёт тот же файл и заменит его — Dota читает только один. Продолжить?")
+        } else {
+            L!("В папке карт уже лежит ландшафт, поставленный не через приложение. Он будет заменён — Dota читает только один файл карт. Продолжить?")
+        }
+    })
+}
+
+/// catalog/download-error.ts: a failure of the way there, which a proxy or a VPN can mend; the
+/// others explain themselves.
+fn is_network_error(e: &str) -> bool {
+    let low = e.to_lowercase();
+    ["timeout", "timed out", "etimedout", "dns", "enotfound", "getaddrinfo", "econnreset", "econnrefused", "connection", "socket", "fetch failed"]
+        .iter()
+        .any(|w| low.contains(w))
+}
+
+/// The toast of an install that failed.
+fn install_failed(name: &str, e: &str) -> String {
+    let hint = if is_network_error(e) { format!(" — {}", L!("Возможно, нужно настроить прокси или включить VPN")) } else { String::new() };
+    format!("{name}: {e}{hint}")
+}
+
 fn install_payload(card: &ModCard, style: usize) -> Value {
     let st = if style == usize::MAX { None } else { card.styles.get(style) };
     json!({
@@ -668,6 +717,22 @@ fn raw_mod(v: &Value, cat: &str, name: &str) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_another_programs_map_is_asked_about() {
+        let of = |v: Value| maps_question(&v);
+        assert_eq!(of(json!({ "present": false })), None);
+        let minify = of(json!({ "present": true, "owner": "minify" })).unwrap();
+        let other = of(json!({ "present": true, "file": "pak01_dir.vpk" })).unwrap();
+        assert!(minify.contains("Minify") && !other.contains("Minify"));
+    }
+
+    #[test]
+    fn a_proxy_is_suggested_for_the_network_only() {
+        assert!(is_network_error("Connection reset") && is_network_error("request TIMED OUT"));
+        assert!(!is_network_error("HTTP 404") && !is_network_error("нет места на диске"));
+        assert_eq!(install_failed("Mod", "HTTP 404"), "Mod: HTTP 404");
+    }
 
     #[test]
     fn reasons_are_said_once_each() {

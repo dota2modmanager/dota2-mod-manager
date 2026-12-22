@@ -45,7 +45,7 @@ impl gpui::Render for Tip {
     }
 }
 
-pub(super) fn tip(text: String) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+pub fn tip(text: String) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
     let text: SharedString = text.into();
     move |_window, cx| cx.new(|_| Tip(text.clone())).into()
 }

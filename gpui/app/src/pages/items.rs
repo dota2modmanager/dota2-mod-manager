@@ -125,7 +125,7 @@ impl Default for ItemsUi {
 }
 
 /// The game's rarity in the window's language (the item table's own words).
-fn rarity_name(key: &str) -> String {
+pub(super) fn rarity_name(key: &str) -> String {
     let ru = match key {
         "common" => "Обычный",
         "uncommon" => "Необычный",
@@ -1312,12 +1312,28 @@ impl Shell {
     /// SetsPane.tsx: the hero's sets, one chosen and put on whole with the bar's button.
     fn ward_sets(&mut self, hero: &str, width: f32, cx: &mut Context<Self>) -> AnyElement {
         let q = self.ward_query.clone();
-        let sets = self.hero_sets(hero, &q);
-        let total = self.hero_sets(hero, "").len();
+        let all = self.hero_sets(hero, "");
+        let total = all.len();
+        let toolbar = self.set_toolbar(&all, cx);
+        let sets = self.set_filters.apply(self.hero_sets(hero, &q));
         let staged = self.items_ui.staged_set.clone();
         let chosen = staged.as_ref().and_then(|id| sets.iter().find(|s| &s.id == id)).cloned();
         let grid = if sets.is_empty() {
-            centered(L!("Ничего не найдено. Очисти поиск"))
+            let clear = btn("setClear", Btn::Plain, Size::Sm, Some("filter_alt_off"), L!("Сбросить")).on_click(cx.listener(|this, _, _, cx| {
+                this.ward_input.update(cx, |i, cx| i.set_text("", cx));
+                this.set_filters_reset(cx);
+            }));
+            div()
+                .flex_1()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap_3()
+                .text_color(muted())
+                .child(L!("Ничего не найдено"))
+                .child(clear)
+                .into_any_element()
         } else {
             let width = width - 8.;
             let cols = (((width + GRID_GAP) / (SET_MIN + GRID_GAP)).floor() as usize).max(1);
@@ -1348,7 +1364,10 @@ impl Shell {
                                     };
                                     let on = this.items.as_ref().is_some_and(|d| d.set_is_on(s));
                                     let on = Worn::of(on, s.wears.iter().any(|(slot, _)| this.match_now.held(slot)));
-                                    let meta = format!("{} / {}", s.fit, s.pieces);
+                                    let mut meta = format!("{} / {}", s.fit, s.pieces);
+                                    if !s.year().is_empty() {
+                                        meta = format!("{} · {meta}", s.year());
+                                    }
                                     let id = s.id.clone();
                                     item_card(SharedString::from(format!("set-{}", s.id)), media_h, pic, "inventory_2", &o, on, chosen, busy)
                                         .enters(CardIn { most: 24, ..this.cards_in() }, start + nth)
@@ -1398,6 +1417,7 @@ impl Shell {
                     .child(div().flex_1())
                     .child(self.search_field(self.ward_input.clone(), 220.)),
             )
+            .child(toolbar)
             .child(grid)
             .child(foot)
             .into_any_element()

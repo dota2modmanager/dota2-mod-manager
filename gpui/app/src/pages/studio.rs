@@ -1,7 +1,7 @@
 //! The Workshop (renderer/studio/StudioScreen.tsx, views/studio.ts, styles/studio.css): the tools
 //! the app builds out of the user's own game, grouped by what in the game they change. A tile is
-//! the glyph, the name, one line on what it does and the green status of what is on now. The "New"
-//! mark is not ported. A tile whose window is not ported yet stands dimmed and does not press.
+//! the glyph, the name, one line on what it does and the green status of what is on now, with "New" on
+//! it until it has been opened once. A tile whose window is not ported yet stands dimmed and does not press.
 //! The windows open through one enum (StudioTool) and one match (`studio_body`): a new window is
 //! one variant and one line there.
 
@@ -319,6 +319,8 @@ impl Shell {
         };
         let external = t.open == Open::Ai;
         let open = t.open;
+        let tile = t.id;
+        let fresh = self.kept.studio_is_new(tile);
         div()
             .id(SharedString::from(format!("studio-{}-{i}", t.id)))
             .enters(CardIn { dur_ms: 350., most: 12, ..self.cards_in() }, i)
@@ -336,20 +338,26 @@ impl Shell {
                 d.cursor_pointer()
                     .hover(|s| s.bg(surface_hover()).border_color(border_strong()))
                     .active(|s| s.bg(state_active()))
-                    .on_click(cx.listener(move |this, _, _, cx| match open {
-                        Open::Tool(tool) => this.studio_open(tool, cx),
-                        Open::Items => this.go(Page::Items, cx),
-                        Open::Paint => this.studio_paint(cx),
-                        Open::Import => {
-                            // views/studio.ts importVpk: the library, its import button pressed
-                            this.go(Page::MyMods, cx);
-                            this.call("mods:importDialog", vec![], cx, |this, r, cx| this.import_result(r, cx));
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.kept.studio_mark(tile);
+                        this.studio_new = this.kept.studio_dot();
+                        match open {
+                            Open::Tool(tool) => this.studio_open(tool, cx),
+                            Open::Items => this.go(Page::Items, cx),
+                            Open::Paint => this.studio_paint(cx),
+                            Open::Import => {
+                                // views/studio.ts importVpk: the library, its import button pressed
+                                this.go(Page::MyMods, cx);
+                                this.call("mods:importDialog", vec![], cx, |this, r, cx| this.import_result(r, cx));
+                            }
+                            Open::Ai => this.open_external(ai_guide(), cx),
+                            Open::Creator => this.open_creator(None, cx),
+                            Open::None => {}
                         }
-                        Open::Ai => this.open_external(ai_guide(), cx),
-                        Open::Creator => this.open_creator(None, cx),
-                        Open::None => {}
                     }))
             })
+            .relative()
+            .when(fresh, |d| d.child(super::widgets::new_tag().absolute().top(px(12.)).right(px(12.))))
             .child(div().size(px(44.)).flex_none().rounded(px(RADIUS_SM)).bg(primary_dim()).flex().items_center().justify_center().overflow_hidden().child(glyph))
             .child(
                 div()
