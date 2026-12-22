@@ -2,7 +2,9 @@
 //! views/library/build.ts banners(), views/library/actions.ts banner, styles/feedback.css .banner):
 //! why mods are not in the game, each with at most one thing to do about it.
 
-use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, SharedString, Window};
+use std::ops::Range;
+
+use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, HighlightStyle, SharedString, StyledText, Window};
 use serde_json::{json, Value};
 
 use super::lib_data::is_delisted;
@@ -15,6 +17,35 @@ use crate::i18n::plural;
 use crate::icons::icon;
 use crate::theme::*;
 use crate::{Shell, L};
+
+/// A piece of what a banner says.
+pub(super) enum Say {
+    Bold(SharedString),
+    Plain(SharedString),
+    Code(SharedString),
+    /// drawn by whoever asked, alone in its banner
+    Own(AnyElement),
+}
+
+/// The pieces as one text and which of it stands out: apart, each was a block of its own, the comma
+/// after the bold words began a line and a long sentence ran out of the banner.
+fn joined(body: &[Say]) -> (String, Vec<(Range<usize>, bool)>) {
+    let (mut all, mut marked) = (String::new(), vec![]);
+    for say in body {
+        let from = all.len();
+        let (words, strong) = match say {
+            Say::Bold(s) => (s, Some(true)),
+            Say::Code(s) => (s, Some(false)),
+            Say::Plain(s) => (s, None),
+            Say::Own(_) => continue,
+        };
+        all.push_str(words);
+        if let Some(bold) = strong.filter(|_| !words.is_empty()) {
+            marked.push((from..all.len(), bold));
+        }
+    }
+    (all, marked)
+}
 
 /// What the banners read beyond the list: `patch:state`, signed config marks, `settings:get` and `patch:repairState`.
 #[derive(Default)]
@@ -157,7 +188,14 @@ impl Shell {
     }
 
     /// Banner.tsx: an icon, what it says, at most one button.
-    pub(super) fn banner_box(&self, kind: Kind, glyph: &'static str, body: Vec<AnyElement>, action: Option<AnyElement>) -> AnyElement {
+    pub(super) fn banner_box(&self, kind: Kind, glyph: &'static str, body: Vec<Say>, action: Option<AnyElement>) -> AnyElement {
+        let (words, marked) = joined(&body);
+        let own = body.into_iter().filter_map(|s| if let Say::Own(e) = s { Some(e) } else { None });
+        let marked: Vec<_> = marked
+            .into_iter()
+            .map(|(r, bold)| (r, HighlightStyle { color: Some(text().into()), font_weight: bold.then_some(FontWeight::BOLD), ..Default::default() }))
+            .collect();
+        let said = (!words.is_empty()).then(|| StyledText::new(words).with_highlights(marked));
         let (bg, bd, ic) = match kind {
             Kind::Warn => (alpha(gpui::rgb(0xfbbf24), 0.11), alpha(gpui::rgb(0xfbbf24), 0.32), warning()),
             Kind::Off => (alpha(gpui::rgb(0xfb7185), 0.1), alpha(gpui::rgb(0xfb7185), 0.3), danger()),
@@ -178,21 +216,21 @@ impl Shell {
             .border_color(bd)
             .bg(bg)
             .child(icon(glyph, 20.).text_color(ic).flex_none())
-            .child(div().flex_1().min_w_0().flex().flex_wrap().items_baseline().children(body))
+            .child(div().flex_1().min_w_0().children(said).children(own))
             .children(action)
             .into_any_element()
     }
 
-    pub(super) fn bold(s: impl Into<SharedString>) -> AnyElement {
-        div().font_weight(FontWeight::BOLD).text_color(text()).child(s.into()).into_any_element()
+    pub(super) fn bold(s: impl Into<SharedString>) -> Say {
+        Say::Bold(s.into())
     }
 
-    pub(super) fn plain(s: impl Into<SharedString>) -> AnyElement {
-        div().child(s.into()).into_any_element()
+    pub(super) fn plain(s: impl Into<SharedString>) -> Say {
+        Say::Plain(s.into())
     }
 
-    fn code(s: impl Into<SharedString>) -> AnyElement {
-        div().font_family(MONO).text_color(text()).child(s.into()).into_any_element()
+    fn code(s: impl Into<SharedString>) -> Say {
+        Say::Code(s.into())
     }
 
     pub(crate) fn lib_banners(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -576,6 +614,13 @@ impl Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_a_banner_says_is_one_text() {
+        let (words, marked) = joined(&[Say::Bold("Dota".into()), Say::Plain(", папка ".into()), Say::Code("ru".into()), Say::Plain("".into())]);
+        assert_eq!(words, "Dota, папка ru");
+        assert_eq!(marked.iter().map(|(r, b)| (&words[r.clone()], *b)).collect::<Vec<_>>(), [("Dota", true), ("ru", false)]);
+    }
 
     #[test]
     fn the_table_is_asked_for_only_when_it_is_off_and_mods_are_on() {

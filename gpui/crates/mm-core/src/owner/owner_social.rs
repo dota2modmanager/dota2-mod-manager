@@ -49,7 +49,7 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> R {
             if let Some(api) = api.as_deref() {
                 fill_account(o, api, &social);
             }
-            Ok(social.snapshot(api.as_deref()))
+            Ok(social.snapshot(api.as_deref(), crate::js::truthy(&arg(args, 0))))
         }
         "social:mark" => {
             let Some(api) = api else {

@@ -12,9 +12,11 @@ import { execFile } from 'node:child_process';
 import { electron } from './electron.ts';
 import { launchOptions, steamAccountDir } from './gamelang-steam.ts';
 import { launchFlag } from './match-gsi.ts';
-import { createMatchMode, type MatchMode } from './match-mode.ts';
+import { createMatchMode, type MatchMode as Mode } from './match-mode.ts';
+import { createShuffle, type Shuffle, type ShuffleDeps } from './shuffle.ts';
 
-export type { MatchMode };
+/** Match mode as the app has it: with the shuffle, which rolls at the close match mode sees. */
+export type MatchMode = Mode & { shuffle: Shuffle };
 import { RESTART_LINK, SHOW_LINK } from './match-notify.ts';
 import type { MatchDeps, Notifier } from './match-watch.ts';
 import type { BrowserWindow } from 'electron';
@@ -97,17 +99,23 @@ export function createNotifier({ win, focusRestart, diag, platform = process.pla
 }
 
 /** Match mode, built over the app. `game` is the game watch and the crash watch's part in it. */
-export function matchModeForApp({ settings, library, diag, win, schemaService, isRunning, running, expectClose, launch, focusRestart }: Pick<MatchDeps, 'settings' | 'library' | 'diag' | 'isRunning' | 'running' | 'expectClose' | 'launch'> & {
+export function matchModeForApp({ settings, library, diag, win, schemaService, isRunning, running, expectClose, launch, focusRestart, blocked, modsOff }: Pick<MatchDeps, 'settings' | 'diag' | 'isRunning' | 'running' | 'expectClose' | 'launch'> & Pick<ShuffleDeps, 'library' | 'blocked' | 'modsOff'> & {
   win: () => BrowserWindow | null;
-  schemaService: { refreshInBackground(): Promise<{ error?: string | null }>; cancel(): unknown };
+  schemaService: ShuffleDeps['schemaService'] & { cancel(): unknown };
   focusRestart: (press: boolean) => void;
 }): MatchMode {
-  return createMatchMode({
-    settings, library, diag, running, isRunning, expectClose, launch,
+  const shuffle: Shuffle = createShuffle({
+    settings, library, schemaService, blocked, modsOff, log: diag,
+    restarting: () => mode.restarting(),
+    send: (channel, what) => win()?.webContents.send(channel, what),
+  });
+  const mode = createMatchMode({
+    settings, library, diag, running, isRunning, expectClose, launch, shuffle,
     send: (channel, value) => win()?.webContents.send(channel, value),
     closeDota: (force) => closeDota(force),
     build: async () => {
-      const r = await schemaService.refreshInBackground();
+      // through the shuffle: after a close this is the build writing its roll, and one that fails takes it back
+      const r = await shuffle.carry(schemaService.refreshInBackground());
       return r.error ? { error: r.error } : {};
     },
     cancelBuilds: () => { schemaService.cancel(); },
@@ -117,4 +125,5 @@ export function matchModeForApp({ settings, library, diag, win, schemaService, i
     },
     notifier: createNotifier({ win, focusRestart, diag }),
   });
+  return Object.assign(mode, { shuffle });
 }

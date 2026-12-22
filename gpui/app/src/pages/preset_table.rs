@@ -159,7 +159,7 @@ impl Shell {
                                 .child(icon("warning", 18.).text_color(warning()))
                                 .child(
                                     div()
-                                        .flex_1()
+                                        .flex_1().min_w_0()
                                         .text_size(px(TEXT_SM))
                                         .line_height(gpui::relative(1.65))
                                         .text_color(muted())

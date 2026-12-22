@@ -8,6 +8,7 @@
  */
 import { writePresetFile } from './preset-share.ts';
 import { presetFlowsFor } from './preset-install.ts';
+import { shuffleToSave } from './shuffle-preset.ts';
 import { t } from './i18n.ts';
 import { electron } from './electron.ts';
 import { errorText } from './error-text.ts';
@@ -49,6 +50,8 @@ export function registerPresetsIpc({
   });
   ipcMain.handle('presets:save', (e, name) => {
     library.savePreset(name);
+    const saved = library.listPresets().find((p) => p.name === name && !p.wanted);
+    if (saved) library.updatePreset(saved.id, { shuffle: shuffleToSave(settings, library) });
     return library.listPresets();
   });
   // overwrite a preset with the current on/off state — the "save" the user actually means
@@ -56,6 +59,7 @@ export function registerPresetsIpc({
   ipcMain.handle('presets:update', (e, id) => {
     const p = library.updatePresetMods(id);
     if (!p) return { error: t('Пресет не найден') };
+    library.updatePreset(p.id, { shuffle: shuffleToSave(settings, library) });
     return { ok: true, count: (p.mods || []).length };
   });
 

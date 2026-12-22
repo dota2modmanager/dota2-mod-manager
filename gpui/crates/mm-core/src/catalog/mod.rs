@@ -23,6 +23,8 @@ pub mod net_mirrors;
 pub mod patch_impact;
 pub mod preview_cache;
 pub mod remote_config;
+pub mod service_kept;
+pub mod service_rest;
 pub mod social;
 pub mod submissions;
 pub mod wiki_icons;

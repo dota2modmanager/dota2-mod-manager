@@ -25,6 +25,7 @@ import './ui/smooth-scroll.ts';
 import { paintAccount, paintMaximized } from './shell/titlebar.ts';
 import './shell/switches.ts';
 import { mountMatchPill } from './shell/MatchPill.tsx';
+import { mountReshuffle } from './shell/ReshuffleButton.tsx';
 import './shell/search.ts';
 import './shell/drop.ts';
 import './shell/progress.ts';
@@ -93,6 +94,7 @@ async function offerToolchain(): Promise<void> {
   try { localStorage.setItem('uiLang', window.I18N_LANG); } catch { /* ignore */ }
   applyStaticI18n();
   mountMatchPill();
+  mountReshuffle();
   initTheme();
   initPumpkin();
   initEventTab();

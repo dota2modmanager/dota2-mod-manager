@@ -64,17 +64,36 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
     match channel {
         "presets:list" => list(o),
         "presets:save" => {
-            let mut c = o.core();
+            let mut core = o.core();
+            let c = &mut *core;
             if let Err(e) = c.library.save_preset(&id, None) {
                 return json!({ "error": e.to_string() });
             }
+            let named = |p: &&Value| p.get("name") == Some(&id) && !p.get("wanted").is_some_and(truthy);
+            if let Some(saved) = c.library.list_presets().iter().find(named).map(|p| p["id"].clone()) {
+                if let Err(e) = crate::shuffle_preset::keep_lists(&mut c.settings, &mut c.library, &saved) {
+                    return json!({ "error": e.to_string() });
+                }
+            }
             json!(c.library.list_presets())
         }
-        "presets:update" => match o.core().library.update_preset_mods(&id, None) {
-            Ok(Some(p)) => json!({ "ok": true, "count": p.get("mods").and_then(Value::as_array).map_or(0, Vec::len) }),
-            Ok(None) => no_preset(),
-            Err(e) => json!({ "error": e.to_string() }),
-        },
+        "presets:update" => {
+            let mut core = o.core();
+            let c = &mut *core;
+            let saved = c.library.update_preset_mods(&id, None).and_then(|p| {
+                if p.is_some() {
+                    crate::shuffle_preset::keep_lists(&mut c.settings, &mut c.library, &id)?;
+                }
+                Ok(p)
+            });
+            match saved {
+                Ok(Some(p)) => {
+                    json!({ "ok": true, "count": p.get("mods").and_then(Value::as_array).map_or(0, Vec::len) })
+                }
+                Ok(None) => no_preset(),
+                Err(e) => json!({ "error": e.to_string() }),
+            }
+        }
         "presets:rename" => {
             let clean: String = crate::js::trim(&args.get(1).filter(|v| truthy(v)).map(string).unwrap_or_default())
                 .chars()
@@ -160,7 +179,10 @@ fn list(o: &Owner) -> Value {
         return json!([]);
     }
     let cat = catalog_index(o);
-    let c = o.core();
+    let mut core = o.core();
+    let c = &mut *core;
+    // a shuffle whose look was changed by hand is off before any preset is compared with it
+    crate::shuffle_state::current_groups(&mut c.settings, c.library.list());
     let out: Vec<Value> = c
         .library
         .list_presets()
@@ -296,7 +318,7 @@ pub fn share_link(o: &Owner, id: &Value) -> Value {
 pub fn flow(o: &Owner, preset: &Value, own: bool) -> Value {
     let cosmetics_blocked = o.blocked("cosmetics").map(|b| text(b.get("error")));
     let cat = catalog_index(o);
-    let (outcome, rebuild) = {
+    let (outcome, rebuild, lists) = {
         let mut c = o.core();
         // the game's table: a received preset resolves against it, and a pick that replaces
         // another item is checked against it before it is put on
@@ -355,13 +377,20 @@ pub fn flow(o: &Owner, preset: &Value, own: bool) -> Value {
                 if out.after_master {
                     crate::owner_packs::after_deploy_master(&c);
                 }
-                (out.answer, out.schema)
+                (out.answer, out.schema, out.lists)
             }
-            Err(e) => (json!({ "error": e }), false),
+            Err(e) => (json!({ "error": e }), false, None),
         }
     };
-    if rebuild {
-        let _ = o.refresh_schema_in_background().recv();
+    let built = if rebuild { o.refresh_schema_and_wait() } else { Value::Null };
+    // the shuffle lists after the build, which does not read them: a cancelled one has put the looks
+    // back, and a failed one keeps them for the next build
+    if let Some(p) = lists.filter(|_| built.get("cancelled") != Some(&Value::Bool(true))) {
+        let mut core = o.core();
+        let c = &mut *core;
+        if let Err(e) = crate::shuffle_preset::apply_lists(&mut c.settings, &c.library, &p) {
+            o.diag(&format!("shuffle: the preset's lists could not be written: {e}"));
+        }
     }
     outcome
 }

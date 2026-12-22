@@ -207,6 +207,8 @@ impl Shell {
                 Err(e) => this.toast(e, ToastKind::Error, cx),
             }
             this.load_library(cx);
+            // a preset can switch a shuffle on or off and move no look
+            this.refresh_shuffle(cx);
         });
     }
 
@@ -423,7 +425,7 @@ impl Shell {
             absent_count: absent.len(),
             absent_title,
             done,
-            empty: n == 0 && picks.is_empty(),
+            empty: n == 0 && picks.is_empty() && p["shuffle"].as_object().is_none_or(|s| s.is_empty()),
             link_title,
             strip,
             rest: total_tiles.saturating_sub(STRIP),
@@ -728,7 +730,7 @@ impl Shell {
         let inside = (!card.empty).then(|| {
             self.preset_inside_view(
                 &id,
-                |this| this.presets.get(raw_ix).map(|p| this.own_inside_entries(p)).unwrap_or_default(),
+                |this| this.presets.get(raw_ix).map(|p| (this.own_inside_entries(p), p["shuffle"].clone())).unwrap_or_default(),
                 avail_w,
                 cx,
             )

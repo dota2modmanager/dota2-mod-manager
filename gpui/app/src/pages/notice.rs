@@ -6,7 +6,7 @@
 use gpui::{div, prelude::*, px, AnyElement, Context, SharedString};
 use serde_json::{json, Value};
 
-use super::lib_banners::Kind;
+use super::lib_banners::{Kind, Say};
 use super::widgets::{btn, Btn, Size};
 use crate::{Shell, L};
 
@@ -62,8 +62,7 @@ impl Shell {
         let n = self.news.live()?;
         let warn = n["level"] == "warn";
         let id = n["id"].as_str().unwrap_or("").to_string();
-        // one text, so a long notice wraps by words and not by pieces
-        let text = div().min_w_0().child(n["text"].as_str().unwrap_or("").to_string()).into_any_element();
+        let text = Self::plain(n["text"].as_str().unwrap_or("").to_string());
         let more = n["url"].as_str().filter(|u| !u.is_empty()).map(str::to_string).map(|url| {
             btn("noticeMore", Btn::Ghost, Size::Sm, None, L!("Подробнее")).on_click(cx.listener(move |this, _, _, cx| this.open_external(&url, cx)))
         });
@@ -96,7 +95,7 @@ impl Shell {
                 Some(cat) => this.open_category(Some(cat), cx),
                 None => this.open_external(url, cx),
             });
-            out.push(self.banner_box(Kind::Quiet, "info", vec![div().min_w_0().child(words).into_any_element()], None));
+            out.push(self.banner_box(Kind::Quiet, "info", vec![Say::Own(div().min_w_0().child(words).into_any_element())], None));
         }
         out
     }

@@ -187,6 +187,7 @@
 ["{0} модов включено","{0} mods enabled"],
 ["Ещё без модов","No mods yet"],
 ["Моды выключены","Mods turned off"],
+["Подожди, пока соберутся предметы","Wait for the items to finish building"],
 ["Скачать Mod Manager","Get Mod Manager"],
 ["VPK: незакрытая строка в дереве","VPK: unterminated string in the tree"],
 ["VPK: неверная сигнатура","VPK: bad signature"],
@@ -418,5 +419,8 @@
   ["Включено меньше двух модов: делить пополам нечего", "Fewer than two mods are on: there is nothing to halve"],
   ["Это файл самого приложения: он нужен модам, удалять и менять его вручную нельзя", "This is the app's own file: mods need it, so it cannot be changed or deleted by hand"],
   ["Кольца обзора у вардов", "Ward vision rings"],
-  ["Можно выбрать не больше {0} героев", "You can choose at most {0} heroes"]
+  ["Можно выбрать не больше {0} героев", "You can choose at most {0} heroes"],
+  ["Сервис каталога исчерпал запросы на сегодня и заработает после {0}", "The catalog service has used up its requests for today and will be back after {0}"],
+  ["Сервис каталога сейчас не отвечает. Попробуй после {0}", "The catalog service is not answering now. Try again after {0}"],
+  ["{0}. Показан последний список", "{0}. The last list is shown"]
 ]

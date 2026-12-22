@@ -35,6 +35,6 @@ impl Owner {
     pub fn busy(&self) -> bool {
         self.writing.load(Ordering::SeqCst) > 0
             || self.rebuilding()
-            || self.builds.lock().unwrap_or_else(|e| e.into_inner()).pending > 0
+            || self.builds().pending > 0
     }
 }

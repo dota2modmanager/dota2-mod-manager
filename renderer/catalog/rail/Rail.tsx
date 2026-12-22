@@ -6,6 +6,10 @@ import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { dur, ease } from '../../motion/tokens.ts';
+import { COSMETIC_PREFIX } from '../../core/constants.ts';
+import { groupOf, shuffling } from '../shuffle/rules.ts';
+import { RailReshuffle } from '../shuffle/RailReshuffle.tsx';
+import { useShuffleOf } from '../shuffle/store.ts';
 
 interface RailItem {
   id: string;
@@ -68,21 +72,30 @@ function RailSection({ label, items, active, pick, open, toggle }: {
         {open && <motion.div key="items" className="rail-group" initial={{ height: 0, opacity: 0, overflow: 'hidden' }}
           animate={{ height: 'auto', opacity: 1, transitionEnd: { overflow: 'visible' } }}
           exit={{ height: 0, opacity: 0, overflow: 'hidden' }} transition={slide()}>
-      {items.map((it) => (
-        <button key={it.id} className={`rail-item ${it.fav ? 'fav ' : ''}${it.muted ? 'muted ' : ''}${active === it.id ? 'active' : ''}`}
-          data-cat={it.id} aria-current={active === it.id ? 'true' : undefined} onClick={() => pick(it.id)}>
-          {/* one highlight for the whole rail: it travels to the category picked, so the eye
-              follows the move instead of seeing one pill go out and another come on */}
-          {active === it.id && <motion.span layoutId="rail-active" className="rail-active" transition={slide()} />}
-          <span className="ms">{it.icon}</span>{it.name}
-          {it.count ? <span className="rail-cnt">{it.count}</span> : null}
-          {it.dot && <span className="rail-dot" />}
-        </button>
-      ))}
+      {items.map((it) => <Row key={it.id} item={it} active={active === it.id} pick={pick} />)}
         </motion.div>}
       </AnimatePresence>
     </>
   );
+}
+
+/** One category. While it shuffles, the sign at its end is a button, beside it rather than in it: a button cannot hold another. */
+function Row({ item: it, active, pick }: { item: RailItem; active: boolean; pick: (id: string) => void }) {
+  const slot = it.id.startsWith(COSMETIC_PREFIX) ? it.id.slice(COSMETIC_PREFIX.length) : '';
+  const shuffles = useShuffleOf((s) => !!slot && shuffling(s.groups, groupOf(slot)));
+  const button = (
+    <button className={`rail-item ${it.fav ? 'fav ' : ''}${it.muted ? 'muted ' : ''}${active ? 'active' : ''}`}
+      data-cat={it.id} aria-current={active ? 'true' : undefined} onClick={() => pick(it.id)}>
+      {/* one highlight for the whole rail: it travels to the category picked, so the eye
+          follows the move instead of seeing one pill go out and another come on */}
+      {active && <motion.span layoutId="rail-active" className="rail-active" transition={slide()} />}
+      <span className="ms">{it.icon}</span>{it.name}
+      {it.count ? <span className="rail-cnt">{it.count}</span> : null}
+      {it.dot && !shuffles && <span className="rail-dot" />}
+    </button>
+  );
+  if (!shuffles) return button;
+  return <div className="rail-row">{button}<RailReshuffle slot={slot} /></div>;
 }
 
 const slide = () => ({ duration: dur('--dur-medium'), ease: ease('--ease-standard') });

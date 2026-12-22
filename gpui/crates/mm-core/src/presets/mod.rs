@@ -6,3 +6,4 @@ pub mod preset_link;
 pub mod preset_plan;
 pub mod preset_share;
 pub mod presets_service;
+pub mod shuffle_preset;

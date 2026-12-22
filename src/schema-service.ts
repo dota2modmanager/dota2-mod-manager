@@ -176,7 +176,7 @@ export function createSchemaService({ settings, library, installer, userDataDir,
    *  switches or takes off an item, and what a downloaded arcana base asks for. */
   const refreshInBackground = () => builds.inBackground();
   const settled = () => builds.settled();
-  const busy = () => builds.busy();
+  const busy = () => builds.busy(), onBusy = (fn: () => void) => builds.onBusy(fn);
   /** The build in the background stopped before it writes (src/build-undo.ts puts the library back). */
   const cancel = () => builds.cancel();
 
@@ -309,7 +309,7 @@ export function createSchemaService({ settings, library, installer, userDataDir,
   const tableHeroes = (read: boolean): string[] => heroesOfTable(cache.base ?? (read && gamePath() ? (() => { try { return vanillaBase(); } catch { return null; } })() : null));
 
   return {
-    backupDir, patches, refresh, refreshInBackground, settled, busy, cancel, heal, setEnabled, harvest, split, migrate, state,
+    backupDir, patches, refresh, refreshInBackground, settled, busy, onBusy, cancel, heal, setEnabled, harvest, split, migrate, state,
     cosmeticSlots, cosmeticSlotsSteps, pickCosmetic, pickSet, wearLook, pickMany, migrateCosmeticSettings, askForBases, vanilla, tableHeroes,
   };
 }

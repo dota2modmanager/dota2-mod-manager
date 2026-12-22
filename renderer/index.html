@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="styles/catalog.css">
   <link rel="stylesheet" href="styles/preview3d.css">
   <link rel="stylesheet" href="styles/cosmetics.css">
+  <link rel="stylesheet" href="styles/shuffle.css">
   <link rel="stylesheet" href="styles/creator.css">
   <link rel="stylesheet" href="styles/mod-stage.css">
   <link rel="stylesheet" href="styles/opt-tiles.css">
@@ -148,6 +149,8 @@
       <span class="dot" id="dotaStatusDot"></span>
       <span id="dotaStatusText">Looking for Dota 2…</span>
       <div class="sb-right">
+        <!-- ReShuffle, while a category is shuffling (shell/ReshuffleButton.tsx) -->
+        <div class="sb-shuffle" id="reshuffle"></div>
         <!-- match mode: its switch and its dialog (shell/MatchPill.tsx) -->
         <div class="sb-match" id="matchPill"></div>
         <div class="sb-group">

@@ -514,16 +514,24 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
         "patch:setEnabled" => set_enabled(o, crate::js::truthy(&a0)),
         "schema:refresh" => o.refresh_schema_in_background().recv().unwrap_or(Value::Null),
         "schema:cancel" => {
+            let _back = o.cancelling.lock().unwrap_or_else(|e| e.into_inner());
             // the build stops first: it holds the state until it does
             let stopped = o.cancel_builds();
             let mut lines = Vec::new();
-            let r = {
+            let (r, lists) = {
                 let mut core = o.core();
                 let c = &mut *core;
-                c.undo.cancel(&c.installer, &mut c.library, &mut c.settings, || stopped, &mut |m| lines.push(m))
+                let r =
+                    c.undo.cancel(&c.installer, &mut c.library, &mut c.settings, || stopped, &mut |m| lines.push(m));
+                // the shuffle's lists go back with the looks, under the same hold of the state
+                let undone = matches!(r, Ok(crate::build_undo::Undone::Done { .. }));
+                (r, undone && crate::owner::owner_shuffle::cancelled(o, c))
             };
             for l in lines {
                 o.diag(&l);
+            }
+            if lists {
+                crate::owner::owner_shuffle::tell_all(o);
             }
             match r {
                 Ok(u) => serde_json::to_value(u).unwrap_or(Value::Null),

@@ -168,7 +168,7 @@ function drawHero(key: number, st: HeroState): void {
   else if (st.tab === 'pedestal' && heroId) pane = { kind: 'pedestal', hero: heroId };
   else if (st.tab === 'looks') {
     pane = {
-      kind: 'looks',
+      kind: 'looks', hero,
       looks: looks.map((l) => {
         const on = lookIsOn(l, slots);
         return { id: l.id, name: l.name, pictures: l.picks.map((p) => p.name).filter(Boolean), on, held: on && slots.some((s) => heldSlot(s.slot, matchNow())) };
@@ -187,7 +187,7 @@ function drawHero(key: number, st: HeroState): void {
       const view = p.actions.view;
       p.actions.view = tab => { if (tab === 'gems') previewOpen = true; view(tab); };
     }
-    pane = p ? { kind: 'slot', ...p } : { kind: 'looks', looks: [], canSave: false };
+    pane = p ? { kind: 'slot', ...p } : { kind: 'looks', hero, looks: [], canSave: false };
   }
   const worn = sets.find((s) => setIsOn(s, pickedIn));
   const over = catalogModsOn(heroName);

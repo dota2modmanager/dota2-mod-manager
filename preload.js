@@ -728,6 +728,13 @@ contextBridge.executeInMainWorld({
     },
     // match mode: the item builder's looks left out of the game, and what Dota reports of the player's
     // own match (crates/mm-core/src/owner/owner_match.rs)
+    shuffle: {
+      state: () => mm.invoke('shuffle:state'),
+      member: (group, id, member) => mm.invoke('shuffle:member', group, id, member),
+      setSwitch: (group, on, all) => mm.invoke('shuffle:setSwitch', group, on, all),
+      roll: (group) => mm.invoke('shuffle:roll', group),
+      onChanged: (cb) => mm.on('shuffle:changed', (what) => cb(what)),
+    },
     match: {
       // check: read Steam's launch options again (the window is back in front)
       state: (check) => mm.invoke('match:state', check),

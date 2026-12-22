@@ -13,6 +13,12 @@ use serde_json::{json, Value};
 
 /// How long a step waits when its line in the file does not say.
 const STEP: Duration = Duration::from_secs(10);
+/// A step is given up on only after this many looks at the window, or half of what its time holds
+/// when that is fewer. A machine that stood still for the whole of it has shown nothing yet: the
+/// first look at a button can only say that it may be moving.
+const LOOKS: u32 = 40;
+/// Between two looks (hands.rs).
+pub const LOOK: Duration = Duration::from_millis(50);
 /// The whole run, when the file does not say.
 const RUN: Duration = Duration::from_secs(180);
 /// How long the picture of the window is waited for: a machine may have nothing to take it with.
@@ -253,6 +259,8 @@ pub struct Run {
     jail: Vec<String>,
     at: usize,
     began: Option<Duration>,
+    /// the looks this step has had
+    looks: u32,
     /// where the mark stood at the look before, to press only what stands still
     stood: Option<(String, Bounds<Pixels>)>,
     held: Option<Point<Pixels>>,
@@ -289,6 +297,7 @@ impl Run {
             jail,
             at: 0,
             began: None,
+            looks: 0,
             stood: None,
             held: None,
             sought: None,
@@ -341,6 +350,7 @@ impl Run {
         let (name, soft) = (step.name.clone(), step.soft);
         self.at += 1;
         let took = now.saturating_sub(self.began.take().unwrap_or(now));
+        self.looks = 0;
         self.stood = None;
         self.held = None;
         self.sought = None;
@@ -382,7 +392,9 @@ impl Run {
             }
         }
         let step = self.steps[self.at].clone();
-        let late = now.saturating_sub(*self.began.get_or_insert(now)) >= step.wait;
+        self.looks += 1;
+        let enough = LOOKS.min((step.wait.as_millis() / LOOK.as_millis() / 2) as u32);
+        let late = now.saturating_sub(*self.began.get_or_insert(now)) >= step.wait && self.looks > enough;
         if now >= self.limit {
             self.ended = true;
             let why = format!("the whole run is over its {} s; {}", self.limit.as_secs(), self.why);
@@ -400,6 +412,7 @@ impl Run {
             }
             Act::Picture => {
                 self.at += 1;
+                self.looks = 0;
                 self.shoot(now);
                 return Next::Wait;
             }
@@ -664,6 +677,31 @@ mod tests {
         let (name, why) = failed(&run);
         assert_eq!(name, "Install finishes");
         assert!(why.contains("mod-remove is not there; it said: Сначала укажи путь; waited 10.0 s; on screen: mod-install"), "{why}");
+    }
+
+    #[test]
+    fn a_machine_that_froze_through_a_step_is_looked_at_again() {
+        // the runner stood still for 11 s between the first look and the second
+        let after = |f: &mut Fake| {
+            let mut run = Run::read(&json!({ "steps": install(), "ms": 60_000 }).to_string(), "6.0.0".into(), vec!["jail".into()]).unwrap();
+            for look in 0..1000 {
+                let froze = if look > 0 { 11_000 } else { 0 };
+                match run.look(Duration::from_millis(froze + look * 50), f) {
+                    Next::Release(_) => {
+                        f.clicks += 1;
+                        f.installed = true;
+                    }
+                    Next::Done => return run,
+                    _ => {}
+                }
+            }
+            panic!("it never ended");
+        };
+        let run = after(&mut Fake::default());
+        assert!(run.passed(), "{:?}", run.done);
+        // and a button that cannot be pressed is still a failure
+        let run = after(&mut Fake { blocked: true, ..Default::default() });
+        assert!(!run.passed());
     }
 
     #[test]

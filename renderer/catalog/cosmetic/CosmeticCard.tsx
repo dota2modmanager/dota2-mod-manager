@@ -10,6 +10,8 @@ import { toggleFavorite, isFavKey } from '../favorites.ts';
 import { cosmeticName } from '../../ui/cosmetic-name.ts';
 import { CardName } from '../card/CardName.tsx';
 import { EmptyNote } from '../card/ModGrid.tsx';
+import { ShuffleToggle } from '../shuffle/ShuffleToggle.tsx';
+import { canShuffle, groupOf } from '../shuffle/rules.ts';
 
 export interface CosmeticItem {
   slot: string;
@@ -67,6 +69,7 @@ export function CosmeticCard({ item, index, onOpen, onFavChanged }: Props) {
             aria-pressed={fav} title={favLabel} aria-label={favLabel} onClick={flip}>
             <span className="ms">{fav ? 'favorite' : 'favorite_border'}</span>
           </button>
+          {canShuffle(item.slot) && <ShuffleToggle group={groupOf(item.slot)} id={item.id} />}
         </div>
       </div>
       <div className="card-body">

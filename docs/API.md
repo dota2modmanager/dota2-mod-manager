@@ -355,6 +355,11 @@ the code, not in this page.
 | [`src/services.ts`](#srcservicests) | What the app is built from: every long-lived service, created once in the order they depend on |
 | [`src/settings.ts`](#srcsettingsts) | Simple JSON settings store in userData |
 | [`src/shared-pack.ts`](#srcshared-packts) | The shared pack (main's #755): when the pak slots run out, mods already in the game are folded |
+| [`src/shuffle-preset.ts`](#srcshuffle-presetts) | What a preset keeps of the shuffle, and what applying one does to it (src/presets-service.ts). |
+| [`src/shuffle-roll.ts`](#srcshuffle-rollts) | One roll: every group that is shuffling gets another look from its list (src/shuffle-state.ts). |
+| [`src/shuffle-state.ts`](#srcshuffle-statets) | The shuffle lists: which looks the player flagged, and whether they are being shuffled |
+| [`src/shuffle-undo.ts`](#srcshuffle-undots) | What goes back when the build of a look does not happen. |
+| [`src/shuffle.ts`](#srcshufflets) | Shuffle: a category of looks from the game, or a hero with looks saved in the Hero builder, gets |
 | [`src/slot-zones.ts`](#srcslot-zonests) | The load order in two parts. |
 | [`src/sprite-frames.ts`](#srcsprite-framests) |  |
 | [`src/stale-carry-service.ts`](#srcstale-carry-servicets) | The catalog's patch marks (src/patch-impact.ts) for the mod window, and the old interface files |
@@ -14070,6 +14075,14 @@ without a banner, where a reminder still shows. Electron's Notification takes th
 Its button and a click open d2mm:// links, which Windows hands to the running app (src/deep-links.ts).
 Elsewhere a plain notification: a click puts Restart & play in focus, and macOS's button presses it.
 
+### `MatchMode`
+
+```ts
+export type MatchMode = Mode & { shuffle: Shuffle }
+```
+
+Match mode as the app has it: with the shuffle, which rolls at the close match mode sees.
+
 ### `closeCommand`
 
 ```ts
@@ -14105,7 +14118,7 @@ The heads-up as a system notification; nothing is shown while the window is in f
 ### `matchModeForApp`
 
 ```ts
-export function matchModeForApp({ settings, library, diag, win, schemaService, isRunning, running, expectClose, launch, focusRestart }: Pick<MatchDeps, 'settings' | 'library' | 'diag' | 'isRunning' | 'running' | 'expectClose' | 'launch'> & { win: () => BrowserWindow | null; schemaService: { refreshInBackground(): Promise<{ error?: string | null }>; cancel(): unknown }; focusRestart: (press: boolean) => void; }): MatchMode
+export function matchModeForApp({ settings, library, diag, win, schemaService, isRunning, running, expectClose, launch, focusRestart, blocked, modsOff }: Pick<MatchDeps, 'settings' | 'diag' | 'isRunning' | 'running' | 'expectClose' | 'launch'> & Pick<ShuffleDeps, 'library' | 'blocked' | 'modsOff'> & { win: () => BrowserWindow | null; schemaService: ShuffleDeps['schemaService'] & { cancel(): unknown }; focusRestart: (press: boolean) => void; }): MatchMode
 ```
 
 Match mode, built over the app. `game` is the game watch and the crash watch's part in it.
@@ -14587,7 +14600,7 @@ What is kept between Dota's posts.
 ### `newWatch`
 
 ```ts
-export const newWatch = (): Watch => ({ listener: null, opening: false, error: null, restart: false, last: null, step: null, owed: false, ownClose: false, dotaSince: null, closeUntil: null, revertAt: null, revertGen: 0, flag: null, retryAt: null, headsUp: { told: null, up: null, hero: '', ending: false, count: 0 }, })
+export const newWatch = (): Watch => ({ listener: null, opening: false, error: null, restart: false, last: null, inMatch: false, step: null, owed: false, ownClose: false, dotaSince: null, closeUntil: null, revertAt: null, revertGen: 0, flag: null, retryAt: null, headsUp: { told: null, up: null, hero: '', ending: false, count: 0 }, })
 ```
 
 Nothing heard, nothing under way.
@@ -14617,6 +14630,15 @@ export function restartHeroes(settings: Pick<Settings, 'get' | 'set'>, reported:
 The heroes a Restart & play is for. Force close is the same restart again, so what it was for
  stays; planned heroes stay while Dota reports none. Once Dota names a hero, Restart & play narrows
  to that single matchHero, replacing any plan. The settings are set to match.
+
+### `inMatch`
+
+```ts
+export function inMatch(r: Report): boolean
+```
+
+Whether a report is of a match the player is still in: one Dota gave a real id, and not over yet. The
+ menu has no phase, and a game of the player's own such as Hero Demo has no id, or a zero one.
 
 ### `DRAFT`
 
@@ -19138,18 +19160,19 @@ Can this record go into a pack? Packs, fonts and cursors cannot; a lang-folder V
 ### `presetIsOn`
 
 ```ts
-export function presetIsOn(library: Library, preset: Preset): boolean
+export function presetIsOn(library: Library, preset: Preset, settings?: Pick<Settings, 'get' | 'set'>): boolean
 ```
 
 Whether what is on is exactly this preset, so the Presets screen can say which one you are in:
 its installed mods and no other, and for a preset that kept its looks, those and no other. A
 member not installed cannot be on, and is not asked about; a preset saved before it kept looks
-says nothing about them, and they are not asked about either.
+says nothing about them, and they are not asked about either. With the settings, the shuffle lists
+are asked about too, and which look a shuffling category happens to show is not.
 
 ### `presetsService`
 
 ```ts
-export function presetsService({ catalog, installer, library, schemaService, deployAndApply, settings }: { catalog: Pick<Catalog, 'load'>; installer: PresetInstaller; library: Library; settings?: Pick<Settings, 'get' | 'set'>; schemaService: { refreshInBackground(): Promise<unknown>; pickCosmetic(slot: string, itemId: string, name: string, effectId: string, opts: { write: boolean; targetItemId?: string }): unknown; }; deployAndApply: (pack: LibRecord) => unknown
+export function presetsService({ catalog, installer, library, schemaService, deployAndApply, settings }: { catalog: Pick<Catalog, 'load'>; installer: PresetInstaller; library: Library; settings?: Pick<Settings, 'get' | 'set'>; schemaService: { refreshInBackground(): Promise<{ cancelled?: boolean } | void>; pickCosmetic(slot: string, itemId: string, name: string, effectId: string, opts: { write: boolean; targetItemId?: string }): unknown; }; deployAndApply: (pack: LibRecord) => unknown
 ```
 
 Everything about presets that needs the running app's services.
@@ -23300,6 +23323,298 @@ there is nothing that may be folded.
 @param priority whether the install may take a priority slot too
 @param need how many paks the install takes
 ```
+
+## src/shuffle-preset.ts
+
+What a preset keeps of the shuffle, and what applying one does to it (src/presets-service.ts).
+
+A preset saves every list with its switch, a category's and a hero's. Applied, a category or hero
+with a saved list gets both back; one the preset has a look for and no list has its shuffle
+switched off and keeps the list it had; one the preset says nothing about loses its list. A preset
+saved before presets kept looks changes no looks and touches no list. Shared files and links carry
+none of it.
+
+### `shuffleToSave`
+
+```ts
+export function shuffleToSave(settings: Store, records: Records): Saved
+```
+
+The lists as a preset saves them: every category and hero that has one, with its switch.
+
+### `applyShuffle`
+
+```ts
+export function applyShuffle(settings: Store, records: Records, preset: Preset): void
+```
+
+The lists and switches set to what the preset says. Called once its looks are on.
+
+### `shuffleIsAs`
+
+```ts
+export function shuffleIsAs(settings: Store, records: Records, preset: Preset): boolean
+```
+
+Whether the lists and switches are as this preset saved them, and nothing it did not save is shuffling.
+
+### `rotates`
+
+```ts
+export const rotates = (preset: Preset, slot: string): boolean => savedBy(preset)[groupOfSlot(slot)]?.on === true
+```
+
+Whether the look in this slot is one the preset leaves to the shuffle, so which one is on says nothing.
+
+## src/shuffle-roll.ts
+
+One roll: every group that is shuffling gets another look from its list (src/shuffle-state.ts).
+Only the library is changed here; writing the game is the caller's, once for all of them.
+
+### `RollDeps`
+
+```ts
+export interface RollDeps
+```
+
+What a roll is handed.
+
+### `rollAll`
+
+```ts
+export function rollAll(deps: RollDeps, only?: string): number
+```
+
+Another look on every group that is shuffling and can be, or with `only` on that one alone. Answers how many changed.
+
+## src/shuffle-state.ts
+
+The shuffle lists: which looks the player flagged, and whether they are being shuffled
+(src/shuffle.ts rolls them). One settings object, by group: `slot:<slot>` is a category of looks
+from the game, and `hero:item:axe:` is the looks saved for a hero in the Hero builder.
+
+A group keeps what it wore when its shuffle was switched on or last rolled. A look put on or taken
+off by hand since then, from any screen, leaves it wearing something else, and that is how a hand
+pick turns the shuffle off without every screen that picks having to know about shuffling.
+
+### `ShuffleGroup`
+
+```ts
+export interface ShuffleGroup
+```
+
+One category's or one hero's list.
+
+### `ShuffleGroups`
+
+```ts
+export type ShuffleGroups = Record<string, ShuffleGroup>
+```
+
+Every list there is, by group id.
+
+### `slotGroup`
+
+```ts
+export const slotGroup = (slot: string): string => `slot:${slot}`
+```
+
+A category's group.
+
+### `slotOfGroup`
+
+```ts
+export function slotOfGroup(group: string): string | null
+```
+
+The category a group is for, or null when the id is no category's. The builder's slots are a hero's, not one.
+
+### `heroGroup`
+
+```ts
+export const heroGroup = (hero: string): string => `hero:${hero}`
+```
+
+A hero's group, by the prefix of its slots: "item:axe:" (renderer/views/item-looks.ts heroKey).
+
+### `heroOfGroup`
+
+```ts
+export function heroOfGroup(group: string): string | null
+```
+
+The prefix of the hero's slots a group is for, or null when the id is no hero's.
+
+### `groupOfSlot`
+
+```ts
+export const groupOfSlot = (slot: string): string => (slot.startsWith('item:') ? heroGroup(slot.slice(0, slot.lastIndexOf(':') + 1)) : slotGroup(slot))
+```
+
+The group a look in this slot belongs to: its category's, or for a hero's item the hero's.
+
+### `isGroup`
+
+```ts
+export const isGroup = (group: string): boolean => slotOfGroup(group) !== null || heroOfGroup(group) !== null
+```
+
+Whether this names a group there can be a list for.
+
+### `signatureOf`
+
+```ts
+export function signatureOf(items: readonly { slot?: string; itemId?: string; effectId?: string; targetItemId?: unknown }[]): string
+```
+
+A hero's items as one string to compare, in whatever order they come.
+
+### `wornBy`
+
+```ts
+export function wornBy(records: Records, group: string): string
+```
+
+What the group wears now, as one string to compare; empty with nothing on.
+
+### `equippedIn`
+
+```ts
+export function equippedIn(settings: Store, records: Records, group: string): string
+```
+
+The equipped look as the group's list knows looks: a category's item, or the saved look a hero
+wears. Empty with nothing equipped, and on a hero whose outfit was never saved.
+
+### `withoutDeleted`
+
+```ts
+export function withoutDeleted(settings: Store, group: string, ids: string[]): string[]
+```
+
+A list without the saved looks the player has deleted since. A category's list is the roll's to check.
+
+### `readGroups`
+
+```ts
+export function readGroups(settings: Store): ShuffleGroups
+```
+
+The lists as kept, copied, with anything a hand-edited settings file got wrong left out.
+
+### `writeGroups`
+
+```ts
+export function writeGroups(settings: Store, groups: ShuffleGroups): void
+```
+
+The lists as given, kept. A group with no looks and no shuffle is not worth keeping.
+
+### `currentGroups`
+
+```ts
+export function currentGroups(settings: Store, records: Records): ShuffleGroups
+```
+
+The lists, with every shuffle switched off whose look was changed by hand since it was last ours.
+
+### `setMember`
+
+```ts
+export function setMember(settings: Store, records: Records, group: string, ids: string | string[], member: boolean): void
+```
+
+Looks into a group's list, or out of it: one from its card, or all of them at once.
+
+### `setSwitch`
+
+```ts
+export function setSwitch(settings: Store, records: Records, group: string, on: boolean): void
+```
+
+A group's shuffle switched on or off. The list stays either way.
+
+## src/shuffle-undo.ts
+
+What goes back when the build of a look does not happen.
+
+A look goes on in two steps: the library is changed, and a build writes the game. A build that is
+cancelled, or that fails under a shuffle, means the change did not happen, so what it did to the
+lists and switches goes back too (src/shuffle-state.ts). Left alone, a cancelled ReShuffle put the
+old look back under a shuffle that remembered the new one, which reads as a look picked by hand
+and switches it off.
+
+The two ways back are not the same. Cancel puts the looks back itself, everything since the game
+was last written (src/build-undo.ts), so only the lists and switches are put back here. Nothing
+puts anything back for a build that fails: a look picked by hand is kept for the next build, and
+a shuffle's own looks are put back here.
+
+### `ListBefore`
+
+```ts
+export type ListBefore = { ids: string[]; on: boolean } | null
+```
+
+A group's list and switch as they were before Shuffle all, or null for no list at all.
+
+### `UndoDeps`
+
+```ts
+export interface UndoDeps
+```
+
+What it is handed.
+
+### `createShuffleUndo`
+
+```ts
+export function createShuffleUndo({ settings, library, busy, tell, log }: UndoDeps)
+```
+
+Keeps what to go back to while a build is on its way.
+
+## src/shuffle.ts
+
+Shuffle: a category of looks from the game, or a hero with looks saved in the Hero builder, gets
+another look from the player's list each time Dota closes. Dota reads the item table once, at its start, so the look changes between launches and
+never in the middle of one.
+
+Two things roll. A close of Dota, told by match mode (src/match-mode.ts onRunning), which owns that
+moment: the roll only changes the library and match mode's own build writes it, so one close is one
+build. And the ReShuffle button, which asks for a build of its own. Either is all or nothing: a
+build that is cancelled or fails takes the roll back with it (src/shuffle-undo.ts).
+
+### `ShuffleView`
+
+```ts
+export interface ShuffleView
+```
+
+What the window draws from (renderer/api/app.ts ShuffleState).
+
+### `ShuffleDeps`
+
+```ts
+export interface ShuffleDeps
+```
+
+What the shuffle is handed.
+
+### `createShuffle`
+
+```ts
+export function createShuffle(deps: ShuffleDeps)
+```
+
+The shuffle over the app's services.
+
+### `Shuffle`
+
+```ts
+export type Shuffle = ReturnType<typeof createShuffle>
+```
+
+What src/ipc-shuffle.ts and match mode are handed.
 
 ## src/slot-zones.ts
 

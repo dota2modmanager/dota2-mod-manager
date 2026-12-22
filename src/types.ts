@@ -88,6 +88,8 @@ export interface Preset {
   mods?: ModIdentity[];
   /** the looks it puts on, slot by slot, every other one going off; a preset saved before it had them leaves every look alone */
   picks?: PresetPick[];
+  /** the shuffle lists it was saved with, by category, each with its switch (src/shuffle-preset.ts) */
+  shuffle?: Record<string, { ids: string[]; on: boolean }>;
   /** how presets were written before they held identities: ids of installed records */
   modIds?: string[];
   updatedAt: number;
