@@ -6,6 +6,11 @@ edition = "2024"
 license.workspace = true
 publish = false
 
+[build-dependencies]
+# the program's icon and version on Windows (build.rs), with what GPUI adds its manifest by
+embed-resource = "3"
+serde_json.workspace = true
+
 [dependencies]
 gpui = "0.3"
 # its Linux backend comes without a windowing system unless one is asked for
@@ -18,7 +23,7 @@ env_logger = "0.11"
 base64 = "0.23"
 # FFmpeg's libraries from the game's folder, for the clips in the window (video.rs)
 libloading = "0.8"
-# the key of a hidden item in a slot (pages/event_model.rs stash_key)
+# the key of a hidden item in a slot (pages/event_model.rs stash_key), the pipe of a data folder (single.rs)
 sha2 = "0.11"
 futures = "0.3"
 unicode-segmentation = "1"

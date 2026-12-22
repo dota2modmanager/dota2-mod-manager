@@ -104,6 +104,6 @@ pub use paint::PaintUi;
 /// tokens.css `--rail-w`
 pub const RAIL_W: f32 = 218.;
 pub use mod_window::{forget_cards, note_card_bounds, ModWindow};
-pub use mod_window_info::ModWindowInfo;
+pub use mod_window_info::{fav_key, ModWindowInfo};
 pub use my_mods::LibraryState;
 pub use creator::CreatorUi;

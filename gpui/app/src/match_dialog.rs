@@ -33,6 +33,8 @@ pub struct MatchUi {
     pub open: bool,
     open_gen: u64,
     busy: bool,
+    /// the match notification brought the window here for the restart button
+    called: bool,
     /// the dialog's sections opened by the player, kept while the app runs
     unfolded: HashSet<&'static str>,
     /// where the pill was last drawn: a click on it is not one beside the dialog
@@ -86,6 +88,7 @@ fn small_pill(id: &'static str, off: bool) -> Stateful<Div> {
 impl Shell {
     /// What the core says of match mode, asked for or told.
     pub fn match_said(&mut self, v: &Value, cx: &mut Context<Self>) {
+        self.match_ui.called = false;
         self.match_now = MatchState::from(v);
         // a hero is chosen with Dota closed and match mode on
         if self.match_ui.choosing && !self.match_now.can_plan() {
@@ -158,6 +161,20 @@ impl Shell {
         self.dialog =
             Some(Dialog::confirm(words, label, false, |this, cx| this.match_run("match:restart", json!(false), cx)));
         cx.notify();
+    }
+
+    /// The match notification was used (MatchPill.tsx onFocusRestart): its button presses Restart &
+    /// play, when that is on offer, and the same question is asked, not a second time over one already
+    /// open; a click elsewhere on it only marks the button until the next change.
+    pub fn restart_called(&mut self, press: bool, cx: &mut Context<Self>) {
+        self.match_ui.called = true;
+        cx.notify();
+        if !press || self.master_off || self.match_ui.busy || self.dialog.is_some() {
+            return;
+        }
+        if let Some((Act::Restart, label, why)) = match_pill::pill(&self.match_now).action {
+            self.match_act(Act::Restart, label, why, cx);
+        }
     }
 
     /// "Plan to play as": the hub's grid opens for the player to pick the hero in. Their own search and
@@ -238,6 +255,7 @@ impl Shell {
                 .text_color(colour)
                 .font_weight(FontWeight::BOLD)
                 .gap_1()
+                .when(self.match_ui.called, |d| d.bg(primary_dim()))
                 .child(icon(glyph, 17.))
                 .child(label.clone())
                 .when(busy, |d| d.opacity(0.5))

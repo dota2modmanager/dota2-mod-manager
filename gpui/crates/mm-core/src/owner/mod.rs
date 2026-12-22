@@ -344,9 +344,8 @@ impl Owner {
         let catalog = Arc::new(crate::catalog::Catalog::new(&ud, None, None, Box::new(now)));
         let counting = Arc::new(AtomicBool::new(settings.get("countDownloads") != Some(&Value::Bool(false))));
         let on = counting.clone();
-        // the counter's token is written beside the build by CI (tools/release/stats-token.mjs), never committed
-        let token = std::fs::read_to_string(opts.app_root.join("build").join("stats").join("download-stats.token"))
-            .ok()
+        // the counter's token is built in by CI (gpui/app/build.rs), never committed
+        let token = crate::app_files::read_text(&opts.app_root, "build/stats/download-stats.token")
             .map(|t| t.trim().to_string())
             .filter(|t| !t.is_empty());
         let stats_log = log.clone();
@@ -432,7 +431,10 @@ impl Owner {
         });
         owner.start_steps();
         owner.started.store(true, Ordering::SeqCst);
-        crate::owner::owner_telemetry::start(Arc::downgrade(&owner));
+        // the removal lives for a few seconds and counts nothing
+        if !owner.opts.uninstall {
+            crate::owner::owner_telemetry::start(Arc::downgrade(&owner));
+        }
         core_watch::watch(Arc::downgrade(&owner), owner.held.clone());
         owner
     }
