@@ -566,6 +566,13 @@ pub fn build_report(i: ReportInputs) -> (Value, IndexMap<String, String>) {
         if truthy(&account) { json!({ "signedIn": true }) } else { Value::Null },
     );
 
+    // whether there is one says enough: the match mode's key and the proxy's address are the user's own
+    for key in ["matchModeToken", "downloadProxy"] {
+        if let Some(v) = settings.get_mut(key).filter(|v| truthy(v)) {
+            *v = json!("<set>");
+        }
+    }
+
     let boot = if valid { crate::gamelang::boot_languages(game_path) } else { None };
     let dota = json!({
         "path": game.as_deref().map(|g| redact_home(g, home)).filter(|p| !p.is_empty()),

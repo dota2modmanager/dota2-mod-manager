@@ -76,6 +76,7 @@ fn fixture() -> Fixture {
         ud.join("settings.json"),
         json!({
             "dotaGamePath": root.join("game").to_string_lossy(), "resourceCompilerPath": dirty, "somethingNew": [dirty],
+            "matchModeToken": "k3y-of-the-match", "downloadProxy": "http://proxy.example:8080",
             "account": {
                 "id": DISCORD_ID, "username": NAME, "handle": HANDLE, "authors": [NAME],
                 "avatar": "data:image/png;base64,QVZBVEFS",
@@ -142,6 +143,7 @@ fn left_in(text: &str) -> Vec<String> {
     // the home folder cut one letter short is still the person's name
     let cut = home[..home.char_indices().next_back().unwrap().0].to_string();
     let mut gone = vec![cut, "cd06~1".into(), flat(NAME), DISCORD_ID.into(), HANDLE.into(), "qvzbvefs".into()];
+    gone.extend(["k3y-of-the-match".into(), "proxy.example".into()]);
     gone.extend(STEAM_IDS.iter().map(|s| flat(s)));
     let text = flat(text);
     gone.retain(|g| text.contains(g.as_str()));
@@ -184,6 +186,8 @@ fn no_file_of_a_report_holds_who_sent_it() {
     let file = |name: &str| String::from_utf8(p.entries.iter().find(|(n, _)| n == name).unwrap().1.clone()).unwrap();
     let report: Value = serde_json::from_str(&file("report.json")).unwrap();
     assert_eq!(report["settings"]["account"], json!({ "signedIn": true }));
+    assert_eq!(report["settings"]["matchModeToken"], "<set>");
+    assert_eq!(report["settings"]["downloadProxy"], "<set>");
     assert!(file("dota/console.log").contains("missing models/x.vmdl_c"), "what helps stays");
 }
 
