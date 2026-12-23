@@ -1,8 +1,11 @@
 //! The own music window of the Workshop (renderer/catalog/music/MusicModal.tsx, song.ts,
 //! views/catalog/music.ts): the songs, where in the game they play, then the build. Each song added
 //! is kept by the core at once (music:keep), the build sends only ids. The web decodes any format
-//! with the browser; there is no decoder here, so MP3 and WAV go as they are, and there is no
-//! player: a song is not heard before it goes in.
+//! with the browser; there is no decoder here, so MP3 and WAV go as they are. A song can be heard
+//! before it goes in, from the copy the core kept.
+
+use std::path::PathBuf;
+use std::time::Duration;
 
 use base64::Engine;
 use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, SharedString};
@@ -47,6 +50,8 @@ pub struct Song {
     name: String,
     seconds: f64,
     role: Role,
+    /// the core's copy, for the play button; None while being read, or once it is gone
+    file: Option<PathBuf>,
     /// tells a song apart while the list changes under a reply
     token: u64,
 }
@@ -119,6 +124,11 @@ pub fn install_list(songs: &[Song]) -> Value {
     })).collect::<Vec<_>>())
 }
 
+/// What the player calls a song of this list.
+fn song_tag(token: u64) -> String {
+    format!("own-music:{token}")
+}
+
 impl Shell {
     /// views/catalog/music.ts openMusic: the songs on now.
     fn studio_music_read(&mut self, cx: &mut Context<Self>) {
@@ -142,6 +152,7 @@ impl Shell {
                                 name: s["name"].as_str().unwrap_or("").to_string(),
                                 seconds: s["seconds"].as_f64().unwrap_or(0.),
                                 role: Role::from(s["role"].as_str().unwrap_or("calm")),
+                                file: s["file"].as_str().map(PathBuf::from),
                                 token: m.next,
                             }
                         })
@@ -200,7 +211,7 @@ impl Shell {
                     let m = &mut this.studio.music;
                     m.next += 1;
                     let token = m.next;
-                    m.songs.push(Song { id: None, name, seconds, role: Role::Calm, token });
+                    m.songs.push(Song { id: None, name, seconds, role: Role::Calm, file: None, token });
                     m.dirty = true;
                     this.studio_music_keep(token, json!({ "$b64": b64 }), false, cx);
                 }
@@ -216,7 +227,7 @@ impl Shell {
                         for (name, path) in paths {
                             m.next += 1;
                             let token = m.next;
-                            m.songs.push(Song { id: None, name, seconds: 0., role: Role::Calm, token });
+                            m.songs.push(Song { id: None, name, seconds: 0., role: Role::Calm, file: None, token });
                             m.queue.push((token, path));
                             m.dirty = true;
                         }
@@ -241,6 +252,7 @@ impl Shell {
                 Ok(v) => {
                     if let Some(s) = m.songs.iter_mut().find(|s| s.token == token) {
                         s.id = v["id"].as_str().map(str::to_string);
+                        s.file = v["file"].as_str().map(PathBuf::from);
                     }
                 }
                 Err(e) => {
@@ -322,6 +334,30 @@ impl Shell {
         cx.notify();
     }
 
+    /// The play button of a song: heard from the core's copy, a second press stops it.
+    fn studio_music_play(&mut self, token: u64, cx: &mut Context<Self>) {
+        let tag = song_tag(token);
+        if crate::sound::playing_tag().as_deref() == Some(tag.as_str()) {
+            crate::sound::stop();
+            cx.notify();
+            return;
+        }
+        let Some(file) = self.studio.music.songs.iter().find(|s| s.token == token).and_then(|s| s.file.clone()) else { return };
+        if let Err(e) = crate::sound::play_file(&tag, &file) {
+            self.toast(e, ToastKind::Error, cx);
+            return;
+        }
+        cx.notify();
+        // nothing tells the window that a song ended, so its button is drawn again when it has
+        cx.spawn(async move |this, cx| {
+            while crate::sound::playing_tag().as_deref() == Some(tag.as_str()) {
+                cx.background_executor().timer(Duration::from_millis(500)).await;
+            }
+            let _ = this.update(cx, |_, cx| cx.notify());
+        })
+        .detach();
+    }
+
     fn studio_music_row(&mut self, i: usize, s: &Song, cx: &mut Context<Self>) -> AnyElement {
         // workshop-windows.css .music-fight.on (#ffb4a2 / #e5533d) and .music-fight.roshan.on (#c9b8ff / #8a63ff)
         let role_btn = |id: String, ic: &'static str, label: String, on: bool, role: Role, cx: &mut Context<Self>| {
@@ -359,6 +395,9 @@ impl Shell {
                     cx.notify();
                 }))
         };
+        let token = s.token;
+        let heard = crate::sound::playing_tag().as_deref() == Some(song_tag(token).as_str());
+        let ready = s.file.is_some();
         div()
             .flex()
             .items_center()
@@ -369,6 +408,25 @@ impl Shell {
             .bg(surface())
             .border_1()
             .border_color(border())
+            .child(
+                div()
+                    .id(SharedString::from(format!("musicPlay{i}")))
+                    .size(px(28.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .text_color(if heard { primary() } else { muted() })
+                    .when(!ready, |d| d.opacity(0.45))
+                    .when(ready, |d| {
+                        d.cursor_pointer()
+                            .hover(|s| s.bg(surface_hover()).text_color(text()))
+                            .tooltip(super::presets::tip(if heard { L!("Остановить") } else { L!("Слушать") }))
+                            .on_click(cx.listener(move |this, _, _, cx| this.studio_music_play(token, cx)))
+                    })
+                    .child(icon(if heard { "stop" } else { "play_arrow" }, 18.)),
+            )
             .child(div().flex_1().min_w_0().truncate().text_size(px(TEXT_SM)).font_weight(FontWeight::MEDIUM).child(s.name.clone()))
             .child(role_btn(format!("musicFight{i}"), "swords", L!("Для драк"), s.role == Role::Fight, Role::Fight, cx))
             .child(role_btn(format!("musicRoshan{i}"), "pets", L!("Для Рошана"), s.role == Role::Roshan, Role::Roshan, cx))
@@ -389,6 +447,9 @@ impl Shell {
                         if !this.studio.music.building && i < this.studio.music.songs.len() {
                             let token = this.studio.music.songs.remove(i).token;
                             this.studio.music.queue.retain(|(t, _)| *t != token);
+                            if crate::sound::playing_tag() == Some(song_tag(token)) {
+                                crate::sound::stop();
+                            }
                             this.studio.music.dirty = true;
                         }
                         cx.notify();
@@ -486,7 +547,7 @@ mod tests {
     use super::*;
 
     fn song(id: Option<&str>, role: Role) -> Song {
-        Song { id: id.map(str::to_string), name: "a".into(), seconds: 90.4, role, token: 1 }
+        Song { id: id.map(str::to_string), name: "a".into(), seconds: 90.4, role, file: None, token: 1 }
     }
 
     fn wav(rate: u32, data: usize) -> Vec<u8> {
