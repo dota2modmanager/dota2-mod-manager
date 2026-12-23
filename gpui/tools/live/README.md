@@ -5,8 +5,8 @@ Two benches for matching the 3D map to the game by the game's own numbers, not b
 - **map/**: the app's window in the map's live mode. Ctrl+click a point and the window writes what
   lies under it (material, draw, copy, game coordinates). Shaders reload on the fly, and a Rust
   change rebuilds in seconds.
-- **dota/**: Dota 2 running behind the other windows, driven only through its console over TCP.
-  No mouse, keyboard or focus is used, so it can run while you work. It takes reference shots of
+- **dota/**: Dota 2 on a hidden desktop, driven only through its console over TCP. It cannot reach
+  your mouse, keyboard or focus, so it can run while you work. It takes reference shots of
   any map point to set beside our frame of the same point.
 
 Python 3 with Pillow, Windows for the window and input helpers. Paths come from `common.py` and
@@ -21,7 +21,12 @@ can be overridden:
 | `CARGO` | `cargo` | a cargo wrapper that sets the toolchain |
 | `GLSLANG` | `glslangValidator` | the GLSL compiler |
 
-Two helpers sit beside them: `sheet.py out.png a.png b.png [--cols N]` puts shots into one
+`hidden.py <program> [args]` runs any program on a Windows desktop that no monitor shows, the app's
+window as well. Post its input and grab it with `PrintWindow` from a script that runs there too: a
+window is out of reach from another desktop. So start both with one command,
+`python tools/live/hidden.py python my-check.py`, where the script opens the window itself.
+
+Two more helpers sit beside them: `sheet.py out.png a.png b.png [--cols N]` puts shots into one
 captioned picture, and `ents.py <dump.txt> <gx> <gy> [radius]` lists the map's entities near a game
 point. Where the game's numbers come from is in [../../docs/game-data.md](../../docs/game-data.md).
 
@@ -58,7 +63,31 @@ python tools/live/map/drive.py <prefix> < steps   # post clicks/keys/wheel to th
 A change to the View uniform's layout needs the matching Rust. Compile such shaders into another
 folder first and point `SH=` (below) at it until the window runs the new build.
 
-## dota/: Dota behind the windows
+## dota/: Dota out of sight
+
+`run.py` does a whole check in 60-90 s: it starts Dota on the hidden desktop, waits for the menu,
+runs your steps and closes the game, also when a step fails.
+
+```
+python tools/live/dota/run.py shots/look <<'STEPS'
+match()
+unit("npc_dota_hero_techies"); shot("techies")
+unit("npc_dota_hero_mars"); shot("mars")
+STEPS
+```
+
+- Give it a copy of the game with your mods in `MM_TEST_GAME`, not the one you play. Arguments after
+  the prefix go to Dota: `-language russian` for mods kept in `dota_russian`.
+- A window nobody can see counts as covered, and the engine stops drawing after its first frame.
+  `r_force_no_present 1` keeps it drawing, and `screenshot` still gets the frame.
+- Commands sent before `Host activate: Idle` in the log are lost. `run.py` waits for it.
+- Dota saves its settings to your Steam account on exit, from a copy of the game too. Leave alone
+  the settings you use: a cheat such as `dota_camera_distance` is not saved.
+
+### By hand, in a window of your own
+
+An open Dota window takes the focus and can lock the mouse in itself, and it stops drawing under
+other windows. Off the screen it keeps drawing, and still takes the focus once a map loads.
 
 `-tools -vconsole` opens VConsole2 on TCP 127.0.0.1:29000. Every console command goes in over it
 and everything the console prints comes back, with no focus. A retail launch without `-tools`
@@ -76,6 +105,7 @@ only.
 
 | Script | Does |
 | --- | --- |
+| `run.py <prefix> [Dota's flags]` | a whole check on the hidden desktop, its steps on stdin |
 | `vc.py [--wait S] "cmd" ...` | sends commands, prints what the game prints (`find`, `help` and cvars too) |
 | `shot.py out.png [cmd ...]` | commands, then `screenshot`, the `.tga` turned into a png (window may be off screen) |
 | `look.py out.png <gx> <gy> [distance]` | a clean shot of one game point: no fog of war, HUD, health bars, cursor or creeps |

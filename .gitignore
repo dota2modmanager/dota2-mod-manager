@@ -48,3 +48,4 @@ test-output/
 
 # Catalog pictures the site build pulls from the bucket (tools/catalog/site-previews.mjs pull)
 /site/public/mods/
+__pycache__/
