@@ -59,7 +59,7 @@ jobs:
         with:
           # HEAD is the pull request merged into main, and its first parent is main
           fetch-depth: 2
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
       # Installing, updating and removing it for real takes nine more jobs, so a pull request that changes
@@ -119,10 +119,10 @@ jobs:
         run: |
           [ "$BUILT" = success ] || { echo "::error::nothing to try: the build ended as $BUILT"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mm-gpui-windows-x64
           path: dist
@@ -164,7 +164,7 @@ jobs:
           - { name: back to 5.1.0, mode: Back, tag: v5.1.0 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mm-gpui-windows-x64
           path: dist
@@ -199,10 +199,10 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mm-gpui-windows-x64
           path: dist
@@ -295,7 +295,7 @@ jobs:
         with:
           # HEAD is the pull request merged into main, and its first parent is main
           fetch-depth: 2
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
       # Installing, updating and removing it for real takes nine more jobs, so a pull request that changes
@@ -388,7 +388,7 @@ jobs:
         run: |
           [ "$BUILT" = success ] || { echo "::error::nothing to try: the build ended as $BUILT"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: npm
@@ -397,7 +397,7 @@ jobs:
         run: |
           bash tools/apt-missing.sh xvfb openbox mesa-vulkan-drivers libvulkan1 \
             imagemagick x11-apps xdg-utils desktop-file-utils
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mm-gpui-linux-packages
           path: dist
@@ -495,14 +495,14 @@ jobs:
         run: |
           [ "$BUILT" = success ] || { echo "::error::nothing to try: the build ended as $BUILT"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
       - name: A screen, a window manager and a software Vulkan
         timeout-minutes: 10
         run: |
           bash tools/apt-missing.sh xvfb openbox mesa-vulkan-drivers libvulkan1
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mm-gpui-linux-packages
           path: dist
@@ -537,7 +537,7 @@ jobs:
           - { name: rpm on openSUSE, mode: rpm, file: Dota-2-Mod-Manager-x86_64.rpm, image: 'opensuse/tumbleweed:latest' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mm-gpui-linux-packages
           path: dist
