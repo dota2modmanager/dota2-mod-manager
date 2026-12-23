@@ -179,6 +179,35 @@ fn a_backgrounds_old_play_page_gives_way_to_the_games() {
     let _ = std::fs::remove_dir_all(ud);
 }
 
+/// The panels' pak holds the background's layouts too and loads before the mod it started from. In
+/// 5.1.0 it was taken for the player's own background, and the fitted pak went away.
+#[test]
+fn the_panels_pak_does_not_hide_the_background_behind_it() {
+    let ud = std::env::temp_dir().join(format!("mm-bg-panels-{}", uuid::Uuid::new_v4().simple()));
+    let game = ud.join("game");
+    std::fs::create_dir_all(game.join("dota")).unwrap();
+    let inst = Installer::new(Some(game), "russian");
+    let folder = inst.lang_folder().unwrap();
+    std::fs::create_dir_all(&folder).unwrap();
+    let manager =
+        crate::resource::made(&[("LaCo", crate::resource::made_kv3(&[("name", "DOTADashboardBackgroundLastMatch")]))]);
+    let layout = || crate::vpk::entry_at(MANAGER, manager.clone().into());
+    let movie = crate::vpk::entry_at("d2mm/a.webm", b"webm".to_vec().into());
+    std::fs::write(folder.join("pak02_dir.vpk"), crate::vpk::build(&[layout()])).unwrap();
+    std::fs::write(folder.join("pak30_dir.vpk"), crate::vpk::build(&[layout(), movie])).unwrap();
+    let mut lib = Library::new(&ud);
+    let mut add = |name: &str, rel: &str| {
+        let rec = json!({ "name": name, "categoryId": "backgrounds", "files": [{ "root": "lang", "relPath": rel }] });
+        lib.add(&rec, None).unwrap()["id"].clone()
+    };
+    let (panels, castle) = (add("panels", "pak02_dir.vpk"), add("castle", "pak30_dir.vpk"));
+    lib.update(&panels, &json!({ "generated": { "menuPanels": ["event:art"] } }), None).unwrap();
+
+    let (source, found) = in_force(&inst, &lib).expect("the mod's background is the one in force");
+    assert_eq!((&source["id"], found.movie.as_str()), (&castle, "d2mm/a.webm"));
+    let _ = std::fs::remove_dir_all(ud);
+}
+
 #[test]
 fn with_no_background_on_nothing_is_written() {
     let ud = std::env::temp_dir().join(format!("mm-bg-fit-{}", uuid::Uuid::new_v4().simple()));
