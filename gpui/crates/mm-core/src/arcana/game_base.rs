@@ -773,6 +773,30 @@ mod tests {
                 base.item
             );
         }
+        // Rising Gale (#1202): in a lobby the stock slots can be the only models drawn, so a model with
+        // no mesh at one of them would leave Windranger bald there
+        let wind: Vec<_> = crate::data::arcana_bases().iter().filter(|b| b.item == "13806").collect();
+        assert_eq!(wind.len(), 2);
+        let items = items_of(&text).unwrap();
+        for base in wind {
+            let out = game_base_entries(base, &text, &read).unwrap();
+            for e in out.iter().filter(|e| e.ext == "vmdl_c" && e.folder == "models/heroes/windrunner") {
+                let meshes = crate::resource::blocks(&e.data).unwrap().iter().filter(|b| b.name == "MDAT" && b.size > 0).count();
+                assert!(meshes > 0, "{}: {} has no mesh", base.id, e.path());
+            }
+            // each of the three is the base's, or the stock model of a slot one of the set's parts fills
+            let filled: Vec<String> = items
+                .iter()
+                .filter(|i| base.parts.contains(&i.id))
+                .flat_map(|i| stock_models(&text, &items, "npc_dota_hero_windrunner", slot_of(&i.slot)).unwrap())
+                .map(|m| compiled_asset_path(&m))
+                .collect();
+            for slot in ["head", "cape", "shoulderpads"] {
+                let stock = format!("models/heroes/windrunner/windrunner_{slot}.vmdl_c");
+                let own = out.iter().any(|e| e.path() == stock);
+                assert!(own || filled.contains(&stock), "{}: nothing is put at {stock}", base.id);
+            }
+        }
         // Terrorblade's red goes on his arcana's files, not on another of his items
         let tb = crate::data::arcana_bases().iter().find(|b| b.id == "fractal_horns_of_inner_abysm").unwrap();
         let paths = || ix.paths().map(String::from).collect();
