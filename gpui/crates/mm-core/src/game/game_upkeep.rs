@@ -2,7 +2,8 @@
 //! The game's audio language decides which folder the engine mounts, so
 //! mods follow it; Steam's file check and a Dota patch are game/game_repair.rs's. Once at start,
 //! before the window opens, and nothing written while Dota runs: it holds gameinfo and its paks
-//! open, and rewrites boot.vcfg when it exits.
+//! open, and rewrites boot.vcfg when it exits. So the language is looked at again when Dota closes
+//! and before Play (`Owner::keep_mod_folder`).
 //!
 //! The TypeScript asked the system whether Dota runs and looked for the game itself; here both are
 //! handed in. A start is three calls: `check_game_path`, which can change the game folder, and

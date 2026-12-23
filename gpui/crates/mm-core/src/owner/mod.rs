@@ -650,6 +650,22 @@ impl Owner {
         }
     }
 
+    /// The mods' folder checked against the voice language once more (game/game_upkeep.rs). The start
+    /// alone is not enough: Dota writes boot.vcfg when it exits, so an English voice left there by the
+    /// last game would keep the mods out of the next one for as long as the app stays in the tray.
+    pub fn keep_mod_folder(&self) {
+        let running = &self.opts.dota_running;
+        let mut lines: Vec<String> = Vec::new();
+        {
+            let mut core = self.core();
+            let c = &mut *core;
+            c.upkeep.lang_folder_step(&mut c.settings, &mut || running(), &mut |m| lines.push(m));
+        }
+        for l in lines {
+            self.diag(&l);
+        }
+    }
+
     /// The owner itself, for work that outlives the call (a retry later).
     pub fn me(&self) -> Option<Arc<Owner>> {
         self.me.upgrade()
