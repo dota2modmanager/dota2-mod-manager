@@ -64,6 +64,7 @@ mod presets;
 mod preset_community;
 mod preset_inside;
 mod preset_menu;
+mod preset_picture;
 mod preset_share;
 mod preset_table;
 pub use preset_share::PresetUi;
