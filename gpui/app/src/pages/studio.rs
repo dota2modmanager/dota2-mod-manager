@@ -473,6 +473,9 @@ impl Shell {
     }
 
     pub fn studio_close(&mut self, cx: &mut Context<Self>) {
+        if self.studio.tool == Some(StudioTool::Music) {
+            crate::sound::stop();
+        }
         self.studio.tool = None;
         self.items_ui.held = None;
         cx.notify();
