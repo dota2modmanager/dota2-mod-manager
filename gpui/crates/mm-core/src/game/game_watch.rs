@@ -102,10 +102,16 @@ fn process_named(name: &str) -> bool {
     }
 }
 
-/// Whether a process with this image name runs, from a snapshot of the process table; None when
-/// no snapshot could be taken, and tasklist answers instead.
+/// Whether a process with this image name runs; None when no snapshot could be taken, and tasklist
+/// answers instead.
 #[cfg(windows)]
 fn windows_process_named(name: &str) -> Option<bool> {
+    windows_pids_named(name).map(|pids| !pids.is_empty())
+}
+
+/// The processes with this image name, from a snapshot of the process table.
+#[cfg(windows)]
+pub(crate) fn windows_pids_named(name: &str) -> Option<Vec<u32>> {
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
@@ -119,13 +125,12 @@ fn windows_process_named(name: &str) -> Option<bool> {
         }
         let mut e: PROCESSENTRY32W = std::mem::zeroed();
         e.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
-        let mut found = false;
+        let mut found = Vec::new();
         let mut ok = Process32FirstW(snap, &mut e) != 0;
         while ok {
             let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
             if String::from_utf16_lossy(&e.szExeFile[..len]).eq_ignore_ascii_case(name) {
-                found = true;
-                break;
+                found.push(e.th32ProcessID);
             }
             ok = Process32NextW(snap, &mut e) != 0;
         }

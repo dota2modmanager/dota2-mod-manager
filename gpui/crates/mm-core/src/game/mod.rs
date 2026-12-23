@@ -1,6 +1,7 @@
 //! Dota on this machine: finding it, its language folders, gameinfo and signatures, watching it run and patch.
 
 pub mod autoexec_line;
+pub mod fatal_error;
 pub mod game_icons;
 pub mod game_repair;
 pub mod game_upkeep;

@@ -63,7 +63,7 @@ pub use formats::{png_paint,
 };
 pub use game::game_icons::looks_without_pictures;
 pub(crate) use game::{
-    autoexec_line, game_icons, game_repair, game_upkeep, gsi, hero_grid, minify, particle_check, patch_watch,
+    autoexec_line, fatal_error, game_icons, game_repair, game_upkeep, gsi, hero_grid, minify, particle_check, patch_watch,
     stale_interface, steam_appstate, terrain_age, tree_hitboxes, update_impact, video_settings,
 };
 pub use game::{

@@ -43,6 +43,10 @@ pub struct Exit {
     seconds: u64,
     suspects: Vec<(String, String)>,
     foreign: Vec<String>,
+    /// Dota's own message (mm-core game/fatal_error.rs): its words, and the library of the game it
+    /// names when the install itself is damaged
+    said: Option<String>,
+    broken: Option<String>,
     /// a hunt was under way: its next step takes the bar over in a moment
     hunting: bool,
 }
@@ -57,13 +61,18 @@ impl Exit {
                 .filter_map(|m| Some((m["id"].as_str()?.to_string(), m["name"].as_str().unwrap_or("").to_string())))
                 .collect(),
             foreign: list("foreignPaks").iter().filter_map(|f| f.as_str().map(str::to_string)).collect(),
+            said: v["fatal"]["text"].as_str().map(str::to_string),
+            broken: v["fatal"]["broken"].as_str().map(str::to_string),
             hunting,
         }
     }
 
     /// What the report starts with: what the app saw; the player adds what they did.
     fn note(&self) -> String {
-        let mut out = L!("Dota закрылась через {0} с после запуска.", self.seconds);
+        let mut out = match &self.said {
+            Some(said) => L!("Dota закрылась с ошибкой: {0}", said),
+            None => L!("Dota закрылась через {0} с после запуска.", self.seconds),
+        };
         if !self.suspects.is_empty() {
             let names: Vec<&str> = self.suspects.iter().map(|(_, n)| n.as_str()).collect();
             out = format!("{out} {}", L!("Новые моды: {0}.", names.join(", ")));
@@ -142,6 +151,19 @@ fn look(bar: &Bar) -> (&'static str, String, String) {
             L!("Поиск виновника: шаг {0}", h.step),
             L!(". Включено {0} из {1}, под подозрением {2}. Запусти Dota кнопкой «Играть» и поиграй хотя бы минуту: приложение сузит поиск.", h.on, h.total, h.pool),
         ),
+        Bar::Exit(e) if e.said.is_some() => {
+            let said = e.said.as_deref().unwrap_or("");
+            let why = if let Some(file) = &e.broken {
+                L!(". Повреждён файл самой игры, {0}: моды ни при чём. Проверь целостность файлов Dota в Steam.", file)
+            } else if !e.suspects.is_empty() {
+                L!(". Ей мешает файл мода {0}: выключи его и запусти игру снова.", quoted(e.suspects.iter().map(|(_, n)| n.as_str()), 3))
+            } else if !e.foreign.is_empty() {
+                L!(". Ей мешает файл другой программы, {0}: убери его из папки модов.", quoted(e.foreign.iter().map(String::as_str), 4))
+            } else {
+                format!(". {said}")
+            };
+            ("report", L!("Dota закрылась с ошибкой"), why)
+        }
         Bar::Exit(e) => {
             let why = if !e.suspects.is_empty() {
                 L!(". После последней нормальной игры поставлены {0}: начни с них.", quoted(e.suspects.iter().map(|(_, n)| n.as_str()), 3))
@@ -163,7 +185,7 @@ fn acts(bar: &Bar) -> Vec<Act> {
         Bar::Hunt(h) if h.found.is_some() => vec![Act::Done],
         Bar::Hunt(_) => vec![Act::Back, Act::Hide],
         Bar::Exit(e) if !e.suspects.is_empty() => vec![Act::Off, Act::Report, Act::Hide],
-        Bar::Exit(e) if e.hunting => vec![Act::Report, Act::Hide],
+        Bar::Exit(e) if e.hunting || e.broken.is_some() => vec![Act::Report, Act::Hide],
         Bar::Exit(_) => vec![Act::Half, Act::Report, Act::Hide],
     }
 }
@@ -338,6 +360,25 @@ mod tests {
         let none = of(json!({ "seconds": 12, "suspects": [] }));
         assert_eq!(acts(&none), [Act::Half, Act::Report, Act::Hide]);
         assert!(look(&none).1.contains("12"));
+    }
+
+    #[test]
+    fn what_dota_said_names_the_mod_the_other_program_or_the_game_itself() {
+        let of = |fatal: Value, suspects: Value, foreign: Value| {
+            let mut v = exit(suspects, foreign);
+            v["fatal"] = fatal;
+            Bar::Exit(Exit::from(&v, false))
+        };
+        let mine = of(json!({ "text": "FATAL ERROR: x", "broken": null }), json!([{ "id": "a", "name": "Alpha" }]), json!([]));
+        assert!(look(&mine).2.contains("«Alpha»"));
+        assert_eq!(acts(&mine), [Act::Off, Act::Report, Act::Hide]);
+        let game = of(json!({ "text": "FATAL ERROR: x", "broken": "rendersystemdx11.dll" }), json!([]), json!([]));
+        assert!(look(&game).2.contains("rendersystemdx11.dll"));
+        assert_eq!(acts(&game), [Act::Report, Act::Hide], "no mod is hunted for a damaged game");
+        let unknown = of(json!({ "text": "FATAL ERROR: out of memory", "broken": null }), json!([]), json!([]));
+        assert!(look(&unknown).2.contains("out of memory"));
+        let Bar::Exit(e) = &unknown else { unreachable!() };
+        assert!(e.note().contains("out of memory"), "the report starts with it too");
     }
 
     #[test]

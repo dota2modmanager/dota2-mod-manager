@@ -17,6 +17,8 @@ pub struct Watches {
     pub crash: CrashWatch,
     /// time in Dota with mods on, for the profile (app/usage_stats.rs)
     pub play: crate::usage_stats::PlayClock,
+    /// what Dota said in its own message box, while this run lasts (game/fatal_error.rs)
+    pub said: Option<String>,
 }
 
 /// One turn: the system's answer taken in, what the window is to be told, and when to ask again.
@@ -33,7 +35,7 @@ pub fn turn(o: &Owner, open: bool) -> u64 {
             tell(&mut c.watches.game, &mut c.watches.crash, open, now, &mut last_good, &mods, &mut |l| lines.push(l));
         // the verdict for a hunt in flight: a quick exit blames the half that stayed on, a run of
         // a minute or more clears it (owner_bisect.rs)
-        let hunt = if told.iter().any(|(ch, _)| *ch == "game:quickExit") {
+        let mut hunt = if told.iter().any(|(ch, _)| *ch == "game:quickExit") {
             Some(true)
         } else if last_good != before {
             Some(false)
@@ -65,6 +67,28 @@ pub fn turn(o: &Owner, open: bool) -> u64 {
         let played = c.watches.play.tick(open, with_mods, now);
         if last_good != before {
             let _ = c.settings.set("lastGoodGameAt", last_good.map_or(Value::Null, crate::js::json_number));
+        }
+        // Dota named the file that stopped it: that says more than the time or a hunt can, and it
+        // counts however long the game had run (a player's profile opened an hour in)
+        if let Some((_, open)) = told.first() {
+            let said = c.watches.said.take().filter(|_| *open == Value::Bool(false));
+            if let Some(said) = said {
+                let lang = c.installer.lang_folder().ok();
+                let fatal = crate::fatal_error::explain(&said, lang.as_deref(), &mods);
+                lines.push(format!("Dota said: {said}"));
+                if told.iter().all(|(ch, _)| *ch != "game:quickExit") {
+                    told.push(("game:quickExit", json!({ "seconds": 0, "suspects": [] })));
+                }
+                let exit = &mut told.last_mut().unwrap().1;
+                // a file with a known owner takes the place of the guesses, and of a hunt's step
+                let owned = |k: &str| fatal[k].as_array().is_some_and(|l| !l.is_empty());
+                if owned("suspects") || owned("foreignPaks") || !fatal["broken"].is_null() {
+                    exit["suspects"] = fatal["suspects"].clone();
+                    exit["foreignPaks"] = fatal["foreignPaks"].clone();
+                    hunt = None;
+                }
+                exit["fatal"] = fatal;
+            }
         }
         (told, c.watches.game.wait_ms(), played, hunt)
     };
@@ -103,6 +127,10 @@ pub fn start(o: &Arc<Owner>) {
         let Some(o) = weak.upgrade() else { break };
         let open = (o.opts.dota_running)();
         let wait = turn(&o, open);
+        // after the turn: it forgets what an earlier run said when a new one starts
+        if let Some(said) = open.then(crate::fatal_error::on_screen).flatten() {
+            o.core().watches.said = Some(said);
+        }
         drop(o);
         std::thread::sleep(std::time::Duration::from_millis(wait));
     });
@@ -230,6 +258,17 @@ mod tests {
         assert_eq!(got[1], ("game:running".to_string(), json!(false)));
         assert_eq!(got[2].0, "game:quickExit");
         assert_eq!(got[2].1["seconds"], json!(5));
+        // Dota's own message goes with the exit, and one late in a game is told of as well
+        launched(&o);
+        turn(&o, true);
+        o.core().watches.said = Some("FATAL ERROR: Failed to load rendersystemdx11.dll, which is".into());
+        NOW.fetch_add(3_600_000, Ordering::SeqCst);
+        take();
+        turn(&o, false);
+        let got = take();
+        assert_eq!(got[1].0, "game:quickExit");
+        assert_eq!(got[1].1["fatal"]["broken"], json!("rendersystemdx11.dll"));
+        assert!(o.core().watches.said.is_none(), "told once");
         // a full game afterwards is the last good one
         turn(&o, true);
         NOW.fetch_add(120_000, Ordering::SeqCst);
