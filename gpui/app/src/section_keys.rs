@@ -144,6 +144,11 @@ impl Shell {
                 this.set_scale((zoom * 100.).round() as i32, cx);
                 return;
             }
+            // the text line's own arrows belong to it
+            let typing = e.context_stack.iter().any(|c| c.contains("TextInput"));
+            if !typing && !m.control && !m.alt && !m.platform && this.hud_key(&e.keystroke.key, m.shift, cx) {
+                return;
+            }
             let Some(key) = key_of(&e.keystroke.key, m.secondary(cx), &m) else { return };
             match key {
                 Key::Back => this.travel(NavigationDirection::Back, window, cx),
