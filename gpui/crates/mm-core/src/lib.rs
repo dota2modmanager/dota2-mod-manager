@@ -35,7 +35,7 @@ pub(crate) mod util;
 
 // Every module keeps the path it had before the folders: crate::kv, mm_core::vpk.
 pub(crate) use app::{
-    app_info, app_log, diagnostics, discord_auth, discord_presence, disk_space, folder_size, notice_text,
+    app_info, app_log, diagnostics, discord_auth, discord_presence, disk_space, folder_size, left_behind, notice_text,
     presence_status, report_privacy, settings, settings_view, support_prompt, telemetry, ui_lang, usage_stats,
 };
 pub(crate) use app::{update_feed, update_http};

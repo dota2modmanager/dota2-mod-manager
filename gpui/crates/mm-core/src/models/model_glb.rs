@@ -391,6 +391,12 @@ impl ModelGlb {
         }
     }
 
+    /// This build's folder, whether or not anything is in it yet; None when the game is not known.
+    pub fn build_folder(&self) -> Option<PathBuf> {
+        let stamp = crate::pak_stamp::game_schema_stamp(&(self.game)()?).ok()?;
+        Some(self.base.join(&hex::encode(Sha1::digest(stamp.as_bytes()))[..12]))
+    }
+
     /// This build's folder, made empty the first time a build is seen.
     fn build_root(&self, game: &Path) -> PathBuf {
         let stamp = crate::pak_stamp::game_schema_stamp(game).unwrap_or_else(|_| "unknown".into());
