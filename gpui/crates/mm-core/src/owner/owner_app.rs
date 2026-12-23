@@ -209,6 +209,7 @@ fn is_maximized(o: &Owner) -> bool {
 /// game through here too (owner_match.rs).
 pub(crate) fn launch(o: &Owner) -> Value {
     o.settled();
+    o.keep_mod_folder();
     o.heal();
     // a close seconds from now is a crash worth naming
     crate::owner_watch::launched(o);

@@ -76,6 +76,10 @@ pub fn turn(o: &Owner, open: bool) -> u64 {
         if channel == "game:quickExit" && o.telemetry_on.load(std::sync::atomic::Ordering::SeqCst) {
             o.telemetry.count("crash:dota");
         }
+        // Dota has just written its voice language: put right before anything is built or started
+        if channel == "game:running" && value == Value::Bool(false) {
+            o.keep_mod_folder();
+        }
         // match mode builds what it waited for once Dota has closed (owner_match.rs)
         if channel == "game:running" {
             crate::owner_match::on_running(o, value == Value::Bool(true));
@@ -231,6 +235,49 @@ mod tests {
         NOW.fetch_add(120_000, Ordering::SeqCst);
         turn(&o, false);
         assert_eq!(o.core().settings.get("lastGoodGameAt"), Some(&crate::js::json_number(now())));
+        drop(o);
+        let _ = std::fs::remove_dir_all(ud);
+    }
+
+    /// Reports KHCEVX, THJEGE and F9DPC4: the app was started beside an open Dota, or stayed in the
+    /// tray over a few games, and the English voice Dota wrote on exit kept every mod out.
+    #[test]
+    fn an_english_voice_is_put_right_when_dota_closes_and_before_play() {
+        let ud = std::env::temp_dir().join(format!("mm-owner-voice-{}", uuid::Uuid::new_v4().simple()));
+        let game = ud.join("game");
+        let boot = game.join("dota").join("cfg").join("boot.vcfg");
+        std::fs::create_dir_all(boot.parent().unwrap()).unwrap();
+        std::fs::write(game.join("dota").join("pak01_dir.vpk"), b"").unwrap();
+        let english = "\"boot\"\n{\n\t\"UILanguage\"\t\t\"russian\"\n\t\"AudioLanguage\"\t\t\"english\"\n}\n";
+        let voice = || crate::gamelang::boot_languages(Some(&game)).unwrap().1.unwrap();
+        std::fs::write(&boot, english).unwrap();
+        std::fs::write(ud.join("settings.json"), json!({ "dotaGamePath": game.to_string_lossy() }).to_string())
+            .unwrap();
+        let runs = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let asked = runs.clone();
+        let o = Owner::start(
+            Options {
+                user_data: ud.clone(),
+                app_version: "9.9.9".into(),
+                app_root: ud.clone(),
+                downloads: ud.clone(),
+                uninstall: false,
+                system_languages: None,
+                find_game: Box::new(|| None),
+                dota_running: Box::new(move || asked.load(Ordering::SeqCst)),
+                now,
+            },
+            Arc::new(Told::default()),
+        );
+        turn(&o, true);
+        assert_eq!(voice(), "english", "nothing is written under an open game");
+        runs.store(false, Ordering::SeqCst);
+        turn(&o, false);
+        assert_eq!(voice(), "russian", "put right once Dota has closed");
+        // a game the watcher did not see end
+        std::fs::write(&boot, english).unwrap();
+        crate::owner_app::launch(&o);
+        assert_eq!(voice(), "russian", "put right before Play");
         drop(o);
         let _ = std::fs::remove_dir_all(ud);
     }
