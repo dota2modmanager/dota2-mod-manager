@@ -20,6 +20,8 @@ pub const CHANNELS: &[&str] = &[
     "misc:cacheRemove",
     "misc:runTool",
     "game:launch",
+    "game:leftOver",
+    "game:endLeftOver",
     "win:minimize",
     "win:maximize",
     "win:close",
@@ -161,6 +163,17 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
         }
         // not while Restart & play has Dota closed or is starting it: that sequence calls `launch` itself
         "game:launch" => crate::owner_match::restarting(o).unwrap_or_else(|| launch(o)),
+        "game:leftOver" => json!(crate::game_watch::dota_left_over()),
+        // asked again: between the question and the answer the player may have started the game
+        "game:endLeftOver" => {
+            if !crate::game_watch::dota_left_over() {
+                return json!({ "error": t("Dota 2 открыта. Закрой её сам: в игре может идти матч", &[]) });
+            }
+            match crate::game_watch::close_dota(true) {
+                Ok(()) => json!({ "ok": true }),
+                Err(e) => json!({ "error": e }),
+            }
+        }
         "win:minimize" | "win:close" => {
             let _ = o.shell.request(if channel == "win:close" { "win.close" } else { "win.minimize" }, vec![]);
             Value::Null

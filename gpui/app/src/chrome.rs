@@ -810,6 +810,8 @@ impl Shell {
             }))
             .child(div().id("statusWords").min_w_0().truncate().child(label).when(self.dota_running, |d| {
                 d.tooltip(crate::pages::tip(L!("Пока игра открыта, она держит свои файлы, и моды не ставятся и не переключаются. Каталог, избранное и пресеты работают.")))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| this.ask_left_over(true, cx)))
             }))
             .child(
                 div()

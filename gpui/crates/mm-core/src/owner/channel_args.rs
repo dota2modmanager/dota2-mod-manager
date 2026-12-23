@@ -483,6 +483,8 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             "update:fetchPortable",
             "beta:state",
             "game:launch",
+            "game:leftOver",
+            "game:endLeftOver",
             "game:steamDownloads",
             "game:steamProperties",
             "game:bisectStart",
