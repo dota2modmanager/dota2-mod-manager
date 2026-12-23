@@ -42,6 +42,13 @@ pub fn open_with_system(target: &str) -> Result<Value, String> {
     if target.trim().is_empty() {
         return Err("empty target".into());
     }
+    #[cfg(windows)]
+    if target.starts_with("steam://")
+        && let Some(steam) = mm_core::steam::steam_for_a_lost_link()
+    {
+        log::info!("nothing opens steam:// links here: starting {} itself", steam.display());
+        return spawn_launcher(std::process::Command::new(steam).args(["--", target]));
+    }
     let mut cmd = if cfg!(windows) {
         let mut c = std::process::Command::new("explorer");
         c.arg(target);
