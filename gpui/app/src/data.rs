@@ -874,6 +874,15 @@ pub struct Toggle {
     pub on: bool,
 }
 
+impl SettingsView {
+    /// Until the core has answered `settings:get`. The game counts as found: Install pressed in the first
+    /// second said to name the folder of a game that was named long ago. The core looks for itself
+    /// before it writes, so a folder that is not there is still refused.
+    pub fn unread() -> SettingsView {
+        SettingsView { dota_path_valid: true, ..SettingsView::default() }
+    }
+}
+
 /// The settings the Settings page shows, out of `settings:get`. Tokens and keys stay out of it.
 #[derive(Default)]
 pub struct SettingsView {
@@ -970,6 +979,12 @@ pub fn search(catalog: &CatalogData, query: &str) -> Vec<ModCard> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_game_is_missing_only_once_the_settings_say_so() {
+        assert!(SettingsView::unread().dota_path_valid);
+        assert!(!settings_from(&serde_json::json!({ "dotaPathValid": false })).dota_path_valid);
+    }
 
     #[test]
     fn a_heroes_mod_is_grouped_under_the_hero_its_name_holds() {
