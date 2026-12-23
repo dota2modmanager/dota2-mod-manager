@@ -39,7 +39,7 @@ function byName(pkg) {
   const choices = (pkg.license ?? '').split(/\s+OR\s+|\s*\/\s*/);
   if (choices.includes('Apache-2.0')) return standard('Apache-2.0');
   if (choices.includes('MIT')) {
-    const holders = pkg.authors?.length ? pkg.authors.map((a) => a.replace(/\s*<[^>]*>/, '')).join(', ') : `the ${pkg.name} authors`;
+    const holders = pkg.authors?.length ? pkg.authors.map((a) => a.split('<')[0].trim()).join(', ') : `the ${pkg.name} authors`;
     return `MIT License\n\nCopyright (c) ${holders}\n\n${standard('MIT')}`;
   }
   throw new Error(`${pkg.name} ${pkg.version} (${pkg.license ?? 'no licence named'}) carries no licence text: add how to answer it to gpui/tools/licences.mjs`);
