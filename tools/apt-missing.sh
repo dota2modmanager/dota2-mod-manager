@@ -28,6 +28,6 @@ if ! timeout -k 10 180 bash -c 'read -ra missing <<< "$names"; get'; then
   echo "::warning::the runner's Ubuntu mirror is too slow, asking archive.ubuntu.com"
   sudo pkill -x apt-get || true
   sudo dpkg --configure -a
-  grep -rlE 'azure\.archive\.ubuntu\.com' /etc/apt | sudo xargs -r sed -i 's/azure\.archive\.ubuntu\.com/archive.ubuntu.com/g'
+  grep -rlE 'azure\.archive\.ubuntu\.com' /etc/apt | sudo xargs -r sed -i 's/azure\.archive\.ubuntu\.com/archive.ubuntu.com/g' || true
   get
 fi
