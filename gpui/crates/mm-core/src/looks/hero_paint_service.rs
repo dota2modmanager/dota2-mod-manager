@@ -77,6 +77,31 @@ pub struct Tools<'a> {
     pub compile: Option<Compile<'a>>,
 }
 
+/// The materials a costume puts on the hero. It has no model of its own: it wears the hero's body
+/// and stock items in another of their material sets (Mars's Diretide one), and painting it found
+/// nothing to paint.
+fn costume_materials(
+    table: &[u8],
+    item: &[u8],
+    hero: &str,
+    read: &mut dyn FnMut(&str) -> Option<Vec<u8>>,
+) -> Result<Vec<String>, String> {
+    let skin = crate::item_skin::worn_skin(item, 0, None).map_err(|e| e.to_string())? as usize;
+    if skin == 0 {
+        return Ok(vec![]);
+    }
+    let mut models = crate::item_builder_slots::stock_models(table, &[format!("npc_dota_hero_{hero}")]).map_err(|e| e.to_string())?;
+    let script = read(&format!("scripts/npc/heroes/npc_dota_hero_{hero}.txt")).unwrap_or_default();
+    let body = Regex::new(r#"(?i-u)"Model"[\t-\r \xA0]+"(models/[^"]+\.vmdl)""#).expect("a fixed pattern");
+    models.extend(body.captures(&script).map(|c| latin1(&c[1])));
+    let mut out = indexmap::IndexSet::new();
+    for m in models {
+        let file = read(&format!("{}_c", m.to_lowercase()));
+        out.extend(crate::model_skin::model_skin_materials(file.as_deref(), skin).into_values());
+    }
+    Ok(out.into_iter().collect())
+}
+
 fn io(e: std::io::Error) -> String {
     e.to_string()
 }
@@ -268,8 +293,12 @@ impl HeroPaintService {
             let Some((start, end)) = range else { continue };
             let block = &vanilla[start..end];
             let name = name_re.captures(block).map(|c| latin1(&c[1]));
-            let models = item_model_paths(&latin1(block));
-            let textures = model_color_textures(&models, &mut |p| index.read(p).ok().flatten());
+            let mut read = |p: &str| index.read(p).ok().flatten();
+            let mut models = item_model_paths(&latin1(block));
+            if models.is_empty() {
+                models = costume_materials(vanilla, block, hero, &mut read)?;
+            }
+            let textures = model_color_textures(&models, &mut read);
             out.push(WornItem {
                 name: name.filter(|n| !n.is_empty()).unwrap_or_else(|| id.clone()),
                 id,
@@ -921,6 +950,36 @@ pub fn vrf_png(exe: &str, vtex: &[u8], tmp: &Path, run: crate::rank_look_service
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// On the game's own files (MM_TEST_PAK01): every costume that is only a material set, Mars's
+    /// Diretide one among them, names pictures to paint.
+    #[test]
+    fn a_costume_brings_the_pictures_of_its_material_set() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let index = Index::open(Path::new(&pak)).unwrap();
+        let table = index.read("scripts/items/items_game.txt").unwrap().unwrap();
+        let (mut mars, mut bare) = (Vec::new(), Vec::new());
+        for i in crate::schema::items_of(&table).unwrap().iter() {
+            let block = &table[i.start..i.end];
+            let text = latin1(block);
+            if !text.contains("\"costume\"") || !text.contains("model_skin") || !item_model_paths(&text).is_empty() {
+                continue;
+            }
+            for npc in crate::item_builder_slots::item_heroes(&table, i.start).unwrap() {
+                let hero = npc.trim_start_matches("npc_dota_hero_");
+                let mut read = |p: &str| index.read(p).ok().flatten();
+                let materials = costume_materials(&table, block, hero, &mut read).unwrap();
+                let pictures = model_color_textures(&materials, &mut read);
+                match hero {
+                    "mars" => mars = pictures,
+                    _ if pictures.is_empty() => bare.push(i.name.clone()),
+                    _ => {}
+                }
+            }
+        }
+        assert!(mars.iter().any(|p| p.contains("/fall20/mars/")), "{mars:?}");
+        assert!(bare.is_empty(), "{bare:?}");
+    }
 
     fn one_picture() -> Vec<Picture> {
         vec![Picture {
