@@ -45,3 +45,6 @@ test-output/
 # small copies of the mod pictures, kept between local builds (site/tools/thumbs.mjs)
 .thumb-cache/
 /work/
+
+# Catalog pictures the site build pulls from the bucket (tools/catalog/site-previews.mjs pull)
+/site/public/mods/

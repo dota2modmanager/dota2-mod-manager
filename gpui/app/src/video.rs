@@ -402,12 +402,24 @@ fn run(lib: &Libav, path: &Path, max_w: u32, shared: &Shared) -> Result<(), Stri
         if (lib.avformat_find_stream_info)(o.fmt, null_mut()) < 0 {
             return Err("the clip has no streams".into());
         }
+        let fmt = o.fmt;
+        if fmt.is_null() {
+            return Err("the clip has no streams".into());
+        }
+        let streams = (*fmt).streams;
+        if streams.is_null() {
+            return Err("the clip has no streams".into());
+        }
         let mut decoder: *const c_void = std::ptr::null();
         let ix = (lib.av_find_best_stream)(o.fmt, AVMEDIA_TYPE_VIDEO, -1, -1, &mut decoder, 0);
-        if ix < 0 || decoder.is_null() || ix as u32 >= (*o.fmt).nb_streams {
+        if ix < 0 || decoder.is_null() || ix as u32 >= (*fmt).nb_streams {
             return Err("the clip has no picture this build can decode".into());
         }
-        let stream = &**(*o.fmt).streams.add(ix as usize);
+        let stream = *streams.add(ix as usize);
+        if stream.is_null() {
+            return Err("the clip has no picture this build can decode".into());
+        }
+        let stream = &*stream;
         let par = stream.codecpar;
         if par.is_null() || (*par).codec_type != AVMEDIA_TYPE_VIDEO {
             return Err("the stream is not a picture".into());

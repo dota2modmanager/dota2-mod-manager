@@ -156,7 +156,7 @@ export const landing: Record<'en' | 'ru', Landing> = {
     dlAll: 'All files, checksums and release notes on GitHub',
     dlMirror: 'GitHub down? Our mirror:',
     source: 'Source code',
-    heroMeta: 'Windows 10/11 and Linux · no account · open source',
+    heroMeta: 'Windows 10/11, Linux and macOS · no account · open source',
     statLabels: ['{word} in the catalog', '{word}', '{word}', 'free'],
     statWords: [
       ['mod', 'mods', 'mods'],
@@ -315,7 +315,7 @@ export const landing: Record<'en' | 'ru', Landing> = {
     dlAll: 'Все файлы, хеши и список изменений на GitHub',
     dlMirror: 'GitHub лежит? Наше зеркало:',
     source: 'Исходный код',
-    heroMeta: 'Windows 10/11 и Linux · без аккаунта · открытый код',
+    heroMeta: 'Windows 10/11, Linux и macOS · без аккаунта · открытый код',
     statLabels: ['{word} в каталоге', '{word}', '{word}', 'бесплатно'],
     statWords: [
       ['мод', 'мода', 'модов'],
