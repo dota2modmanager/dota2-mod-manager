@@ -262,3 +262,109 @@ impl PresetFile {
         self.archive.read(&entry)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp() -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("mm-share-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn manifest(mods: Value) -> Value {
+        json!({ "format": FORMAT, "version": 1, "name": "Winter", "mods": mods })
+    }
+
+    /// A .d2mm put together by hand: its preset.json and whatever else is in the zip.
+    fn file(dir: &Path, head: &[u8], others: &[(&str, &[u8])]) -> std::path::PathBuf {
+        let mut all: Vec<(String, Vec<u8>)> = others.iter().map(|(n, d)| (n.to_string(), d.to_vec())).collect();
+        all.push((MANIFEST_NAME.into(), head.to_vec()));
+        let at = dir.join("hostile.d2mm");
+        std::fs::write(&at, crate::safe_zip::write_zip(&all).unwrap()).unwrap();
+        at
+    }
+
+    #[test]
+    fn a_manifest_that_is_not_one_is_from_a_newer_app_or_lists_too_much_is_refused_whole() {
+        let ok = json!({ "kind": "catalog", "categoryId": "river", "name": "Blue River" });
+        for bad in [
+            Value::Null,
+            json!("text"),
+            json!({ "version": 1, "mods": [] }),
+            json!({ "format": FORMAT, "version": 2, "mods": [] }),
+            json!({ "format": FORMAT, "mods": [] }),
+            json!({ "format": FORMAT, "version": 1 }),
+            manifest(Value::Array(vec![ok.clone(); MAX_MODS + 1])),
+        ] {
+            assert!(validate_manifest(&bad).is_err(), "{}", bad.to_string().chars().take(80).collect::<String>());
+        }
+        assert_eq!(validate_manifest(&manifest(json!([ok]))).unwrap()["mods"][0]["name"], "Blue River");
+    }
+
+    #[test]
+    fn an_embedded_file_is_only_ever_a_name_under_mods_and_a_bad_line_costs_only_itself() {
+        let embedded = |f: &str| json!({ "kind": "embedded", "name": "X", "file": f });
+        let good = embedded("mods/000.vpk");
+        let mut lines: Vec<Value> = [
+            "../../evil.vpk", "mods/../evil.vpk", "/mods/1.vpk", "C:/mods/1.vpk", "mods\\1.vpk", "mods/a/b.vpk",
+            "mods/1.exe", "mods/1.vpk\n", "",
+        ]
+        .iter()
+        .map(|f| embedded(f))
+        .collect();
+        lines.extend([
+            good.clone(),
+            json!({ "kind": "catalog", "name": "no category" }),
+            json!({ "kind": "launch", "name": "calc", "file": "calc.exe" }),
+            json!({ "kind": "pack", "name": "P", "members": [good, { "kind": "pack", "name": "inner", "members": [] }, 7] }),
+            json!(null),
+        ]);
+        let mods = validate_manifest(&manifest(Value::Array(lines))).unwrap()["mods"].clone();
+        assert_eq!(mods.as_array().unwrap().len(), 2, "{mods}");
+        assert_eq!(mods[0]["file"], "mods/000.vpk");
+        assert_eq!(mods[1]["members"].as_array().unwrap().len(), 1, "a pack holds mods, never another pack");
+    }
+
+    #[test]
+    fn a_stray_zip_a_broken_manifest_and_a_manifest_past_a_megabyte_are_refused() {
+        let dir = temp();
+        std::fs::write(dir.join("x.d2mm"), b"not a zip").unwrap();
+        assert!(PresetFile::open(&dir.join("x.d2mm")).is_err());
+        assert!(PresetFile::open(&dir.join("not there.d2mm")).is_err());
+        assert!(PresetFile::open(&file(&dir, b"{ torn", &[])).is_err());
+        let mut long = manifest(json!([]));
+        // words, not one letter: the archive's own check for a bomb must not be what refuses it
+        long["note"] = json!((0..200_000).map(|i| format!("{i:x} ")).collect::<String>());
+        assert!(long.to_string().len() as u64 > MAX_MANIFEST_BYTES);
+        assert!(PresetFile::open(&file(&dir, long.to_string().as_bytes(), &[])).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_preset_reads_back_with_its_mods_and_one_it_promises_but_lacks_is_a_missing_line() {
+        let dir = temp();
+        let at = dir.join("mine.d2mm");
+        let line = |v: Value| v.as_object().unwrap().clone();
+        let entries = vec![
+            EntryToWrite { line: line(json!({ "kind": "catalog", "categoryId": "river", "name": "Blue River" })), data: None, members: vec![] },
+            EntryToWrite { line: line(json!({ "kind": "embedded", "name": "Own" })), data: Some(b"bytes".to_vec()), members: vec![] },
+        ];
+        write_preset_file(&at, &line(json!({ "name": "Winter" })), entries, 5.0).unwrap();
+        let mut f = PresetFile::open(&at).unwrap();
+        assert_eq!(f.manifest["name"], "Winter");
+        assert_eq!(f.manifest["mods"][0]["categoryId"], "river");
+        let name = f.manifest["mods"][1]["file"].as_str().unwrap().to_string();
+        assert_eq!(f.read_mod(&name).unwrap(), b"bytes");
+        for other in ["preset.json", "../x", "mods/999.vpk"] {
+            assert!(f.read_mod(other).is_err(), "{other}");
+        }
+
+        let promise = manifest(json!([{ "kind": "embedded", "name": "Gone", "file": "mods/007.vpk" }]));
+        let f = PresetFile::open(&file(&dir, promise.to_string().as_bytes(), &[("mods/other.vpk", b"x")])).unwrap();
+        assert_eq!(f.manifest["mods"][0]["kind"], "missing");
+        assert_eq!(f.manifest["mods"][0]["name"], "Gone");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

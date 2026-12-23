@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
- * Gives a release build the catalog uploader's token (src/creator-upload.ts), so sending a mod works
+ * Gives a release build the catalog uploader's token (creator_upload.rs), so sending a mod works
  * without asking its author to create a file first.
  *
  * The token is not a secret in the strong sense, since anybody can unpack a release and find the
  * key that decrypts it, but it must not sit in a public repository where every scraper reads it. So
  * it lives in the repository secret UPLOADER_APP_TOKEN, and release.yml runs this just before
- * cargo: it writes src/uploader-token.bin, which .gitignore keeps out of git and gpui/app/build.rs
+ * cargo: it writes build/stats/uploader-token.bin, which .gitignore keeps out of git and gpui/app/build.rs
  * builds into the program. The bytes are AES-256-GCM encrypted with the key
- * src/creator-upload.ts derives (main's creator_upload.rs, the same key and format), so the token
+ * creator_upload.rs derives (the same key and format), so the token
  * is not readable with `strings`.
  *
  * Without the secret (a fork, a local build) the file is removed and the build carries no token:
@@ -22,12 +22,12 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-const defaultOut = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'uploader-token.bin');
+const defaultOut = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'build', 'stats', 'uploader-token.bin');
 const outAt = process.argv.indexOf('--out');
 const out = outAt >= 0 && process.argv[outAt + 1] ? path.resolve(process.argv[outAt + 1]) : defaultOut;
 const token = String(process.env.UPLOADER_APP_TOKEN || '').trim();
 
-// must match src/creator-upload.ts
+// must match gpui/crates/mm-core/src/tools/creator_upload.rs
 const MAGIC = Buffer.from('D2MMUP01');
 const IV_BYTES = 12;
 const KEY = crypto.createHash('sha256').update(['d2pfx-uploader-token', 'v1', 'dota2-mod-manager'].join('\0')).digest();

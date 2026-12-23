@@ -6,7 +6,7 @@ trip through the user costs them a game launch.
 ## 1. The doctor (seconds, no game)
 
 ```
-npm run doctor -- my_mod.vpk
+mm-ci doctor my_mod.vpk
 ```
 
 It reads the mod against the game's files and reports, with what the player would see:

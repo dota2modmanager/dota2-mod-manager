@@ -96,7 +96,7 @@ test('text cannot end an NSIS string or name a variable in it', async () => {
 
 test('the script is given every define it uses and does not set itself', async () => {
   const { nsisDefines } = await load();
-  const given = nsisDefines({ version: '6.0.0', exe: 'a.exe', exeBytes: 2049, out: 'b.exe', root: '.', pkg }).map((d) => d.slice(2, d.indexOf('=')));
+  const given = nsisDefines({ version: '6.0.0', exe: 'a.exe', exeBytes: 2049, out: 'b.exe', root: '.', pkg, licences: 'c.txt' }).map((d) => d.slice(2, d.indexOf('=')));
   for (const name of given) assert.ok(script.includes(`\${${name}}`), `installer.nsi does not use ${name}`);
   const own = new Set([...script.matchAll(/^!define (\w+)/gm)].map((m) => m[1]));
   // LogicLib's and NSIS's own words are the mixed-case ones; ours are capitals
@@ -106,16 +106,16 @@ test('the script is given every define it uses and does not set itself', async (
 });
 
 test("the registry keys are electron-builder's, so Windows lists one program", () => {
-  // NsisTarget.js: the uuid v5 of the appId in electron-builder's own namespace
-  const hash = crypto.createHash('sha1').update(Buffer.from('50e065bc313411e69bab38c9862bdaf3', 'hex')).update(pkg.build.appId).digest();
+  // what the 5.x installers registered: the uuid v5 of the appId in electron-builder's own namespace
+  const hash = crypto.createHash('sha1').update(Buffer.from('50e065bc313411e69bab38c9862bdaf3', 'hex')).update('com.thefleece.dota2modmanager').digest();
   hash[6] = (hash[6] & 0x0f) | 0x50;
   hash[8] = (hash[8] & 0x3f) | 0x80;
   const guid = hash.toString('hex', 0, 16).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
   assert.equal(define('APP_GUID'), guid);
-  assert.equal(define('APP_ID'), pkg.build.appId);
-  assert.equal(define('PRODUCT'), pkg.build.nsis.shortcutName);
-  assert.equal(define('APP_EXE'), `${pkg.build.productName}.exe`);
-  assert.equal(define('PROG_ID'), pkg.build.fileAssociations[0].name);
+  assert.equal(define('APP_ID'), 'com.thefleece.dota2modmanager');
+  assert.equal(define('PRODUCT'), 'Dota 2 Mod Manager');
+  assert.equal(define('APP_EXE'), `${pkg.productName}.exe`);
+  assert.equal(define('PROG_ID'), 'Dota 2 Mod Manager preset');
 });
 
 test('the script and mm-core agree on the uninstaller and the sign-in line', () => {
@@ -128,6 +128,6 @@ test('the script and mm-core agree on the uninstaller and the sign-in line', () 
 
 test('the release files keep the names the installed copies ask for', async () => {
   const { SETUP } = await load();
-  assert.equal(SETUP, pkg.build.win.artifactName.replace('${ext}', 'exe'));
-  assert.equal(require('../tools/portable-manifest.js').FILE, pkg.build.portable.artifactName.replace('${ext}', 'exe'));
+  assert.equal(SETUP, 'Dota-2-Mod-Manager-Setup.exe');
+  assert.equal(require('../tools/portable-manifest.js').FILE, 'Dota-2-Mod-Manager-Portable.exe');
 });

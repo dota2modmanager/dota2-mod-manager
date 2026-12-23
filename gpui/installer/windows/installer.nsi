@@ -30,7 +30,7 @@ SetCompressorDictSize 32
 ; gpui/crates/mm-core/src/app/tray.rs: LOGIN_ITEM_NAME and BACKGROUND_ARG
 !define LOGIN_ITEM_NAME "Dota 2 Mod Manager"
 !define BACKGROUND_ARG "--background"
-; package.json build.fileAssociations: electron-builder's ProgID is the association's name
+; the ProgID electron-builder gave .d2mm in 3.x and 5.x: the association's name
 !define PROG_ID "Dota 2 Mod Manager preset"
 !define ELECTRON_UNINSTALLER "Uninstall Dota 2 Mod Manager.exe"
 !define TAURI_KEY "${LIST_KEY}\Dota 2 Mod Manager"
@@ -394,6 +394,7 @@ Function WriteStage
   File "/oname=${APP_EXE}" "${APP_SOURCE}"
   File "/oname=LICENSE" "${ROOT}\LICENSE"
   File "/oname=NOTICE" "${ROOT}\NOTICE"
+  File "/oname=THIRD-PARTY-LICENSES.txt" "${LICENCES}"
   WriteUninstaller "$Stage\${UNINSTALLER}"
   ${If} ${Errors}
   ${OrIfNot} ${FileExists} "$Stage\${APP_EXE}"
@@ -408,6 +409,7 @@ Function ClearStage
     Delete "$Stage\${APP_EXE}"
     Delete "$Stage\LICENSE"
     Delete "$Stage\NOTICE"
+    Delete "$Stage\THIRD-PARTY-LICENSES.txt"
     Delete "$Stage\${UNINSTALLER}"
     RMDir $Stage
   ${EndIf}
@@ -461,6 +463,8 @@ Function PutInPlace
   Rename "$Stage\LICENSE" "$INSTDIR\LICENSE"
   Delete "$INSTDIR\NOTICE"
   Rename "$Stage\NOTICE" "$INSTDIR\NOTICE"
+  Delete "$INSTDIR\THIRD-PARTY-LICENSES.txt"
+  Rename "$Stage\THIRD-PARTY-LICENSES.txt" "$INSTDIR\THIRD-PARTY-LICENSES.txt"
   ; one still held goes with the next update, or with the uninstaller
   Delete "$AppExe.old"
   Delete "$INSTDIR\${UNINSTALLER}.old"
@@ -864,6 +868,7 @@ Section "Uninstall"
   ; by name, and the folder only when that leaves it empty: it may be one a person shares
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\NOTICE"
+  Delete "$INSTDIR\THIRD-PARTY-LICENSES.txt"
   Delete "$INSTDIR\${UNINSTALLER}.old"
   StrCpy $0 0
   ${Do}

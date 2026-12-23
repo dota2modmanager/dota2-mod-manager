@@ -1,5 +1,5 @@
-"""Builds the window's fonts from the Electron app's own (renderer/fonts): GPUI loads TTF, not
-the split variable WOFF2 the browser gets, so each family's subsets are cut at the weights the
+"""Builds the window's fonts from Google's own files (gpui/tools/fonts): GPUI loads TTF, not
+the split variable WOFF2 a browser gets, so each family's subsets are cut at the weights the
 stylesheets use and merged into one static TTF per weight. The icon font is cut at FILL 0 and
 1, and its ligature names ("home", "play_arrow") are written out as codepoints for icons.rs.
 
@@ -16,7 +16,7 @@ from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
-SRC = os.path.join(ROOT, 'renderer', 'fonts')
+SRC = os.path.join(ROOT, 'gpui', 'tools', 'fonts')
 OUT = os.path.join(ROOT, 'gpui', 'app', 'assets', 'fonts')
 NAMES = {400: 'Regular', 500: 'Medium', 600: 'SemiBold', 700: 'Bold', 800: 'ExtraBold'}
 

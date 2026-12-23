@@ -3,10 +3,9 @@
  * Are the packages in node_modules the ones package-lock.json names?
  *
  * A `git pull` that brings a new dependency leaves node_modules behind until somebody runs
- * `npm install`. The page then fails to build or loads with an import missing, and the window
- * opens empty with nothing on screen to say why. That happened on 2026-11-03 after
- * qrcode-generator came in with the preset picture. Everything that starts the app from a
- * checkout asks this first and stops with the names and the command to run.
+ * `npm install`, and a script then stops on an import that is not there, or a check runs with
+ * another version than CI has. `npm run verify` asks this first and stops with the names and the
+ * command to run.
  *
  *   node tools/deps-check.mjs    exit 1 and print what is missing or at another version
  */
@@ -42,7 +41,7 @@ export function requireDeps(root = ROOT) {
   if (!stale.length) return;
   console.error('node_modules does not match package-lock.json:');
   for (const d of stale) console.error(`  ${d.name}: ${d.have ? `${d.have} installed` : 'not installed'}, the lock wants ${d.want}`);
-  console.error('Run `npm install`, then start again.');
+  console.error('Run `npm install`, then run it again.');
   process.exit(1);
 }
 

@@ -1,5 +1,5 @@
 //! The app around the mods: folders and the
-//! download cache opened, a tool started, Dota started, the window's buttons, the version and what
+//! download cache opened, a tool started, Dota started, the version and what
 //! changed in it, the star count on Home and the interface's scale.
 
 use std::path::{Path, PathBuf};
@@ -20,10 +20,8 @@ pub const CHANNELS: &[&str] = &[
     "misc:cacheRemove",
     "misc:runTool",
     "game:launch",
-    "win:minimize",
-    "win:maximize",
-    "win:close",
-    "win:isMaximized",
+    "game:leftOver",
+    "game:endLeftOver",
     "update:fetchPortable",
     "update:revealPortable",
     "update:install",
@@ -161,16 +159,17 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
         }
         // not while Restart & play has Dota closed or is starting it: that sequence calls `launch` itself
         "game:launch" => crate::owner_match::restarting(o).unwrap_or_else(|| launch(o)),
-        "win:minimize" | "win:close" => {
-            let _ = o.shell.request(if channel == "win:close" { "win.close" } else { "win.minimize" }, vec![]);
-            Value::Null
+        "game:leftOver" => json!(crate::game_watch::dota_left_over()),
+        // asked again: between the question and the answer the player may have started the game
+        "game:endLeftOver" => {
+            if !crate::game_watch::dota_left_over() {
+                return json!({ "error": t("Dota 2 открыта. Закрой её сам: в игре может идти матч", &[]) });
+            }
+            match crate::game_watch::close_dota(true) {
+                Ok(()) => json!({ "ok": true }),
+                Err(e) => json!({ "error": e }),
+            }
         }
-        "win:maximize" => {
-            let now = is_maximized(o);
-            let _ = o.shell.request(if now { "win.unmaximize" } else { "win.maximize" }, vec![]);
-            json!(is_maximized(o))
-        }
-        "win:isMaximized" => json!(is_maximized(o)),
         "update:fetchPortable" => fetch_portable(o),
         "update:revealPortable" => reveal_portable(o, &a0),
         "update:install" => {
@@ -199,16 +198,12 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
     }
 }
 
-/// Whether the window fills the screen, as the shell knows it; false from one that cannot say.
-fn is_maximized(o: &Owner) -> bool {
-    o.shell.request("win.isMaximized", vec![]).ok().and_then(|v| v.as_bool()).unwrap_or(false)
-}
-
 /// Dota started through Steam: the item table that is still building goes in first, and what a
 /// Dota update broke is put right before the game reads it. Match mode's Restart & play starts the
 /// game through here too (owner_match.rs).
 pub(crate) fn launch(o: &Owner) -> Value {
     o.settled();
+    o.keep_mod_folder();
     o.heal();
     // a close seconds from now is a crash worth naming
     crate::owner_watch::launched(o);

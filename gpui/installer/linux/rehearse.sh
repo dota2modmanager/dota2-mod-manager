@@ -31,7 +31,7 @@ gone() { [ ! -e "$1" ] && [ ! -L "$1" ]; }
 installed() {
   local want have
   check 'the program can be run' test -x "$program"
-  want=$(printf '%s\n' LICENSE NOTICE dota2-mod-manager resources/package-type)
+  want=$(printf '%s\n' LICENSE NOTICE THIRD-PARTY-LICENSES.txt dota2-mod-manager resources/package-type)
   have=$(cd "$folder" && find . -type f | sed 's|^\./||' | LC_ALL=C sort)
   check "nothing of Electron is left in $folder (found: $(echo $have))" test "$have" = "$want"
   check 'no empty folder of it either' test -z "$(find "$folder" -type d -empty)"

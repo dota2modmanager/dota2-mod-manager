@@ -235,7 +235,7 @@ pub(crate) fn st(s: &str) -> Node {
     Node::new(Value::Str(s.to_string()))
 }
 pub(crate) fn num(ty: u8, raw: Option<Vec<u8>>) -> Node {
-    Node::new(Value::Number { ty, cell: None, type_at: None, raw })
+    Node::new(Value::Number { ty, cell: None, type_at: None, raw: raw.map(Box::new) })
 }
 /// An unsigned 32-bit number: 0 and 1 are stored in their type alone, as the compiler does.
 pub(crate) fn u32n(v: u32) -> Node {
@@ -256,7 +256,7 @@ pub(crate) fn null() -> Node {
 }
 pub(crate) fn obj(pairs: Vec<(&str, Node)>) -> Node {
     let m: IndexMap<String, Node> = pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
-    Node::new(Value::Object(m))
+    Node::new(Value::Object(m.into()))
 }
 /// An array of objects, typed as the compiler writes one, or plain when it is empty.
 pub(crate) fn list(items: Vec<Node>) -> Node {

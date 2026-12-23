@@ -15,7 +15,12 @@ pub fn handle(o: &Owner, channel: &str, args: &[Value]) -> Option<R> {
 fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
     match channel {
         "music:state" => {
-            let mut v = OwnMusic::state(&o.core().library);
+            let c = o.core();
+            let mut v = OwnMusic::state(&c.library);
+            let store = OwnMusic::new(&c.user_data, c.game());
+            for s in v["songs"].as_array_mut().into_iter().flatten().filter(|s| s.is_object()) {
+                s["file"] = json!(store.file_of(s["id"].as_str().unwrap_or_default()));
+            }
             v["ok"] = Value::Bool(true);
             v
         }
@@ -26,8 +31,9 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
                 Err(e) => return json!({ "error": e }),
             };
             let c = o.core();
-            match OwnMusic::new(&c.user_data, c.game()).keep(&bytes) {
-                Ok(id) => json!({ "ok": true, "id": id }),
+            let store = OwnMusic::new(&c.user_data, c.game());
+            match store.keep(&bytes) {
+                Ok(id) => json!({ "ok": true, "file": store.file_of(&id), "id": id }),
                 Err(e) => json!({ "error": e }),
             }
         }

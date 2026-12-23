@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use crate::data::{picture_rel, CatalogData, ModCard};
 use crate::icons::icon;
 use crate::item_gems::Rgb;
-use crate::previews::{from_data_uri, Slot};
+use crate::previews::{self, from_data_uri, Slot};
 use crate::theme::*;
 use crate::Shell;
 
@@ -214,12 +214,11 @@ impl Shell {
     /// comes. The wiki's stand-ins are waited for, so this is not the quick form.
     fn chain_picture(&mut self, key: &str, cx: &mut Context<Self>) -> Option<Arc<Image>> {
         let slot = format!("chain:{key}");
-        match self.previews.slots.get(&slot) {
-            Some(Slot::Ready(i)) => return Some(i.clone()),
-            Some(_) => return None,
-            None => {}
+        match previews::want(&mut self.previews.slots, &slot, std::time::Instant::now()) {
+            previews::Want::Draw(i) => return Some(i),
+            previews::Want::Wait => return None,
+            previews::Want::Fetch => {}
         }
-        self.previews.slots.insert(slot.clone(), Slot::Loading);
         let backend = self.backend.clone();
         let name = key.to_string();
         cx.spawn(async move |this, cx| {

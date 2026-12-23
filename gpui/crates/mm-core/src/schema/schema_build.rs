@@ -232,6 +232,11 @@ pub fn is_item_pick(rec: &Value) -> bool {
     rec.get("categoryId").and_then(Value::as_str) == Some("cosmetic") && (slot == "items" || slot.starts_with("item:"))
 }
 
+/// Whether a record is a pick that works with the table off (schema::goes_as_files).
+pub fn is_files_pick(rec: &Value) -> bool {
+    rec.get("categoryId").and_then(Value::as_str) == Some("cosmetic") && crate::schema::goes_as_files(&slot_of(rec))
+}
+
 /// Which files a base fills, as a short name: a new version of a base builds its own parts again.
 fn base_signature(r: &ReadyBase) -> String {
     let mut paths: Vec<&String> = r.paths.iter().collect();
@@ -645,10 +650,7 @@ impl TableBuild {
             let layouts = crate::item_builder_slots::persona_layouts(vanilla).map_err(|e| e.to_string())?;
             let cues: Vec<VoiceCue> = match layouts.get(hero).and_then(|l| l.voice.as_ref()) {
                 Some(v) => item_voices(vanilla, v.start)
-                    .map_err(|e| e.to_string())?
-                    .into_iter()
-                    .map(|c| VoiceCue { whole: true, ..c })
-                    .collect(),
+                    .map_err(|e| e.to_string())?,
                 None => vec![],
             };
             let selector = recs.iter().find(|r| {
@@ -752,6 +754,10 @@ impl TableBuild {
                         };
                         let look = LookPick { name: &name, slot: &slot_of(rec), item_id: &text_of(rec, "itemId") };
                         if let Some(p) = look_patch(vanilla, &read, &look, log)? {
+                            if let Some(ix) = &ix {
+                                let lines = crate::announcer_voice::announcer_swaps(ix, vanilla, look.slot, look.item_id);
+                                sounds.extend(lines.into_iter().map(|s| (s, false)));
+                            }
                             out.push(TablePatch {
                                 id: p.id,
                                 block: p.block,
@@ -817,7 +823,9 @@ impl TableBuild {
         let first = list
             .iter()
             .position(|p| p.assets.is_some() && p.item == Some(true))
-            .or_else(|| list.iter().position(|p| p.assets.is_some()));
+            .or_else(|| list.iter().position(|p| p.assets.is_some()))
+            // an announcer alone brings no files of its own
+            .or_else(|| (!sounds.is_empty() && !list.is_empty()).then_some(0));
         let made = match first {
             Some(_) => self.shared_files(&mut pak, "", all(&sounds), all(&voices), all(&portraits), all(&sprites), log),
             None => Vec::new(),

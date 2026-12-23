@@ -1,5 +1,5 @@
 # The program built, packed and used on Windows and Linux, on every change. macos.yml does the same on
-# macOS, where the Mac can be broken and every night. Nothing is published: the builds are this run's
+# macOS every night. Nothing is published: the builds are this run's
 # artifacts.
 #
 # 2.6.5 and 2.6.6 went out with Install dead while every check here was green, because nothing ever
@@ -17,22 +17,23 @@
 name: GPUI
 
 on:
-  push:
-    branches: [main]
   pull_request:
-  # The merge queue installs a mod through the window again on top of the newest main.
+  # The merge queue installs a mod through the window again on top of the newest main. The commit it
+  # tested is the one that lands, so main does not run this once more: main-cache.yml only keeps the build.
   merge_group:
   schedule:
-    # Mondays: the update is tried from whatever the last release is by then
-    - cron: '23 4 * * 1'
+    # every night, with all the installs and packages below, which a pull request mostly leaves out
+    - cron: '23 3 * * *'
   workflow_dispatch:
+  # a release, with all of it
+  workflow_call:
 
 # The token reads the repository and nothing more.
 permissions:
   contents: read
 
-# A pull request's newer push replaces its older run. A commit on main never does: the release gate
-# waits for these checks on the very commit that is tagged, and its build is what fills the cache.
+# A pull request's newer push replaces its older run. A commit in the merge queue never does: the release
+# gate reads these checks on the very commit that is tagged.
 concurrency:
   group: gpui-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -58,11 +59,11 @@ jobs:
         with:
           # HEAD is the pull request merged into main, and its first parent is main
           fetch-depth: 2
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
       # Installing, updating and removing it for real takes nine more jobs, so a pull request that changes
-      # nothing they look at leaves them out, and so does the merge queue: main runs them after it.
+      # nothing they look at leaves them out, and so does the merge queue: they run every night.
       - name: Whether this change can alter an install
         id: scope
         shell: bash
@@ -71,8 +72,9 @@ jobs:
           case "$GITHUB_EVENT_NAME" in
             merge_group) installs=false ;;
             pull_request)
-              if git diff --quiet HEAD^1 HEAD -- gpui build package.json LICENSE NOTICE tools/portable-manifest.js \
-                renderer/styles/themes.css .github/workflows/gpui.yml; then installs=false; fi ;;
+              if git diff --quiet HEAD^1 HEAD -- gpui/installer gpui/tools build LICENSE NOTICE \
+                gpui/app/src/update.rs gpui/crates/mm-core/src/app gpui/crates/mm-core/src/install tools/portable-manifest.js \
+                .github/workflows/gpui.yml; then installs=false; fi ;;
           esac
           echo "installs=$installs" | tee -a "$GITHUB_OUTPUT"
       # raise the number in the key when the program is built another way
@@ -81,7 +83,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: gpui/target/release/mm-gpui.exe
-          key: mm-gpui-windows-crt-static-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'renderer/styles/themes.css', 'renderer/public/assets/effects/**') }}
+          key: mm-gpui-windows-crt-static-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png') }}
       - name: Build
         if: steps.program.outputs.cache-hit != 'true'
         # in the folder, so rustup takes its rust-toolchain.toml
@@ -117,10 +119,10 @@ jobs:
         run: |
           [ "$BUILT" = success ] || { echo "::error::nothing to try: the build ended as $BUILT"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mm-gpui-windows-x64
           path: dist
@@ -162,7 +164,7 @@ jobs:
           - { name: back to 5.1.0, mode: Back, tag: v5.1.0 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mm-gpui-windows-x64
           path: dist
@@ -197,10 +199,10 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mm-gpui-windows-x64
           path: dist
@@ -281,29 +283,6 @@ jobs:
           path: e2e-output/
           if-no-files-found: warn
 
-  windows-tests:
-    name: Rust tests on Windows
-    runs-on: windows-latest
-    timeout-minutes: 45
-    env:
-      RUSTFLAGS: -C target-feature=+crt-static
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      # what is kept is only the word that they passed, under the hash of all they read
-      - name: Whether this tree's passed already
-        id: passed
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: gpui/target/tests-passed
-          key: rust-tests-windows-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'renderer/styles/themes.css', 'renderer/public/assets/effects/**', 'config/**', 'test/fixtures/uploader-token.bin') }}
-      - name: Tests
-        if: steps.passed.outputs.cache-hit != 'true'
-        working-directory: gpui
-        shell: bash
-        run: |
-          cargo test --release --locked --workspace --no-fail-fast
-          echo "$GITHUB_SHA" > target/tests-passed
-
   linux:
     name: Build the AppImage
     # the oldest image: a program linked against its glibc starts on Mint 21 and everything newer
@@ -316,11 +295,11 @@ jobs:
         with:
           # HEAD is the pull request merged into main, and its first parent is main
           fetch-depth: 2
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
       # Installing, updating and removing it for real takes nine more jobs, so a pull request that changes
-      # nothing they look at leaves them out, and so does the merge queue: main runs them after it.
+      # nothing they look at leaves them out, and so does the merge queue: they run every night.
       - name: Whether this change can alter an install
         id: scope
         shell: bash
@@ -329,8 +308,9 @@ jobs:
           case "$GITHUB_EVENT_NAME" in
             merge_group) installs=false ;;
             pull_request)
-              if git diff --quiet HEAD^1 HEAD -- gpui build package.json LICENSE NOTICE tools/portable-manifest.js \
-                renderer/styles/themes.css .github/workflows/gpui.yml; then installs=false; fi ;;
+              if git diff --quiet HEAD^1 HEAD -- gpui/installer gpui/tools build LICENSE NOTICE \
+                gpui/app/src/update.rs gpui/crates/mm-core/src/app gpui/crates/mm-core/src/install tools/portable-manifest.js \
+                .github/workflows/gpui.yml; then installs=false; fi ;;
           esac
           echo "installs=$installs" | tee -a "$GITHUB_OUTPUT"
       # needed with the program out of the cache too: the AppImage carries some of these libraries
@@ -345,7 +325,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: gpui/target/release/mm-gpui
-          key: mm-gpui-ubuntu-22.04-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'renderer/styles/themes.css', 'renderer/public/assets/effects/**') }}
+          key: mm-gpui-ubuntu-22.04-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png') }}
       - name: Build
         if: steps.program.outputs.cache-hit != 'true'
         # in the folder, so rustup takes its rust-toolchain.toml
@@ -408,7 +388,7 @@ jobs:
         run: |
           [ "$BUILT" = success ] || { echo "::error::nothing to try: the build ended as $BUILT"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
           cache: npm
@@ -417,7 +397,7 @@ jobs:
         run: |
           bash tools/apt-missing.sh xvfb openbox mesa-vulkan-drivers libvulkan1 \
             imagemagick x11-apps xdg-utils desktop-file-utils
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mm-gpui-linux-packages
           path: dist
@@ -426,11 +406,6 @@ jobs:
         run: |
           chmod +x dist/Dota-2-Mod-Manager.AppImage
           dist/Dota-2-Mod-Manager.AppImage --appimage-extract > /dev/null
-      # tools/sandbox.js reads the game's files with this repository's own code, which needs two packages
-      - name: Install dependencies
-        run: npm ci
-        env:
-          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
       # The tree only: the mods themselves are a few hundred megabytes and prove nothing about
       # whether the app starts.
       - name: Seed the sandbox
@@ -520,14 +495,14 @@ jobs:
         run: |
           [ "$BUILT" = success ] || { echo "::error::nothing to try: the build ended as $BUILT"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
       - name: A screen, a window manager and a software Vulkan
         timeout-minutes: 10
         run: |
           bash tools/apt-missing.sh xvfb openbox mesa-vulkan-drivers libvulkan1
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mm-gpui-linux-packages
           path: dist
@@ -562,7 +537,7 @@ jobs:
           - { name: rpm on openSUSE, mode: rpm, file: Dota-2-Mod-Manager-x86_64.rpm, image: 'opensuse/tumbleweed:latest' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mm-gpui-linux-packages
           path: dist

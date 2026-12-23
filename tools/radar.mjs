@@ -146,10 +146,12 @@ const isBot = (login) => /\[bot\]$/.test(login || '');
  * Since when an issue has been waiting on the maintainer, or null when it is not. The last
  * word decides: a report nobody from the project has answered waits from when it was opened,
  * and a thread where someone replied after the maintainer waits from that reply. An issue the
- * maintainer opened and nobody else has touched is backlog, not a question.
+ * maintainer opened and nobody else has touched is backlog, not a question. Neither is a signature
+ * under the contributor licence agreement (#1026): cla.yml answers it on the spot.
  */
+const SIGNATURE = /^\s*I have read the CLA Document and I hereby sign the CLA\b/i;
 export function waitingSince(issue, comments) {
-  const last = (comments || []).filter((c) => !isBot(c.user && c.user.login)).pop();
+  const last = (comments || []).filter((c) => !isBot(c.user && c.user.login) && !SIGNATURE.test(c.body || '')).pop();
   if (last) return MAINTAINER.has(last.author_association) ? null : last.created_at;
   if (MAINTAINER.has(issue.author_association) || isBot(issue.user && issue.user.login)) return null;
   return issue.created_at;
@@ -313,6 +315,16 @@ export function badgeDrift(answers, entry) {
     else if (theirs !== ours) disagree.push(`${id}: the entry says ${theirs}, this repository says ${ours}`);
   }
   return { behind: behind.sort(), disagree: disagree.sort() };
+}
+
+/**
+ * The jobs of a failed run that GitHub never gave a machine, when nothing else in it went wrong;
+ * null for any other failure. Such a job is cancelled after 15 minutes of waiting and has no runner.
+ * On 2026-12-23 that was every Apple Silicon job for a day, and two red lines nobody could act on.
+ */
+export function neverStarted(jobs) {
+  const bad = jobs.filter((j) => j.conclusion !== 'success' && j.conclusion !== 'skipped');
+  return bad.length && bad.every((j) => j.conclusion === 'cancelled' && !j.runner_id) ? bad.map((j) => j.name) : null;
 }
 
 export function evaluate(data, now = Date.now(), policy = POLICY) {
@@ -491,7 +503,14 @@ export function evaluate(data, now = Date.now(), policy = POLICY) {
       r.red.push({ title: `${w.name} is ${w.state.replace(/_/g, ' ')}`, url: w.url, detail: 'GitHub stopped running it', overdue: true });
       continue;
     }
-    if (w.lastRun && w.lastRun.conclusion === 'failure') {
+    if (w.lastRun && w.lastRun.conclusion === 'failure' && w.lastRun.noRunner) {
+      r.look.push({
+        title: `${w.name} did not finish: GitHub had no machine for it`,
+        url: w.lastRun.url,
+        detail: `${w.lastRun.noRunner.join(', ')}: never started, everything else passed; the next run asks again`,
+        overdue: false,
+      });
+    } else if (w.lastRun && w.lastRun.conclusion === 'failure') {
       const where = w.lastRun.branch && w.lastRun.branch !== 'main' ? ` on ${w.lastRun.branch}` : ' on main';
       r.red.push({ title: `${w.name} failed${where}`, url: w.lastRun.url, detail: `last run ${String(w.lastRun.created_at).slice(0, 10)}`, overdue: true });
     }
@@ -751,6 +770,11 @@ async function gather(repo, token, now) {
       const any = await api(`repos/${repo}/actions/workflows/${w.id}/runs?status=completed&per_page=1`, { token });
       last = (any.workflow_runs || [])[0];
     }
+    let noRunner = null;
+    if (last && last.conclusion === 'failure') {
+      const ran = await api(`repos/${repo}/actions/runs/${last.id}/jobs?per_page=100`, { token });
+      noRunner = neverStarted(ran.jobs || []);
+    }
     workflows.push({
       name: w.name,
       state: w.state,
@@ -758,7 +782,7 @@ async function gather(repo, token, now) {
       intervalHours: schedules.get(w.path) || null,
       onRelease: onRelease.has(w.path),
       created_at: w.created_at,
-      lastRun: last ? { conclusion: last.conclusion, created_at: last.created_at, url: last.html_url, branch: last.head_branch } : null,
+      lastRun: last ? { conclusion: last.conclusion, created_at: last.created_at, url: last.html_url, branch: last.head_branch, noRunner } : null,
     });
   }
 

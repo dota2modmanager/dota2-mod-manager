@@ -47,7 +47,7 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
 
@@ -101,7 +101,7 @@ jobs:
           have=$(node -p "require('./package.json').version")
           [ "$TAG" = "v$have" ] || { echo "::error::the tag is $TAG and package.json says $have"; exit 1; }
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
 
@@ -174,7 +174,7 @@ jobs:
           have=$(node -p "require('./package.json').version")
           [ "$TAG" = "v$have" ] || { echo "::error::the tag is $TAG and package.json says $have"; exit 1; }
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
 
@@ -248,7 +248,7 @@ jobs:
     strategy:
       matrix:
         include:
-          - { arch: arm64, runner: macos-15, file: arm64 }
+          - { arch: arm64, runner: macos-26, file: arm64 }
           - { arch: x64, runner: macos-15-intel, file: x86_64 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
@@ -273,7 +273,7 @@ jobs:
           have=$(node -p "require('./package.json').version")
           [ "$TAG" = "v$have" ] || { echo "::error::the tag is $TAG and package.json says $have"; exit 1; }
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
 
@@ -353,12 +353,25 @@ jobs:
           compression-level: 0
           retention-days: 5
 
-  # The one job that signs, and the one that makes a release. It waits for the gate and for every build,
-  # so a commit that did not pass its checks, or a system whose build failed, leaves no draft and no
-  # signature of the project's key behind.
+  # What a pull request leaves to the night, run here for the tagged commit, so that a release never has to
+  # wait for the morning and nobody has to start anything by hand. They only read, and nothing they build
+  # goes out: `draft` takes the files of the three builds above and nothing else.
+  rust:
+    name: Rust
+    if: startsWith(github.ref, 'refs/tags/')
+    uses: ./.github/workflows/rust.yml
+
+  program:
+    name: Program
+    if: startsWith(github.ref, 'refs/tags/')
+    uses: ./.github/workflows/gpui.yml
+
+  # The one job that signs, and the one that makes a release. It waits for the gate, for every check and
+  # for every build, so a commit that did not pass its checks, or a system whose build failed, leaves no
+  # draft and no signature of the project's key behind.
   draft:
     name: Sign the builds and open the draft
-    needs: [gate, windows, linux, macos]
+    needs: [gate, rust, program, windows, linux, macos]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -375,12 +388,12 @@ jobs:
         Dota-2-Mod-Manager.AppImage Dota-2-Mod-Manager-amd64.deb Dota-2-Mod-Manager-x86_64.rpm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
 
       # this run's own, and nobody else's: no run-id and no token are given
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: release-*
           merge-multiple: true
@@ -514,7 +527,7 @@ jobs:
       attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
 
@@ -565,6 +578,10 @@ jobs:
       - name: Write the SBOM
         run: node gpui/tools/sbom.mjs --out release/dota2-mod-manager.cdx.json
 
+      # The packages carry their own; the portable copy is one file and has nowhere to
+      - name: Write the licences of the crates in the program
+        run: node gpui/tools/licences.mjs --out release/THIRD-PARTY-LICENSES.txt
+
       - name: Write SHA256SUMS
         working-directory: release
         run: |
@@ -595,7 +612,7 @@ jobs:
           set -euo pipefail
           cp "$BUNDLE" SHA256SUMS.intoto.jsonl
           gh release upload "$TAG" SHA256SUMS SHA256SUMS.intoto.jsonl release/dota2-mod-manager.cdx.json \
-            release/beta.yml release/beta-linux.yml release/latest.json release/beta.json --repo "$REPO" --clobber
+            release/THIRD-PARTY-LICENSES.txt release/beta.yml release/beta-linux.yml release/latest.json release/beta.json --repo "$REPO" --clobber
 
   # Install the build that is about to go out, and use it.
   #
@@ -615,7 +632,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
 
@@ -678,7 +695,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
 
@@ -744,7 +761,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
 
@@ -868,7 +885,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
 
@@ -1015,7 +1032,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
 
@@ -1048,7 +1065,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
       # The draft job opens the release with its notes already on it, so this reads the

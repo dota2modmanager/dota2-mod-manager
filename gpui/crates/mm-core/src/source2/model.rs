@@ -133,7 +133,7 @@ pub fn whole(kv: &Block, node: Option<&Node>) -> Option<usize> {
 fn mask(kv: &Block, node: Option<&Node>) -> u64 {
     let Some(node) = node else { return u64::MAX };
     if let Value::Number { cell: Some(cell), .. } = &node.value {
-        let at = kv.buffers.get(usize::from(cell.buffer)).and_then(|b| b.get(cell.offset..cell.offset + 8));
+        let at = kv.buffers.get(usize::from(cell.buffer)).and_then(|b| b.get(cell.offset as usize..cell.offset as usize + 8));
         if let (8, Some(bytes)) = (cell.width, at) {
             return u64::from_le_bytes(bytes.try_into().unwrap_or_default());
         }

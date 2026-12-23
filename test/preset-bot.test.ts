@@ -1,12 +1,12 @@
 /* The preset bot (tools/preset-bot/worker.mjs, issue #434). Its decoder has to give the answers the
- * app's does (src/preset-link.ts) for the links the app writes; it answers only requests Discord
+ * app's does (site/test/helpers/app-links.mjs, held to the app by app-links.test.ts); it answers only requests Discord
  * signed; and a link in a slash command or in a message becomes an embed of the preset's mods, with
  * covers and pages when the site's catalog can be reached and without them when it cannot. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 
-import { decodePresetLink, encodePresetLink } from '../src/preset-link.ts';
+import { decodePresetLink, encodePresetLink } from '../site/test/helpers/app-links.mjs';
 import worker, { answer, decodeCode, findCode, forgetCatalog } from '../tools/preset-bot/worker.mjs';
 import { COMMANDS } from '../tools/preset-bot/register.mjs';
 

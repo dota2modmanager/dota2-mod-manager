@@ -102,13 +102,13 @@ fn set_ptr(desc: &mut Node, p: Ptr, n: Node) -> Option<()> {
 /// A number written anew as an int32, for one stored as its type alone.
 fn made_int(v: i64) -> Option<Node> {
     let v = i32::try_from(v).ok()?;
-    Some(Node::new(Value::Number { ty: 11, cell: None, type_at: None, raw: Some(v.to_le_bytes().to_vec()) }))
+    Some(Node::new(Value::Number { ty: 11, cell: None, type_at: None, raw: Some(v.to_le_bytes().to_vec().into()) }))
 }
 
 /// `v` as a number of the same type and width as `like`, which a typed array's lane needs.
 fn made_like(like: &Node, v: i64) -> Option<Node> {
     let Value::Number { ty, cell, raw, .. } = &like.value else { return made_int(v) };
-    let width = cell.map(|c| c.width as usize).or(raw.as_ref().map(Vec::len)).unwrap_or(0);
+    let width = cell.map(|c| c.width as usize).or(raw.as_ref().map(|r| r.len())).unwrap_or(0);
     if width == 0 {
         return made_int(v);
     }
@@ -125,7 +125,7 @@ fn made_like(like: &Node, v: i64) -> Option<Node> {
         }
         _ => return None,
     };
-    Some(Node::new(Value::Number { ty: *ty, cell: None, type_at: None, raw: Some(bytes) }))
+    Some(Node::new(Value::Number { ty: *ty, cell: None, type_at: None, raw: Some(bytes.into()) }))
 }
 
 /// The "<word>_" every one of these names starts with ("donkey_", "donkey_wings_"), or "".

@@ -45,10 +45,10 @@ with `-condebug` and read the `[Filesystem]` section of `game/dota/console.log`.
 
 `<hero>` is the game's internal name, which differs from the display name for many heroes:
 necrolyte (Necrophos), nevermore (Shadow Fiend), zuus (Zeus), furion (Nature's Prophet),
-skeleton_king (Wraith King), queenofpain, rattletrap (Clockwerk), wisp (Io). `npm run modkit --
+skeleton_king (Wraith King), queenofpain, rattletrap (Clockwerk), wisp (Io). `mm-ci modkit
 find <word>` finds the real paths.
 
-The slot names come from the hero's default items: `npm run modkit -- find models/heroes/<hero>/
+The slot names come from the hero's default items: `mm-ci modkit find models/heroes/<hero>/
 vmdl_c` lists them. A slot item is a model with the hero's skeleton (or a subset), so a new model
 in that slot moves with the hero.
 
@@ -75,6 +75,6 @@ local to the player's client.
 A `_c` file is a header and a table of blocks: `DATA` (the main KV3 data), `RERL` (resources it
 references), and for models `ANIM` (clips), `ASEQ` (sequences), `AGRP` (animation group and decode
 key), `MRPH`, `CTRL` and mesh blocks. KV3 is Valve's binary key-value format, versions 1 to 5,
-compressed with LZ4 or zstd. The repo reads and writes all of it: `src/resource.ts`
-(`resourceBlock(file, 'ANIM').replace(...)`), `src/kv3.ts`, `src/kv3-write.ts`. A RERL id is
+compressed with LZ4 or zstd. The repo reads and writes all of it: `resource.rs` and `kv3.rs`
+in `gpui/crates/mm-core/src/formats/`. A RERL id is
 MurmurHash64B of the path with seed `0xEDABCDEF`. Details: `docs/item-mods.md` in the repo.

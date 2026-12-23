@@ -628,6 +628,8 @@ pub struct PaintEditorModel {
     pub at: Option<u8>,
     pub sub: bool,
     pub model: Option<PaintModelEditor>,
+    /// the material of every model that is on, while none is picked
+    pub all_mats: Option<Mats>,
 }
 
 /// One switch and colour, for one layer (PaintTiles.tsx PaintCell).
@@ -670,6 +672,8 @@ pub struct PaintModel {
     /// the light and dark ends of a `trio` over every model
     pub all_to: Option<String>,
     pub all_dark: Option<String>,
+    /// the material over every model
+    pub all_mats: Mats,
     /// the key the editor works on; None: all layers that are on
     pub selected: Option<String>,
     pub gems: Vec<PaintGem>,
@@ -692,6 +696,7 @@ impl Default for PaintModel {
             all_mode: PaintMode::Tint,
             all_to: None,
             all_dark: None,
+            all_mats: NO_MATS,
             selected: None,
             gems: vec![],
             pictures: HashMap::new(),
@@ -737,7 +742,7 @@ impl PaintModel {
             return Look {
                 hex: Some(self.all.clone()),
                 mode: PaintMode::Trio,
-                mats: NO_MATS,
+                mats: self.all_mats,
                 to: self.all_to.clone(),
                 at: None,
                 dark: self.all_dark.clone(),
@@ -748,7 +753,8 @@ impl PaintModel {
         } else {
             PaintMode::Tint
         };
-        Look { hex: Some(self.all.clone()), mode, mats: NO_MATS, to: None, at: None, dark: None }
+        let mats = if layer.is_some_and(|l| l.kind.is_model()) { self.all_mats } else { NO_MATS };
+        Look { hex: Some(self.all.clone()), mode, mats, to: None, at: None, dark: None }
     }
 
     /// The values the button would put on: one per key that is on, of a layer the hero has.
@@ -943,6 +949,18 @@ impl PaintModel {
         self.all_mode = PaintMode::Trio;
         self.all_to = Some(t.light.to_string());
         self.all_dark = Some(t.dark.to_string());
+        self.all_mats = NO_MATS;
+    }
+
+    /// The window's material changed by `f`, and that of every whole model with a look of its own;
+    /// a part or a zone painted apart keeps its own, as it does its colour.
+    fn change_all_mats(&mut self, f: impl Fn(&mut Mats)) {
+        f(&mut self.all_mats);
+        for layer in self.layers.iter().filter(|l| l.kind.is_model()) {
+            if let Some(own) = self.looks.get_mut(&layer.id) {
+                f(&mut own.mats);
+            }
+        }
     }
 
     pub fn editor_mat(&mut self, i: usize, n: Option<u8>) {
@@ -951,6 +969,8 @@ impl PaintModel {
         }
         if let Some(sel) = self.selected.clone() {
             self.change_look(&sel, |l| l.mats[i] = n.map(|v| v.min(100)));
+        } else {
+            self.change_all_mats(|m| m[i] = n.map(|v| v.min(100)));
         }
     }
 
@@ -959,6 +979,8 @@ impl PaintModel {
         if let Some(sel) = self.selected.clone() {
             let mats = p.mats;
             self.change_look(&sel, |l| l.mats = mats);
+        } else {
+            self.change_all_mats(|m| *m = p.mats);
         }
     }
 
@@ -1008,6 +1030,7 @@ impl PaintModel {
                 at: None,
                 sub: false,
                 model: None,
+                all_mats: self.layers.iter().any(|l| l.kind.is_model()).then_some(self.all_mats),
             };
         };
         let picture = layer.kind.is_picture();
@@ -1117,6 +1140,7 @@ impl PaintModel {
             at: look.at,
             sub,
             model,
+            all_mats: None,
         }
     }
 
@@ -1427,6 +1451,25 @@ mod tests {
         assert_eq!(paint_summary(&five), "a, b, c, d +1");
         assert_eq!(paint_summary(&five[..3]), "a, b, c");
         assert_eq!(paint_summary(&[]), "");
+    }
+
+    #[test]
+    fn a_material_for_all_reaches_every_model_and_leaves_pictures_alone() {
+        let mut st = PaintModel::from_state(sample_layers(), None);
+        st.every(true);
+        // one model with a colour of its own takes the material and keeps the colour
+        st.set_color("body", "#112233");
+        st.selected = None;
+        st.editor_mat(4, Some(0));
+        let values = st.values();
+        for l in &st.layers {
+            let look = parse_look(&values[&l.id]).unwrap();
+            assert_eq!(look.mats[4], l.kind.is_model().then_some(0), "{}", l.id);
+        }
+        assert!(values["body"].starts_with("#112233"));
+        assert_eq!(st.editor_of().all_mats.unwrap()[4], Some(0));
+        st.editor_preset("game");
+        assert!(st.values().values().all(|v| parse_look(v).unwrap().mats == NO_MATS));
     }
 
     #[test]

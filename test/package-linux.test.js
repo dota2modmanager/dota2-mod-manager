@@ -106,7 +106,7 @@ function entries(buf) {
 async function builtDeb(version = '6.0.0') {
   const { buildDeb } = await load();
   const exe = program(NEEDS);
-  const file = buildDeb({ exe, version, pkg, date: DATE });
+  const file = buildDeb({ exe, version, pkg, date: DATE, licences: 'the crates' });
   const [mark, control, data] = members(file);
   return { exe, file, mark, control: entries(zlib.gunzipSync(control.bytes)), data: entries(zlib.gunzipSync(data.bytes)), names: members(file).map((m) => m.name) };
 }
@@ -181,13 +181,12 @@ test('the package replaces the released one: its name, its vendor, a beta before
   const { control } = await builtDeb('6.0.0-beta.1');
   const text = control.get('./control').bytes.toString();
   const field = (name) => new RegExp(`^${name}: (.*)$`, 'm').exec(text)?.[1];
-  assert.equal(field('Package'), pkg.build.deb.packageName);
+  assert.equal(field('Package'), 'dota-2-mod-manager');
   assert.equal(field('Version'), '6.0.0~beta.1');
   assert.equal(field('Architecture'), 'amd64');
-  assert.equal(field('Maintainer'), pkg.build.linux.maintainer);
-  assert.equal(field('Description'), pkg.build.linux.synopsis);
+  assert.equal(field('Maintainer'), 'TheFleece <hello@dota2modmanager.com>');
+  assert.equal(field('Description'), 'Mods for Dota 2, without the file juggling');
   assert.ok(text.endsWith('\n') && !/\n\n/.test(text));
-  assert.equal(pkg.build.rpm.packageName, pkg.build.deb.packageName);
 });
 
 test('the scripts take over the command 5.x registered with update-alternatives', async () => {
@@ -201,7 +200,7 @@ test('the scripts take over the command 5.x registered with update-alternatives'
 
 test('the .rpm lists every file and makes its command after the old package is gone', async () => {
   const { rpmSpec, packageFiles } = await load();
-  const files = packageFiles(program(NEEDS), 'rpm');
+  const files = packageFiles(program(NEEDS), 'rpm', 'the crates');
   const spec = rpmSpec({ files, needs: NEEDS, version: '6.0.0-beta.1', pkg: { ...pkg, description: '100% mods' }, stage: '/tmp/x' });
   assert.match(spec, /^Version: 6\.0\.0~beta\.1$/m);
   assert.match(spec, /^100%% mods$/m);
@@ -214,13 +213,12 @@ test('the .rpm lists every file and makes its command after the old package is g
   assert.ok(!/^%post$/m.test(spec));
 });
 
-test('the menu entry carries the name the window goes by, and opens links and presets', async () => {
+test('the menu entry carries the name the window goes by, and opens links and presets; the licences are inside', async () => {
   const { data } = await builtDeb();
   const { appDirFiles, APP_ID } = await load();
-  assert.equal(`${APP_ID}.desktop`, pkg.desktopName);
   // the AppImage writes the same entry for itself on its first start
   assert.equal(APP_ID, /const APP_ID: &str = "([^"]*)"/.exec(read('gpui', 'crates', 'mm-core', 'src', 'catalog', 'deep_links.rs'))[1]);
-  const image = new Map(appDirFiles({ exe: program({}), version: '6.0.0' }).map((f) => [f.path, f]));
+  const image = new Map(appDirFiles({ exe: program({}), version: '6.0.0', licences: 'the crates' }).map((f) => [f.path, f]));
   const installed = data.get(`./usr/share/applications/${APP_ID}.desktop`).bytes.toString();
   assert.match(installed, /^Exec="\/opt\/Dota 2 Mod Manager\/dota2-mod-manager" %u$/m);
   for (const text of [installed, image.get(`/${APP_ID}.desktop`).bytes.toString()]) {
@@ -228,8 +226,9 @@ test('the menu entry carries the name the window goes by, and opens links and pr
     assert.match(text, new RegExp(`^Icon=${APP_ID}$`, 'm'));
     assert.match(text, /^MimeType=x-scheme-handler\/d2mm;application\/x-d2mm;$/m);
   }
+  for (const file of [data.get('./opt/Dota 2 Mod Manager/THIRD-PARTY-LICENSES.txt'), image.get('/THIRD-PARTY-LICENSES.txt')]) assert.equal(file.bytes.toString(), 'the crates');
   assert.ok(image.has(`/${APP_ID}.png`) && image.has('/AppRun'));
-  assert.match(data.get(`./usr/share/mime/packages/${APP_ID}.xml`).bytes.toString(), new RegExp(`type="${pkg.build.fileAssociations[0].mimeType}"[^]*pattern="\\*\\.${pkg.build.fileAssociations[0].ext}"`));
+  assert.match(data.get(`./usr/share/mime/packages/${APP_ID}.xml`).bytes.toString(), /type="application\/x-d2mm"[^]*pattern="\*\.d2mm"/);
 });
 
 test('an icon lies in the folder of its own size', async () => {
@@ -284,8 +283,7 @@ releaseDate: '2026-12-22T10:00:00.000Z'
 
 test('the release files keep the names the installed copies ask for', async () => {
   const { APPIMAGE, DEB, RPM } = await load();
-  const { build } = pkg;
-  assert.deepEqual([APPIMAGE, DEB, RPM], [build.linux.artifactName.replace('${ext}', 'AppImage'), build.deb.artifactName.replace('${ext}', 'deb'), build.rpm.artifactName.replace('${ext}', 'rpm')]);
+  assert.deepEqual([APPIMAGE, DEB, RPM], ['Dota-2-Mod-Manager.AppImage', 'Dota-2-Mod-Manager-amd64.deb', 'Dota-2-Mod-Manager-x86_64.rpm']);
   const rust = await import('../tools/tauri-release.mjs');
   assert.deepEqual([APPIMAGE, DEB, RPM], [rust.APPIMAGE, rust.DEB, rust.RPM]);
 });

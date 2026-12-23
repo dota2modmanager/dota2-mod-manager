@@ -46,4 +46,22 @@ mod tests {
         assert!(!verify(b"x", &"A".repeat(88), CATALOG_PUBLIC_KEY));
         assert!(!verify(b"x", &"A".repeat(88), "not a key"));
     }
+
+    #[test]
+    fn only_the_pinned_keys_signature_over_these_very_bytes_passes() {
+        use base64::Engine;
+        use ed25519_dalek::{Signer, SigningKey};
+        let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
+        let (ours, theirs) = (SigningKey::from_bytes(&[7; 32]), SigningKey::from_bytes(&[8; 32]));
+        let mut der = SPKI_PREFIX.to_vec();
+        der.extend_from_slice(ours.verifying_key().as_bytes());
+        let key = b64(&der);
+        let data = b"{\"mods\":[]}";
+        let sig = b64(&ours.sign(data).to_bytes());
+        assert!(verify(data, &sig, &key));
+        assert!(verify(data, &format!("\n {sig} \r\n"), &format!(" {key}\n")), "the file ends in a newline");
+        assert!(!verify(b"{\"mods\":[1]}", &sig, &key));
+        assert!(!verify(data, &b64(&theirs.sign(data).to_bytes()), &key));
+        assert!(!verify(data, &sig, CATALOG_PUBLIC_KEY));
+    }
 }

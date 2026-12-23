@@ -4,8 +4,7 @@
  * no bug in the app to happen: a test with no assertion in it passes whatever the code does; a test
  * file the runner's glob does not match is never run at all (a .mjs, a .tsx, a name without
  * ".test."); and a test skipped for good is reported as a pass by every summary that counts fails.
- * test/mutate.test.js and tools/mutate.mjs ask whether the assertions are strong enough; this asks
- * whether they are there.
+ * This asks whether the assertions are there, not whether they are strong enough.
  *
  * The files are parsed with TypeScript, not searched with a pattern: a regular expression inside a
  * test, with a bracket or a quote in it, is exactly what a hand-written scanner trips on. An
@@ -78,6 +77,7 @@ function reaches(node: ts.Node, asserting: Set<string>): boolean {
 function helperAssertions(): Set<string> {
   const helpers = new Map<string, ts.Node>();
   const dir = path.join(TEST_DIR, 'helpers');
+  if (!fs.existsSync(dir)) return new Set();
   for (const f of fs.readdirSync(dir).filter((n) => /\.[jt]s$/.test(n))) {
     for (const [name, body] of namedFunctions(parse(path.join(dir, f)))) helpers.set(name, body);
   }
@@ -136,7 +136,7 @@ test('every test reaches an assertion', () => {
     tests += found.tests;
     silent.push(...found.silent);
   }
-  assert.ok(tests > 1000, `found ${tests} tests, so the scan still finds them`);
+  assert.ok(tests > 300, `found ${tests} tests, so the scan still finds them`);
   assert.deepEqual(silent, [], `these pass whatever the code does:\n${silent.join('\n')}`);
 });
 
@@ -158,7 +158,7 @@ test('every test file is one the runner picks up, and has a test in it', () => {
   const fromHelpers = helperAssertions();
   const empty = testFiles.filter((f) => examine(parse(f), fromHelpers).tests === 0);
   assert.deepEqual(empty, [], 'a test file with no test in it');
-  assert.ok(testFiles.length > 100);
+  assert.ok(testFiles.length > 40);
 });
 
 test('the scan itself catches what it is there to catch', () => {

@@ -120,7 +120,7 @@ fn gradient_pair(t: &str) -> Option<(Rgba, Rgba)> {
 
 /// Every `[data-theme='x'] { --md-…: #hex; }` block of themes.css, by theme.
 static THEMES: LazyLock<HashMap<String, Palette>> = LazyLock::new(|| {
-    let css = include_str!("../../../renderer/styles/themes.css");
+    let css = include_str!("../assets/themes.css");
     let mut vars: HashMap<String, HashMap<String, String>> = HashMap::new();
     let mut rest = css;
     while let Some(at) = rest.find("[data-theme='") {
@@ -326,7 +326,7 @@ pub const RADIUS_MD: f32 = 14.;
 pub const RADIUS_LG: f32 = 18.;
 
 /// `--font-body` and `--font-head`: the app's own Inter and Exo 2, loaded at start from
-/// assets/fonts (gpui/tools/fonts.py cut them from renderer/fonts).
+/// assets/fonts (gpui/tools/fonts.py cut them from gpui/tools/fonts).
 pub const FONT: &str = "Inter";
 pub const HEAD: &str = "Exo 2";
 pub const MONO: &str = if cfg!(windows) {

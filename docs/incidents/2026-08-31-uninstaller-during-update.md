@@ -49,21 +49,8 @@ entry in Windows' own list of installed programs passes no arguments at all.
 
 ## What catches it now
 
-- `src/uninstall-args.ts`: the decision takes a command line instead of reading the process, and
-  names the three flags that mean an update rather than a removal.
-- `build/installer.nsh`, `customUnInit`: the NSIS side does not start the app at all on those
-  command lines, so the app being wrong about it is not enough on its own.
-- `renderer/uninstall.js`: deleting mods and deleting app data are no longer ticked in advance.
-  Putting the game's files back still is, because a game left carrying an edit after the program
-  that undoes it is gone is the one outcome nobody can fix afterwards.
-- `test/uninstall-args.test.ts` "the command line an update actually uses asks nothing"
-- `test/uninstall-args.test.ts` "the installer script tests for the same flags as the app": the
-  two locks are only cheap while they agree, so the flags in the NSIS script are read out and
-  compared with the list in the module.
-- `test/uninstall-args.test.ts` "nothing destructive is ticked for the person in advance"
-- `tools/e2e.mjs` "an update does not get the removal window": the end-to-end run starts the
-  built app on the command line electron-builder uses and looks at which window comes up.
-- `tools/e2e.mjs` "deleting the mods is not ticked for the person": the same run opens the real
-  removal window and reads the boxes, which is the part people saw.
-- `.github/mutants.json` "the removal window opens during an update too": the weekly mutation run
-  drops the update check and expects these tests to fail.
+- `gpui/installer/windows/installer.nsi` "--updated": the installer does not ask what to take along on an update.
+- `gpui/app/src/links.rs` "the_uninstaller_has_the_running_copy_quit_and_an_update_does_not"
+- `gpui/app/src/uninstall_window.rs` "only_putting_the_game_back_is_ticked_for_the_person"
+- `gpui/tools/e2e.mjs` "nothing ticked: the uninstaller goes on and keeps the app data"
+- `.github/workflows/rust.yml` "Rust tests on Linux": runs these on every pull request.

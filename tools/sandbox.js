@@ -7,27 +7,33 @@
  *   node tools/sandbox.js seed     build the tree, download real mods, seed userData
  *   node tools/sandbox.js reset    restore the tree to pristine, wipe userData, keep mods
  *   node tools/sandbox.js status   what is on disk right now
- *   node tools/sandbox.js pin      point the settings at the sandbox game (start:sandbox runs it)
+ *   node tools/sandbox.js pin      point the settings at the sandbox game (start does it first)
+ *   node tools/sandbox.js start [app]  the app on the sandbox: the one built here, or the program named
  *   node tools/sandbox.js item "Ancient Exile - Head" [more names] [--game <sandbox game>]
  *                                  an item's files from the real game into the sandbox's pak01,
  *                                  with every effect the item builder can put on it
  *
  * The layout mirrors a real Steam library, because the app derives things from it: the game
- * path ends in ...\dota 2 beta\game (src/steam.ts) and src/gamelang.ts walks three levels up
+ * path ends in ...\dota 2 beta\game (steam.rs) and gamelang.rs walks three levels up
  * looking for appmanifest_570.acf.
  *
+ * What is read out of the real game is read by the app's own code (mm-ci, the sandbox-* commands),
+ * so build it first on a machine with Dota: cargo build --release -p mm-ci --manifest-path gpui/Cargo.toml
+ * With no game to read, as on CI, a seed with --no-mods needs neither it nor anything from npm.
+ *
  * Nothing here changes app code. The app is pointed at the sandbox purely through
- * --user-data-dir plus a seeded settings.json, so a sandbox run and a real run are the same
- * binary with different data. Run it with:  npm run start:sandbox
+ * MM_GPUI_USER_DATA plus a seeded settings.json, and held to it with --write-jail, so a sandbox run
+ * and a real run are the same binary with different data. Run it with:  npm run start:sandbox
  */
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { spawnSync } = require('child_process');
 const { crc32 } = require('zlib');
 
-const { readVpkEntryFile, buildVpk } = require('../src/vpk.ts');
-const { Catalog, RAW_BASE } = require('../src/catalog.ts');
-const { pinGamePath } = require('./sandbox-pin.js');
+const { mmCi } = require('./lib/mm-ci.mjs');
+const { vpk } = require('../gpui/tools/lib/e2e-sandbox.mjs');
+const { pinGamePath, isGame } = require('./sandbox-pin.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const SANDBOX = path.join(ROOT, 'sandbox');
@@ -49,7 +55,7 @@ const mkdir = (p) => fs.mkdirSync(p, { recursive: true });
 
 // ---------- files the fake game needs ----------
 
-// Valve's own SearchPaths block. src/patcher.ts reads this out of gameinfo.gi to build the
+// Valve's own SearchPaths block. patcher.rs reads this out of gameinfo.gi to build the
 // patched branch file, and the language line is what makes dota_<audio lang> mount at all
 // (measured 2026-07-30) - so it has to be verbatim, not paraphrased. Its key has been
 // Game_AudioLanguage since build 6946 (2026-10-07); the engine no longer reads Game_Language.
@@ -106,7 +112,7 @@ const BRANCHSPECIFIC = `"GameInfo"
 }
 `;
 
-// Valve's shape for a language folder (mirrors gameinfoStub in src/gamelang.ts).
+// Valve's shape for a language folder (mirrors gameinfoStub in gamelang.rs).
 const LANG_GAMEINFO = (suffix) => `"GameInfo"
 {
 	LayeredOnMod	dota
@@ -173,50 +179,8 @@ function signaturesFor(branchText) {
   ].join('\n');
 }
 
-/* What the item builder reads out of pak01 besides the table, copied from the real game so the
- * sandbox can run it: every hero's two portraits and its script (its hub shows them, grouped by
- * the attribute the script names), and for a whole set
- * (Blightfall, so "Equip the whole set" builds every piece) and one more wearable the model and
- * particles it copies plus the effect particles it points at. A few MB. Only these, rather than
- * the whole archive: the real one is tens of gigabytes. */
-const BUILDER_SAMPLE = [
-  'Blightfall - Head', 'Blightfall - Shoulder', 'Blightfall - Back', 'Blightfall - Weapon', 'Blightfall - Mount',
-  'Compendium Rider of Avarice Helmet',
-];
-
-/**
- * The files the item builder needs to build these items with any of its effects or the game's
- * unusual ones: what their visuals name and what a build copies, in compiled paths.
- */
-function itemAssets(ix, schemaText, names) {
-  const builder = require('../src/item-builder.ts');
-  const { offeredUnusual } = require('../src/item-builder-unusual.ts');
-  const compiled = (p) => { const c = String(p).toLowerCase().replace(/\\/g, '/'); return c.endsWith('_c') ? c : `${c}_c`; };
-  const effects = [null, ...builder.itemEffects().map((fx) => fx.id), ...offeredUnusual(schemaText, () => true).map((fx) => fx.id)];
-  const want = new Set();
-  const found = [];
-  for (const sl of builder.itemSlots(schemaText)) {
-    for (const o of sl.options.filter((x) => names.includes(x.name))) {
-      found.push(o.name);
-      for (const fx of effects) {
-        let built;
-        try { built = builder.itemEffectPatch(schemaText, o.id, fx); } catch { continue; }
-        for (const m of built.block.matchAll(/"((?:models|particles|materials)\/[^"]+\.(?:vmdl|vpcf|vmat|vtex))"/gi)) want.add(compiled(m[1]));
-        for (const c of built.assetCopies) { want.add(compiled(c.from)); want.add(compiled(c.to)); }
-      }
-    }
-  }
-  const out = [];
-  for (const rel of want) {
-    const data = ix.read(rel);
-    if (data) out.push(entry(rel, data));
-  }
-  return { entries: out, found: [...new Set(found)] };
-}
-
 /** `item`: the named items' files added to the sandbox's pak01, for building them in the app. */
 function item() {
-  const { openVpkIndex, listVpkPathsFile } = require('../src/vpk.ts');
   const args = process.argv.slice(3);
   const at = args.indexOf('--game');
   const game = at === -1 ? GAME : path.resolve(args[at + 1]);
@@ -229,140 +193,14 @@ function item() {
     return;
   }
   const pak = path.join(game, 'dota', 'pak01_dir.vpk');
-  const own = openVpkIndex(pak);
-  const schemaText = own.read(SCHEMA_REL).toString('latin1');
-  const { entries, found } = itemAssets(openVpkIndex(path.join(real, 'dota', 'pak01_dir.vpk')), schemaText, names);
+  const { found, files } = mmCi(['sandbox-item', pak, real, ...names]);
   const missing = names.filter((n) => !found.includes(n));
   if (missing.length) log('  not an item the builder offers:', missing.join(', '));
-  const have = new Set(listVpkPathsFile(pak));
-  const added = entries.filter((e) => !have.has(e.name === ' ' ? e.folder : `${e.folder}/${e.name}.${e.ext}`));
-  const kept = [...have].map((rel) => entry(rel, own.read(rel)));
-  fs.writeFileSync(`${pak}.new`, buildVpk([...kept, ...added]));
-  fs.renameSync(`${pak}.new`, pak);
-  log(`  ${added.length} files of ${found.join(', ') || 'nothing'} added to ${pak}`);
-}
-
-function builderAssets(real, schemaText) {
-  const { openVpkIndex } = require('../src/vpk.ts');
-  const builder = require('../src/item-builder.ts');
-  const out = [];
-  try {
-    const ix = openVpkIndex(path.join(real, 'dota', 'pak01_dir.vpk'));
-    const want = new Set();
-    const slots = builder.itemSlots(schemaText);
-    for (const id of new Set(slots.flatMap((sl) => sl.heroIds))) {
-      want.add(`panorama/images/heroes/npc_dota_hero_${id}_png.vtex_c`);
-      want.add(`panorama/images/heroes/selection/npc_dota_hero_${id}_png.vtex_c`);
-      // the hero's script: its main attribute puts it in its group of the hub (src/item-builder-details.ts)
-      want.add(`scripts/npc/heroes/npc_dota_hero_${id}.txt`);
-    }
-    const compiled = (p) => { const c = String(p).toLowerCase().replace(/\\/g, '/'); return c.endsWith('_c') ? c : `${c}_c`; };
-    const effects = builder.itemEffects().map((fx) => fx.id);
-    for (const sl of slots) {
-      for (const o of sl.options.filter((x) => BUILDER_SAMPLE.includes(x.name))) {
-        for (const fx of effects) {
-          const built = builder.itemEffectPatch(schemaText, o.id, fx);
-          for (const m of built.block.matchAll(/"((?:models|particles|materials)\/[^"]+\.(?:vmdl|vpcf|vmat|vtex))"/gi)) want.add(compiled(m[1]));
-          for (const c of built.assetCopies) { want.add(compiled(c.from)); want.add(compiled(c.to)); }
-        }
-      }
-    }
-    for (const rel of want) {
-      const data = ix.read(rel);
-      if (data) out.push(entry(rel, data));
-    }
-  } catch (e) {
-    log('  could not copy the item builder\'s files:', e.message);
-  }
-  return out;
-}
-
-/* The game's text in the three languages the app speaks (dota_ and items_ of english, russian and
- * schinese): the names of styles, rarities and events, the sets' descriptions and the Chinese item
- * names are read out of these (src/cosmetic-names.ts gameTokens). About 28 MB. */
-function textAssets(real) {
-  const { openVpkIndex } = require('../src/vpk.ts');
-  const out = [];
-  try {
-    const ix = openVpkIndex(path.join(real, 'dota', 'pak01_dir.vpk'));
-    for (const file of ['dota', 'items']) {
-      for (const lang of ['english', 'russian', 'schinese']) {
-        const rel = `resource/localization/${file}_${lang}.txt`;
-        const data = ix.read(rel);
-        if (data) out.push(entry(rel, data));
-      }
-    }
-  } catch (e) {
-    log('  could not copy the game\'s text files:', e.message);
-  }
-  return out;
-}
-
-/* The chat file of every language the game ships, which src/notice-text.ts builds the
- * anti-cheat notice on. Under half a kilobyte each. */
-function noticeAssets(real) {
-  const { openVpkIndex } = require('../src/vpk.ts');
-  const { DOTA_LANGUAGES } = require('../src/gamelang.ts');
-  const out = [];
-  try {
-    const ix = openVpkIndex(path.join(real, 'dota', 'pak01_dir.vpk'));
-    for (const lang of DOTA_LANGUAGES) {
-      const rel = `resource/localization/chat_${lang}.txt`;
-      const data = ix.read(rel);
-      if (data) out.push(entry(rel, data));
-    }
-  } catch (e) {
-    log('  could not copy the chat files:', e.message);
-  }
-  return out;
-}
-
-/* What the arcana window builds from (src/arcana.ts, src/recolor.ts): Terrorblade's particles and
- * materials, the arcana's models, its pictures and the plain ones they stand in for. About 450
- * files, a few MB, so the window shows its card in the sandbox and builds a real mod there. */
-function arcanaAssets(real) {
-  const { openVpkIndex, listVpkPathsFile } = require('../src/vpk.ts');
-  const { RECOLOR_SETS } = require('../src/recolor.ts');
-  const { ARCANA_SETS } = require('../src/arcana.ts');
-  const out = [];
-  try {
-    const pak = path.join(real, 'dota', 'pak01_dir.vpk');
-    const ix = openVpkIndex(pak);
-    const set = RECOLOR_SETS['terrorblade-arcana'];
-    const arcana = ARCANA_SETS['terrorblade-arcana'];
-    const prefixes = [...set.own, ...set.shared, ...set.materials];
-    const wanted = (p) => (/\.(vpcf_c|vmat_c)$/.test(p) && prefixes.some((f) => p.startsWith(f)))
-      || Object.values(arcana.models).some((m) => m.from === p) || Object.keys(arcana.models).includes(p)
-      || (p.startsWith('panorama/images/') && p.includes('terrorblade') && (p.includes('_alt1') || p.includes('arcana') || !p.includes('/econ/')));
-    for (const rel of listVpkPathsFile(pak).filter(wanted)) {
-      const data = ix.read(rel);
-      if (data) out.push(entry(rel, data));
-    }
-  } catch (e) {
-    log('  could not copy the arcana files:', e.message);
-  }
-  return out;
-}
-
-/** One inline-data VPK entry in the shape buildVpk() wants. */
-function entry(relPath, data) {
-  const norm = relPath.replace(/\\/g, '/').toLowerCase();
-  const slash = norm.lastIndexOf('/');
-  const file = slash === -1 ? norm : norm.slice(slash + 1);
-  const folder = slash === -1 ? ' ' : norm.slice(0, slash);
-  const dot = file.lastIndexOf('.');
-  return {
-    ext: dot === -1 ? ' ' : file.slice(dot + 1),
-    folder,
-    name: dot === -1 ? file : file.slice(0, dot),
-    data,
-    preload: Buffer.alloc(0),
-    crc: crc32(data) >>> 0,
-  };
+  log(`  ${files} files of ${found.join(', ') || 'nothing'} added to ${pak}`);
 }
 
 // Minimal but structurally real items_game.txt, used only when the real game is not
-// installed. Enough for src/schema.ts to parse, find an items block and patch a base item.
+// installed. Enough for the app to parse, find an items block and patch a base item.
 const FALLBACK_SCHEMA = `"items_game"
 {
 	"items"
@@ -424,7 +262,7 @@ function buildGameTree() {
      mode was on: the simulation's game session found that on 2026-09-24. Valve ships the file
      without it, so that is what the sandbox starts from. */
   const branchFile = path.join(GAME, 'dota', 'gameinfo_branchspecific.gi');
-  fs.writeFileSync(branchFile, require('../src/patcher.ts').stripPatch(fs.readFileSync(branchFile, 'latin1')), 'latin1');
+  if (copied.length) mmCi(['strip-patch', branchFile]);
 
   /* The signature list, in the one place a real installation keeps one.
    *
@@ -443,28 +281,18 @@ function buildGameTree() {
   fs.writeFileSync(path.join(GAME, 'dota', 'steam.inf'), STEAM_INF);
   fs.writeFileSync(path.join(LIB, 'appmanifest_570.acf'), APPMANIFEST);
 
-  // game/dota/pak01_dir.vpk carrying the schema. Built with our own buildVpk, so the sandbox
-  // also exercises the writer: if buildVpk regresses, seeding fails loudly instead of later.
-  let schema = FALLBACK_SCHEMA;
-  let origin = 'fallback stub';
+  // game/dota/pak01_dir.vpk carrying the schema. Out of the real game it is made with the app's own
+  // code, so the sandbox also exercises the writer: if that regresses, seeding fails loudly instead
+  // of later. With it come the files the item builder, the anti-cheat notice and the arcana window read.
+  const pak = path.join(GAME, 'dota', 'pak01_dir.vpk');
   if (real) {
-    try {
-      const hit = readVpkEntryFile(path.join(real, 'dota', 'pak01_dir.vpk'), SCHEMA_REL);
-      if (hit && hit.data.length) {
-        schema = hit.data.toString('latin1');
-        origin = `real game (${(hit.data.length / 1024 / 1024).toFixed(1)} MB)`;
-      }
-    } catch (e) {
-      log('  could not read the real schema, using the stub:', e.message);
-    }
+    const { table, files } = mmCi(['sandbox-pak', real, pak]);
+    log(`  items_game.txt from real game (${(table / 1024 / 1024).toFixed(1)} MB)`);
+    log(`  ${files} files for the item builder, the anti-cheat notice and the arcana (portraits, sample wearables, effects, chat and text files, Terrorblade)`);
+  } else {
+    fs.writeFileSync(pak, vpk({ [SCHEMA_REL]: Buffer.from(FALLBACK_SCHEMA, 'latin1') }));
+    log('  items_game.txt from fallback stub');
   }
-  const extras = real && origin !== 'fallback stub' ? [...builderAssets(real, schema), ...noticeAssets(real), ...textAssets(real), ...arcanaAssets(real)] : [];
-  fs.writeFileSync(
-    path.join(GAME, 'dota', 'pak01_dir.vpk'),
-    buildVpk([entry(SCHEMA_REL, Buffer.from(schema, 'latin1')), ...extras])
-  );
-  log(`  items_game.txt from ${origin}`);
-  if (extras.length) log(`  ${extras.length} files for the item builder, the anti-cheat notice and the arcana (portraits, sample wearables, effects, chat and text files, Terrorblade)`);
 
   // dota_russian: Valve's gameinfo plus stand-ins for the voice paks. langFolders() decides
   // "this folder holds Valve content" by the presence of pak01_*, and the 2.0 feature
@@ -472,7 +300,7 @@ function buildGameTree() {
   fs.writeFileSync(path.join(GAME, 'dota_russian', 'gameinfo.gi'), LANG_GAMEINFO('russian'));
   fs.writeFileSync(
     path.join(GAME, 'dota_russian', 'pak01_dir.vpk'),
-    buildVpk([entry('sounds/vo/announcer_placeholder.vsnd_c', Buffer.from('sandbox voice-over stand-in'))])
+    vpk({ 'sounds/vo/announcer_placeholder.vsnd_c': Buffer.from('sandbox voice-over stand-in') })
   );
   fs.writeFileSync(path.join(GAME, 'dota_russian', 'pak01_000.vpk'), Buffer.alloc(1024, 0x5a));
 
@@ -483,7 +311,7 @@ function buildGameTree() {
 function findDotaGamePathSync() {
   // a game this cannot guess, such as a Steam library on Linux: MM_DOTA_GAME=".../dota 2 beta/game"
   const given = process.env.MM_DOTA_GAME;
-  if (given && fs.existsSync(path.join(given, 'dota', 'pak01_dir.vpk'))) return given;
+  if (given && isGame(given)) return given;
   // findDotaGamePath is async; the registry lookup it does is optional here, so try the
   // well-known location first and fall back to null rather than making seed() await it.
   for (const drive of 'CDEFGH') {
@@ -494,7 +322,7 @@ function findDotaGamePathSync() {
       `${drive}:\\SteamLibrary`,
     ]) {
       const game = path.join(lib, 'steamapps', 'common', 'dota 2 beta', 'game');
-      if (fs.existsSync(path.join(game, 'dota', 'pak01_dir.vpk'))) return game;
+      if (isGame(game)) return game;
     }
   }
   return null;
@@ -509,13 +337,11 @@ function snapshotPristine() {
 
 async function downloadMods() {
   mkdir(MODS);
-  const catalog = new Catalog(USERDATA);
-  log('fetching the catalog from', RAW_BASE);
-  const data = await catalog.load({ forceRefresh: true });
-  const byCategory = data.mods?.modsData || {};
+  log('fetching the catalog');
+  const { source: RAW_BASE, mods: byCategory } = mmCi(['catalog', USERDATA]);
 
   const wanted = [];
-  for (const [categoryId, list] of Object.entries(byCategory)) {
+  for (const [categoryId, list] of Object.entries(byCategory || {})) {
     if (categoryId === 'tools' || !Array.isArray(list)) continue; // tools are exes, not mods
     let taken = 0;
     for (const mod of list) {
@@ -573,11 +399,11 @@ const sha256 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file
 
 /* The Steam account the sandbox library belongs to.
  *
- * src/gamelang.ts takes -language from the launch options of whoever is logged in, looking first
+ * gamelang.rs takes -language from the launch options of whoever is logged in, looking first
  * at the Steam root the game path implies (sandbox/ here) and, on Windows, going on to
  * Program Files\Steam when that root has no account. With no account of its own, a sandbox run
  * on a machine where Dota starts with -language dutch (Minify sets exactly that) installed into
- * dota_dutch, and tools/e2e.mjs watched an empty dota_russian. An account whose launch options
+ * dota_dutch, and the end-to-end run watched an empty dota_russian. An account whose launch options
  * say nothing answers first and ends the search there, on every platform.
  *
  * Steam's userdata folder and the app's --user-data-dir are both sandbox/userdata. They share it
@@ -609,7 +435,7 @@ function seedUserData() {
     langPromptSeen: true,
     // the Source 2 Viewer offer; unanswered, it opened in front of every sandbox launch
     toolsPromptSeen: true,
-    // the 18+ question (renderer/core/adult.ts), answered no, which shows what an unanswered one
+    // the 18+ question, answered no, which shows what an unanswered one
     // does; unanswered, it opened in front of every sandbox launch
     showAdult: false,
     lastSeenVersion: require('../package.json').version,
@@ -658,6 +484,23 @@ function pin() {
   }
 }
 
+/** The app on the sandbox's data, unable to write outside the sandbox. */
+function start() {
+  pin();
+  if (process.exitCode) return;
+  const jail = `--write-jail=${SANDBOX}`;
+  const [program, args] = process.argv[3]
+    ? [path.resolve(process.argv[3]), [jail]]
+    : ['cargo', ['run', '--release', '-p', 'mm-gpui', '--', jail]];
+  const ran = spawnSync(program, args, {
+    cwd: path.join(ROOT, 'gpui'), // rustup reads rust-toolchain.toml there
+    env: { ...process.env, MM_GPUI_USER_DATA: USERDATA },
+    stdio: 'inherit',
+  });
+  if (ran.error) throw ran.error;
+  process.exitCode = ran.status ?? 1;
+}
+
 function status() {
   const count = (dir, re) => {
     try { return fs.readdirSync(dir).filter((f) => re.test(f)).length; } catch { return 0; }
@@ -666,7 +509,7 @@ function status() {
   if (!fs.existsSync(SANDBOX)) return;
   log('game      ', fs.existsSync(path.join(GAME, 'dota')) ? GAME : '(missing)');
   log('pristine  ', fs.existsSync(PRISTINE) ? 'yes' : 'no');
-  // pak01_* is Valve's voice-over, not a mod - same exclusion langFolders() in src/gamelang.ts makes
+  // pak01_* is Valve's voice-over, not a mod - same exclusion langFolders() in gamelang.rs makes
   const isMod = (f) => /^pak\d+_dir\.vpk(\.off|\.moff)?$/i.test(f) && !/^pak01_/i.test(f);
   log('mods in dota_russian:', count(path.join(GAME, 'dota_russian'), { test: isMod }));
   log('downloaded mods:     ', count(MODS, /\.(vpk|zip)$/i));
@@ -674,9 +517,9 @@ function status() {
 }
 
 const cmd = process.argv[2] || 'status';
-const commands = { seed, reset, status, pin, item };
+const commands = { seed, reset, status, pin, start, item };
 if (!commands[cmd]) {
-  log('usage: node tools/sandbox.js <seed|reset|status|pin|item>');
+  log('usage: node tools/sandbox.js <seed|reset|status|pin|start|item>');
   process.exitCode = 1;
 } else {
   Promise.resolve(commands[cmd]()).catch((e) => {

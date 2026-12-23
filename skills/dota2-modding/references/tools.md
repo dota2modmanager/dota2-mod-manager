@@ -1,23 +1,24 @@
 # Tools
 
-`npm run modkit -- check` tells you which of these are installed. Commands below run from the
-repo root unless they say otherwise.
+`mm-ci modkit check` tells you which of these are installed. Commands below run from the
+repo root unless they say otherwise. Where `mm-ci` is not on PATH, write
+`cargo run --release --manifest-path gpui/Cargo.toml -p mm-ci --` in its place.
 
-## modkit (this repo, Node only)
+## modkit (this repo, needs only Rust)
 
 | Command | Does |
 |---|---|
-| `npm run modkit -- check [--json]` | lists the tools and how to install the missing ones |
-| `npm run modkit -- find <words...> [--ext vmdl_c] [--limit 200]` | paths in the game's pak01 holding every word |
-| `npm run modkit -- extract <path or folder>... --out <dir>` | copies the game's compiled files out as they are |
-| `npm run modkit -- recolor <hero> <colour> --out <dir> [--include <folder>]... [--one-pass]` | a hero's particles and status effects in a colour, compiled |
-| `npm run modkit -- warp <status effect .vpcf_c> <colour warp .vtex> --out <dir>` | a status effect pointed at another of the game's colour warps, in the compiled file, no compile |
-| `npm run modkit -- compile <addon> [source...] [--dry-run]` | Valve's compiler on `content/dota_addons/<addon>/`; output in `game/dota_addons/<addon>/` |
-| `npm run modkit -- pack <dir> --out <mod.vpk> [--keep <path>]...` | a folder of compiled files as one VPK, without the game's own files |
-| `npm run modkit -- model <hero> [--out model.json]` | the hero model's bones and sequences: number, activity, modifiers, clips ([animations.md](animations.md)) |
-| `npm run modkit -- clips <compiled.vmdl_c> --hero <hero> --out <dir>` | your compiled clips moved into Valve's model, checked and repaired |
-| `npm run modkit -- sounds <hero> [--vo] [--show <event>]` | a hero's sound events; with `--addon --out` and `--replace`/`--layer`/`--add Event=file.wav` compiled with yours ([sounds.md](sounds.md)) |
-| `npm run modkit -- pictures <hero> --out <dir>` | icons, portraits and the minimap sheet as PNG; with `--from <dir> --addon` the edited ones compiled back ([ui-pictures.md](ui-pictures.md)) |
+| `mm-ci modkit check [--json]` | lists the tools and how to install the missing ones |
+| `mm-ci modkit find <words...> [--ext vmdl_c] [--limit 200]` | paths in the game's pak01 holding every word |
+| `mm-ci modkit extract <path or folder>... --out <dir>` | copies the game's compiled files out as they are |
+| `mm-ci modkit recolor <hero> <colour> --out <dir> [--include <folder>]... [--one-pass]` | a hero's particles and status effects in a colour, compiled |
+| `mm-ci modkit warp <status effect .vpcf_c> <colour warp .vtex> --out <dir>` | a status effect pointed at another of the game's colour warps, in the compiled file, no compile |
+| `mm-ci modkit compile <addon> [source...] [--dry-run]` | Valve's compiler on `content/dota_addons/<addon>/`; output in `game/dota_addons/<addon>/` |
+| `mm-ci modkit pack <dir> --out <mod.vpk> [--keep <path>]...` | a folder of compiled files as one VPK, without the game's own files |
+| `mm-ci modkit model <hero> [--out model.json]` | the hero model's bones and sequences: number, activity, modifiers, clips ([animations.md](animations.md)) |
+| `mm-ci modkit clips <compiled.vmdl_c> --hero <hero> --out <dir>` | your compiled clips moved into Valve's model, checked and repaired |
+| `mm-ci modkit sounds <hero> [--vo] [--show <event>]` | a hero's sound events; with `--addon --out` and `--replace`/`--layer`/`--add Event=file.wav` compiled with yours ([sounds.md](sounds.md)) |
+| `mm-ci modkit pictures <hero> --out <dir>` | icons, portraits and the minimap sheet as PNG; with `--from <dir> --addon` the edited ones compiled back ([ui-pictures.md](ui-pictures.md)) |
 
 Every command takes `--game "<...>/dota 2 beta/game"`. Without it, modkit uses the folder from
 the app's settings, then searches Steam's libraries. A colour is `190,6,6` or `#be0606`. A hero
@@ -27,10 +28,10 @@ is the game's name (`necrolyte`) or the display name in quotes (`"Necrophos"`).
 
 | Command | Does |
 |---|---|
-| `npm run item-plan -- "<item name or id>"` | what an item changes, from `items_game`: models, particles, activity modifiers, icons, and which of them a mod can give |
-| `npm run doctor -- <mod.vpk>` | checks a mod against the game in seconds: animations needing a modifier an item turns on, sequence numbers that differ from the game's, particle children on the wrong control point ([testing.md](testing.md)) |
+| `mm-ci item-plan "<item name or id>"` | what an item changes, from `items_game`: models, particles, activity modifiers, icons, and which of them a mod can give |
+| `mm-ci doctor <mod.vpk>` | checks a mod against the game in seconds: animations needing a modifier an item turns on, sequence numbers that differ from the game's, particle children on the wrong control point ([testing.md](testing.md)) |
 | `npm run dota:bench -- --vpk <mod.vpk> --hero <hero>` | starts Dota, shows the hero in demo mode and films it (see [testing.md](testing.md)) |
-| `npm run recolor -- <colour> --arcana` | Terrorblade's arcana in a colour; the worked example of an item build |
+| `mm-ci recolor <colour> --arcana` | Terrorblade's arcana in a colour; the worked example of an item build |
 
 The app itself also packs a folder of loose files when you drag the folder in. With the Workshop
 Tools installed it can also rebuild the items of an "unsafe" mod through the compiler, so they

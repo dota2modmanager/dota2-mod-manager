@@ -14,12 +14,14 @@ idle, attack, spawn and run animations, sounds, icons, a hero-picker scene with 
 
 ## First, every session
 
-1. **Find the repo.** You need a checkout of dota2-mod-manager and Node.js 24 (no `npm ci`: the
-   modding commands use Node's own modules). If there is none, follow [SETUP.md](SETUP.md). Run
-   every command below from the repo root.
-2. **Check the computer:** `npm run modkit -- check`. It lists Node, Dota 2, the Workshop Tools,
+1. **Find the repo.** You need a checkout of dota2-mod-manager and Rust (`cargo`). If there is none,
+   follow [SETUP.md](SETUP.md). Run every command below from the repo root. The commands are one
+   program, `mm-ci`: where it is not on PATH, write
+   `cargo run --release --manifest-path gpui/Cargo.toml -p mm-ci --` in its place
+   (the first run builds it, which takes minutes; the next ones start at once).
+2. **Check the computer:** `mm-ci modkit check`. It lists Dota 2, the Workshop Tools,
    Source2Viewer (VRF), Blender and Python, and says how to get what is missing. Recolours and
-   items from the game's files need only Node and Dota. Anything compiled (models, materials,
+   items from the game's files need only Dota. Anything compiled (models, materials,
    textures, sounds, clips) needs the Workshop Tools, which exist for Windows only.
 3. **Work in `work/<mod-name>/`** at the repo root (git ignores it) and keep every intermediate
    file there. Never write into `dota 2 beta/game/dota*` by hand.
@@ -36,8 +38,8 @@ describe mods by how they look ("blood red", "like the TI arcana", "Ghostface"),
 
 | They say | It is | Read | Needs |
 |---|---|---|---|
-| "make his spells red", "purple effects" | particle recolour | [recolor.md](references/recolor.md) | Node, Dota |
-| "give me the arcana / immortal / set X" | item from the game's files | [items-from-game.md](references/items-from-game.md) | Node, Dota |
+| "make his spells red", "purple effects" | particle recolour | [recolor.md](references/recolor.md) | Dota |
+| "give me the arcana / immortal / set X" | item from the game's files | [items-from-game.md](references/items-from-game.md) | Dota |
 | "black body", "gold weapon", "hide the shoulders" | material and texture edits | [recolor.md](references/recolor.md), [custom-models.md](references/custom-models.md) | + Workshop Tools, Python |
 | "a mask / hood / new weapon / a whole new look" | custom models | [custom-models.md](references/custom-models.md) | + Blender, VRF |
 | "he should pull a knife", "new idle / attack / spawn" | animation clips | [animations.md](references/animations.md) | + Workshop Tools, Blender, VRF, Python |
@@ -52,15 +54,15 @@ motion, then sound and pictures, each one shown and approved before the next.
 
 ## The loop for every change
 
-1. **Plan** with the game's own data, not memory: `npm run item-plan -- "<item>"` for an item,
-   `npm run modkit -- find <words>` for paths, `modkit model <hero>` for animations,
+1. **Plan** with the game's own data, not memory: `mm-ci item-plan "<item>"` for an item,
+   `mm-ci modkit find <words>` for paths, `modkit model <hero>` for animations,
    `modkit sounds <hero>` for sound events, `modkit pictures <hero>` for icons.
 2. **Build** in the work folder: recolour, decompile and edit, model in Blender, compile with
-   `npm run modkit -- compile <addon>`. Clips, sounds and pictures have their own commands
+   `mm-ci modkit compile <addon>`. Clips, sounds and pictures have their own commands
    (`modkit clips`, `modkit sounds`, `modkit pictures`) that compile and repair in one go.
-3. **Pack:** `npm run modkit -- pack <folder> --out <mod>.vpk`. It leaves out files the game
+3. **Pack:** `mm-ci modkit pack <folder> --out <mod>.vpk`. It leaves out files the game
    already has.
-4. **Check without the game:** `npm run doctor -- <mod>.vpk`. Fix everything it reports.
+4. **Check without the game:** `mm-ci doctor <mod>.vpk`. Fix everything it reports.
 5. **Look at it.** Render the model in Blender the way the game draws it, and when the user agrees
    to hand over the computer for three minutes, `npm run dota:bench -- --vpk <mod>.vpk --hero <hero>`
    films it in the game ([testing.md](references/testing.md)).

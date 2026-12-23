@@ -310,6 +310,11 @@ impl Shell {
         cx.notify();
     }
 
+    /// The bar is up: another one stands over it (crash_hunt.rs).
+    pub fn update_shown(&self) -> bool {
+        self.update.bar.is_some()
+    }
+
     fn update_pressed(&mut self, cx: &mut Context<Self>) {
         let Some(bar) = self.update.bar.clone() else { return };
         match bar {

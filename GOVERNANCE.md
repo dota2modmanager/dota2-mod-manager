@@ -10,8 +10,8 @@ decides" is only honest when everybody can see where the deciding happens.
 
 Every change to the program goes through a pull request against `main`, including the
 maintainers' own. A branch rule closes direct pushes to `main`, and the same checks run for
-everybody: tests on Linux and Windows, lint, the type-error ceiling, the coverage floor, the size
-budget, CodeQL, the English twin for every Russian string, and the rule that a fix carries a test
+everybody: tests on Linux and Windows, lint, the builds and a mod installed
+through the window, CodeQL, the English twin for every Russian string, and the rule that a fix carries a test
 or says in the commit why it does not. A pull request merges when those checks are green. No
 approval is required since 2026-10-02, and [DECISIONS.md](DECISIONS.md) says why; a pull request
 from outside the project still needs a maintainer to merge it.

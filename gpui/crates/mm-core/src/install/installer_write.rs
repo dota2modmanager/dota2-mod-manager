@@ -13,7 +13,7 @@ use crate::file_tx::{copy_into, write_into, FileTx};
 use crate::installer::{with_suffix, Installer};
 use crate::installer_files::MASTER_OFF;
 use crate::overlays::LibFile;
-use crate::safe_zip::{safe_join, OpenedZip, Source};
+use crate::safe_zip::{is_unsafe_name, safe_join, OpenedZip, Source};
 
 fn io(e: std::io::Error) -> String {
     e.to_string()
@@ -122,8 +122,7 @@ impl Installer {
 
     /// A tool from the catalog, unpacked into the app's own folder rather than the game's.
     pub fn install_tool(&self, local: &Path, mod_name: &str, tx: Option<&mut FileTx>) -> Result<Vec<LibFile>, String> {
-        let folder: String = mod_name.chars().map(|c| if "<>:\"/\\|?*".contains(c) { '_' } else { c }).collect();
-        let dest = self.tools_dir().join(&folder);
+        let dest = self.tools_dir().join(tool_folder(mod_name));
         fs::create_dir_all(&dest).map_err(io)?;
         if local.to_string_lossy().to_lowercase().ends_with(".zip") {
             OpenedZip::open(Source::File(local), Some(mod_name), None)?.extract_to(&dest, tx)?;
@@ -173,6 +172,10 @@ impl Installer {
             for f in &files {
                 let root = self.root_abs(&f.root)?;
                 if f.root == "tools" {
+                    // written down by a version that took such a name as it was: the folder of every tool
+                    if matches!(f.rel_path.as_str(), "" | "." | "..") {
+                        continue;
+                    }
                     tx.remove(&root.join(&f.rel_path)).map_err(io)?;
                     continue;
                 }
@@ -193,5 +196,188 @@ impl Installer {
         })?;
         self.forget_written(&files);
         Ok(())
+    }
+}
+
+/// The folder a tool gets under the tools' own, from the name its author gave it: never that folder
+/// itself, never one above it, and nothing Windows will not make.
+fn tool_folder(mod_name: &str) -> String {
+    let name: String = mod_name.chars().map(|c| if "<>:\"/\\|?*".contains(c) { '_' } else { c }).collect();
+    let name = name.trim_end_matches(['.', ' ']);
+    if is_unsafe_name(name) { format!("_{name}") } else { name.to_string() }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    /// A folder that is a game, the app's own folder beside it, and an installer over both.
+    fn setup() -> (PathBuf, Installer) {
+        let root = std::env::temp_dir().join(format!("mm-write-{}", uuid::Uuid::new_v4().simple()));
+        let game = root.join("game");
+        fs::create_dir_all(game.join("dota")).unwrap();
+        fs::write(game.join("dota").join("pak01_dir.vpk"), b"valve").unwrap();
+        let inst = Installer::new(Some(game), "russian").with_user_data(&root.join("ud"));
+        (root, inst)
+    }
+
+    fn archive(root: &Path, entries: &[(&str, &[u8])]) -> PathBuf {
+        let file = root.join("Mod.zip");
+        let entries: Vec<_> = entries.iter().map(|(n, d)| (n.to_string(), d.to_vec())).collect();
+        fs::write(&file, crate::safe_zip::write_zip(&entries).unwrap()).unwrap();
+        file
+    }
+
+    fn install(inst: &Installer, category_id: &str, local: &Path) -> Result<Vec<LibFile>, String> {
+        FileTx::run(None, inst.tx_log(), |tx| inst.install_into(tx, &InstallJob { category_id, mod_name: "Mod", local }))
+    }
+
+    /// Every file under a folder with its bytes.
+    fn tree(dir: &Path) -> std::collections::BTreeMap<String, Vec<u8>> {
+        let mut out = std::collections::BTreeMap::new();
+        let mut left = vec![dir.to_path_buf()];
+        while let Some(d) = left.pop() {
+            for e in fs::read_dir(&d).into_iter().flatten().flatten() {
+                if e.path().is_dir() {
+                    left.push(e.path());
+                } else {
+                    out.insert(e.path().strip_prefix(dir).unwrap().to_string_lossy().replace('\\', "/"), fs::read(e.path()).unwrap());
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn a_mod_goes_in_switches_off_and_on_and_comes_out_leaving_the_game_as_it_was() {
+        let (root, inst) = setup();
+        inst.ensure_lang_folder().unwrap();
+        let game = root.join("game");
+        let before = tree(&game);
+        let zip = archive(&root, &[
+            ("Mod/pak07_dir.vpk", b"index"),
+            ("Mod/pak07_000.vpk", b"volume"),
+            ("Mod/maps/dota.vpk", b"map"),
+            ("Mod/readme.txt", b"words"),
+            ("../../dota/pak01_dir.vpk", b"evil"),
+        ]);
+        let files = install(&inst, "huds", &zip).unwrap();
+        let rels: Vec<&str> = files.iter().map(|f| f.rel_path.as_str()).collect();
+        assert!(rels.contains(&"pak30_dir.vpk") && rels.contains(&"pak30_000.vpk") && rels.contains(&"maps/dota.vpk"), "{rels:?}");
+        assert_eq!(files.len(), 3);
+        let installed = tree(&game);
+        assert_eq!(installed["dota/pak01_dir.vpk"], b"valve");
+
+        inst.set_enabled(&files, false, None).unwrap();
+        let off = tree(&game);
+        for r in &rels {
+            assert!(!off.contains_key(&format!("dota_russian/{r}")) && off.contains_key(&format!("dota_russian/{r}.off")), "{r}");
+        }
+        inst.set_enabled(&files, true, None).unwrap();
+        assert_eq!(tree(&game), installed);
+
+        // on, off, and off by the master switch: each comes out
+        for how in 0..3 {
+            match how {
+                1 => inst.set_enabled(&files, false, None).unwrap(),
+                2 => {
+                    inst.set_master_enabled(false).unwrap();
+                }
+                _ => {}
+            }
+            inst.remove(&files, None, true).unwrap();
+            inst.set_master_enabled(true).unwrap();
+            assert_eq!(tree(&game), before, "way {how}");
+            install(&inst, "huds", &zip).unwrap();
+        }
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_tool_stays_in_a_folder_of_its_own_whatever_it_is_called() {
+        let (root, inst) = setup();
+        let zip = archive(&root, &[("tool.exe", b"tool")]);
+        let other = inst.tools_dir().join("Other").join("other.exe");
+        fs::create_dir_all(other.parent().unwrap()).unwrap();
+        fs::write(&other, b"other").unwrap();
+        let before = tree(&root);
+        for name in ["..", ".", "", " ", "...", "../..", "CON", "Tool."] {
+            let files = inst.install_tool(&zip, name, None).unwrap();
+            let folder = inst.tools_dir().join(&files[0].rel_path);
+            assert_eq!(folder.parent(), Some(inst.tools_dir().as_path()), "{name:?} went to {folder:?}");
+            assert_eq!(fs::read(folder.join("tool.exe")).unwrap(), b"tool", "{name:?}");
+            inst.remove(&files, None, true).unwrap();
+            assert_eq!(tree(&root), before, "{name:?} took something else with it, or left something");
+        }
+        assert_eq!(tool_folder("My Tool 1.2: x"), "My Tool 1.2_ x");
+        // what an older version wrote down for such a name
+        for rel in ["", ".", ".."] {
+            inst.remove(&[LibFile::new("tools", rel)], None, true).unwrap();
+            assert_eq!(tree(&root), before, "{rel:?}");
+        }
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_archive_that_breaks_halfway_leaves_nothing_behind() {
+        let (root, inst) = setup();
+        inst.ensure_lang_folder().unwrap();
+        let before = tree(&root.join("game"));
+        let zip = archive(&root, &[("Mod/pak07_dir.vpk", b"the first file is fine"), ("Mod/pak08_dir.vpk", b"the second is not: 0123456789")]);
+        let mut bytes = fs::read(&zip).unwrap();
+        let second = bytes.windows(4).enumerate().filter(|(_, w)| w == b"PK\x03\x04").nth(1).unwrap().0;
+        bytes[second + 30 + "Mod/pak08_dir.vpk".len() + 8] ^= 0xff;
+        fs::write(&zip, bytes).unwrap();
+        assert!(install(&inst, "huds", &zip).is_err());
+        assert_eq!(tree(&root.join("game")), before);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_switch_that_fails_on_one_file_leaves_every_file_as_it_was() {
+        let (root, inst) = setup();
+        let files = install(&inst, "huds", &archive(&root, &[("Mod/pak07_dir.vpk", b"a"), ("Mod/pak08_dir.vpk", b"b")])).unwrap();
+        let before = tree(&root.join("game"));
+        let mut broken = files.clone();
+        broken.push(LibFile::new("nowhere", "x"));
+        assert!(inst.set_enabled(&broken, false, None).is_err());
+        assert_eq!(tree(&root.join("game")), before);
+        assert!(inst.remove(&broken, None, true).is_err());
+        assert_eq!(tree(&root.join("game")), before);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_font_over_the_games_own_gives_it_back_on_removal() {
+        let (root, inst) = setup();
+        let fonts = root.join("game").join("dota").join("panorama").join("fonts");
+        fs::create_dir_all(&fonts).unwrap();
+        fs::write(fonts.join("radiance.vfont"), b"valve's").unwrap();
+        let zip = archive(&root, &[("Font/assets/custom/radiance.vfont", b"first"), ("Font/assets/custom/extra.ttf", b"new")]);
+        let files = install(&inst, "fonts", &zip).unwrap();
+        assert_eq!(fs::read(fonts.join("radiance.vfont")).unwrap(), b"first");
+        // a second font over the first must not take the first for Valve's
+        let zip = archive(&root, &[("Font/assets/custom/radiance.vfont", b"second")]);
+        install(&inst, "fonts", &zip).unwrap();
+        assert_eq!(fs::read(fonts.join("radiance.vfont")).unwrap(), b"second");
+        inst.remove(&files, None, true).unwrap();
+        assert_eq!(fs::read(fonts.join("radiance.vfont")).unwrap(), b"valve's");
+        assert!(!fonts.join("extra.ttf").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn no_mods_folder_is_made_where_the_game_is_not() {
+        let (root, mut inst) = setup();
+        let zip = archive(&root, &[("Mod/pak07_dir.vpk", b"a")]);
+        let elsewhere = root.join("moved away");
+        fs::create_dir_all(elsewhere.join("dota").join("cfg")).unwrap();
+        inst.game = Some(elsewhere.clone());
+        assert!(install(&inst, "huds", &zip).is_err());
+        assert!(!elsewhere.join("dota_russian").exists());
+        inst.game = None;
+        assert!(install(&inst, "huds", &zip).is_err());
+        let _ = fs::remove_dir_all(&root);
     }
 }

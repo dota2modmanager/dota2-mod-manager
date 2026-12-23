@@ -65,6 +65,8 @@ impl Shell {
     pub fn studio_media_progress(&mut self, e: &Value) {
         if e["channel"] == "media:background" {
             self.studio.bg.percent = percent(e["fraction"].as_f64().unwrap_or(0.));
+        } else if e["channel"] == "media:portrait" {
+            self.studio.portraits.movie.heard(percent(e["fraction"].as_f64().unwrap_or(0.)));
         }
     }
 }

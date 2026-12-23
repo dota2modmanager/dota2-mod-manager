@@ -25,7 +25,7 @@ use crate::item_builder_everyone_budget::{
 use crate::item_files_service::ItemFilesPak;
 use crate::library::Library;
 use crate::patcher;
-use crate::schema_build::{is_item_pick, TableBuild};
+use crate::schema_build::{is_files_pick, TableBuild};
 use crate::schema_deploy;
 use crate::schema_merge::{Conflict, Patch};
 use crate::settings::Settings;
@@ -112,7 +112,7 @@ impl Ctx<'_> {
         crate::match_hold::as_built(self.lib.list(), self.settings)
     }
     fn picks_on(&self) -> usize {
-        self.records().iter().filter(|r| r.get("enabled") != Some(&Value::Bool(false)) && is_item_pick(r)).count()
+        self.records().iter().filter(|r| r.get("enabled") != Some(&Value::Bool(false)) && is_files_pick(r)).count()
     }
     /// The picks, and a pedestal chosen counts as one: it is built into the same pak.
     fn looks_on(&self) -> usize {
@@ -792,7 +792,7 @@ pub fn state(inst: &Installer, lib: &Library, settings: &Settings, with_files: b
     let picked = recs
         .iter()
         .filter(on)
-        .filter(|r| r.get("categoryId").and_then(Value::as_str) == Some("cosmetic") && !(with_files && is_item_pick(r)))
+        .filter(|r| r.get("categoryId").and_then(Value::as_str) == Some("cosmetic") && !(with_files && is_files_pick(r)))
         .count()
         + left;
     let mut out = Map::new();

@@ -1,11 +1,12 @@
 //! The install queue (renderer/ui/queue.ts, catalog/queueing.ts, views/catalog/install.ts,
 //! styles/modal.css `.queue-*`): cards add mods to an in-memory list, the title bar counts them,
-//! and one button installs them sequentially through `mods:install`.
+//! and one button installs them sequentially through `mods:install`. With Dota open the list waits:
+//! the game holds its files, so the install starts by itself once it has closed.
 
 use std::collections::HashMap;
 
 use gpui::{div, prelude::*, px, AnyElement, Context, Entity, FontWeight, SharedString, Window};
-use serde_json::json;
+use serde_json::{json, Value};
 
 use super::mod_window_actions::reasons;
 use super::mod_window_info::target_of;
@@ -136,6 +137,8 @@ pub struct QueueUi {
     pub search: String,
     search_input: Option<Entity<TextInput>>,
     pub run: Option<QueueRun>,
+    /// the list was asked to install while Dota was open, and goes in when the game closes
+    pub waiting: bool,
 }
 
 impl QueueUi {
@@ -145,6 +148,19 @@ impl QueueUi {
 
     pub fn busy(&self) -> bool {
         self.run.is_some()
+    }
+
+    /// Dota was open when an install was asked for: the mod is kept (once) for when it closes.
+    pub fn wait_with(&mut self, entry: Option<QueueEntry>) {
+        if let Some(entry) = entry.filter(|e| !self.is_queued(&e.key)) {
+            self.items.push(entry);
+        }
+        self.waiting = !self.items.is_empty();
+    }
+
+    /// Dota has closed: whether the list goes in now. Asked for once.
+    pub fn take_wait(&mut self) -> bool {
+        std::mem::take(&mut self.waiting) && !self.items.is_empty()
     }
 }
 
@@ -158,6 +174,7 @@ impl Shell {
             self.queue.items.push(entry);
         }
         if self.queue.items.is_empty() {
+            self.queue.waiting = false;
             self.queue.search.clear();
         }
         cx.notify();
@@ -169,6 +186,7 @@ impl Shell {
         self.queue.items.retain(|it| it.key != key);
         self.queue.failures.remove(key);
         if self.queue.items.is_empty() {
+            self.queue.waiting = false;
             self.queue.search.clear();
             if let Some(inp) = self.queue.search_input.clone() {
                 inp.update(cx, |i, cx| i.set_text("", cx));
@@ -176,6 +194,44 @@ impl Shell {
         }
         if self.queue.items.len() != before {
             cx.notify();
+        }
+    }
+
+    /// An install the open game refused: the list waits for it to close (`game:running`).
+    pub fn queue_after_dota(&mut self, entry: Option<QueueEntry>, cx: &mut Context<Self>) {
+        self.queue.wait_with(entry);
+        let words = L!("Dota открыта. Поставлю сам, когда игра закроется: в списке {0}", self.queue.items.len());
+        self.toast_for(words, ToastKind::Info, 6000, cx);
+        self.ask_left_over(false, cx);
+    }
+
+    /// "Dota is open" with no Dota in sight: its process stayed behind, and nothing in the app could
+    /// end it. Asked about when an install was refused, and on a press of the status bar's words;
+    /// `pressed` says so when it is a real, open game.
+    pub fn ask_left_over(&mut self, pressed: bool, cx: &mut Context<Self>) {
+        self.call("game:leftOver", vec![], cx, move |this, r, cx| {
+            if r != Ok(Value::Bool(true)) {
+                if pressed {
+                    this.toast(L!("Dota 2 открыта: закрой её, чтобы ставить моды"), ToastKind::Info, cx);
+                }
+                return;
+            }
+            let text = L!("Окна у Dota нет, но её процесс не закрылся и держит файлы игры. Завершить его?");
+            this.dialog = Some(crate::dialog::Dialog::confirm(text, L!("Завершить"), true, |this, cx| {
+                this.call("game:endLeftOver", vec![], cx, |this, r, cx| {
+                    if let Err(e) = r {
+                        this.toast(e, ToastKind::Error, cx);
+                    }
+                });
+            }));
+            cx.notify();
+        });
+    }
+
+    /// `game:running` said Dota has closed.
+    pub fn queue_dota_closed(&mut self, cx: &mut Context<Self>) {
+        if self.queue.take_wait() {
+            self.queue_install_start(cx);
         }
     }
 
@@ -221,6 +277,7 @@ impl Shell {
             return;
         }
         self.queue.items.clear();
+        self.queue.waiting = false;
         self.queue.failures.clear();
         self.queue.search.clear();
         if let Some(inp) = self.queue.search_input.clone() {
@@ -287,6 +344,21 @@ impl Shell {
         });
         // call_raw: already-installed entries return `{ error, already: true }` and count as skipped
         self.call_raw("mods:install", vec![payload], cx, move |this, r, cx| {
+            // the game is open: what is in is in, and the rest waits for it to close
+            if r.as_ref().is_ok_and(|v| v["gameOpen"] == true) {
+                if let Some(run) = this.queue.run.take() {
+                    let left: Vec<String> = run.left.into_iter().map(|e| e.key).chain([entry_key]).collect();
+                    let failed = run.failed.iter().map(|(k, _)| k);
+                    let keep: Vec<&String> = left.iter().chain(failed).collect();
+                    this.queue.items.retain(|it| keep.contains(&&it.key));
+                    if run.ok > 0 {
+                        this.load_library(cx);
+                    }
+                }
+                this.queue.open = false;
+                this.queue_after_dota(None, cx);
+                return;
+            }
             if let Some(run) = this.queue.run.as_mut() {
                 if let Ok(v) = &r
                     && let Some(arr) = v["folded"].as_array()
@@ -488,7 +560,11 @@ impl Shell {
                 let b = btn("queueClear", Btn::Plain, Size::Sm, None, L!("Очистить"));
                 if busy { b.opacity(0.5) } else { b.on_click(cx.listener(|this, _, _, cx| this.queue_clear(cx))) }
             };
-            let go_label = if busy { L!("Установка…") } else { L!("Установить всё ({0})", total) };
+            let go_label = if busy {
+                L!("Установка…")
+            } else if self.queue.waiting {
+                L!("Ждёт закрытия Dota ({0})", total)
+            } else { L!("Установить всё ({0})", total) };
             let go_btn = {
                 let b = btn("queueGo", Btn::Primary, Size::Md, Some("download"), go_label);
                 if busy { b.opacity(0.5) } else { b.on_click(cx.listener(|this, _, _, cx| this.queue_install_start(cx))) }
@@ -581,6 +657,21 @@ mod tests {
         assert!(queue_matches(&e, "blue"));
         assert!(queue_matches(&e, "герои"));
         assert!(!queue_matches(&e, "red"));
+    }
+
+    #[test]
+    fn a_mod_asked_for_with_dota_open_waits_once_and_goes_in_when_it_closes() {
+        let m = ModCard { cat_id: "heroes".into(), name: "Axe".into(), file: Some("a.vpk".into()), ..Default::default() };
+        let mut q = QueueUi::default();
+        assert!(!q.take_wait(), "a closed game starts nothing by itself");
+        q.items.push(queue_entry(&m, 0));
+        assert!(!q.take_wait(), "nor a list nobody asked to install");
+        q.wait_with(Some(queue_entry(&m, 0)));
+        assert_eq!(q.items.len(), 1);
+        assert!(q.take_wait() && !q.take_wait());
+        q.wait_with(None);
+        q.items.clear();
+        assert!(!q.take_wait(), "a list emptied meanwhile installs nothing");
     }
 
     #[test]

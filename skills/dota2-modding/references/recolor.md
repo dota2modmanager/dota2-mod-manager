@@ -3,16 +3,16 @@
 ## A hero's effects
 
 ```
-npm run modkit -- recolor necrolyte 190,6,6 --out work/mod
-npm run modkit -- pack work/mod --out necro_red.vpk
-npm run doctor -- necro_red.vpk
+mm-ci modkit recolor necrolyte 190,6,6 --out work/mod
+mm-ci modkit pack work/mod --out necro_red.vpk
+mm-ci doctor necro_red.vpk
 ```
 
 Work in `work/` at the repo root: git ignores it. This rewrites the colours written in the hero's particles (`particles/units/heroes/hero_<hero>/`
 and `particles/status_fx/status_effect_<hero>*`). Add an item's folder with
 `--include particles/econ/items/<hero>/<item>/`.
 
-It works in two passes (`src/recolor.ts` `shade`). The first gives every colour the target's hue
+It works in two passes (`gpui/crates/mm-core/src/looks/recolor.rs`). The first gives every colour the target's hue
 and keeps its own saturation and brightness; the second scales saturation and brightness toward
 the target. A single pass that rotates hues by one angle fails on heroes whose effects span
 several hues: Necrophos' greens run from yellow-green to teal and came out purple and orange.
@@ -33,8 +33,8 @@ the mod done (for Necrophos: the Ghost Shroud ring and the status effect's colou
   `modkit warp` does it in the compiled file, with no compile and nothing written into the game:
 
   ```
-  npm run modkit -- find colorwarp --ext vtex_c
-  npm run modkit -- warp particles/status_fx/status_effect_necrolyte_spirit.vpcf_c materials/models/heroes/statuseffects/colorwarp_rupture.vtex --out work/mod
+  mm-ci modkit find colorwarp --ext vtex_c
+  mm-ci modkit warp particles/status_fx/status_effect_necrolyte_spirit.vpcf_c materials/models/heroes/statuseffects/colorwarp_rupture.vtex --out work/mod
   ```
 - **Gem colours** of arcanas, which the game sets at play time ([items-from-game.md](items-from-game.md)).
 

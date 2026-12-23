@@ -30,7 +30,7 @@ pub struct SoundSwap {
 }
 
 /// A response criterion an item sets for a hero ("customresponse" = "eartharc_cosmos"). A
-/// persona's is `whole`: its voice is the whole voice, so every plain line takes one of its lines.
+/// persona's is `whole`, and so is an item's that is a voice: every plain line takes one of its lines.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VoiceCue {
     #[serde(default)]
@@ -53,13 +53,13 @@ fn list<'a>(n: Option<&'a Node>, key: &str) -> &'a [Node] {
 /// block's buffers, so it takes its bytes along.
 pub fn detached(kv: &Block, n: &Node) -> Node {
     let value = match &n.value {
-        Value::Object(m) => Value::Object(m.iter().map(|(k, v)| (k.clone(), detached(kv, v))).collect()),
+        Value::Object(m) => Value::Object(m.iter().map(|(k, v)| (k.clone(), detached(kv, v))).collect::<IndexMap<_, _>>().into()),
         Value::Array { items, element, ty } => {
             Value::Array { items: items.iter().map(|x| detached(kv, x)).collect(), element: *element, ty: *ty }
         }
         Value::Number { ty, cell, raw, .. } => {
             let raw = raw.clone().or_else(|| {
-                cell.map(|c| kv.buffers[c.buffer as usize][c.offset..c.offset + c.width as usize].to_vec())
+                cell.map(|c| kv.buffers[c.buffer as usize][c.range()].to_vec().into())
             });
             Value::Number { ty: *ty, cell: None, type_at: None, raw }
         }
@@ -243,4 +243,35 @@ pub fn sound_entries(ix: &Index, swaps: &[SoundSwap], cues: &[VoiceCue]) -> Vec<
             Some((p, bytes))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// On the game's own files (MM_TEST_PAK01): a persona and a bought voice speak in place of
+    /// nearly every line of the hero, where Axe's automaton had two lines in five and Spectre's
+    /// voices none at all.
+    #[test]
+    fn a_persona_and_a_bought_voice_speak_for_the_whole_hero() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = Index::open(std::path::Path::new(&pak)).unwrap();
+        let table = ix.read("scripts/items/items_game.txt").unwrap().unwrap();
+        let items = crate::schema::items_of(&table).unwrap();
+        let lines = |name: &str| {
+            let start = items.iter().find(|i| i.name == name).unwrap().start;
+            let cues = crate::item_builder::item_voices(&table, start).unwrap();
+            cues.iter().map(|c| voice_swaps(&rules_of(&ix, &c.hero).unwrap(), &c.key, &c.value, c.whole).len()).sum()
+        };
+        for (name, at_least) in [
+            ("Axe Automaton Persona", 600),
+            ("The Toy Butcher", 1000),
+            ("Mercurial's Call", 1000),
+            ("Phantom Advent - Voice", 350),
+            ("The Good Old Days", 750),
+        ] {
+            let n: usize = lines(name);
+            assert!(n >= at_least, "{name}: {n}");
+        }
+    }
 }

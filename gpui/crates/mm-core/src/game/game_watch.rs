@@ -86,10 +86,58 @@ pub fn close_process(name: &str, force: bool) -> Result<(), String> {
 }
 
 /// Ask Dota to close, as its window's close button does; with `force`, end it as Task Manager
-/// does. Only match mode's Restart & play closes the game (owner/owner_match.rs), and only when
-/// the player presses it.
+/// does. Match mode's Restart & play closes the game (owner/owner_match.rs), and a process left
+/// over without a window is ended (owner/owner_app.rs), both only when the player presses it.
 pub fn close_dota(force: bool) -> Result<(), String> {
     close_process(DOTA_PROCESS, force)
+}
+
+/// Whether Dota is a process and nothing else: it closed on the screen and its process stayed, so
+/// the app says "Dota is open" to somebody who sees no Dota, and every install waits for it.
+/// Two people wrote that in Discord. A game that is starting has no window either for a second or
+/// two, so it is asked twice. Only Windows can say whose window is whose; elsewhere the answer is no.
+#[cfg(windows)]
+pub fn dota_left_over() -> bool {
+    let windowless = || windows_pids_named(DOTA_PROCESS).is_some_and(|pids| !pids.is_empty() && !any_window_of(&pids));
+    windowless() && {
+        std::thread::sleep(std::time::Duration::from_secs(4));
+        windowless()
+    }
+}
+
+#[cfg(not(windows))]
+pub fn dota_left_over() -> bool {
+    false
+}
+
+/// Whether one of these processes has a window on the screen or on the taskbar.
+#[cfg(windows)]
+fn any_window_of(pids: &[u32]) -> bool {
+    use windows_sys::core::BOOL;
+    use windows_sys::Win32::Foundation::{HWND, LPARAM};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId, IsWindowVisible};
+
+    struct Look {
+        pids: Vec<u32>,
+        found: bool,
+    }
+    unsafe extern "system" fn window(w: HWND, to: LPARAM) -> BOOL {
+        let mut pid = 0u32;
+        // SAFETY: `to` is the Look on the caller's stack, alive for the whole enumeration
+        let look = unsafe { &mut *(to as *mut Look) };
+        // SAFETY: plain questions about a window; one that is gone answers 0
+        unsafe {
+            if IsWindowVisible(w) != 0 {
+                GetWindowThreadProcessId(w, &mut pid);
+                look.found |= look.pids.contains(&pid);
+            }
+        }
+        i32::from(!look.found)
+    }
+    let mut look = Look { pids: pids.to_vec(), found: false };
+    // SAFETY: the callback only runs during the call, while `look` is alive
+    unsafe { EnumWindows(Some(window), &mut look as *mut Look as LPARAM) };
+    look.found
 }
 
 /// Whether a process with exactly this name runs. `-x` and never `-f`: the latter would also
@@ -102,10 +150,16 @@ fn process_named(name: &str) -> bool {
     }
 }
 
-/// Whether a process with this image name runs, from a snapshot of the process table; None when
-/// no snapshot could be taken, and tasklist answers instead.
+/// Whether a process with this image name runs; None when no snapshot could be taken, and tasklist
+/// answers instead.
 #[cfg(windows)]
 fn windows_process_named(name: &str) -> Option<bool> {
+    windows_pids_named(name).map(|pids| !pids.is_empty())
+}
+
+/// The processes with this image name, from a snapshot of the process table.
+#[cfg(windows)]
+pub(crate) fn windows_pids_named(name: &str) -> Option<Vec<u32>> {
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
@@ -119,13 +173,12 @@ fn windows_process_named(name: &str) -> Option<bool> {
         }
         let mut e: PROCESSENTRY32W = std::mem::zeroed();
         e.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
-        let mut found = false;
+        let mut found = Vec::new();
         let mut ok = Process32FirstW(snap, &mut e) != 0;
         while ok {
             let len = e.szExeFile.iter().position(|&c| c == 0).unwrap_or(e.szExeFile.len());
             if String::from_utf16_lossy(&e.szExeFile[..len]).eq_ignore_ascii_case(name) {
-                found = true;
-                break;
+                found.push(e.th32ProcessID);
             }
             ok = Process32NextW(snap, &mut e) != 0;
         }
@@ -401,6 +454,14 @@ pub fn tell(
 #[cfg(test)]
 mod close_tests {
     use super::*;
+
+    /// This test program is a process with no window of its own.
+    #[cfg(windows)]
+    #[test]
+    fn a_process_without_a_window_is_told_apart() {
+        assert!(!any_window_of(&[std::process::id()]));
+        assert!(!any_window_of(&[]));
+    }
 
     fn quick_exit(close_expected: bool) -> bool {
         let mut w = CrashWatch::default();

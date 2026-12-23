@@ -31,7 +31,7 @@ use crate::kv::{self, KvError};
 use crate::schema::{inferred_item_slot, items_of, to_utf8, SchemaItem};
 
 /// One paid item a slot offers.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct SlotOption {
     pub id: String,
     pub name: String,
@@ -55,7 +55,7 @@ pub struct PersonaOf {
 }
 
 /// A slot of a hero the builder can dress, and the paid items that fit it.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemSlot {
     pub slot: String,

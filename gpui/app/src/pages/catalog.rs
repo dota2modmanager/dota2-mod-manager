@@ -3,8 +3,11 @@
 //! a picture; a category's toolbar and grid of cards; Heroes as a grid of heroes first.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
-use gpui::{div, linear_color_stop, linear_gradient, point, prelude::*, px, rgba, AnyElement, Context, FontWeight, ScrollHandle, SharedString, Window};
+use gpui::{div, linear_color_stop, linear_gradient, point, prelude::*, px, rgba, AnyElement, Context, FontWeight, Image, ScrollHandle, SharedString, Window};
+
+use serde_json::{json, Value};
 
 use super::card::{mtag_styled, tag_label_with, TagStyle};
 use super::lib_data::BuiltBy;
@@ -20,6 +23,7 @@ use crate::icons::{icon, icon_filled};
 use crate::motion::{CardIn, Enters};
 use crate::theme::*;
 use crate::words::{cat_icon, RAIL_SECTIONS, SLOT_TAGS};
+use crate::kept::{self, Kept};
 use crate::{Shell, Status, L};
 
 /// catalog/author-mods.ts AUTHOR_PREFIX: an active category the rail does not list.
@@ -61,7 +65,11 @@ pub enum LeadCard {
     Hud { changed: Option<usize> },
     Cursor { installed: bool },
     Rank { installed: bool },
+    /// towers or trees out of the game's own looks; the item whose picture stands for the towers
+    MapLook { towers: bool, picture: Option<String>, installed: bool },
     Creator,
+    /// a Workshop tile a search named (search_tools.rs)
+    Studio { id: &'static str, ic: &'static str, title: String, text: String, installed: bool },
 }
 
 impl LeadCard {
@@ -70,7 +78,9 @@ impl LeadCard {
             LeadCard::Arcana { installed, .. }
             | LeadCard::Background { installed, .. }
             | LeadCard::Cursor { installed }
-            | LeadCard::Rank { installed } => *installed,
+            | LeadCard::Rank { installed }
+            | LeadCard::Studio { installed, .. }
+            | LeadCard::MapLook { installed, .. } => *installed,
             LeadCard::Sound { count } => *count > 0,
             LeadCard::Hud { changed } => changed.is_some(),
             LeadCard::Creator => false,
@@ -197,6 +207,9 @@ pub struct CatalogView {
     /// cached changed panel count from `hud:state` for HudCard lead status
     pub hud_changed: Option<usize>,
     pub hud_checked: bool,
+    /// `map:state`: the towers and trees the game itself has, for their lead card
+    pub looks: Arc<Value>,
+    pub looks_asked: bool,
 }
 
 /// What a list's first row (its title and toolbar) is drawn from.
@@ -211,7 +224,22 @@ pub struct ListHead {
 }
 
 impl CatalogView {
-    fn reset(&mut self) {
+    /// catalog/prefs.ts: the toolbar as it was left. The "Installed" and "Favorites" chips are not
+    /// carried: kept on, they emptied every category after a restart.
+    pub fn remembered(kept: &Kept) -> Self {
+        let sort = kept.text(kept::SORT);
+        CatalogView {
+            // a sort the window no longer offers is the catalog's own order
+            sort: SORTS.iter().find(|(v, _)| *v == sort).map_or(String::new(), |(v, _)| v.to_string()),
+            author: kept.text(kept::AUTHOR).to_string(),
+            hero_list: kept.flag(kept::HERO_LIST),
+            ..Default::default()
+        }
+    }
+
+    /// A category's toolbar to start from: empty but for what is remembered. An author picked in a
+    /// mod's window narrows that one category and is not.
+    fn reset(&mut self, kept: &Kept) {
         let folded = std::mem::take(&mut self.folded);
         let hero_list = self.hero_list;
         let list = self.list.take();
@@ -219,7 +247,7 @@ impl CatalogView {
         let picked_styles = std::mem::take(&mut self.picked_styles);
         let hud_changed = self.hud_changed;
         let hud_checked = self.hud_checked;
-        *self = CatalogView { folded, hero_list, list, recent_scroll, picked_styles, hud_changed, hud_checked, ..Default::default() };
+        *self = CatalogView { folded, hero_list, list, recent_scroll, picked_styles, hud_changed, hud_checked, ..Self::remembered(kept) };
     }
 }
 
@@ -264,11 +292,44 @@ fn group_dropdown_label(cat_id: &str) -> String {
     }
 }
 
+/// The page with no catalog to show (screen/Screen.tsx Offline). No network is one thing and a
+/// server that did not answer another; the mods already installed work either way.
+fn catalog_missing(error: &str, offline: bool, cx: &mut Context<Shell>) -> AnyElement {
+    let (glyph, title, said) = if offline {
+        (
+            "wifi_off",
+            L!("Нет соединения с интернетом"),
+            L!("Моды, которые уже стоят, работают. Каталог появится, как только связь вернётся."),
+        )
+    } else {
+        ("cloud_off", L!("Каталог сейчас недоступен"), L!("Моды, которые уже стоят, работают. Попробуй ещё раз через минуту."))
+    };
+    div()
+        .flex_1()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap_3()
+        .px(px(26.))
+        .text_size(px(TEXT_SM))
+        .text_color(muted())
+        .child(icon(glyph, 40.).text_color(faint()))
+        .child(div().text_size(px(TEXT_MD)).font_weight(FontWeight::SEMIBOLD).text_color(text()).child(title))
+        .child(said)
+        .child(
+            btn("retryCat", Btn::Primary, Size::Md, Some("refresh"), L!("Повторить"))
+                .on_click(cx.listener(|this, _, _, cx| this.load_catalog(true, cx))),
+        )
+        .child(div().max_w(px(560.)).text_size(px(TEXT_XS)).text_color(faint()).child(error.to_string()))
+        .into_any_element()
+}
+
 // `.view-title`
 
 impl Shell {
     pub fn catalog_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let main = if matches!(self.status, Status::Loading) && self.catalog.categories.is_empty() {
+        let screen = if matches!(self.status, Status::Loading) && self.catalog.categories.is_empty() {
             div()
                 .flex_1()
                 .flex()
@@ -277,6 +338,8 @@ impl Shell {
                 .text_color(muted())
                 .child(L!("Загрузка каталога…"))
                 .into_any_element()
+        } else if let (Status::Failed { error, offline, .. }, true) = (&self.status, self.catalog.categories.is_empty()) {
+            catalog_missing(error, *offline, cx)
         } else if !self.query.is_empty() {
             self.search_grid(window, cx)
         } else if self.cat.all_recent {
@@ -305,7 +368,14 @@ impl Shell {
                 Some(id) => self.category_screen(&id, window, cx),
             }
         };
+        let main = self.under_banners(screen, cx);
         div().flex_1().flex().min_w_0().child(self.rail(cx)).child(div().id("gripRail").w(px(6.)).h_full().flex_none().hover(|s| s.bg(primary_dim()))).child(main)
+    }
+
+    /// The toolbar's author, kept for the next category and the next start.
+    fn pick_author(&mut self, name: String) {
+        self.kept.set(kept::AUTHOR, json!(name));
+        self.cat.author = name;
     }
 
     /// The mods browsing shows: without the adult ones until the user said yes (core/adult.ts).
@@ -321,7 +391,7 @@ impl Shell {
             self.motion.folds.pressed(section);
         }
         self.category = id;
-        self.cat.reset();
+        self.cat.reset(&self.kept);
         self.open_dropdown = None;
         // a category picked is the end of a search
         self.search_input.update(cx, |input, cx| input.set_text("", cx));
@@ -791,6 +861,10 @@ impl Shell {
                 if super::creator_extra::creator_lead(&self.query) {
                     out.push(LeadCard::Creator);
                 }
+                if !super::search_tools::tools_for(&self.query).is_empty() {
+                    self.studio_ensure_loaded(cx);
+                    out.extend(self.studio_leads(&self.query));
+                }
             }
             return out;
         }
@@ -840,6 +914,18 @@ impl Shell {
                 let installed = self.lib.extras.values().any(|e| e.built_by == Some(BuiltBy::Tool(StudioTool::Rank)))
                     || self.studio.rank_state.as_ref().is_some_and(|v| !v["installed"].is_null());
                 out.push(LeadCard::Rank { installed });
+            }
+            Some(kind @ ("towers" | "trees")) => {
+                if !self.cat.looks_asked {
+                    self.cat.looks_asked = true;
+                    self.call("map:state", vec![], cx, |this, r, _| this.cat.looks = Arc::new(r.unwrap_or(Value::Null)));
+                }
+                let looks = self.cat.looks.clone();
+                if let Some(first) = looks[kind].get(0) {
+                    let towers = kind == "towers";
+                    let picture = first["name"].as_str().filter(|_| towers).map(str::to_string);
+                    out.push(LeadCard::MapLook { towers, picture, installed: looks["installed"][kind].is_object() });
+                }
             }
             _ => {}
         }
@@ -921,6 +1007,22 @@ impl Shell {
                 Some(L!("Медаль и уровни Dota Plus, которые видишь только ты")),
                 None,
             ),
+            LeadCard::MapLook { towers, installed, .. } => (
+                "lead-map-look".into(),
+                if *towers { "fort" } else { "forest" },
+                None,
+                if *towers { L!("Башни из игры") } else { L!("Деревья из игры") },
+                (!installed).then(|| L!("Собрать")),
+                Some(L!("Radiant и Dire")),
+            ),
+            LeadCard::Studio { id, ic, title, text, .. } => (
+                format!("lead-studio-{id}").into(),
+                ic,
+                None,
+                title.clone(),
+                Some(text.clone()),
+                None,
+            ),
             LeadCard::Creator => (
                 "creatorLeadCard".into(),
                 "edit_note",
@@ -930,7 +1032,15 @@ impl Shell {
                 None,
             ),
         };
+        let game_icon = match lead {
+            LeadCard::MapLook { picture: Some(name), .. } => self.item_icon(name, cx),
+            _ => None,
+        };
         let media: AnyElement = match picture.as_deref() {
+            _ if game_icon.is_some() => {
+                let r = px(RADIUS_LG - 1.);
+                crate::cover_of(game_icon, gpui::Corners { top_left: r, top_right: r, bottom_left: px(0.), bottom_right: px(0.) })
+            }
             Some(p) if p.starts_with("data:") => match crate::previews::from_data_uri(p) {
                 Some(img) => crate::cover_of(Some(img), gpui::Corners { top_left: px(RADIUS_LG - 1.), top_right: px(RADIUS_LG - 1.), bottom_left: px(0.), bottom_right: px(0.) }),
                 None => div().size_full().flex().items_center().justify_center().child(icon(ic, 44.).text_color(faint())).into_any_element(),
@@ -969,7 +1079,10 @@ impl Shell {
                 LeadCard::Hud { .. } => this.studio_open(StudioTool::Hud, cx),
                 LeadCard::Cursor { .. } => this.studio_open(StudioTool::Cursor, cx),
                 LeadCard::Rank { .. } => this.studio_open(StudioTool::Rank, cx),
+                // the towers and trees of both sides are picked in "Своя карта" here
+                LeadCard::MapLook { .. } => this.studio_open(StudioTool::Map, cx),
                 LeadCard::Creator => this.open_creator(None, cx),
+                LeadCard::Studio { id, .. } => this.studio_press_lead(id, cx),
             }))
             .child(
                 div()
@@ -1012,7 +1125,7 @@ impl Shell {
                             .gap_2()
                             .text_size(px(11.5))
                             .text_color(faint())
-                            .children(left_meta.map(|t| div().min_w_0().flex_1().line_clamp(2).child(t)))
+                            .children(left_meta.map(|t| div().min_w_0().flex_1().line_clamp(2).text_ellipsis().child(t)))
                             .children(pill.map(|p| mtag_styled(p, TagStyle::Soft))),
                     ),
             )
@@ -1035,7 +1148,11 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let f = self.cat.clone();
+        let mut f = self.cat.clone();
+        // filters.ts: a remembered author is set aside where they have no mods
+        if !all.iter().any(|m| m.authors.iter().any(|a| same_name(a, &f.author))) {
+            f.author.clear();
+        }
         let favs = self.settings.favorites.clone();
         let mut mods: Vec<ModCard> = all
             .iter()
@@ -1072,6 +1189,8 @@ impl Shell {
         }
         let leads = self.grid_leads(key, cat_id.as_deref(), cx);
         let (cols, card_w) = self.grid_geometry(window);
+        // a search counts the tools it found among its results
+        self.list_leads = if key == "search" { leads.len() } else { 0 };
         let grid_rows = build_list_rows(leads, &mods, grouped, cols);
         let empty = grid_rows.is_empty();
         // a new list, or the same one in other columns, is measured afresh, from the top when it
@@ -1122,12 +1241,16 @@ impl Shell {
                         .items_center()
                         .gap_3()
                         .text_color(muted())
-                        .child(L!("Ничего не найдено — сбрось фильтры"))
+                        .child(if this.category.as_deref() == Some("favorites") && !has_filters {
+                            L!("Здесь пусто — жми на сердечко у мода в каталоге")
+                        } else {
+                            L!("Ничего не найдено — сбрось фильтры")
+                        })
                         .when(has_filters, |d| {
                             d.child(
                                 super::home::ghost_button("emptyReset", Some(("filter_alt_off", None)), L!("Сбросить фильтры")).on_click(
                                     cx.listener(|this, _, _, cx| {
-                                        this.cat.author.clear();
+                                        this.pick_author(String::new());
                                         this.cat.group.clear();
                                         this.cat.slot.clear();
                                         this.cat.installed_only = false;
@@ -1185,8 +1308,11 @@ impl Shell {
     /// The list's title and toolbar, from what list_screen left for them.
     fn list_head(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let Some(ListHead { key, title, cat_id, all, back_heroes, author_page }) = self.list_head.take() else { return div().into_any_element() };
-        let f = self.cat.clone();
-        let count = self.list_mods.len();
+        let mut f = self.cat.clone();
+        if !all.iter().any(|m| m.authors.iter().any(|a| same_name(a, &f.author))) {
+            f.author.clear();
+        }
+        let count = self.list_mods.len() + self.list_leads;
         let tag_map = cat_id.as_deref().and_then(|c| self.catalog.tag_labels.get(c));
         // the authors, groups, slots and tags this list has (screens.ts, tags.ts)
         let mut authors: Vec<(String, usize)> = vec![];
@@ -1241,7 +1367,10 @@ impl Shell {
             None,
             None,
             SORTS.iter().map(|(v, l)| Choice { value: v.to_string(), label: crate::i18n::tr(l) }).collect(),
-            |this, v, _| this.cat.sort = v,
+            |this, v, _| {
+                this.kept.set(kept::SORT, json!(v));
+                this.cat.sort = v;
+            },
             cx,
         );
         let group_drop = (!groups.is_empty()).then(|| {
@@ -1268,7 +1397,7 @@ impl Shell {
                 Some(L!("Все авторы")),
                 (!f.author.is_empty()).then(|| L!("Автор: {0}", f.author)),
                 authors.iter().map(|(a, n)| Choice { value: a.clone(), label: format!("{a} ({n})") }).collect(),
-                |this, v, _| this.cat.author = v,
+                |this, v, _| this.pick_author(v),
                 cx,
             )
         });
@@ -1367,7 +1496,7 @@ impl Shell {
                                 .child(icon("close", 14.))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     match which {
-                                        0 => this.cat.author.clear(),
+                                        0 => this.pick_author(String::new()),
                                         1 => this.cat.installed_only = false,
                                         2 => this.cat.fav_only = false,
                                         3 => this.cat.group.clear(),
@@ -1378,7 +1507,7 @@ impl Shell {
                         }))
                         .child(super::home::ghost_button("clearFilters", Some(("filter_alt_off", None)), L!("Сбросить всё")).on_click(
                             cx.listener(|this, _, _, cx| {
-                                this.cat.author.clear();
+                                this.pick_author(String::new());
                                 this.cat.group.clear();
                                 this.cat.slot.clear();
                                 this.cat.installed_only = false;
@@ -1446,12 +1575,14 @@ impl Shell {
         let list = self.cat.hero_list || !self.cat.hero.is_empty();
         seg_group()
             .child(seg_button("layoutGrid", "grid_view", L!("Сеткой героев"), !list).on_click(cx.listener(|this, _, _, cx| {
+                this.kept.set(kept::HERO_LIST, json!(false));
                 this.cat.hero_list = false;
                 this.cat.hero.clear();
                 cx.notify();
             })))
             .child(div().w(px(1.)).bg(border()))
             .child(seg_button("layoutList", "view_agenda", L!("Все моды списком"), list).on_click(cx.listener(|this, _, _, cx| {
+                this.kept.set(kept::HERO_LIST, json!(true));
                 this.cat.hero_list = true;
                 this.cat.hero.clear();
                 cx.notify();
@@ -1566,7 +1697,10 @@ impl Shell {
             .into_iter()
             .enumerate()
             .map(|(i, t)| {
-                let picture = self.cover_in(t.art.as_deref(), RADIUS_SM - 1., cx);
+                let picture = match self.hero_named(&t, cx) {
+                    Some(p) => crate::cover_of(Some(p), gpui::Corners::all(px(RADIUS_SM - 1.))),
+                    None => self.cover_in(t.art.as_deref(), RADIUS_SM - 1., cx),
+                };
                 let name = if t.hero.is_empty() { L!("Прочее") } else { t.hero.clone() };
                 hero_tile_frame(&t, 16. / 9., RADIUS_SM, false)
                     .enters(entrance, i)
@@ -1599,6 +1733,14 @@ impl Shell {
             })
             .collect();
         div().grid().grid_cols(cols).gap_2().children(tiles).into_any_element()
+    }
+
+    /// The portrait of a hero the item table does not name, once that table is in or is known not to be.
+    fn hero_named(&mut self, t: &HeroTile, cx: &mut Context<Self>) -> Option<Arc<Image>> {
+        if t.id.is_some() || t.hero.is_empty() || self.items_loading || self.dota_path.is_none() {
+            return None;
+        }
+        self.portrait_by_name(&t.hero, cx)
     }
 
     /// `.hub-columns`: strength, agility, intelligence, universal side by side (two across under
@@ -1635,9 +1777,14 @@ impl Shell {
             let cells: Vec<AnyElement> = group
                 .into_iter()
                 .map(|t| {
-                    let pic = t.id.as_deref().and_then(|id| self.portrait(id, cx));
+                    let pic = match t.id.as_deref() {
+                        Some(id) => self.portrait(id, cx),
+                        None => self.hero_named(t, cx),
+                    };
                     let art = match pic {
                         Some(p) => crate::cover_of(Some(p), gpui::Corners::all(px(RADIUS_XS - 1.))),
+                        // no portrait in the game: the first of the hero's own mods stands in
+                        None if t.id.is_none() && t.art.is_some() => self.cover_in(t.art.as_deref(), RADIUS_XS - 1., cx),
                         None => div().size_full().flex().items_center().justify_center().text_color(faint()).child(icon("person", 28.)).into_any_element(),
                     };
                     let picked = HeroTile { hero: t.hero.clone(), id: t.id.clone(), attr: t.attr, count: t.count, installed: t.installed, held: t.held, art: None };

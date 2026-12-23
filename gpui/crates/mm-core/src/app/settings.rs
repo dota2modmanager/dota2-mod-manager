@@ -38,6 +38,7 @@ pub fn defaults() -> Map<String, Value> {
         "schemaPatch": false,
         "cosmetics": {},
         "itemLooks": [],
+        "shuffle": {},
         "schemaStamp": null,
         "lastPreset": null,
         "everyoneWearsMine": false,
@@ -219,5 +220,53 @@ mod tests {
             "matchPlanned": true
         }));
         assert_eq!(s.get("matchPlanHeroes"), Some(&json!(["luna", "axe", "lina"])));
+    }
+
+    #[test]
+    fn a_file_an_older_copy_wrote_keeps_its_values_and_gains_the_new_defaults() {
+        let s = load_from(json!({
+            "dotaGamePath": "D:\\Steam\\steamapps\\common\\dota 2 beta\\game",
+            "langSuffix": "koreana",
+            "uiLang": "ru",
+            "schemaPatch": true,
+            "countDownloads": false,
+            "uiScale": 0,
+            "favorites": ["river|Blue River"],
+            "account": { "id": "1", "username": "me" },
+            "keyOfAnotherVersion": { "kept": true }
+        }));
+        assert_eq!(s.get("dotaGamePath"), Some(&json!("D:\\Steam\\steamapps\\common\\dota 2 beta\\game")));
+        assert_eq!(s.get("langSuffix"), Some(&json!("koreana")));
+        assert_eq!(s.get("schemaPatch"), Some(&json!(true)));
+        assert_eq!(s.get("countDownloads"), Some(&json!(false)), "a stored false is not a missing value");
+        assert_eq!(s.get("uiScale"), Some(&json!(0)));
+        assert_eq!(s.get("favorites"), Some(&json!(["river|Blue River"])));
+        assert_eq!(s.get("telemetry"), Some(&json!(true)), "a key the file never had");
+        let back: Value = serde_json::from_str(&s.text()).unwrap();
+        assert_eq!(back["keyOfAnotherVersion"]["kept"], true, "written back, not dropped");
+    }
+
+    #[test]
+    fn a_fresh_install_leaves_the_game_alone_until_the_user_agrees() {
+        let dir = std::env::temp_dir().join(format!("mm-settings-{}", uuid::Uuid::new_v4().simple()));
+        let s = Settings::new(&dir);
+        assert_eq!(s.get("schemaPatch"), Some(&json!(false)));
+        assert_eq!(s.get("dotaGamePath"), Some(&Value::Null));
+        assert_eq!(s.get("showAdult"), Some(&Value::Null));
+        assert!(!dir.join("settings.json").exists(), "nothing is written until something is set");
+    }
+
+    #[test]
+    fn a_byte_order_mark_is_read_past_and_a_damaged_file_means_the_defaults() {
+        let dir = std::env::temp_dir().join(format!("mm-settings-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("settings.json");
+        std::fs::write(&file, "\u{feff}{\"uiLang\":\"ru\"}").unwrap();
+        assert_eq!(Settings::new(&dir).get("uiLang"), Some(&json!("ru")));
+        for bad in ["{\"uiLang\":", "null", "7", ""] {
+            std::fs::write(&file, bad).unwrap();
+            assert_eq!(Settings::new(&dir).all(), defaults(), "{bad:?}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -534,3 +534,101 @@ impl Library {
 fn or_empty(v: Option<&Value>) -> Value {
     v.filter(|v| js::truthy(v)).cloned().unwrap_or(json!(""))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("mm-library-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// A manifest as a 2.x copy left it: records with fields nothing here knows, a build saved as
+    /// install ids, one saved as identities and one received and not installed.
+    fn old_manifest() -> Value {
+        let file = |n: u32| json!([{ "root": "lang", "relPath": format!("pak{n}_dir.vpk") }]);
+        json!({
+            "installed": [
+                { "id": "a", "name": "Blue River", "categoryId": "river", "styleLabel": null, "fileRef": "Blue River.zip",
+                  "preview": null, "files": file(10), "enabled": true, "installedAt": 1755000000000u64, "somethingNew": { "x": 1 } },
+                { "id": "b", "name": "Hud", "categoryId": "huds", "styleLabel": "gray", "files": file(30), "enabled": false, "fp": "ff" },
+                { "id": "c", "name": "Helm", "categoryId": "cosmetic", "slot": "item:axe:head", "itemId": "42", "files": [], "enabled": true },
+            ],
+            "presets": [
+                { "id": "p1", "name": "By ids", "modIds": ["b", "a", "gone", "c"], "updatedAt": 1 },
+                { "id": "p2", "name": "By names", "mods": [
+                    { "categoryId": "huds", "name": "Renamed since", "styleLabel": null, "fp": "ff" },
+                    { "categoryId": "river", "name": "Not here", "styleLabel": null, "fp": null },
+                ], "updatedAt": 2 },
+                { "id": "p3", "name": "By ids", "modIds": [], "wanted": [{ "kind": "catalog", "categoryId": "river", "name": "Red River" }] },
+            ],
+            "futureKey": [1, 2],
+        })
+    }
+
+    #[test]
+    fn a_library_an_older_copy_wrote_is_read_whole_and_saved_without_losing_a_field() {
+        let dir = temp();
+        std::fs::write(dir.join("manifest.json"), old_manifest().to_string()).unwrap();
+        let mut lib = Library::new(&dir);
+        assert_eq!(Value::Object(lib.data.clone()), old_manifest());
+        assert_eq!(lib.known_lang_rel_paths().unwrap(), [json!("pak10_dir.vpk"), json!("pak30_dir.vpk")]);
+
+        lib.set_enabled(&json!("b"), true, None).unwrap();
+        let again = Library::new(&dir);
+        assert_eq!(again.find(&json!("a")), lib.find(&json!("a")));
+        assert_eq!(again.find(&json!("a")).unwrap()["somethingNew"]["x"], 1);
+        assert_eq!(again.find(&json!("b")).unwrap()["enabled"], true);
+        assert_eq!(again.data["futureKey"], json!([1, 2]));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn presets_saved_as_install_ids_and_as_names_both_find_their_mods() {
+        let dir = temp();
+        std::fs::write(dir.join("manifest.json"), old_manifest().to_string()).unwrap();
+        let mut lib = Library::new(&dir);
+        let ids = |lib: &Library, p: &str| lib.preset_mod_ids(lib.get_preset(&json!(p))).unwrap();
+        assert_eq!(ids(&lib, "p1"), [json!("b"), json!("a")], "a removed mod and a cosmetic are not members");
+        assert_eq!(ids(&lib, "p2"), [json!("b")], "the fingerprint decides over the name");
+        assert_eq!(lib.preset_members(lib.get_preset(&json!("p2"))).unwrap().len(), 2, "the absent one is still named");
+
+        // saved again under its name, the old one takes the new shape and the received one stays
+        lib.save_preset(&json!("By ids"), None).unwrap();
+        assert_eq!(lib.list_presets().len(), 3);
+        let p1 = lib.get_preset(&json!("p1")).unwrap();
+        assert!(p1.get("modIds").is_none());
+        assert_eq!(p1["mods"][0]["name"], "Blue River");
+        assert_eq!(p1["picks"][0]["itemId"], "42");
+        assert!(lib.get_preset(&json!("p3")).unwrap().get("wanted").is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_damaged_library_is_kept_beside_and_the_app_starts_empty() {
+        let dir = temp();
+        let torn = &old_manifest().to_string()[..200];
+        std::fs::write(dir.join("manifest.json"), torn).unwrap();
+        let lib = Library::new(&dir);
+        assert!(lib.list().is_empty() && lib.list_presets().is_empty());
+        assert_eq!(std::fs::read_to_string(dir.join("manifest.json.bak")).unwrap(), torn);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_record_written_inside_a_change_goes_back_with_it() {
+        let dir = temp();
+        std::fs::write(dir.join("manifest.json"), old_manifest().to_string()).unwrap();
+        let mut lib = Library::new(&dir);
+        let r: Result<(), String> = FileTx::run(None, Box::new(|_| {}), |tx| {
+            lib.remove_record(&json!("a"), Some(tx)).map_err(|e| e.to_string())?;
+            Err("the files would not go".into())
+        });
+        assert!(r.is_err());
+        lib.load();
+        assert!(lib.find(&json!("a")).is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

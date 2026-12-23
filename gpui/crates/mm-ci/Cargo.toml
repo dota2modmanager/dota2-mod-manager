@@ -1,7 +1,7 @@
 [package]
 name = "mm-ci"
 version = "0.1.0"
-description = "What the repository's CI tools ask mm-core, as a console program that answers in JSON"
+description = "mm-core on the command line: modkit and the tools beside it, and what the repository's CI tools ask"
 publish = false
 edition.workspace = true
 license.workspace = true
@@ -10,7 +10,10 @@ repository.workspace = true
 [dependencies]
 mm-core.workspace = true
 serde_json.workspace = true
+# signing the list of the arcana bases, and git's hash of a file
+ed25519-dalek = "3"
+sha1 = "0.11"
+indexmap = "2"
 
 [dev-dependencies]
 base64 = "0.23"
-ed25519-dalek = "3"

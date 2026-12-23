@@ -79,12 +79,12 @@ test('the version is one CI can turn into a tag', () => {
 });
 
 test('the lookups that read a section find a beta by its own heading', () => {
-  /* release.yml's awk and the app's "What's new" (src/release-notes.ts) both look for
+  /* release.yml's awk and the app's "What's new" (app_info.rs, tested there) both look for
    * "## <version>" followed by anything that cannot continue a version. Until 2026-09-26 that was "anything but a digit or a
    * dot", so "## 2.8.0" also matched the heading "## 2.8.0-beta.1", and the right section came first
    * only while the newest was on top: a beta section left above the release would have gone out as
    * the release's notes, on its page, in Discord and in the "What's new" window. The awk is copied
-   * here, the app's own lookup is called, and both run against a changelog with the release above
+   * here, the gate's own lookup is called, and both run against a changelog with the release above
    * its beta, and with the beta above. */
   const texts = [
     '## 2.8.0\n\nthe release\n\n## 2.8.0-beta.1\n\nthe beta\n\n## 2.7.1\n\nthe one before\n',
@@ -98,11 +98,10 @@ test('the lookups that read a section find a beta by its own heading', () => {
     const end = rest.findIndex((l) => /^## /.test(l));
     return rest.slice(0, end === -1 ? undefined : end).join('\n').trim();
   };
-  const popup = (v) => require('../src/release-notes.ts').changelogSection(text, v); // the app's "What's new"
   const { changelogSection } = require('../tools/release-state.js');
   const preflight = (v) => changelogSection(text, v); // what the gate checks before building
   for (text of texts) {
-    for (const find of [awk, popup, preflight]) {
+    for (const find of [awk, preflight]) {
       assert.equal(find('2.8.0'), 'the release');
       assert.equal(find('2.8.0-beta.1'), 'the beta');
       assert.equal(find('2.7.1'), 'the one before');
@@ -123,14 +122,9 @@ test('both changelogs still reach the two places that read them', () => {
   assert.match(read('.github/workflows/release.yml'), /CHANGELOG\.md/,
     'release.yml no longer reads CHANGELOG.md for the release page');
 
-  const builtIn = /const FILES:[^=]*= \[([\s\S]*?)\n\];/.exec(read('gpui/app/build.rs').replace(/\r\n/g, '\n'))[1];
-  // the Electron build people run from this tree still packs them itself
-  const packaged = JSON.parse(read('package.json')).build.files;
+  const builtIn = /const FILES:[^=]*=\s*\[([^\]]*)\];/.exec(read('gpui/app/build.rs').replace(/\r\n/g, '\n'))[1];
   for (const f of ['CHANGELOG.md', 'CHANGELOG.ru.md']) {
-    assert.ok(builtIn.includes(`("${f}", &["${f}"])`), `${f} is not built in, so the app cannot show its notes`);
-    assert.ok(packaged.includes(f), `${f} is not packaged with the Electron build`);
+    assert.ok(builtIn.includes(`"${f}"`), `${f} is not built in, so the app cannot show its notes`);
   }
   assert.match(read('gpui/crates/mm-core/src/app/app_info.rs'), /CHANGELOG\.ru\.md/, 'nothing in mm-core reads the Russian changelog');
-  assert.match(read('src/release-notes.ts'), /CHANGELOG\.ru\.md/,
-    'nothing reads the Russian changelog any more');
 });

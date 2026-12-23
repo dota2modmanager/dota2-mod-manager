@@ -2,6 +2,39 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 6.0.0
+
+We rebuilt the app in Rust with a window of its own, drawn on your graphics card. Electron is gone, and
+the app does not use your system's browser engine the way 4.x did, so you have nothing extra to install.
+
+5.1.0 updates itself to 6.0.0 and keeps your mods, presets and settings:
+
+- On Windows the update replaces the old version. A portable copy downloads the new one beside it.
+- On Linux the AppImage replaces itself, and the .deb and .rpm go through your package manager. You need
+  glibc 2.35 or newer (Ubuntu 22.04, Mint 21) and a Vulkan driver.
+- On a Mac you need macOS 12 or newer. The app opens the release page; download the .dmg and drag the
+  app over the old one.
+
+### New
+
+- **Shuffle.** Put several looks on a list for a category or a hero, and you get another one each time
+  Dota closes. Presets keep the lists. Thanks to dluffy121.
+- **The catalog refreshes while the app is open.** New mods show up without pressing Refresh.
+- **Upload rules.** The upload window links to what we ask of a mod. Thanks to h6rd.
+- **A warning about launch options.** My mods tells you when `-insecure`, `-dev` or `-tools` stops Dota
+  from searching for a match, and where to remove it.
+
+### Fixed
+
+- **A menu background from the catalog** keeps its movie after you install, remove or switch another mod.
+- **Turning the Mods switch off** puts Valve's `gameinfo` files back too. Turning it on restores your edits.
+- **Turning the item table off** restores the game's file even when the app's backup of it is gone.
+- **Items carried in the hero's body** keep their effects with the item table off, such as Morphling's
+  Blade of Tears.
+- **3D preview effects** move and stop as they do in the game, such as the stones under Enigma.
+- **Sign-in, likes and community presets** should run out less often: the app asks our service for far less.
+- **Problem reports** no longer carry your Discord name unless you tick the box, nor your home folder or Steam IDs.
+
 ## 5.1.0
 
 ### Fixed

@@ -12,6 +12,8 @@ name: CodeQL
 # JavaScript and TypeScript in one language pass: the tools are plain JS, the site is Astro and
 # TypeScript, and CodeQL reads both from the same setup. Rust, which the program is written in, is a
 # job of its own: CodeQL reads it without building it, and the first job's name is a required check.
+# It runs on every pull request too: the code scanning rule on main holds one that lacks an analysis
+# main has, so a nightly one of its own would block every merge (#1221).
 
 on:
   push:
@@ -49,7 +51,7 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           languages: javascript-typescript
           # security-and-quality over the default set: the default reports what can be
@@ -57,12 +59,16 @@ jobs:
           # the half that keeps a codebase honest.
           queries: security-and-quality
 
-      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           category: /language:javascript-typescript
 
   analyze-rust:
     name: Analyse Rust
+    # Not in the merge queue. The queue does not wait for it, and by the time it was done the queue's
+    # branch was gone and the upload failed: a red cross about nothing. The pull request before and
+    # main after it are both analysed.
+    if: github.event_name != 'merge_group'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -71,12 +77,12 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           languages: rust
           build-mode: none
           queries: security-and-quality
 
-      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3 # v4
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           category: /language:rust

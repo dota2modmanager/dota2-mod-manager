@@ -1,9 +1,7 @@
 //! The ability icons window of the Workshop (renderer/catalog/icons/IconModal.tsx,
 //! views/catalog/ability-icons.ts): a hero, then each of his abilities as a row of pictures, the
 //! game's own first and then every icon an item or set of his shows for it. A click puts it on at
-//! once. Not ported: the hero portraits and the marks on heroes with icons picked, and the button
-//! that downloads ValveResourceFormat (the app does not fetch tools from here), so the hint about
-//! compressed pictures is only shown.
+//! once. Heroes with icons picked carry a mark in the list.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;

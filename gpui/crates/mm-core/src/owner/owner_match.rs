@@ -89,6 +89,8 @@ pub struct MatchWatch {
     heads_up: notify::Memory,
     /// the last report, while Dota is open
     last: Option<Report>,
+    /// the last report was of a match still being played; kept over a close, since a crash ends no match
+    in_match: bool,
     /// where Restart & play is: closing, force (Dota did not close), building, starting
     step: Option<&'static str>,
     /// a build that waits for Dota to close: the pak is open in the game until then
@@ -131,6 +133,7 @@ pub struct MatchWatch {
 /// read the file, so a restart is no longer owed.
 fn take(w: &mut MatchWatch, r: Report) -> bool {
     w.restart = false;
+    w.in_match = r.in_match();
     let changed = w.last.as_ref().is_none_or(|l| !l.same_as(&r));
     w.last = Some(r);
     changed
@@ -633,6 +636,7 @@ fn take_down(o: &Owner, keep_hero: bool) {
     let _ = c.settings.set("matchBuilding", json!(false));
     plan::forget(&mut c.settings);
     c.match_watch.error = None;
+    c.match_watch.in_match = false;
     disarm_revert(&mut c.match_watch);
     closed(&mut c.match_watch);
 }
@@ -644,6 +648,7 @@ pub fn removed_everything(o: &Owner) {
     {
         let mut c = o.core();
         c.match_watch.error = None;
+        c.match_watch.in_match = false;
         disarm_revert(&mut c.match_watch);
         closed(&mut c.match_watch);
         c.match_watch.owed = false;
@@ -854,6 +859,7 @@ fn build_ran_long(o: &Owner) {
 /// crash the pill offers Restart & play again.
 pub fn on_running(o: &Owner, open: bool) {
     if open {
+        crate::owner::owner_shuffle::opened(o);
         {
             let mut c = o.core();
             c.match_watch.dota_since = Some((o.opts.now)());
@@ -877,14 +883,18 @@ pub fn on_running(o: &Owner, open: bool) {
         }
         return;
     }
-    let (step, own, owed, told) = {
+    let (step, own, owed, mid_match, told) = {
         let mut c = o.core();
         let w = &mut c.match_watch;
         let step = w.step;
         let own = std::mem::take(&mut w.own_close);
         let owed = std::mem::take(&mut w.owed);
-        (step, own, owed, closed(w))
+        (step, own, owed, w.in_match, closed(w))
     };
+    // asked before the returns below, so that Restart & play's close ends what was seen open too. The
+    // roll changes the library only: the build below writes it, so a close is one build
+    let mid_match = mid_match && is_on(o);
+    let rolled = crate::owner::owner_shuffle::closed(o, !own && step.is_none(), mid_match);
     // a close while the pill offered Force close: Dota took its time, or the player closed it. Either
     // way it is Restart & play that goes on
     if step == Some("force") {
@@ -901,7 +911,7 @@ pub fn on_running(o: &Owner, open: bool) {
     notify::forget(o);
     // the hero's looks come off with the game that had them, whether match mode is still on or was
     // switched off while the game ran
-    let mut build = owed;
+    let mut build = owed || rolled;
     let heroes = applied_heroes(o);
     if !heroes.is_empty() {
         o.diag(&format!("match mode: Dota closed, {}'s looks come off", heroes.join(", ")));

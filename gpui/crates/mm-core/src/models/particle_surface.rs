@@ -39,15 +39,15 @@ fn word(v: &str) -> Node {
 }
 
 fn double(v: f64) -> Node {
-    Node::new(Value::Number { ty: 5, cell: None, type_at: None, raw: Some(v.to_le_bytes().to_vec()) })
+    Node::new(Value::Number { ty: 5, cell: None, type_at: None, raw: Some(v.to_le_bytes().to_vec().into()) })
 }
 
 fn int(v: i32) -> Node {
-    Node::new(Value::Number { ty: 11, cell: None, type_at: None, raw: Some(v.to_le_bytes().to_vec()) })
+    Node::new(Value::Number { ty: 11, cell: None, type_at: None, raw: Some(v.to_le_bytes().to_vec().into()) })
 }
 
 fn object(members: Vec<(&str, Node)>) -> Node {
-    Node::new(Value::Object(members.into_iter().map(|(k, v)| (k.to_string(), v)).collect()))
+    Node::new(Value::Object(members.into_iter().map(|(k, v)| (k.to_string(), v)).collect::<indexmap::IndexMap<_, _>>().into()))
 }
 
 /// Where a system's surface copies go and the hitbox set they read.

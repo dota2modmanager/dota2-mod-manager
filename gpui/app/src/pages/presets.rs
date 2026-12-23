@@ -45,7 +45,7 @@ impl gpui::Render for Tip {
     }
 }
 
-pub(super) fn tip(text: String) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
+pub fn tip(text: String) -> impl Fn(&mut Window, &mut App) -> AnyView + 'static {
     let text: SharedString = text.into();
     move |_window, cx| cx.new(|_| Tip(text.clone())).into()
 }
@@ -56,6 +56,21 @@ pub enum StripTile {
     Mod { preview: Option<String>, glyph: &'static str },
     Look { item: String, glyph: &'static str },
     Absent { glyph: &'static str, title: String },
+}
+
+/// The covers a card of the person's own preset shows, in its order (preset_picture.rs draws them).
+pub fn covers_of(cards: &[std::sync::Arc<CachedPreset>], id: &str) -> Vec<String> {
+    let own = cards.iter().find_map(|c| match &**c {
+        CachedPreset::Own(o) if o.id == id => Some(o),
+        _ => None,
+    });
+    own.into_iter()
+        .flat_map(|o| &o.strip)
+        .filter_map(|t| match t {
+            StripTile::Mod { preview, .. } => preview.clone(),
+            _ => None,
+        })
+        .collect()
 }
 
 /// Precomputed own preset card (views/presets.ts ownCard), cached until presets/library/catalog/lang change.
@@ -160,7 +175,7 @@ impl Shell {
         // a "not now" still applies the mods (ui/game-files.ts allowItemTable)
         let waits = channel == "presets:apply"
             && self.presets.iter().find(|p| p["id"] == id.as_str()).is_some_and(|p| {
-                p["picks"].as_array().into_iter().flatten().any(|x| !x["slot"].as_str().unwrap_or("").starts_with("item:"))
+                p["picks"].as_array().into_iter().flatten().any(|x| !mm_core::schema::goes_as_files(x["slot"].as_str().unwrap_or("")))
             });
         if waits {
             self.allow_item_table(cx, move |this, _, cx| this.preset_action_now(channel, id, cx));
@@ -175,7 +190,7 @@ impl Shell {
         let waits = channel == "presets:apply"
             && !self.settings.schema_patch
             && self.presets.iter().find(|p| p["id"] == id.as_str()).is_some_and(|p| {
-                p["picks"].as_array().into_iter().flatten().any(|x| !x["slot"].as_str().unwrap_or("").starts_with("item:"))
+                p["picks"].as_array().into_iter().flatten().any(|x| !mm_core::schema::goes_as_files(x["slot"].as_str().unwrap_or("")))
             });
         self.busy_preset = Some(id.clone());
         cx.notify();
@@ -207,6 +222,8 @@ impl Shell {
                 Err(e) => this.toast(e, ToastKind::Error, cx),
             }
             this.load_library(cx);
+            // a preset can switch a shuffle on or off and move no look
+            this.refresh_shuffle(cx);
         });
     }
 
@@ -423,7 +440,7 @@ impl Shell {
             absent_count: absent.len(),
             absent_title,
             done,
-            empty: n == 0 && picks.is_empty(),
+            empty: n == 0 && picks.is_empty() && p["shuffle"].as_object().is_none_or(|s| s.is_empty()),
             link_title,
             strip,
             rest: total_tiles.saturating_sub(STRIP),
@@ -728,7 +745,7 @@ impl Shell {
         let inside = (!card.empty).then(|| {
             self.preset_inside_view(
                 &id,
-                |this| this.presets.get(raw_ix).map(|p| this.own_inside_entries(p)).unwrap_or_default(),
+                |this| this.presets.get(raw_ix).map(|p| (this.own_inside_entries(p), p["shuffle"].clone())).unwrap_or_default(),
                 avail_w,
                 cx,
             )

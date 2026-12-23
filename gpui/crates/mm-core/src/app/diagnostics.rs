@@ -112,6 +112,13 @@ pub fn tail_log(file: &Path, max_bytes: u64) -> Option<String> {
     f.seek(SeekFrom::Start(start)).ok()?;
     let mut buf = Vec::with_capacity((size - start) as usize);
     f.take(size - start).read_to_end(&mut buf).ok()?;
+    // the first line is cut anywhere, and half a home folder or half a Steam ID is not recognised
+    // as one to take out (app/report_privacy.rs)
+    if start > 0 {
+        if let Some(end) = buf.iter().position(|b| *b == b'\n') {
+            buf.drain(..=end);
+        }
+    }
     Some(String::from_utf8_lossy(&buf).into_owned())
 }
 
@@ -555,13 +562,16 @@ pub fn build_report(i: ReportInputs) -> (Value, IndexMap<String, String>) {
     let account = field(&Value::Object(s.clone()), "account").clone();
     settings.insert(
         "account".into(),
-        if truthy(&account) {
-            let user = field(&account, "username");
-            json!({ "signedIn": true, "username": if truthy(user) { user.clone() } else { Value::Null } })
-        } else {
-            Value::Null
-        },
+        // who it is goes in the request's header, and only with the box ticked (owner/owner_report.rs)
+        if truthy(&account) { json!({ "signedIn": true }) } else { Value::Null },
     );
+
+    // whether there is one says enough: the match mode's key and the proxy's address are the user's own
+    for key in ["matchModeToken", "downloadProxy"] {
+        if let Some(v) = settings.get_mut(key).filter(|v| truthy(v)) {
+            *v = json!("<set>");
+        }
+    }
 
     let boot = if valid { crate::gamelang::boot_languages(game_path) } else { None };
     let dota = json!({
@@ -741,6 +751,15 @@ mod tests {
         let detail = tpl(hit.get("detail"));
         assert!(detail.starts_with("pak07_dir.vpk (Magnus), pak06_dir.vpk."), "{detail}");
         assert!(!detail.contains("pak08"), "a switched-off file is not loaded: {detail}");
+    }
+
+    #[test]
+    fn a_cut_log_starts_at_a_whole_line() {
+        let file = std::env::temp_dir().join(format!("mm-tail-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::write(&file, "open C:/Users/Misha/x\nsecond\n").unwrap();
+        assert_eq!(tail_log(&file, 16).as_deref(), Some("second\n"));
+        assert_eq!(tail_log(&file, 1000).as_deref(), Some("open C:/Users/Misha/x\nsecond\n"));
+        let _ = std::fs::remove_file(&file);
     }
 
     #[test]

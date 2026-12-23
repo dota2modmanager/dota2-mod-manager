@@ -14,7 +14,7 @@
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
-use crate::kv3::{self, Block, Cell, Node, Value};
+use crate::kv3::{self, Block, Cell, Element, Node, Value};
 use crate::material;
 use crate::resource;
 use crate::vpk::{self, Index};
@@ -350,6 +350,50 @@ pub fn lift_for_mod2x(file: &[u8], share: f64) -> Result<(Vec<u8>, usize), Strin
     Ok((if changed > 0 { with_data(file, &mut kv)? } else { file.to_vec() }, changed))
 }
 
+/// Sprites whose picture is coloured itself, each with the game's white one cut into the same frames
+/// and the colour it has: a tint over such a picture can only darken it.
+const WHITE_TWINS: [(&str, &str, Rgb); 3] = [
+    ("materials/particle/impact/fleks_ember.vtex", "materials/particle/impact/fleks.vtex", [235.0, 130.0, 20.0]),
+    (
+        "materials/particle/particle_flares/aircraft_yellow.vtex",
+        "materials/particle/particle_flares/aircraft_white.vtex",
+        [255.0, 145.0, 0.0],
+    ),
+    (
+        "materials/particle/particle_flares/aircraft_red.vtex",
+        "materials/particle/particle_flares/aircraft_white.vtex",
+        [255.0, 30.0, 0.0],
+    ),
+];
+
+/// A particle drawn with a coloured picture, drawn with its white twin instead: the embers off the
+/// pipes of Techies' cart stayed orange, having no colour written in to move. One with no colour
+/// takes the picture's own, moved to the chosen one; None for a particle this is not about.
+fn whiten(file: &[u8], recoloured: bool, target: Rgb, from: Option<Rgb>) -> Result<Option<Vec<u8>>, String> {
+    let names = resource::references(file).map_err(|e| e.to_string())?;
+    let Some((_, _, own)) = WHITE_TWINS.iter().find(|(old, ..)| names.iter().any(|n| n == old)) else { return Ok(None) };
+    let mut out = file.to_vec();
+    if !recoloured {
+        let mut kv = read_data(file)?;
+        if !color_arrays(&kv, is_color_key).is_empty() {
+            return Ok(None); // its colours were left alone, so is its picture
+        }
+        let Value::Object(root) = &mut kv.root.value else { return Ok(None) };
+        root.insert("m_ConstantColor".into(), color_node(shade(*own, target, from)));
+        let data = kv3::write(&kv).map_err(|e| e.to_string())?;
+        out = resource::replace(&out, "DATA", 0, &data).map_err(|e| e.to_string())?;
+    }
+    let twin = |n: &str| WHITE_TWINS.iter().find(|(old, ..)| *old == n).map(|(_, new, _)| new.to_string());
+    Ok(Some(resource::renamed(&out, &twin)))
+}
+
+/// A colour as the game's own files write one: four whole numbers, the last one the opacity.
+fn color_node(rgb: Rgb) -> Node {
+    let number = |c: f64| Value::Number { ty: 11, cell: None, type_at: None, raw: Some((c as i32).to_le_bytes().to_vec().into()) };
+    let items = rgb.into_iter().chain([255.0]).map(|c| Node::new(number(c))).collect();
+    Node::new(Value::Array { items, element: Some(Element { ty: 11, flag: 0 }), ty: 10 })
+}
+
 /// How a particle takes the chosen colour (recolor_resource).
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
@@ -385,7 +429,12 @@ pub fn recolor_resource(file: &[u8], target: Rgb, o: &Options) -> Result<(Vec<u8
         changed: baked.changed + tint.changed + written.changed,
         skipped: baked.skipped + tint.skipped + written.skipped,
     };
-    Ok((if n.changed > 0 { with_data(file, &mut kv)? } else { file.to_vec() }, n))
+    let out = if n.changed > 0 { with_data(file, &mut kv)? } else { file.to_vec() };
+    let white = if own { whiten(&out, n.changed > 0, target, o.from)? } else { None };
+    Ok(match white {
+        Some(white) => (white, Count { changed: n.changed + 1, ..n }),
+        None => (out, n),
+    })
 }
 
 /// One material with its reads of the gem's colour replaced by the chosen colour. With `bake`, an
@@ -512,7 +561,6 @@ pub fn build_recolor(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::kv3::{Block, Element, Node, Value};
 
     /// A compiled particle whose only colour is one written into it, with no gem tint: the shape of
     /// the cart's and the abilities' effects, which the game never hands the gem to.
@@ -520,14 +568,54 @@ mod tests {
         let items = rgb
             .iter()
             .map(|v| {
-                Node::new(Value::Number { ty: 11, cell: None, type_at: None, raw: Some(v.to_le_bytes().to_vec()) })
+                Node::new(Value::Number { ty: 11, cell: None, type_at: None, raw: Some(v.to_le_bytes().to_vec().into()) })
             })
             .collect();
         let color = Node::new(Value::Array { items, element: Some(Element { ty: 11, flag: 0 }), ty: 10 });
         let mut root = IndexMap::new();
         root.insert("m_ConstantColor".to_string(), color);
-        let data = kv3::write(&Block::made(Node::new(Value::Object(root)))).unwrap();
+        let data = kv3::write(&Block::made(Node::new(Value::Object(root.into())))).unwrap();
         resource::made(&[("DATA", data)])
+    }
+
+    #[test]
+    fn embers_with_an_orange_picture_take_the_white_one_and_the_colour() {
+        let sprite = Node { value: Value::Str("materials/particle/impact/fleks_ember.vtex".into()), flag: 1 };
+        let root: IndexMap<String, Node> = [("m_hTexture".to_string(), sprite)].into_iter().collect();
+        let data = kv3::write(&Block::made(Node::new(Value::Object(root.into())))).unwrap();
+        let file = resource::made(&[("RERL", vec![0; 8]), ("DATA", data)]);
+        let file = resource::with_references(&file, &["materials/particle/impact/fleks_ember.vtex"]).unwrap();
+        let (out, n) = recolor_resource(&file, [64.0, 128.0, 255.0], &Options::default()).unwrap();
+        assert_eq!(n.changed, 1);
+        assert_eq!(resource::references(&out).unwrap(), ["materials/particle/impact/fleks.vtex"]);
+        let kv = read_data(&out).unwrap();
+        assert!(kv.strings.iter().any(|s| s == "materials/particle/impact/fleks.vtex"));
+        let cells: Vec<Cell> = color_arrays(&kv, is_color_key)[0].1.iter().map(|c| c.unwrap()).collect();
+        let [r, _, b] = [0, 1, 2].map(|c| kv.read_cell(cells[c]));
+        assert!(b > r, "blue, not orange: {r} {b}");
+        // somebody else's particle keeps its picture
+        let o = Options { own: Some(false), ..Default::default() };
+        assert_eq!(recolor_resource(&file, [64.0, 128.0, 255.0], &o).unwrap().0, file);
+    }
+
+    /// On the game's own files (MM_TEST_PAK01): nothing of the arcana's own is left drawing orange
+    /// pictures. MM_TEST_OUT keeps the recoloured VPK to look at.
+    #[test]
+    #[ignore]
+    fn the_games_techies_arcana_keeps_no_orange_picture() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let index = Index::open(std::path::Path::new(&pak)).unwrap();
+        let (vpk, r) = build_recolor(&index, "techies-arcana", [64.0, 128.0, 255.0], |_| false).unwrap();
+        let mut embers = 0;
+        for (p, f) in r.files.iter().filter(|(p, _)| p.contains("/techies_arcana/")) {
+            let names = resource::references(f).unwrap();
+            assert!(!names.iter().any(|n| n.ends_with("fleks_ember.vtex")), "{p}");
+            embers += usize::from(p.contains("pigsmoke_ash"));
+        }
+        assert_eq!(embers, 2, "the embers of both pipes are in the mod");
+        if let Ok(out) = std::env::var("MM_TEST_OUT") {
+            std::fs::write(out, vpk).unwrap();
+        }
     }
 
     /// Techies' arcana colours the cart and the abilities, not only the hero's ambient: their effects

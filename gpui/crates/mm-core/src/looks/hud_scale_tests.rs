@@ -89,3 +89,25 @@ fn a_tint_greys_the_panel_before_washing_it() {
     let plain = rule_body(&with_layout("", &json!([{ "id": "lower_hud", "scale": 110 }])), "lower_hud");
     assert!(!plain.contains("saturation"), "no tint leaves the colours alone: {plain}");
 }
+
+/// Dota Plus fades its challenge out with a class when there is none: a chosen opacity must not
+/// bring the empty panel back.
+#[test]
+fn a_faded_challenge_stays_hidden_while_there_is_none() {
+    let css = with_layout("", &json!([{ "id": "PlusStatus", "opacity": 50 }]));
+    assert!(rule_body(&css, "PlusStatus").contains("opacity: 0.5;"), "{css}");
+    assert!(rule_body(&css, "PlusStatus.QuestStatusHidden").contains("opacity: 0;"), "{css}");
+    let moved = with_layout("", &json!([{ "id": "PlusStatus", "y": 40 }]));
+    assert!(!moved.contains("QuestStatusHidden"), "{moved}");
+}
+
+/// Every panel the window offers is in the game's own layout under that id.
+#[test]
+fn every_part_is_a_panel_of_the_games_hud() {
+    let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+    let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+    let data = ix.read("panorama/layout/hud/hud_reborn.vxml_c").unwrap().unwrap();
+    let kv = crate::kv3::read(crate::resource::data(&data, "LaCo", 0).unwrap()).unwrap();
+    let missing: Vec<_> = PARTS.iter().filter(|id| !kv.strings.iter().any(|s| s == *id)).collect();
+    assert!(missing.is_empty(), "not in the game's HUD: {missing:?}");
+}

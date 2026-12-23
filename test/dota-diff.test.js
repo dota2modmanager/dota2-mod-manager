@@ -9,8 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { crc32 } = require('zlib');
-const { buildVpk } = require('../src/vpk.ts');
+const { vpk } = require('../gpui/tools/lib/e2e-sandbox.mjs');
 const { findMmCi, BUILD_HINT } = require('../tools/lib/mm-ci.mjs');
 
 // hero names are mm-core's, asked of the program built from it
@@ -128,9 +127,8 @@ test('mod packs are found in folders, without data volumes or Valve\'s own pak01
   const { vpksIn } = await load();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'd2mm-dotadiff-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const data = Buffer.from('x');
-  const vpk = buildVpk([{ ext: 'txt', folder: 'a', name: 'b', data, preload: Buffer.alloc(0), crc: crc32(data) >>> 0 }]);
-  for (const n of ['pak01_dir.vpk', 'pak01_000.vpk', 'pak30_dir.vpk', 'readme.txt']) fs.writeFileSync(path.join(dir, n), vpk);
+  const bytes = vpk({ 'a/b.txt': Buffer.from('x') });
+  for (const n of ['pak01_dir.vpk', 'pak01_000.vpk', 'pak30_dir.vpk', 'readme.txt']) fs.writeFileSync(path.join(dir, n), bytes);
   assert.deepEqual(vpksIn([dir]), [path.join(dir, 'pak30_dir.vpk')]);
   assert.deepEqual(vpksIn([path.join(dir, 'pak01_dir.vpk')]), [path.join(dir, 'pak01_dir.vpk')], 'named directly, it is read');
 });

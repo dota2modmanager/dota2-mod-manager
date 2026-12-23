@@ -40,6 +40,31 @@ fn heading(t: impl Into<SharedString>) -> gpui::Div {
     div().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(faint()).child(t.into())
 }
 
+/// `.preview-toggle`: the pill over the picture's corner.
+fn preview_pill(id: &'static str, ic: &str, words: String) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .absolute()
+        .left(px(14.))
+        .bottom(px(14.))
+        .flex()
+        .items_center()
+        .gap(px(7.))
+        .px(px(16.))
+        .py(px(8.))
+        .rounded_full()
+        .bg(rgba(0x0e0c14b8))
+        .border_1()
+        .border_color(alpha(primary(), 0.30))
+        .text_color(primary())
+        .text_size(px(13.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .cursor_pointer()
+        .hover(|s| s.bg(alpha(primary(), 0.25)).shadow(vec![shadow_of(alpha(primary(), 0.30), 0., 0., 22.)]))
+        .child(icon(ic, 17.))
+        .child(words)
+}
+
 /// A chip of the window's head (.mod-chip): the category, the group, the pack, the styles.
 fn chip(t: impl Into<SharedString>, ic: Option<&str>) -> gpui::Div {
     div()
@@ -572,29 +597,14 @@ impl Shell {
                 );
             }
             view = view.child(
-                div()
-                    .id("movie-open")
-                    .absolute()
-                    .left(px(14.))
-                    .bottom(px(14.))
-                    .flex()
-                    .items_center()
-                    .gap(px(7.))
-                    .px(px(16.))
-                    .py(px(8.))
-                    .rounded_full()
-                    .bg(rgba(0x0e0c14b8))
-                    .border_1()
-                    .border_color(alpha(primary(), 0.30))
-                    .text_color(primary())
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .cursor_pointer()
-                    .hover(|s| s.bg(alpha(primary(), 0.25)).shadow(vec![shadow_of(alpha(primary(), 0.30), 0., 0., 22.)]))
-                    .child(icon(if on { "image" } else { "play_circle" }, 17.))
-                    .child(if on { L!("Показать картинку") } else { L!("Смотреть превью") })
+                preview_pill("movie-open", if on { "image" } else { "play_circle" }, if on { L!("Показать картинку") } else { L!("Смотреть превью") })
                     .on_click(cx.listener(move |this, _, window, cx| this.toggle_movie(t.clone(), window, cx))),
             );
+        } else if let Some(url) = card.playable.clone() {
+            let name = card.name.to_string();
+            view = view.child(preview_pill("previewPlayBtn", "play_circle", L!("Смотреть превью")).on_click(cx.listener(move |this, _, window, cx| {
+                this.open_clip(url.clone(), name.clone(), window, cx);
+            })));
         }
         view = if has_menu {
             view.w_full().aspect_ratio(16. / 9.)
@@ -667,7 +677,7 @@ impl Shell {
             about.push(self.pack_save_row(card.custom, cx));
         }
 
-        // the sounds (SoundList.tsx); the port has no player, so a row shows its length
+        // the sounds (SoundList.tsx)
         if sounds_for(&card.cat_id, target.as_deref()) {
             about.push(self.sound_list(cx));
         }

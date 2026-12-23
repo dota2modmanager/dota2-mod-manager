@@ -100,6 +100,42 @@ fn lightinfos(kv: &mut kv3::Block) -> Vec<&mut kv3::Node> {
     out
 }
 
+/// The same to read from.
+fn zones_of(kv: &kv3::Block) -> impl Iterator<Item = &kv3::Node> {
+    let all = kv.root.get("m_entityKeyValues").map(|n| n.items()).unwrap_or(&[]);
+    let values = all.iter().filter_map(|e| e.get("keyValues3Data")?.get("values"));
+    values.filter(|v| v.get("classname").and_then(kv3::Node::as_str) == Some("ent_dota_lightinfo"))
+}
+
+/// The entities that light a map or stand on it as an effect: all that weather_lights reads.
+const LIGHTING: [&str; 6] = [
+    "ent_dota_lightinfo",
+    "env_global_light",
+    "env_fog_controller",
+    "env_deferred_light_client_only",
+    "dota_world_particle_system",
+    "info_particle_system",
+];
+
+/// The map's entity lumps read once, each cut to its lighting before the next is read. A whole
+/// lump takes hundreds of megabytes as a tree, and the light of ten weathers read every lump
+/// twenty-five times over, on each start of the app.
+pub fn light_lumps(files: &[Vec<u8>]) -> Vec<kv3::Block> {
+    let read = |file: &Vec<u8>| {
+        let mut kv = kv3::read(crate::resource::data(file, "DATA", 0).ok()?).ok()?;
+        if let Some(kv3::Value::Array { items, .. }) = kv.root.get_mut("m_entityKeyValues").map(|n| &mut n.value) {
+            items.retain(|e| {
+                let Some(values) = e.get("keyValues3Data").and_then(|d| d.get("values")) else { return false };
+                let class = values.get("classname").and_then(kv3::Node::as_str);
+                class.is_some_and(|c| LIGHTING.contains(&c)) || values.get("ambientfx").is_some()
+            });
+            items.shrink_to_fit();
+        }
+        Some(kv)
+    };
+    files.iter().filter_map(read).collect()
+}
+
 /// The default map's zone for this weather, by zone: the look the weather has there.
 pub fn weather_looks(default_entities: &[Vec<u8>], particle: &str) -> IndexMap<String, (kv3::Block, kv3::Node)> {
     let want = WEATHERS.iter().position(|w| *w == particle).map(|i| i as i64 + 1);
@@ -205,7 +241,7 @@ pub fn put_weather(
         let z = zone(v);
         if let (kv3::Value::Object(map), Some((from, look))) = (&mut v.value, looks.get(&z)) {
             if let kv3::Value::Object(src) = &look.value {
-                for (k, node) in src {
+                for (k, node) in src.iter() {
                     if !OWN.contains(&k.as_str()) {
                         map.insert(k.clone(), from.detached(node));
                     }
@@ -239,7 +275,7 @@ fn look_json(kv: &kv3::Block, node: &kv3::Node) -> serde_json::Value {
     };
     let mut out = serde_json::Map::new();
     if let kv3::Value::Object(map) = &node.value {
-        for (k, n) in map {
+        for (k, n) in map.iter() {
             if OWN.contains(&k.as_str()) {
                 continue;
             }
@@ -255,22 +291,19 @@ fn look_json(kv: &kv3::Block, node: &kv3::Node) -> serde_json::Value {
 /// the same zone with `particle`'s weather, as the build copies it in (put_weather). The window
 /// lights its map from these: a weather's own darkness, fog and colour of the fog of war, as the
 /// game's own zone has them, not a look made up for the window. `zone` is RF, RB, DF or DT.
-pub fn weather_light(default_entities: &[Vec<u8>], particle: Option<&str>, zone_name: &str) -> serde_json::Value {
+pub fn weather_light(lumps: &[kv3::Block], particle: Option<&str>, zone_name: &str) -> serde_json::Value {
     let want = particle.and_then(|p| WEATHERS.iter().position(|w| *w == p)).map(|i| i as i64 + 1);
     let (mut plain, mut weather) = (serde_json::Value::Null, serde_json::Value::Null);
-    for file in default_entities {
-        let Ok(data) = crate::resource::data(file, "DATA", 0) else { continue };
-        let Ok(mut kv) = kv3::read(data) else { continue };
-        let kv_ref = kv.clone();
-        for v in lightinfos(&mut kv) {
+    for kv in lumps {
+        for v in zones_of(kv) {
             if zone(v) != zone_name {
                 continue;
             }
-            let t = weather_type(&kv_ref, v);
+            let t = weather_type(kv, v);
             if (t == 0 || t == -1) && plain.is_null() {
-                plain = look_json(&kv_ref, v);
+                plain = look_json(kv, v);
             } else if Some(t) == want && weather.is_null() {
-                weather = look_json(&kv_ref, v);
+                weather = look_json(kv, v);
             }
         }
     }
@@ -326,14 +359,12 @@ const LIGHT_KEYS: [&str; 42] = [
 ];
 
 /// The first entity of a class in the map's entity lumps, its values as JSON (look_json), or null.
-pub(crate) fn entity_of(default_entities: &[Vec<u8>], class: &str) -> serde_json::Value {
-    for file in default_entities {
-        let Ok(data) = crate::resource::data(file, "DATA", 0) else { continue };
-        let Ok(kv) = kv3::read(data) else { continue };
+pub(crate) fn entity_of(lumps: &[kv3::Block], class: &str) -> serde_json::Value {
+    for kv in lumps {
         for e in kv.root.get("m_entityKeyValues").map(|n| n.items()).unwrap_or(&[]) {
             let Some(values) = e.get("keyValues3Data").and_then(|d| d.get("values")) else { continue };
             if values.get("classname").and_then(kv3::Node::as_str) == Some(class) {
-                return look_json(&kv, values);
+                return look_json(kv, values);
             }
         }
     }
@@ -360,9 +391,9 @@ pub(crate) fn numbers(v: &serde_json::Value) -> Option<serde_json::Value> {
 /// the clouds whose shadows drift over the ground (their picture's path, how large, which way and
 /// how fast each of the two layers goes), the specular power a zone of -1 takes, and the shape of
 /// the fog. Keys as the window reads them; what the map does not say is left out.
-pub fn global_light(default_entities: &[Vec<u8>]) -> serde_json::Map<String, serde_json::Value> {
-    let light = entity_of(default_entities, "env_global_light");
-    let fog = entity_of(default_entities, "env_fog_controller");
+pub fn global_light(lumps: &[kv3::Block]) -> serde_json::Map<String, serde_json::Value> {
+    let light = entity_of(lumps, "env_global_light");
+    let fog = entity_of(lumps, "env_fog_controller");
     let mut out = serde_json::Map::new();
     let pairs = [
         (&light, "texturename", "cloud_texture"),
@@ -440,17 +471,15 @@ pub fn hidden_layers(default_entities: &[Vec<u8>]) -> BTreeSet<String> {
 /// as [x, y, z, r, g, b, intensity, radius]: where it stands in inches, its colour 0-255 sRGB, how
 /// strong, how far it reaches in inches. The game adds each over what it reaches, after the sun
 /// (deferred_local_light.vfx); the window draws the ones near the camera.
-pub fn local_lights(default_entities: &[Vec<u8>]) -> Vec<[f64; 8]> {
+pub fn local_lights(lumps: &[kv3::Block]) -> Vec<[f64; 8]> {
     let mut out = Vec::new();
-    for file in default_entities {
-        let Ok(data) = crate::resource::data(file, "DATA", 0) else { continue };
-        let Ok(kv) = kv3::read(data) else { continue };
+    for kv in lumps {
         for e in kv.root.get("m_entityKeyValues").map(|n| n.items()).unwrap_or(&[]) {
             let Some(values) = e.get("keyValues3Data").and_then(|d| d.get("values")) else { continue };
             if values.get("classname").and_then(kv3::Node::as_str) != Some("env_deferred_light_client_only") {
                 continue;
             }
-            let v = look_json(&kv, values);
+            let v = look_json(kv, values);
             let list = |k: &str| -> Vec<f64> {
                 match v.get(k).and_then(numbers) {
                     Some(serde_json::Value::Array(a)) => a.iter().filter_map(serde_json::Value::as_f64).collect(),
@@ -487,11 +516,9 @@ pub fn local_lights(default_entities: &[Vec<u8>]) -> Vec<[f64; 8]> {
 /// and foam, fireflies, lamp flames, the lava), those that start on: each its system's path, where it
 /// stands in inches, how it is turned (pitch, yaw, roll in degrees) and the Optimization group that
 /// takes it away (map_optimize.rs map_particle_group).
-pub fn world_effects(default_entities: &[Vec<u8>]) -> Vec<serde_json::Value> {
+pub fn world_effects(lumps: &[kv3::Block]) -> Vec<serde_json::Value> {
     let mut out = Vec::new();
-    for file in default_entities {
-        let Ok(data) = crate::resource::data(file, "DATA", 0) else { continue };
-        let Ok(kv) = kv3::read(data) else { continue };
+    for kv in lumps {
         for e in kv.root.get("m_entityKeyValues").map(|n| n.items()).unwrap_or(&[]) {
             let Some(values) = e.get("keyValues3Data").and_then(|d| d.get("values")) else { continue };
             let class = values.get("classname").and_then(kv3::Node::as_str);
@@ -543,7 +570,8 @@ pub fn world_effects(default_entities: &[Vec<u8>]) -> Vec<serde_json::Value> {
 /// with what the whole map shares (global_light) in each; the everyday one also carries the map's
 /// small lights (local_lights), which no weather changes.
 pub fn weather_lights(default_entities: &[Vec<u8>], keys: &[&str]) -> serde_json::Value {
-    let global = global_light(default_entities);
+    let lumps = &light_lumps(default_entities);
+    let global = global_light(lumps);
     let cut = |v: &serde_json::Value| -> serde_json::Value {
         let mut m: serde_json::Map<String, serde_json::Value> =
             LIGHT_KEYS.iter().filter_map(|k| v.get(*k).map(|x| ((*k).to_string(), x.clone()))).collect();
@@ -554,21 +582,21 @@ pub fn weather_lights(default_entities: &[Vec<u8>], keys: &[&str]) -> serde_json
     };
     let mut out = serde_json::Map::new();
     for (i, key) in keys.iter().enumerate() {
-        let v = weather_light(default_entities, WEATHERS.get(i).copied(), "RF");
+        let v = weather_light(lumps, WEATHERS.get(i).copied(), "RF");
         if i == 0 {
             let mut plain = if v["plain"].is_null() {
-                cut(&super::map_global_light::global_look(default_entities))
+                cut(&super::map_global_light::global_look(lumps))
             } else {
                 cut(&v["plain"])
             };
-            plain["local_lights"] = serde_json::json!(local_lights(default_entities));
-            plain["world_effects"] = serde_json::json!(world_effects(default_entities));
-            plain["zones"] = serde_json::json!(zone_places(default_entities, None));
+            plain["local_lights"] = serde_json::json!(local_lights(lumps));
+            plain["world_effects"] = serde_json::json!(world_effects(lumps));
+            plain["zones"] = serde_json::json!(zone_places(lumps, None));
             out.insert("plain".into(), plain);
         }
         if v["weather"].is_object() {
             let mut weather = cut(&v["weather"]);
-            weather["zones"] = serde_json::json!(zone_places(default_entities, Some(i as i64 + 1)));
+            weather["zones"] = serde_json::json!(zone_places(lumps, Some(i as i64 + 1)));
             out.insert((*key).to_string(), weather);
         }
     }
@@ -579,14 +607,11 @@ pub fn weather_lights(default_entities: &[Vec<u8>], keys: &[&str]) -> serde_json
 /// and how far it reaches, its light cut to what the window reads: the game lights the view by the
 /// zones around the camera's point, each in full within its inner radius and gone past its outer
 /// one, so the Dire's woods take their bluer sun and purple shadows (map-light.ts blends them).
-pub fn zone_places(default_entities: &[Vec<u8>], want: Option<i64>) -> Vec<serde_json::Value> {
+pub fn zone_places(lumps: &[kv3::Block], want: Option<i64>) -> Vec<serde_json::Value> {
     let mut out: Vec<serde_json::Value> = Vec::new();
-    for file in default_entities {
-        let Ok(data) = crate::resource::data(file, "DATA", 0) else { continue };
-        let Ok(mut kv) = kv3::read(data) else { continue };
-        let kv_ref = kv.clone();
-        for v in lightinfos(&mut kv) {
-            let t = weather_type(&kv_ref, v);
+    for kv in lumps {
+        for v in zones_of(kv) {
+            let t = weather_type(kv, v);
             let fits = match want {
                 None => t == 0 || t == -1,
                 Some(w) => t == w,
@@ -595,16 +620,16 @@ pub fn zone_places(default_entities: &[Vec<u8>], want: Option<i64>) -> Vec<serde
             if !fits || out.iter().any(|z| z["zone"] == name.as_str()) {
                 continue;
             }
-            let num = |k: &str| v.get(k).and_then(|n| kv_ref.number_of(n));
+            let num = |k: &str| v.get(k).and_then(|n| kv.number_of(n));
             let at: Vec<f64> = v
                 .get("origin")
-                .map(|n| n.items().iter().filter_map(|i| kv_ref.number_of(i)).collect())
+                .map(|n| n.items().iter().filter_map(|i| kv.number_of(i)).collect())
                 .unwrap_or_default();
             let (Some(inner), Some(outer)) = (num("inner_radius"), num("outer_radius")) else { continue };
             if at.len() < 2 {
                 continue;
             }
-            let look = look_json(&kv_ref, v);
+            let look = look_json(kv, v);
             let light: serde_json::Map<String, serde_json::Value> =
                 LIGHT_KEYS.iter().filter_map(|k| look.get(*k).map(|x| ((*k).to_string(), x.clone()))).collect();
             out.push(serde_json::json!({ "zone": name, "at": [at[0], at[1]], "inner": inner, "outer": outer, "light": light }));

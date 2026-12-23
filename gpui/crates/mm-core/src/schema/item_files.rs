@@ -841,7 +841,7 @@ mod tests {
         fn walk(kv: &crate::kv3::Block, n: &crate::kv3::Node, out: &mut Vec<(String, f64)>) {
             match &n.value {
                 crate::kv3::Value::Object(m) => {
-                    for (k, v) in m {
+                    for (k, v) in m.iter() {
                         match kv.number_of(v) {
                             Some(x) if k.ends_with("Block") || k.ends_with("_block") || k == "m_nBlockIndex" => {
                                 out.push((k.clone(), x))

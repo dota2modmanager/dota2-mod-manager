@@ -13,6 +13,7 @@ use crate::dialog::Dialog;
 use crate::icons::icon;
 use crate::item_drafts::hero_prefix;
 use crate::item_looks::{RandomMode, dice, look_id, look_is_on, random_picks, random_set, worn_picks};
+use crate::shuffle::hero_group_of;
 use crate::theme::*;
 use crate::{L, Shell};
 
@@ -37,6 +38,14 @@ impl Shell {
         self.items_ui.looks.iter().filter(|l| l["hero"] == key.as_str()).cloned().collect()
     }
 
+    /// The saved looks as the settings have them now. An open preset counts them in its lists.
+    pub fn set_looks(&mut self, looks: Vec<Value>) {
+        if looks != self.items_ui.looks {
+            self.items_ui.looks = looks;
+            self.preset_ui.own_rev = self.preset_ui.own_rev.wrapping_add(1);
+        }
+    }
+
     fn worn_now(&self, hero: &str) -> Vec<Value> {
         let Some(d) = self.items.as_ref() else { return vec![] };
         d.hero(hero).map_or(vec![], |h| worn_picks(d, &h.slots))
@@ -55,10 +64,16 @@ impl Shell {
                 Ok(v) => v["itemLooks"].as_array().cloned().unwrap_or_default(),
                 Err(e) => return this.toast(e, ToastKind::Error, cx),
             };
+            let had = list.len();
             change(&mut list);
+            let fewer = list.len() < had;
             this.call("settings:set", vec![json!("itemLooks"), json!(list)], cx, move |this, r, cx| match r {
                 Ok(_) => {
-                    this.items_ui.looks = list;
+                    this.set_looks(list);
+                    // a deleted look leaves its hero's shuffle list with it
+                    if fewer {
+                        this.refresh_shuffle(cx);
+                    }
                     if let Some(t) = done {
                         this.toast(t, ToastKind::Info, cx);
                     }
@@ -227,13 +242,17 @@ impl Shell {
         let save = btn("lookSave", Btn::Plain, Size::Sm, Some("bookmark_add"), L!("Сохранить надетое"))
             .when(!can_save, |d| d.opacity(0.45))
             .when(can_save, |d| d.on_click(cx.listener(move |this, _, window, cx| this.save_look(&key, window, cx))));
-        let head = div()
-            .flex()
-            .items_center()
-            .gap_3()
-            .child(pane_title(L!("Мои образы")))
-            .child(div().flex_1())
-            .child(save);
+        let group = hero_group_of(&self.hero_key(hero));
+        let every: Vec<String> = looks.iter().filter_map(|l| l["id"].as_str().map(str::to_string)).collect();
+        // a narrow window has no room for all three beside the title: they wrap
+        let mut actions = div().flex_1().min_w_0().flex().flex_wrap().items_center().justify_end().gap_2().child(save);
+        if !looks.is_empty() {
+            let hint = L!("После каждого закрытия Dota на герое будет другой образ из списка");
+            actions = actions
+                .children(self.shuffle_all_button(&group, every, false, cx))
+                .child(self.shuffle_switch(&group, hint, false, cx));
+        }
+        let head = div().flex().items_center().gap_3().child(pane_title(L!("Мои образы")).flex_none()).child(actions);
         let body: AnyElement = if looks.is_empty() {
             let words = L!("Собери героя и сохрани: потом образ надевается одним нажатием, а остальное снимается.");
             div()
@@ -342,6 +361,11 @@ impl Shell {
                 .when(!busy, |d| d.on_click(wear))
                 .into_any_element()
         };
+        let on_list = self.shuffle.groups.has(&hero_group_of(&self.hero_key(hero)), &id);
+        let flag = self
+            .shuffle_toggle(hero_group_of(&self.hero_key(hero)), id.clone(), cx)
+            .when(!on_list, |d| d.hover(|s| s.bg(surface_hover()).text_color(text())))
+            .child(icon("shuffle", 16.));
         let buttons = div().mt_2().flex().items_center().gap_1().child(wear).child(div().flex_1());
         div()
             .w(px(w))
@@ -362,7 +386,7 @@ impl Shell {
                     .p_3()
                     .child(div().text_size(px(TEXT_SM)).font_weight(FontWeight::BOLD).truncate().child(name))
                     .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(count))
-                    .child(buttons.child(rename).child(delete)),
+                    .child(buttons.child(flag).child(rename).child(delete)),
             )
             .into_any_element()
     }

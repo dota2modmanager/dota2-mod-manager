@@ -1,7 +1,7 @@
 //! The Workshop (renderer/studio/StudioScreen.tsx, views/studio.ts, styles/studio.css): the tools
 //! the app builds out of the user's own game, grouped by what in the game they change. A tile is
-//! the glyph, the name, one line on what it does and the green status of what is on now. The "New"
-//! mark is not ported. A tile whose window is not ported yet stands dimmed and does not press.
+//! the glyph, the name, one line on what it does and the green status of what is on now, with "New" on
+//! it until it has been opened once.
 //! The windows open through one enum (StudioTool) and one match (`studio_body`): a new window is
 //! one variant and one line there.
 
@@ -11,6 +11,7 @@ use std::sync::Arc;
 use gpui::{div, img, prelude::*, px, AnyElement, Context, Div, Entity, FontWeight, Image, ObjectFit, SharedString, Window};
 use serde_json::Value;
 
+use super::catalog::LeadCard;
 use super::ed_cursor::CursorUi;
 use super::ed_effects::EffectsUi;
 use super::ed_hud::HudUi;
@@ -104,7 +105,7 @@ enum Open {
     Ai,
     /// Кабинет автора: the author's desk
     Creator,
-    /// the window is not ported yet
+    /// no window: an item colour the app does not know
     None,
 }
 
@@ -305,7 +306,7 @@ impl Shell {
             )
     }
 
-    /// `.studio-tile`: the glyph, the name, one line, the green status. Dimmed when not ported.
+    /// `.studio-tile`: the glyph, the name, one line, the green status. Dimmed when it opens nothing.
     fn studio_tile(&mut self, t: Tile, i: usize, cx: &mut Context<Self>) -> AnyElement {
         let dim = t.open == Open::None;
         let is_on = t.status.is_some();
@@ -319,6 +320,8 @@ impl Shell {
         };
         let external = t.open == Open::Ai;
         let open = t.open;
+        let tile = t.id;
+        let fresh = self.kept.studio_is_new(tile);
         div()
             .id(SharedString::from(format!("studio-{}-{i}", t.id)))
             .enters(CardIn { dur_ms: 350., most: 12, ..self.cards_in() }, i)
@@ -336,20 +339,10 @@ impl Shell {
                 d.cursor_pointer()
                     .hover(|s| s.bg(surface_hover()).border_color(border_strong()))
                     .active(|s| s.bg(state_active()))
-                    .on_click(cx.listener(move |this, _, _, cx| match open {
-                        Open::Tool(tool) => this.studio_open(tool, cx),
-                        Open::Items => this.go(Page::Items, cx),
-                        Open::Paint => this.studio_paint(cx),
-                        Open::Import => {
-                            // views/studio.ts importVpk: the library, its import button pressed
-                            this.go(Page::MyMods, cx);
-                            this.call("mods:importDialog", vec![], cx, |this, r, cx| this.import_result(r, cx));
-                        }
-                        Open::Ai => this.open_external(ai_guide(), cx),
-                        Open::Creator => this.open_creator(None, cx),
-                        Open::None => {}
-                    }))
+                    .on_click(cx.listener(move |this, _, _, cx| this.studio_press(tile, open, cx)))
             })
+            .relative()
+            .when(fresh, |d| d.child(super::widgets::new_tag().absolute().top(px(12.)).right(px(12.))))
             .child(div().size(px(44.)).flex_none().rounded(px(RADIUS_SM)).bg(primary_dim()).flex().items_center().justify_center().overflow_hidden().child(glyph))
             .child(
                 div()
@@ -375,6 +368,45 @@ impl Shell {
                     .when_some(t.status, |d, s| d.child(div().mt(px(4.)).text_size(px(TEXT_XS)).font_weight(FontWeight::SEMIBOLD).text_color(installed()).child(s))),
             )
             .into_any_element()
+    }
+
+    fn studio_press(&mut self, tile: &'static str, open: Open, cx: &mut Context<Self>) {
+        self.kept.studio_mark(tile);
+        self.studio_new = self.kept.studio_dot();
+        match open {
+            Open::Tool(tool) => self.studio_open(tool, cx),
+            Open::Items => self.go(Page::Items, cx),
+            Open::Paint => self.studio_paint(cx),
+            Open::Import => {
+                // views/studio.ts importVpk: the library, its import button pressed
+                self.go(Page::MyMods, cx);
+                self.call("mods:importDialog", vec![], cx, |this, r, cx| this.import_result(r, cx));
+            }
+            Open::Ai => self.open_external(ai_guide(), cx),
+            Open::Creator => self.open_creator(None, cx),
+            Open::None => {}
+        }
+    }
+
+    /// The Workshop's tiles a catalog search names, as lead cards (search_tools.rs).
+    pub(super) fn studio_leads(&self, query: &str) -> Vec<LeadCard> {
+        let ids = super::search_tools::tools_for(query);
+        if ids.is_empty() {
+            return vec![];
+        }
+        let tiles = self.studio_groups().into_iter().flat_map(|(_, tiles)| tiles);
+        tiles
+            .filter(|t| ids.contains(&t.id))
+            .map(|t| LeadCard::Studio { id: t.id, ic: t.ic, title: t.title, installed: t.status.is_some(), text: t.status.unwrap_or(t.text) })
+            .collect()
+    }
+
+    /// A lead card out of [`Self::studio_leads`] pressed: what its tile does.
+    pub(super) fn studio_press_lead(&mut self, id: &'static str, cx: &mut Context<Self>) {
+        let open = self.studio_groups().into_iter().flat_map(|(_, tiles)| tiles).find(|t| t.id == id).map(|t| t.open);
+        if let Some(open) = open {
+            self.studio_press(id, open, cx);
+        }
     }
 
     /// A tile pressed: the window over the page. The match windows read the settings again first
@@ -441,6 +473,9 @@ impl Shell {
     }
 
     pub fn studio_close(&mut self, cx: &mut Context<Self>) {
+        if self.studio.tool == Some(StudioTool::Music) {
+            crate::sound::stop();
+        }
         self.studio.tool = None;
         self.items_ui.held = None;
         cx.notify();
@@ -576,7 +611,7 @@ impl Shell {
             StudioTool::Hud => (L!("Редактор интерфейса"), String::new(), None, self.studio_hud_body(inner_w, cx)),
             StudioTool::Icons => (L!("Иконки способностей"), L!("Любая иконка способности из предметов этого героя"), None, self.studio_icons_body(inner_w, cx)),
             StudioTool::Cursor => (L!("Свой курсор"), L!("Каждый курсор Доты — как в игре, из любого набора курсоров игры или своей картинкой."), None, self.studio_cursor_body(inner_w, cx)),
-            StudioTool::Portraits => (L!("Портреты героев"), L!("Своя картинка и свой ролик героя в выборе героя. Наведи на героя, чтобы увидеть ролик из игры."), None, self.studio_portraits_body(inner_w, cx)),
+            StudioTool::Portraits => (L!("Портреты героев"), L!("Своя картинка и свой ролик героя в выборе героя. Наведи на героя, чтобы увидеть ролик из игры."), None, self.studio_portraits_body(inner_w, window, cx)),
             StudioTool::Sounds => (L!("Свои звуки"), L!("Способности героев, найденный матч, пинги, руны: твой файл вместо звука игры или поверх него"), None, self.studio_sounds_body(inner_w, cx)),
             StudioTool::Map | StudioTool::Optimize => {
                 // the window's own height less its title, its line and its padding

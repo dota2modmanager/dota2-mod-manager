@@ -28,6 +28,7 @@ import { parseArgs } from 'node:util';
 import { deb, foldersOf } from './lib/archive.mjs';
 import { compareNumbers, elfNeeds } from './lib/programs.mjs';
 import { PRODUCT, ROOT, readPackage, releaseVersion, runAsScript, updateYml } from './lib/release.mjs';
+import { FILE as LICENCES, licencesOf } from './licences.mjs';
 
 export const APPIMAGE = 'Dota-2-Mod-Manager.AppImage';
 export const DEB = 'Dota-2-Mod-Manager-amd64.deb';
@@ -175,11 +176,12 @@ function sharedFiles() {
 }
 
 /** Every file a package installs. `kind` is 'deb' or 'rpm'. */
-export function packageFiles(exe, kind) {
+export function packageFiles(exe, kind, licences) {
   return [
     { path: PROGRAM, mode: 0o755, bytes: exe },
     { path: `${FOLDER}/LICENSE`, mode: 0o644, bytes: asset('LICENSE') },
     { path: `${FOLDER}/NOTICE`, mode: 0o644, bytes: asset('NOTICE') },
+    { path: `${FOLDER}/${LICENCES}`, mode: 0o644, bytes: Buffer.from(licences) },
     // which of the two to update with, where electron-builder kept it
     { path: `${FOLDER}/resources/package-type`, mode: 0o644, bytes: Buffer.from(kind) },
     { path: `/usr/share/applications/${APP_ID}.desktop`, mode: 0o644, bytes: Buffer.from(desktopEntry(`"${PROGRAM}"`)) },
@@ -242,8 +244,8 @@ export function debControl({ files, needs, version, pkg }) {
   ];
 }
 
-export function buildDeb({ exe, version, pkg, date }) {
-  const files = packageFiles(exe, 'deb');
+export function buildDeb({ exe, version, pkg, date, licences }) {
+  const files = packageFiles(exe, 'deb', licences);
   return deb({ control: debControl({ files, needs: elfNeeds(exe), version, pkg }), data: files, mtime: Math.floor(date.getTime() / 1000) });
 }
 
@@ -343,7 +345,7 @@ function carriedFiles(exeFile) {
 }
 
 /** Everything inside the AppImage; appimagetool wants the entry and its icon at the top. */
-export function appDirFiles({ exe, version, carried = [] }) {
+export function appDirFiles({ exe, version, licences, carried = [] }) {
   return [
     { path: '/AppRun', mode: 0o755, bytes: Buffer.from(APP_RUN) },
     { path: `/${APP_ID}.desktop`, mode: 0o644, bytes: Buffer.from(desktopEntry('AppRun', [`X-AppImage-Version=${version}`])) },
@@ -351,6 +353,7 @@ export function appDirFiles({ exe, version, carried = [] }) {
     { path: '/.DirIcon', mode: 0o644, bytes: asset('build', 'icon.png') },
     { path: '/LICENSE', mode: 0o644, bytes: asset('LICENSE') },
     { path: '/NOTICE', mode: 0o644, bytes: asset('NOTICE') },
+    { path: `/${LICENCES}`, mode: 0o644, bytes: Buffer.from(licences) },
     { path: `/usr/bin/${APP_ID}`, mode: 0o755, bytes: exe },
     ...sharedFiles(),
     ...carried,
@@ -369,8 +372,8 @@ function lay(dir, files) {
   }
 }
 
-function buildRpm({ exe, version, pkg, work, out }) {
-  const files = packageFiles(exe, 'rpm');
+function buildRpm({ exe, version, pkg, work, out, licences }) {
+  const files = packageFiles(exe, 'rpm', licences);
   const stage = path.join(work, 'rpm-files');
   lay(stage, files);
   const spec = path.join(work, 'package.spec');
@@ -380,9 +383,9 @@ function buildRpm({ exe, version, pkg, work, out }) {
   fs.copyFileSync(path.join(top, 'out', 'built.rpm'), out);
 }
 
-function buildAppImage({ exe, exeFile, version, work, out, tool, runtime }) {
+function buildAppImage({ exe, exeFile, version, work, out, tool, runtime, licences }) {
   const dir = path.join(work, 'AppDir');
-  lay(dir, appDirFiles({ exe, version, carried: carriedFiles(exeFile) }));
+  lay(dir, appDirFiles({ exe, version, licences, carried: carriedFiles(exeFile) }));
   // appimagetool is an AppImage too, and a runner may have no FUSE to mount it with
   execFileSync(tool, ['--no-appstream', '--runtime-file', runtime, dir, out], { stdio: 'inherit', env: { ...process.env, ARCH: 'x86_64', VERSION: version, APPIMAGE_EXTRACT_AND_RUN: '1' } });
   fs.chmodSync(out, 0o755);
@@ -412,6 +415,7 @@ function main() {
   const exeFile = path.resolve(values.exe);
   const exe = fs.readFileSync(exeFile);
   checkNeeds(elfNeeds(exe));
+  const licences = licencesOf(['x86_64-unknown-linux-gnu']);
 
   const out = path.resolve(values.out);
   const at = (name) => path.join(out, name);
@@ -421,9 +425,9 @@ function main() {
   const date = new Date();
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'd2mm-package-'));
   try {
-    fs.writeFileSync(at(DEB), buildDeb({ exe, version, pkg, date }));
-    buildRpm({ exe, version, pkg, work, out: at(RPM) });
-    buildAppImage({ exe, exeFile, version, work, out: at(APPIMAGE), tool, runtime });
+    fs.writeFileSync(at(DEB), buildDeb({ exe, version, pkg, date, licences }));
+    buildRpm({ exe, version, pkg, work, out: at(RPM), licences });
+    buildAppImage({ exe, exeFile, version, work, out: at(APPIMAGE), tool, runtime, licences });
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }

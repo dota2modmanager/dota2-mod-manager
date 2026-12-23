@@ -27,18 +27,24 @@ libloading = "0.8"
 sha2 = "0.11"
 futures = "0.3"
 unicode-segmentation = "1"
+# in the signatures of the platform GPUI is given (zoom/platform.rs)
+raw-window-handle = "0.6"
+smallvec = "1"
 log = "0.4"
 # a gem's socket in its colour (item_gems.rs), as the web window's blend modes draw it
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+# a preset as a picture (pages/preset_picture.rs): the version GPUI draws its SVGs with, and the
+# code of the link on it
+resvg = { version = "0.49", default-features = false, features = ["text", "system-fonts", "memmap-fonts", "raster-images"] }
+qrcodegen = "1.8"
 # the open and save dialogs the core asks for (dialog.open, dialog.save): the desktop portal on
 # Linux, the system ones elsewhere; no GTK and no web view
 rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
 
 [target.'cfg(windows)'.dependencies]
-# the window's handle, for what GPUI does not do to a window on Windows (win_frame.rs)
-raw-window-handle = "0.6"
-# match mode's reminder (match_note.rs); the version GPUI is built with
-windows = { version = "0.62", features = ["Data_Xml_Dom", "Foundation_Collections", "UI_Notifications"] }
+# match mode's reminder (match_note.rs) and a preview's sound and picture (sound.rs,
+# video/system.rs); the version GPUI is built with
+windows = { version = "0.62", features = ["Data_Xml_Dom", "Foundation_Collections", "Media_Core", "Media_Playback", "UI_Notifications", "Win32_Foundation", "Win32_Media_MediaFoundation", "Win32_System_Com_StructuredStorage", "Win32_System_Variant"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"

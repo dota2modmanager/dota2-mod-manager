@@ -1,29 +1,25 @@
 # The window in GPUI
 
 The Mod Manager's window drawn with [GPUI](https://gpui.rs), the UI framework Zed is
-built on, over the Rust core the Tauri build (4.0 to 4.15) ran on. The Electron app does not read
-anything in this folder. Releases are built from here (`.github/workflows/release.yml`, `RELEASING.md`).
+built on, over the Rust core in `crates/mm-core`. This is the program: releases are built from here
+(`.github/workflows/release.yml`, `RELEASING.md`).
 
-The Tauri build was removed in 5.0.0 because it drew its window with the system's browser engine
-(WebView2, WebKitGTK), and where that engine was missing, old or broken the app did not work. GPUI
-has no browser engine: it draws the window itself on the GPU (through wgpu, and Vulkan on Linux).
-Whether that holds up on the machines that broke the Tauri build is what this experiment is for.
+GPUI has no browser engine: it draws the window itself on the GPU (through wgpu, and Vulkan on
+Linux). The Tauri build (4.0 to 4.15) failed where the system's browser engine was missing, old or
+broken, and there is none here.
 
 ## What is here
 
 ```
-crates/mm-core     the core every 4.x window called: catalog, installer, VPK, schema, presets...
+crates/mm-core     everything behind the window: catalog, installer, VPK, schema, presets...
 crates/mm-render   the off-screen Vulkan renderer of the hero preview, with the game's own shaders
-crates/mm-ci       mm-core on a command line, for the CI tools under tools/ (tools/lib/mm-ci.mjs)
+crates/mm-ci       mm-core on a command line: modkit and the tools beside it, and what tools/ ask (tools/lib/mm-ci.mjs)
 app/               the GPUI window (binary mm-gpui)
   src/main.rs        the shell: title bar, status bar, catalog loading, pictures
   src/theme.rs       the 4.x default theme's tokens, worked out as constants
   src/data.rs        what the pages show, read through mm-core or from the real app's files
   src/pages/         one file per screen
 ```
-
-Both crates are the tree as it stood at `e0168ae2`, the commit before 5.0.0 removed them, moved
-here unchanged except for two test paths that count folders up to the repository's root.
 
 ## Running it
 
@@ -45,14 +41,13 @@ cargo run -p mm-gpui
   without asking the jail.
 - `RUST_LOG=debug` shows what GPUI says. Without a logger it says nothing at all.
 
-It runs mm-core's Owner on the Electron app's own user data and the real game folder, so it sees
-the same library and settings, and what it installs is in the Electron app too. Do not run both at
-once: the status bar warns when the Electron app looks open. Only the catalog's pictures are kept
-apart, in the system's cache folder under `dota2-mod-manager-gpui`.
+It runs mm-core's Owner on the app's own user data and the real game folder, the same ones a 5.x
+copy used, so an update keeps the library and settings. A 5.x copy must not run beside it
+(`app/src/single.rs`). Only the catalog's pictures are kept apart, in the system's cache folder
+under `dota2-mod-manager-gpui`.
 
-The pages call the core by channel name, the names `preload.js` lists and `renderer/api/` types
-(`backend.rs` has the call). `MM_GPUI_PAGE` also takes `mod:<category id>/<name>`, which opens that
-mod's window once the catalog is in.
+The pages call the core by channel name (`backend.rs` has the call). `MM_GPUI_PAGE` also takes
+`mod:<category id>/<name>`, which opens that mod's window once the catalog is in.
 
 ## Trying a build on Linux or macOS
 
@@ -79,31 +74,21 @@ outside `gpui/` goes into that key too, in `gpui.yml`, `macos.yml` and `test.yml
 | Catalog | Category rail, front page (recently added, category tiles), a category's mod cards |
 | Mod window | Laid out as ModModal.tsx: the head with the actions, the picture beside the styles, the text, the author and the numbers. Sounds play (sound.rs), a background's video opens in the system's player. A hero's mod stands on the hero and a world model's by itself in 3D (pages/stage3d.rs); no guides, saving of an own pack |
 | My mods | As the web window: switches, packs, foreign files, import by button or drop, load order, the right-button menu, names of the user's own, the items inside any VPK with a switch each, adding to a pack, what covers what, keys over the rows. The notices over the list, with those about the game's folder, Minify, the launch options and the repair after a patch; the install check with the same causes; the rows' pictures. The menu opens the window that built a mod, all but the map's looks |
-| Settings | All of SettingsScreen.tsx's blocks but the interface scale, themes from a file and the problem report; the game language is shown only |
+| Settings | All of SettingsScreen.tsx's blocks but themes from a file and the problem report; the game language is shown only |
 | Presets | As the web window: save, apply (asking for the item table first), install a received one, the share window, what is inside, the right-button menu, community presets. No picture of a preset yet |
 | Items | Heroes by attribute with their portraits, a hero's slots, each slot's items with their icons and rarity, chosen on several slots and put on in one write (`cosmetics:pickMany`), taken off with a press (`mods:remove`), a hero's sets put on whole (`cosmetics:pickSet`). Styles, effects, another item's effect, the item to replace, saved and random looks, dress all and undo, the gems' colours (`arcana:install`), each hero's pedestal, the looks match mode keeps out of the game marked as paused |
 | Profile | Sign-in, the head, works, links, badges, privacy, another person's page, moderation. Built and unit-tested, not looked at signed in |
-| Workshop | The screen; looks in a match, wards and couriers, Dota Plus and chat, hero grids, rank, an item's own colour, own menu background and music, the cursor, sounds, ability icons, portraits, HUD and effects editors. The editors open; none has installed anything yet. Not ported: own map, optimisation. Pictures, video and songs in other formats go through ffmpeg (tools/ffmpeg.rs, fetched once after a question); its encoding has never been run. No browser and no WebView may be used for it. The game's own libavcodec-58 and libavformat-58 (game/bin/win64) decode H.264, HEVC, VP8, VP9, GIF, MP3, AAC, FLAC and Vorbis but have no encoder; its VP9 encoder sits in valve_webm.dll behind a private interface |
+| Workshop | The screen; looks in a match, wards and couriers, Dota Plus and chat, hero grids, rank, an item's own colour, own menu background and music, the cursor, sounds, ability icons, portraits, HUD and effects editors. The editors open; none has installed anything yet. Own map and optimisation show the whole map in 3D. Pictures, video and songs in other formats go through ffmpeg (tools/ffmpeg.rs, fetched once after a question); its encoding has never been run. No browser and no WebView may be used for it. The game's own libavcodec-58 and libavformat-58 (game/bin/win64) decode H.264, HEVC, VP8, VP9, GIF, MP3, AAC, FLAC and Vorbis but have no encoder; its VP9 encoder sits in valve_webm.dll behind a private interface |
 | Author's desk | Drafts, the five steps, the archive, updating a mod of one's own, the history, sending. The window sets no time limit on sending: the API answers only once the pull request is open, and the core waits 120 s for it (net_fetch.rs, #1011). Never sent for real from here; a build without the upload key only saves the archive |
 | Event | The road, sides, hide-and-seek, feed, rewards, gift code, the games and the snow. Seen signed out only |
 | Hero preview | On the Items screen: mm-render's frames from a thread of its own (pages/hero3d.rs), the portrait where it cannot draw. With the particles, the painting behind, the gems and the mouse and keys of the web window |
 | Hero recolour | Opens from a hero on the Items screen (pages/paint.rs, hero_paint.rs): the whole hero, a layer, a part or a zone, the ready sets and materials, with the colours shown on the 3D hero. Drawing on a texture (paint_canvas.rs): brush, eraser, pipette, undo, an own picture; the hero takes it after each stroke |
 
-## Porting a feature from the Node.js app
+## Where the comments' TypeScript is
 
-The TypeScript in `src/` and `renderer/` is the app; the Rust follows it. mm-core's modules were
-written from the TypeScript and keep its names and formats, so a feature is ported in two halves:
-
-1. What it does, into mm-core: the module of the same name, with a comment naming the TypeScript it
-   follows. A file it writes must stay readable by the Electron app, which shares the user's data.
-2. What it shows, into `app/src/pages/`, taking colours and sizes from `theme.rs` and the
-   matching stylesheet in `renderer/styles/`.
-
-What changed in the Node.js app since the Rust stopped:
-
-```
-git log --oneline e0168ae2..main -- src renderer
-```
+Comments in the code that name `src/` or `renderer/` files mean the Electron app (5.x), removed on
+2026-12-23. Read them with `git show v5.1.0:<path>`. mm-core keeps that app's names and formats: a
+file it writes stays readable by a 5.x copy.
 
 ## Things that cost time once
 
@@ -179,13 +164,15 @@ Measured in a debug build on the game in the test sandbox (ignored tests in `vte
 
 ## Where we left off (2026-12-16)
 
+Written while the Electron app was still in the tree; "the web window" below means it.
+
 Done on this branch, latest first:
 
 - **The 3D hero follows the window** (`app/src/pages/hero3d.rs`): what is worn, a set being chosen, a
   persona and the pedestal. It is told from what the core reads on its own (`Kept`).
 - **Settings like the web window's** (`app/src/pages/settings.rs`): the sections down the left, long
   explanations folded. Left out because nothing here obeys them yet: the tray, crash reports sent
-  without asking, the scale.
+  without asking.
 - **The problem report** (`app/src/pages/report.rs`), with pictures pasted or picked.
 - **Letters on macOS**: `gpui_platform` draws none without its `font-kit` feature.
 - **Match mode's pill and dialog** (`app/src/match_pill.rs`, `match_dialog.rs`): what Dota reports,
@@ -238,10 +225,7 @@ Next, in rough order:
 3. The Items rail's highlight now glides as the catalog's: compare the two.
 4. Resizing: check every page at 900x560 (the minimum) and around 1100 px, where the web window
    switches layouts (hub columns, wardrobe stage).
-5. Not ported: own map and optimisation (their live 3D is three.js in the web window),
-   the mod window's guides, and in Settings the interface scale, themes from a file and the choice
-   of the game's language.
-6. To try for real: sending a mod (needs a build with the upload key), Discord sign-in, ffmpeg on real files,
+5. To try for real: sending a mod (needs a build with the upload key), Discord sign-in, ffmpeg on real files,
    the sounds, the Event signed in, and Linux and macOS on a real desktop with the game: the workflow
    only starts the window there.
 

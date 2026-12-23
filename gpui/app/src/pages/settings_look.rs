@@ -29,9 +29,6 @@ fn part_to_scale(part: f32) -> i32 {
     clamp_scale(raw.round() as i32)
 }
 
-/// Whether the window follows `uiScale` (see the scale row).
-const SCALE_WORKS: bool = false;
-
 impl Shell {
     pub fn settings_look(&mut self, cx: &mut Context<Self>) -> Div {
         let mut s = section("tune", L!("Основное"));
@@ -46,29 +43,26 @@ impl Shell {
             row_first(L!("Язык"), "").child(self.dropdown("uiLangSelect", "translate", &self.settings.ui_lang.clone(), None, None, langs, |this, v, cx| this.apply_language(v, cx), cx)),
         );
 
-        // 2. Interface scale (SettingsScreen.tsx Scale, controls.css `.scale-ctl`): kept out until
-        // the window can zoom; the pages are laid out in px, so the row would change nothing
-        if SCALE_WORKS {
-            let pct = self.set_ui.scale_pct;
-            let slider = div().w(px(160.)).child(self.slider("masterRange", scale_part(pct), false, cx, |this, part, done, cx| {
-                let next = part_to_scale(part);
-                this.set_ui.scale_pct = next;
-                if done {
-                    this.save_scale(next, cx);
-                }
-            }));
-            let scale_ctl = div()
-                .flex()
-                .items_center()
-                .flex_wrap()
-                .gap(px(10.))
-                .child(btn("masterDown", Btn::Plain, Size::Sm, Some("remove"), "").px(px(9.)).on_click(cx.listener(|this, _, _, cx| this.step_scale(Some(-5), cx))))
-                .child(slider)
-                .child(div().min_w(px(46.)).text_size(px(12.5)).text_color(muted()).flex().justify_center().child(format!("{pct}%")))
-                .child(btn("masterUp", Btn::Plain, Size::Sm, Some("add"), "").px(px(9.)).on_click(cx.listener(|this, _, _, cx| this.step_scale(Some(5), cx))))
-                .child(btn("masterReset", Btn::Plain, Size::Sm, None, L!("Сбросить")).on_click(cx.listener(|this, _, _, cx| this.step_scale(None, cx))));
-            s = s.child(row(L!("Масштаб"), "").child(scale_ctl));
-        }
+        // 2. Interface scale (SettingsScreen.tsx Scale, controls.css `.scale-ctl`), Ctrl with + - 0 too
+        let pct = self.set_ui.scale_pct;
+        let slider = div().w(px(160.)).child(self.slider("masterRange", scale_part(pct), false, cx, |this, part, done, cx| {
+            let next = part_to_scale(part);
+            this.set_ui.scale_pct = next;
+            if done {
+                this.set_scale(next, cx);
+            }
+        }));
+        let scale_ctl = div()
+            .flex()
+            .items_center()
+            .flex_wrap()
+            .gap(px(10.))
+            .child(btn("masterDown", Btn::Plain, Size::Sm, Some("remove"), "").px(px(9.)).on_click(cx.listener(|this, _, _, cx| this.step_scale(Some(-5), cx))))
+            .child(slider)
+            .child(div().min_w(px(46.)).text_size(px(12.5)).text_color(muted()).flex().justify_center().child(format!("{pct}%")))
+            .child(btn("masterUp", Btn::Plain, Size::Sm, Some("add"), "").px(px(9.)).on_click(cx.listener(|this, _, _, cx| this.step_scale(Some(5), cx))))
+            .child(btn("masterReset", Btn::Plain, Size::Sm, None, L!("Сбросить")).on_click(cx.listener(|this, _, _, cx| this.step_scale(None, cx))));
+        s = s.child(row(L!("Масштаб"), "").child(scale_ctl));
 
         // 3. Start with OS and hide in tray (BackgroundBlock.tsx)
         let bg_on = self.settings.toggles.iter().find(|t| t.key == "runInBackground").map(|t| t.on).unwrap_or(true);
@@ -132,14 +126,21 @@ impl Shell {
             Some(d) => clamp_scale(self.set_ui.scale_pct + d),
             None => 100,
         };
-        self.set_ui.scale_pct = next;
-        self.save_scale(next, cx);
+        self.set_scale(next, cx);
+    }
+
+    /// The window at another scale, from here and from the keys (section_keys.rs).
+    pub fn set_scale(&mut self, pct: i32, cx: &mut Context<Self>) {
+        let pct = clamp_scale(pct);
+        self.set_ui.scale_pct = pct;
+        let factor = f64::from(pct) / 100.;
+        crate::zoom::set(factor as f32, cx);
+        self.save_zoom(factor, cx);
         cx.notify();
     }
 
     /// Saves `uiScale` in settings.json via `ui:setZoom` (owner_app.rs).
-    fn save_scale(&mut self, pct: i32, cx: &mut Context<Self>) {
-        let factor = (clamp_scale(pct) as f64) / 100.0;
+    pub fn save_zoom(&mut self, factor: f64, cx: &mut Context<Self>) {
         self.call("ui:setZoom", vec![json!(factor)], cx, |this, r, cx| {
             if let Err(e) = r {
                 this.toast(e, ToastKind::Error, cx);

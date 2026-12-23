@@ -131,42 +131,30 @@ fn re(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
     cell.get_or_init(|| Regex::new(pattern).expect("a valid pattern"))
 }
 
-/// String.prototype.slice on UTF-16 units: a negative end counts from the end.
-fn js_slice(units: &[u16], start: i64, end: i64) -> String {
-    let len = units.len() as i64;
-    let at = |i: i64| if i < 0 { (len + i).max(0) } else { i.min(len) } as usize;
-    let (s, e) = (at(start), at(end));
-    if s >= e {
-        return String::new();
-    }
-    String::from_utf16_lossy(&units[s..e])
-}
-
-fn find_from(units: &[u16], needle: &[u16], from: usize) -> Option<usize> {
-    (from..units.len().saturating_sub(needle.len()) + 1).find(|&i| units[i..].starts_with(needle))
-}
-
 /// Every activity modifier any item switches on, in lower case, from items_game; found once per table.
 pub fn item_modifiers(text: &[u8]) -> Arc<HashSet<String>> {
     static SLOT: crate::memo::Slot<HashSet<String>> = Mutex::new(None);
-    let made = crate::memo::per_text(&SLOT, text, |text| Ok::<_, Infallible>(modifiers_in(&latin1(text))));
+    let made = crate::memo::per_text(&SLOT, text, |text| Ok::<_, Infallible>(modifiers_in(text)));
     made.unwrap_or_else(|e| match e {})
 }
 
-fn modifiers_in(text: &str) -> HashSet<String> {
+/// The table is latin1, a byte a character, and is read as it lies: turned into text and that into
+/// UTF-16, as JavaScript has it, its 50 MB took four times as much for a moment.
+fn modifiers_in(text: &[u8]) -> HashSet<String> {
     static MOD: OnceLock<Regex> = OnceLock::new();
     let modifier = re(&MOD, r#"(?i)"modifier"\s+"([^"]+)""#);
-    let units: Vec<u16> = text.encode_utf16().collect();
-    let needle: Vec<u16> = "\"activity\"".encode_utf16().collect();
+    let needle = b"\"activity\"";
     let mut out = HashSet::new();
-    let mut at = find_from(&units, &needle, 0);
-    while let Some(a) = at {
-        let end = find_from(&units, &[b'}' as u16], a).map_or(-1, |e| e as i64);
-        let start = units[..=a].iter().rposition(|&c| c == b'{' as u16).map_or(-1, |s| s as i64);
-        if let Some(m) = modifier.captures(&js_slice(&units, start, end)).and_then(|c| c.get(1)) {
+    let mut from = 0;
+    while let Some(a) = memchr::memmem::find(&text[from..], needle).map(|i| from + i) {
+        // the block around it: a table cut short gives what JavaScript's slice gave, up to its last character
+        let end = memchr::memchr(b'}', &text[a..]).map_or(text.len().saturating_sub(1), |i| a + i);
+        let start = memchr::memrchr(b'{', &text[..a]).unwrap_or(text.len().saturating_sub(1));
+        let block = text.get(start..end).unwrap_or_default();
+        if let Some(m) = modifier.captures(&latin1(block)).and_then(|c| c.get(1)) {
             out.insert(m.as_str().to_lowercase());
         }
-        at = find_from(&units, &needle, a + 10);
+        from = a + needle.len();
     }
     out
 }

@@ -107,7 +107,7 @@ impl Shell {
         s
     }
 
-    fn detect_dota(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn detect_dota(&mut self, cx: &mut Context<Self>) {
         self.call("settings:detectDota", vec![], cx, |this, r, cx| match r {
             Ok(v) => {
                 if let Some(found) = v.as_str().filter(|s| !s.is_empty()) {
@@ -122,7 +122,7 @@ impl Shell {
         });
     }
 
-    fn browse_dota(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn browse_dota(&mut self, cx: &mut Context<Self>) {
         self.call("settings:browseDota", vec![], cx, |this, r, cx| match r {
             Ok(v) if v["error"].is_string() => this.toast(v["error"].as_str().unwrap_or("").to_string(), ToastKind::Error, cx),
             Ok(v) => {

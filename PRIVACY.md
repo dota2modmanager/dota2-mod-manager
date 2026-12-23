@@ -49,7 +49,7 @@ the catalog's author runs as a Cloudflare Worker, the same one the catalog site 
 - **If it is down.** Nothing changes: an install never waits for the counter, and a request
   that fails is dropped, not retried.
 
-The code is `src/download-stats.ts`. A build only counts when it carries the counter's token,
+The code is `gpui/crates/mm-core/src/catalog/download_stats.rs`. A build only counts when it carries the counter's token,
 which the release workflow puts in from a repository secret (`tools/stats-token.mjs`); a build
 you make yourself counts nothing.
 
@@ -64,9 +64,8 @@ this project runs. Settings → Privacy → *What is sent* shows that JSON as it
   never who), how many mods are on and how many of them are your own, the catalog keys of the
   catalog mods that are on, how many item builder picks each hero has, and how many times each of
   the app's functions was called since the last day, by the function's internal name
-  (`mods:toggle`, `diag:send`). Never what you passed to it. An error in the app's window is
-  counted by the app file and line it came from (`rerr:GLTFLoaderDd9szmU4073`), never by its
-  message, which can hold a path or a mod's name.
+  (`mods:toggle`, `diag:send`). Never what you passed to it. A crash of the app is counted as a
+  number (`crash:app`), never with its text; errors that do not crash it are not counted.
 - **Why.** To see how many people run an old version after an update, which screens nobody
   opens, which catalog mods people keep on, and which heroes get dressed. A Discord poll answers
   none of that.
@@ -87,7 +86,7 @@ this project runs. Settings → Privacy → *What is sent* shows that JSON as it
   for at most seven days. The address is seen by Cloudflare, as by any server, and kept only as the
   keyed hash described above.
 
-The code: `src/telemetry.ts`, `src/ipc-telemetry.ts` and the Worker's
+The code: `gpui/crates/mm-core/src/app/telemetry.rs`, `gpui/crates/mm-core/src/owner/owner_telemetry.rs` and the Worker's
 [worker.mjs](https://github.com/dota2modmanager/dota2-mod-manager/blob/main/tools/ops/report-worker/worker.mjs), kept on the main branch.
 
 ## Where the app connects, and why
@@ -98,24 +97,25 @@ the host it is sent to.
 
 | Host | What for | Where in the code |
 |---|---|---|
-| `raw.githubusercontent.com` | The mod catalog (`Dota2PornFxWeb`), the fingerprint map, and the remote config that lets a broken feature be switched off without a release. While the app is open it also asks every 10 minutes whether `mods.json` changed, a conditional request (`If-None-Match`) that sends nothing about the user | `src/catalog.ts`, `src/fingerprints.ts`, `src/remote-config.ts` |
-| `github.com` | Update checks and downloading a new version from Releases | `electron-updater`, `src/updater.ts`, `src/portable-update.ts` |
-| `cdn.dota2modmanager.com` | A copy of the catalog's preview pictures, the pinned toolchain, and since 2.6.5 the app's own updates, so all of that still works when GitHub is unreachable | `src/net.ts`, `renderer/ui/media.ts`, `src/portable-update.ts` |
-| `huggingface.co` | Another copy of the catalog's mod archives, kept by the catalog's author, tried after the catalog's own host. It is named in the signed remote config rather than in the app, and a download from it counts only if it matches the hash the catalog publishes | `config/app.json`, `src/remote-config.ts`, `src/net.ts` |
-| `dota2modmanager.com` | A mirror of the small catalog files, same reason, and the one copy where a file and its signature are always from the same moment | `src/net.ts`, `src/catalog.ts` |
-| `cdn.jsdelivr.net`, `ghproxy.net`, `gh-proxy.com`, `ghfast.top` | Public GitHub mirrors, tried only when the ones above fail. The list itself is remote config, so a mirror that misbehaves can be dropped without a release | `src/net.ts` |
-| `dota2.fandom.com`, `liquipedia.net` | Item and hero pictures for the free-cosmetics screen, when the game's own files do not have one | `src/icons.ts` |
-| `d2pfx-counter.hrdqfck.workers.dev` | The catalog's download counter: the counts on the cards, and one hit per catalog install unless you switch counting off (see above). Through the download proxy when one is set | `src/download-stats.ts` |
-| `report.dota2modmanager.com` | The usage statistics once a day unless you switch them off; a problem report only when you press *Send*, and what became of the reports you sent; and the numbers on your profile, only while you show them | `src/report-send.ts`, `src/telemetry.ts`, `src/cloud-account.ts` |
-| `discord.com`, `cdn.discordapp.com` | **Only** if you press *Sign in with Discord*, and only to read your name and avatar | `src/discord-auth.ts` |
-| `d2pfx-api.hrdq.workers.dev`, the catalog's account service | **Off** until the signed remote config names it (`cloud.api`). Then the Discord sign-in goes through it, and it keeps your likes, the authors you follow and what you choose to show on your profile. The like and follower counts on the cards come from it too, without a sign-in | `config/app.json`, `src/cloud-social.ts` |
+| `raw.githubusercontent.com` | The mod catalog (`Dota2PornFxWeb`), the fingerprint map, and the remote config that lets a broken feature be switched off without a release. While the app is open it also asks every 10 minutes whether `mods.json` changed, a conditional request (`If-None-Match`) that sends nothing about the user | `gpui/crates/mm-core/src/catalog/mod.rs`, `gpui/crates/mm-core/src/catalog/fingerprints.rs`, `gpui/crates/mm-core/src/catalog/remote_config.rs` |
+| `github.com` | Update checks and downloading a new version from Releases | `gpui/crates/mm-core/src/app/updater.rs`, `gpui/crates/mm-core/src/app/portable_update.rs` |
+| `cdn.dota2modmanager.com` | A copy of the catalog's preview pictures, the pinned toolchain, and since 2.6.5 the app's own updates, so all of that still works when GitHub is unreachable | `gpui/crates/mm-core/src/catalog/net_fetch.rs`, `gpui/crates/mm-core/src/catalog/preview_cache.rs`, `gpui/crates/mm-core/src/app/portable_update.rs` |
+| `huggingface.co` | Another copy of the catalog's mod archives, kept by the catalog's author, tried after the catalog's own host. It is named in the signed remote config rather than in the app, and a download from it counts only if it matches the hash the catalog publishes | `config/app.json`, `gpui/crates/mm-core/src/catalog/remote_config.rs`, `gpui/crates/mm-core/src/catalog/net_fetch.rs` |
+| `dota2modmanager.com` | A mirror of the small catalog files, same reason, and the one copy where a file and its signature are always from the same moment | `gpui/crates/mm-core/src/catalog/net_fetch.rs`, `gpui/crates/mm-core/src/catalog/mod.rs` |
+| `cdn.jsdelivr.net`, `ghproxy.net`, `gh-proxy.com`, `ghfast.top` | Public GitHub mirrors, tried only when the ones above fail. The list itself is remote config, so a mirror that misbehaves can be dropped without a release | `gpui/crates/mm-core/src/catalog/net_fetch.rs` |
+| `dota2.fandom.com`, `liquipedia.net` | Item and hero pictures for the free-cosmetics screen, when the game's own files do not have one | `gpui/crates/mm-core/src/catalog/wiki_icons.rs` |
+| `d2pfx-counter.hrdqfck.workers.dev` | The catalog's download counter: the counts on the cards, and one hit per catalog install unless you switch counting off (see above). Through the download proxy when one is set | `gpui/crates/mm-core/src/catalog/download_stats.rs` |
+| `report.dota2modmanager.com` | The usage statistics once a day unless you switch them off; a problem report only when you press *Send*, and what became of the reports you sent; and the numbers on your profile, only while you show them | `gpui/crates/mm-core/src/owner/owner_report.rs`, `gpui/crates/mm-core/src/app/telemetry.rs`, `gpui/crates/mm-core/src/owner/owner_account.rs` |
+| `discord.com`, `cdn.discordapp.com` | **Only** if you press *Sign in with Discord*, and only to read your name and avatar | `gpui/crates/mm-core/src/app/discord_auth.rs` |
+| `d2pfx-api.hrdq.workers.dev`, the catalog's account service | **Off** until the signed remote config names it (`cloud.api`). Then the Discord sign-in goes through it, and it keeps your likes, the authors you follow and what you choose to show on your profile. The like and follower counts on the cards come from it too, without a sign-in | `config/app.json`, `gpui/crates/mm-core/src/catalog/social.rs` |
 
 **A download proxy, if you set one.** Settings has a field for an HTTP or HTTPS proxy, empty by
 default. When it is set, the catalog, the fingerprint map, mod archives, the remote config, the
-toolchain and the portable build's updates go through it, so the proxy learns which of the hosts
-above the app asks and when. What it carries is still HTTPS end to end and still checked against
-the catalog's signed hashes, so it cannot change a file unnoticed. The installed app's own updates,
-the Discord sign-in and the item pictures do not use it (`src/download-proxy.ts`).
+toolchain, the app's updates (installed and portable), the Discord sign-in, the item pictures, the
+statistics and the reports go through it, so the proxy learns which of the hosts above the app
+asks and when. What it carries is still HTTPS end to end, and catalog downloads are still checked
+against the signed hashes, so it cannot change one unnoticed. The preview pictures and clips the
+window shows do not use it: they are fetched directly (`gpui/app/src/previews.rs`).
 
 The app never contacts Valve or Steam, and never touches your Steam account. It reads Steam's
 own configuration files on disk to find where Dota is installed and which language it is set
@@ -187,8 +187,8 @@ above, and none of it goes up before you sign in.
 - **Badges.** What a badge says about you (a tier, an event, an award) is kept by the account
   service with your Discord id; the app only reads it.
 
-The code is `src/cloud-account.ts`, `src/ipc-profile.ts`, `src/usage-stats.ts` and
-`src/cloud-social.ts`.
+The code is `gpui/crates/mm-core/src/owner/owner_account.rs`, `gpui/crates/mm-core/src/app/usage_stats.rs` and
+`gpui/crates/mm-core/src/catalog/social.rs`.
 
 ## Your Discord status
 
@@ -198,7 +198,7 @@ started, and a button that opens dota2modmanager.com. The app sends that over th
 connection Discord opens for games (a named pipe on Windows, a socket on Linux), not over the
 internet. Discord then shows it to the people who can see your profile, the way it shows any game
 you play. It is on unless you switch it off in Settings, and switching it off closes the
-connection. The code is `src/discord-presence.ts`.
+connection. The code is `gpui/crates/mm-core/src/app/discord_presence.rs`.
 
 ## Preset links
 
@@ -243,8 +243,7 @@ up before the first edit and restored byte for byte when it goes back on.
 ## The diagnostic report
 
 **Settings → Diagnostics → Export report** writes a zip **to a location you choose**. Nothing is
-uploaded. It holds your game path, the list of installed mods, your settings, your displays and
-their sizes, and the tail of the log — which is what somebody needs to answer a bug report, and
+uploaded. It holds your game path, the list of installed mods, your settings and the tail of the log — which is what somebody needs to answer a bug report, and
 which is why you should look at it before sending it to anyone.
 
 ## Reporting a problem
@@ -255,7 +254,7 @@ which is why you should look at it before sending it to anyone.
 
 - **What goes up.** What you typed, the screenshots you pasted or picked (scaled down, up to
   three), and the same report *Export report* saves: game path, installed mods, settings,
-  displays, the tail of the log. Your home folder is taken out of every path. If you are signed in
+  the tail of the log. Your home folder is taken out of every path. If you are signed in
   with Discord and leave the box ticked, your Discord user name goes too, so somebody can answer
   you; your Discord ID never does.
 - **What is kept, and where.** The zip in the project's Cloudflare R2 storage; a row in its
@@ -281,7 +280,7 @@ which is why you should look at it before sending it to anyone.
   asks after a crash and its button sends the full report instead. The statistics count crashes as
   a number (`crash:app`), with no text.
 
-The code: `src/report-send.ts`, `src/crash-log.ts`, `src/ipc-report.ts`, and the service's
+The code: `gpui/crates/mm-core/src/owner/owner_report.rs`, `gpui/crates/mm-core/src/app/crash_log.rs`, `gpui/app/src/pages/report.rs`, and the service's
 [worker.mjs](https://github.com/dota2modmanager/dota2-mod-manager/blob/main/tools/ops/report-worker/worker.mjs), kept on the main branch.
 
 ## The website

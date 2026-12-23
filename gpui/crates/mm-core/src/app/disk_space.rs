@@ -36,3 +36,19 @@ pub fn ensure_space(dir: &Path, need: u64, free: Option<Option<u64>>) -> Result<
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_write_that_would_not_fit_is_refused_with_the_megabytes_missing() {
+        let mb = 1024 * 1024;
+        let ask = |need: u64, free: Option<u64>| ensure_space(Path::new("x"), need, Some(free));
+        assert!(ask(100 * mb, Some(100 * mb + SPACE_MARGIN)).is_ok());
+        assert!(ask(100 * mb, Some(90 * mb + SPACE_MARGIN)).unwrap_err().contains("10"));
+        assert!(ask(100 * mb, Some(100 * mb + SPACE_MARGIN - 1)).unwrap_err().contains('1'), "never zero megabytes");
+        assert!(ask(u64::MAX / 2, None).is_ok(), "a drive that cannot be asked");
+        assert!(free_bytes(&std::env::temp_dir().join("not").join("made yet")).is_some_and(|b| b > 0));
+    }
+}

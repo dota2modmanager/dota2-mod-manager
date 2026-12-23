@@ -7,17 +7,16 @@ use std::sync::Mutex;
 
 use serde_json::{json, Value};
 
-use crate::hero_preview::{Game, HeroModels, HeroPreview};
-use crate::mod_look::{Look, LookExporter};
+use crate::hero_preview::Game;
+use crate::mod_look::Look;
 use crate::owner::{arg, Owner, R};
-use crate::owner_preview3d::{pack, shown};
 
-pub const CHANNELS: &[&str] = &["preview3d:modHero", "preview3d:modModels", "preview3d:modProps"];
+pub const CHANNELS: &[&str] = &["preview3d:modHero"];
 
 /// The catalog's categories whose mods the stage can show a hero for: a hero, and an item of a hero.
 const SHOWN: [&str; 2] = ["heroes", "hero-items"];
 
-/// one unpacking at a time: the window asks for the hero and then the models of the same mod
+/// one unpacking at a time: the window asks for the hero and then stages the same mod
 static UNPACKING: Mutex<()> = Mutex::new(());
 
 pub fn handle(o: &Owner, channel: &str, args: &[Value]) -> Option<R> {
@@ -76,166 +75,6 @@ fn mod_hero(o: &Owner, args: &[Value]) -> Value {
         return json!({ "error": crate::i18n::t("Не найдена папка игры", &[]) });
     };
     json!({ "hero": ModFiles { look, index }.hero(&hint) })
-}
-
-/// (category, file, hero, slots): the hero in the slots' stock items as preview3d:models answers,
-/// with the mod's files over the game's. The user's installed looks stay off it: the stage shows
-/// this mod alone.
-fn mod_models(o: &Owner, args: &[Value]) -> Value {
-    let (category, file, hero) =
-        (crate::js::string(&arg(args, 0)), crate::js::string(&arg(args, 1)), crate::js::string(&arg(args, 2)));
-    let asked = arg(args, 3).as_array().cloned().unwrap_or_default();
-    let started = (o.opts.now)();
-    let (glb, vanilla) = {
-        let mut core = o.core();
-        let c = &mut *core;
-        let game = c.game();
-        let text = game.as_deref().and_then(|g| c.schema.vanilla(g).ok());
-        (c.glb.clone(), text)
-    };
-    let look = match look(o, &category, &file) {
-        Ok(l) => l,
-        Err(e) => {
-            o.diag(&format!("mod look: {e}"));
-            return json!({ "ok": false, "reason": "no-mod", "error": e });
-        }
-    };
-    let (Some(ix), Some(vanilla)) = (pak01(o), vanilla) else { return json!({ "ok": false, "reason": "no-game" }) };
-    let text = look.items_game().unwrap_or_else(|| vanilla.0.clone());
-    let slots = stock_slots(&text, &hero).unwrap_or(asked);
-    let read = |p: &str| look.read(p).or_else(|| ix.read(p).ok().flatten());
-    let has = |p: &str| look.has(p) || ix.has(p);
-    let paths = || look.paths().map(String::from).chain(ix.paths().map(String::from)).collect::<Vec<_>>();
-    let game = Game { read: &read, has: &has, paths: &paths };
-    let exporter = LookExporter { glb: glb.as_ref(), look: &look };
-    let lines = Mutex::new(Vec::<String>::new());
-    let log = |m: &str| lines.lock().unwrap_or_else(|e| e.into_inner()).push(m.to_string());
-    // its own preview: the item builder's keeps the game's models under the same names
-    let got = HeroPreview::new().models(&text, Some(&game), &[], &exporter, &hero, &slots, &log);
-    for l in lines.into_inner().unwrap_or_default() {
-        o.diag(&l);
-    }
-    match got {
-        Ok(HeroModels::Shown(s)) => {
-            o.diag(&format!("mod look: {file} answered in {} ms", ((o.opts.now)() - started).round()));
-            pack(o, shown(&s))
-        }
-        Ok(HeroModels::Not(r)) => json!({ "ok": false, "reason": r }),
-        Err(e) => {
-            o.diag(&format!("mod look: {e}"));
-            json!({ "ok": false, "reason": "no-body", "error": e })
-        }
-    }
-}
-
-/// (category, file, index): a catalog mod of the world as the hero stage answers preview3d:models
-/// (models/mod_props.rs): the model at `index` of the mod's models stands as the body, in its idle,
-/// dressed with its pictures (the mod's over the game's), with its attachments and the particles
-/// its model lists (a ward's glow, an ancient's ambience); the others stand beside it. `models`
-/// names them all, for the window's tabs.
-fn mod_props(o: &Owner, args: &[Value]) -> Value {
-    let (category, file) = (crate::js::string(&arg(args, 0)), crate::js::string(&arg(args, 1)));
-    let index = arg(args, 2).as_u64().unwrap_or(0) as usize;
-    if !crate::mod_props::PROPS.contains(&category.as_str()) {
-        return json!({ "ok": false, "reason": "no-mod", "error": format!("no 3D for {category}") });
-    }
-    let started = (o.opts.now)();
-    let glb = o.core().glb.clone();
-    let look = match look(o, &category, &file) {
-        Ok(l) => l,
-        Err(e) => {
-            o.diag(&format!("mod look: {e}"));
-            return json!({ "ok": false, "reason": "no-mod", "error": e });
-        }
-    };
-    let Some(ix) = pak01(o) else { return json!({ "ok": false, "reason": "no-game" }) };
-    let read = |p: &str| look.read(p).or_else(|| ix.read(p).ok().flatten());
-    let units = ix.read("scripts/npc/npc_units.txt").ok().flatten();
-    let models = crate::mod_props::models_for(&category, look.paths(), units.as_deref());
-    let models = crate::mod_props::distinct(models, &read, crate::mod_props::MAX_MODELS);
-    if models.is_empty() {
-        return json!({ "ok": false, "reason": "no-models" });
-    }
-    let groups = crate::mod_props::groups_of(&category, &models);
-    let index = index.min(groups.len() - 1);
-    let exporter = LookExporter { glb: glb.as_ref(), look: &look };
-    // one model after another: two models of one mod share pictures, and the toolchain exporting
-    // both at once wrote the same files from two processes and failed on them
-    let dressed: Vec<Option<(Option<String>, Vec<u8>)>> = models
-        .iter()
-        .map(|model| {
-            let clip = crate::mod_props::clip_of(&read, read(&format!("{model}_c")).as_deref());
-            let clips = crate::model_glb::Clips::Some(clip.iter().cloned().collect());
-            let file = crate::loadout_resources::Exporter::glbs(&exporter, std::slice::from_ref(model), &clips, false)
-                .get(model)
-                .cloned()
-                .flatten()?;
-            let wanted = crate::loadout_resources::Wanted { file, model: model.clone(), skin: 0 };
-            let got = crate::loadout_resources::loadout_models(&[wanted], &read, &exporter, Some(&mut |_| {})).ok()?;
-            Some((clip, got.into_iter().next().flatten()?))
-        })
-        .collect();
-    let at = |m: &String| models.iter().position(|x| x == m).and_then(|i| dressed[i].clone());
-    let group = &groups[index];
-    let Some((clip, body)) = at(&group[0]) else { return json!({ "ok": false, "reason": "no-models" }) };
-    let body_file = read(&format!("{}_c", group[0]));
-    let particles = prop_particles(&category, &group[0], body_file.as_deref(), &look, &ix);
-    let defs: Vec<Value> = particles.iter().map(|x| x.def.clone()).collect();
-    let resources = crate::loadout_resources::loadout_resources(&defs, &read, &exporter);
-    let sprites = crate::hero_preview::sprites_of(&defs, &resources, &exporter);
-    // the rest of its group in its place, the other groups' first models beside it
-    let parts: Vec<crate::hero_preview::ShownPart> = group[1..]
-        .iter()
-        .filter_map(|m| {
-            let (_, glb) = at(m)?;
-            Some(crate::hero_preview::ShownPart {
-                slot: "prop".into(),
-                name: m.clone(),
-                glb,
-                attachments: crate::particle_spec::model_attachments(read(&format!("{m}_c")).as_deref()),
-                hidden: vec![],
-            })
-        })
-        .collect();
-    let companions: Vec<crate::hero_companions::Companion> = groups
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| *i != index)
-        .filter_map(|(_, g)| {
-            let (clip, glb) = at(&g[0])?;
-            Some(crate::hero_companions::Companion { model: g[0].clone(), clip, glb })
-        })
-        .collect();
-    let shown_now = crate::hero_preview::Shown {
-        body,
-        clip: clip.unwrap_or_default(),
-        stage: crate::hero_showcase::hero_stage(None, None, &[]),
-        pedestal: None,
-        model: group[0].clone(),
-        motions: vec![],
-        parts,
-        missing: vec![],
-        hidden: vec![],
-        attachments: crate::particle_spec::model_attachments(body_file.as_deref()),
-        hitboxes: crate::particle_spec::model_hitbox_sets(body_file.as_deref()),
-        particles,
-        sprites,
-        resources,
-        companions,
-    };
-    o.diag(&format!(
-        "mod look: {file}, group {} of {} ({} models), {} effects, in {} ms",
-        index + 1,
-        groups.len(),
-        group.len(),
-        shown_now.particles.len(),
-        ((o.opts.now)() - started).round()
-    ));
-    let mut answer = shown(&shown_now);
-    // the window's tabs: each group by its first model
-    answer["models"] = json!(groups.iter().map(|g| g[0].clone()).collect::<Vec<_>>());
-    answer["index"] = json!(index);
-    pack(o, answer)
 }
 
 /// The particles of a prop's body: those its model lists and those of its category and of the mod at
@@ -376,8 +215,8 @@ pub fn stage_mod(
     Ok((plan, near))
 }
 
-/// preview3d:modModels for the renderer that needs no exported models: the hero in its stock items
-/// with the mod's files over the game's, the creatures the mod is for, and those files.
+/// The hero in its stock items with the mod's files over the game's, the creatures the mod is for,
+/// and those files: the mod window's stage.
 pub fn staged_mod(
     o: &Owner,
     category: &str,
@@ -426,7 +265,7 @@ pub fn stage_prop(files: &ModFiles, category: &str, index: usize) -> Result<Stag
     Ok(StagedProp { models, particles, groups, index })
 }
 
-/// preview3d:modProps for the renderer that needs no exported models.
+/// A mod of the world on the mod window's stage, and its files.
 pub fn staged_prop(o: &Owner, category: &str, file: &str, index: usize) -> Result<(StagedProp, ModFiles), String> {
     let files = mod_files(o, category, file)?;
     let prop = stage_prop(&files, category, index)?;
@@ -450,8 +289,6 @@ fn stock_slots(text: &[u8], hero: &str) -> Option<Vec<Value>> {
 fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
     match channel {
         "preview3d:modHero" => mod_hero(o, args),
-        "preview3d:modModels" => mod_models(o, args),
-        "preview3d:modProps" => mod_props(o, args),
         _ => Value::Null,
     }
 }

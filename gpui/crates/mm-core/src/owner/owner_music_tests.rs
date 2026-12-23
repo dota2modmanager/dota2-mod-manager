@@ -63,6 +63,27 @@ mod held {
         Fixture { o, root, ud }
     }
 
+    /// The window plays a song from the core's copy, so keeping one answers where that copy is.
+    #[test]
+    fn a_kept_song_says_where_its_file_is() {
+        use base64::Engine;
+        let f = fixture();
+        let mut wav = b"RIFF\0\0\0\0WAVEfmt ".to_vec();
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&[1, 0, 2, 0]);
+        wav.extend_from_slice(&44100u32.to_le_bytes());
+        wav.extend_from_slice(&176_400u32.to_le_bytes());
+        wav.extend_from_slice(&[4, 0, 16, 0]);
+        wav.extend_from_slice(b"data\x04\0\0\0\0\0\0\0");
+        let sent = json!({ "$b64": base64::engine::general_purpose::STANDARD.encode(&wav) });
+        let r = crate::owner::owner_music::handle(&f.o, "music:keep", &[sent]).unwrap().unwrap();
+        let file = r["file"].as_str().unwrap_or_else(|| panic!("no file: {r}"));
+        assert_eq!(std::fs::read(file).unwrap(), wav);
+        let songs = crate::own_music_service::OwnMusic::new(&f.ud, None);
+        assert_eq!(songs.file_of("../settings"), None);
+        assert_eq!(songs.file_of(&"b".repeat(40)), None);
+    }
+
     #[test]
     fn the_core_is_free_while_music_compiles() {
         let f = fixture();

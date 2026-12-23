@@ -1,7 +1,6 @@
 /* The documents, held to the repository they describe.
  *
- * `test/decisions.test.js` already pins the countable claims in DECISIONS.md. This is the wider
- * net, and it exists because of what a read-through on 2026-09-10 turned up: DECISIONS.md had an
+ * It exists because of what a read-through on 2026-09-10 turned up: DECISIONS.md had an
  * entry headed "There is no linter and no formatter" three paragraphs above the entry explaining
  * why eslint had been added that morning, CONTRIBUTING.md said the same thing, ARCHITECTURE.md
  * put "every IPC handler" in main.js four days after they moved out of it, and the test-file
@@ -84,7 +83,7 @@ test('every file a document names in backticks is a file that is there', () => {
   /* Only paths that look like this repository's own: something under a known top directory. A
      glob stands for at least one match. Commands, URLs and prose in backticks are left alone -
      the point is to catch a rename, not to parse English. */
-  const OURS = /^(src|renderer|tools|test|config|assets|site|docs|\.github|\.claude)\//;
+  const OURS = /^(src|renderer|gpui|tools|test|config|assets|site|docs|\.github|\.claude)\//;
   const missing = [];
   for (const doc of DOCS.concat(['ARCHITECTURE.md'])) {
     for (const m of read(doc).matchAll(/`([^`\n]+)`/g)) {
@@ -149,22 +148,6 @@ test('the version DECISIONS.md was last read at is a version that was released',
   assert.ok(!ahead, `DECISIONS.md says it was read at ${version}; this is ${pkg.version}`);
 });
 
-test('the Electron version the documents name is the one package.json installs', () => {
-  /* Dependabot moves Electron a major version with one merge, and three documents say which one
-     the app runs on. Nothing in that merge touches them, so they would go on naming the old
-     version until somebody happened to read the line. */
-  const major = String((pkg.devDependencies || {}).electron || '').match(/\d+/);
-  assert.ok(major, 'package.json no longer names an Electron version');
-  const wrong = [];
-  for (const doc of DOCS.concat(['site/src/i18n/facts.ts', 'site/src/pages/llms.txt.ts'])) {
-    if (!fs.existsSync(path.join(ROOT, doc))) continue;
-    for (const m of read(doc).matchAll(/\bElectron (\d+)\b/g)) {
-      if (m[1] !== major[0]) wrong.push(`${doc} says Electron ${m[1]}; package.json installs ${major[0]}`);
-    }
-  }
-  assert.deepEqual([...new Set(wrong)], [], [...new Set(wrong)].join('; '));
-});
-
 test('the people who can merge are the same list in both places', () => {
   /* Rights and the record of them drift apart in the direction that matters: somebody is added on
      GitHub and the page saying who can merge still names one person. CODEOWNERS is what GitHub
@@ -200,22 +183,4 @@ test('every path CODEOWNERS names is a file or folder the repository has', () =>
   const toRe = (p) => new RegExp(`^${p.replace(/^\//, '').replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*')}`);
   const dead = patterns.filter((p) => !files.some((f) => toRe(p).test(f)));
   assert.deepEqual(dead, [], `CODEOWNERS names paths that are not there: ${dead.join(', ')}`);
-});
-
-test('every module in src/ and every part of the window is on the file map in ARCHITECTURE.md', () => {
-  /* The map went a week behind once already: eighteen modules split out between 2026-09-30 and
-     2026-10-04, and the page still said the window was plain JavaScript with no build step. The
-     header comment of each file stays the fine detail; this only asks that each file has a line. */
-  const map = read('ARCHITECTURE.md').split('## File map')[1] || '';
-  const named = [...map.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
-  const covers = (rel) => named.some((n) => (n.includes('*')
-    ? new RegExp(`^${n.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]+')}$`).test(rel)
-    : n === rel));
-  const missing = fs.readdirSync(path.join(ROOT, 'src')).filter((f) => f.endsWith('.ts')).map((f) => `src/${f}`).filter((f) => !covers(f));
-  for (const e of fs.readdirSync(path.join(ROOT, 'renderer'), { withFileTypes: true })) {
-    if (['public', 'index.html', 'tsconfig.json', 'globals.d.ts'].includes(e.name)) continue;
-    const rel = e.isDirectory() ? `renderer/${e.name}/x` : `renderer/${e.name}`;
-    if (!covers(rel)) missing.push(e.isDirectory() ? `renderer/${e.name}/` : rel);
-  }
-  assert.deepEqual(missing, [], `not on the file map: ${missing.join(', ')}`);
 });

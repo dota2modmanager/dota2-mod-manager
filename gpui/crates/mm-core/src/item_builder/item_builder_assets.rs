@@ -456,7 +456,9 @@ pub fn game_asset_entries(
         }
         let data = read(&from);
         let Some(data) = data else {
-            if matches!(copy, AssetCopy::Path { optional: Some(true), .. }) {
+            // the game's own table names effects it has not got (Tyrian Rectifier's chakram hit): the
+            // stock effect stays, and the item is worn without that one
+            if matches!(copy, AssetCopy::Path { optional: Some(true), .. }) || from.ends_with(".vpcf_c") {
                 continue;
             }
             return Err(t("Не найден {0}", &[serde_json::json!(from)]));
@@ -488,4 +490,27 @@ pub fn game_asset_entries(
         seen.insert(to);
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod missing_file_tests {
+    use super::*;
+
+    #[test]
+    fn an_effect_the_game_has_not_got_does_not_take_the_item_off() {
+        let copy = |from: &str, to: &str| AssetCopy::Path {
+            from: from.into(),
+            to: to.into(),
+            optional: None,
+            skin: None,
+            form: None,
+        };
+        let read = |p: &str| (p == "particles/ti9_chakram.vpcf_c").then(|| b"chakram".to_vec());
+        let hit = copy("particles/ti9_hit.vpcf", "particles/hit.vpcf");
+        let chakram = copy("particles/ti9_chakram.vpcf", "particles/chakram.vpcf");
+        let out = game_asset_entries(&read, &[hit, chakram], &|_| false).unwrap();
+        assert_eq!(out, [("particles/chakram.vpcf_c".to_string(), b"chakram".to_vec())]);
+        // the item's own model is the item: without it there is nothing to wear
+        assert!(game_asset_entries(&read, &[copy("models/a.vmdl", "models/b.vmdl")], &|_| false).is_err());
+    }
 }

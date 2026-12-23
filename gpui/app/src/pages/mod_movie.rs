@@ -18,7 +18,7 @@ static ORPHANS: Mutex<Vec<Arc<RenderImage>>> = Mutex::new(Vec::new());
 static RUNS: AtomicU64 = AtomicU64::new(1);
 
 /// The clip's file out of its archive, in the temp folder; gone with this.
-struct ClipFile(PathBuf);
+pub(super) struct ClipFile(pub(super) PathBuf);
 
 impl Drop for ClipFile {
     fn drop(&mut self) {
@@ -70,12 +70,23 @@ impl Movie {
 impl Drop for Movie {
     fn drop(&mut self) {
         self.stop();
-        let mut orphans = ORPHANS.lock().unwrap_or_else(|e| e.into_inner());
-        orphans.append(&mut self.stale);
+        let_go(&mut self.stale);
     }
 }
 
-fn to_image(p: crate::video::Picture) -> Option<Arc<RenderImage>> {
+/// Leaves pictures for the next draw to take off the window.
+pub(super) fn let_go(pictures: &mut Vec<Arc<RenderImage>>) {
+    ORPHANS.lock().unwrap_or_else(|e| e.into_inner()).append(pictures);
+}
+
+/// Takes them off it.
+pub fn drop_let_go(window: &mut Window) {
+    for old in std::mem::take(&mut *ORPHANS.lock().unwrap_or_else(|e| e.into_inner())) {
+        let _ = window.drop_image(old);
+    }
+}
+
+pub(super) fn to_image(p: crate::video::Picture) -> Option<Arc<RenderImage>> {
     // GPUI takes BGRA in the place where `image` has RGBA, as the 3D picture does (hero3d.rs)
     let buf = image::RgbaImage::from_raw(p.w, p.h, p.bgra)?;
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(buf)])))
@@ -146,7 +157,7 @@ impl Shell {
         };
         let m = &mut self.mod_info.movie;
         m.stop();
-        m.player = Some(crate::video::Player::start(lib, &path, m.max_w));
+        m.player = Some(crate::video::Player::start(Some(lib), &path, m.max_w));
         let run = RUNS.fetch_add(1, Ordering::Relaxed);
         m.run = run;
         cx.spawn(async move |this, cx| {
@@ -187,7 +198,7 @@ impl Shell {
 
     /// The clip's newest picture where the mod's picture is, when it is on show and has begun.
     pub fn movie_picture(&mut self, window: &mut Window, radius: gpui::Pixels) -> Option<AnyElement> {
-        for old in std::mem::take(&mut self.mod_info.movie.stale).into_iter().chain(std::mem::take(&mut *ORPHANS.lock().unwrap_or_else(|e| e.into_inner()))) {
+        for old in std::mem::take(&mut self.mod_info.movie.stale) {
             let _ = window.drop_image(old);
         }
         let m = &self.mod_info.movie;

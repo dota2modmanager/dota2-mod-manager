@@ -74,6 +74,11 @@ impl OwnMusic {
         OwnMusic { store: user_data.join("own-music"), game }
     }
 
+    /// The kept file of a song, for the window to play; None once it is gone.
+    pub fn file_of(&self, id: &str) -> Option<PathBuf> {
+        id_ok(id).then(|| self.kept(id)).flatten().map(|(path, _)| path)
+    }
+
     fn kept(&self, id: &str) -> Option<(PathBuf, &'static str)> {
         ["mp3", "wav"].into_iter().map(|e| (self.store.join(format!("{id}.{e}")), e)).find(|(p, _)| p.exists())
     }

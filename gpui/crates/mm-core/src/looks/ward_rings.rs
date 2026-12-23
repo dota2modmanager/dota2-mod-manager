@@ -58,11 +58,11 @@ fn io(e: std::io::Error) -> String {
 }
 
 fn kv_int32(v: i32) -> Node {
-    Node::new(Value::Number { ty: KV3_INT32, cell: None, type_at: None, raw: Some(v.to_le_bytes().to_vec()) })
+    Node::new(Value::Number { ty: KV3_INT32, cell: None, type_at: None, raw: Some(v.to_le_bytes().to_vec().into()) })
 }
 
 fn kv_f64(v: f64) -> Node {
-    Node::new(Value::Number { ty: KV3_DOUBLE, cell: None, type_at: None, raw: Some(v.to_le_bytes().to_vec()) })
+    Node::new(Value::Number { ty: KV3_DOUBLE, cell: None, type_at: None, raw: Some(v.to_le_bytes().to_vec().into()) })
 }
 
 fn kv_bool_true() -> Node {
@@ -73,7 +73,7 @@ fn kv_literal(v: f64) -> Node {
     let mut m = IndexMap::new();
     m.insert("m_nType".to_string(), Node::new(Value::Str("PF_TYPE_LITERAL".into())));
     m.insert("m_flLiteralValue".to_string(), kv_f64(v));
-    Node::new(Value::Object(m))
+    Node::new(Value::Object(m.into()))
 }
 
 fn kv_int32_array(vals: &[i32]) -> Node {
@@ -350,7 +350,7 @@ pub fn attach_child(ward_vpcf: &[u8], child_ref: &str) -> Result<Vec<u8>, String
     if !already {
         let mut entry = IndexMap::new();
         entry.insert("m_ChildRef".to_string(), Node { value: Value::Str(child_ref.to_string()), flag });
-        let child_node = Node::new(Value::Object(entry));
+        let child_node = Node::new(Value::Object(entry.into()));
         match map.get_mut("m_Children") {
             Some(Node { value: Value::Array { items, .. }, .. }) => items.push(child_node),
             _ => {
@@ -524,7 +524,7 @@ mod tests {
         cp_param.insert("m_nType".into(), Node::new(Value::Str("PF_TYPE_CONTROL_POINT_COMPONENT".into())));
         cp_param.insert("m_nControlPoint".into(), kv_int32(1));
         cp_param.insert("m_nVectorComponent".into(), kv_int32(0));
-        let cp_node = Node::new(Value::Object(cp_param));
+        let cp_node = Node::new(Value::Object(cp_param.into()));
 
         let mut ring_wave = IndexMap::new();
         ring_wave.insert("_class".into(), Node::new(Value::Str("C_INIT_RingWave".into())));
@@ -574,23 +574,23 @@ mod tests {
         root.insert("m_nMaxParticles".into(), kv_int32(32));
         root.insert("m_flConstantRadius".into(), kv_f64(6.0));
         root.insert("m_ConstantColor".into(), kv_int32_array(&[76, 193, 82, 255]));
-        root.insert("m_Renderers".into(), obj_arr(vec![Node::new(Value::Object(renderer))]));
+        root.insert("m_Renderers".into(), obj_arr(vec![Node::new(Value::Object(renderer.into()))]));
         root.insert(
             "m_Operators".into(),
             obj_arr(vec![
-                Node::new(Value::Object(basic)),
-                Node::new(Value::Object(lock)),
-                Node::new(Value::Object(decay)),
-                Node::new(Value::Object(ground)),
+                Node::new(Value::Object(basic.into())),
+                Node::new(Value::Object(lock.into())),
+                Node::new(Value::Object(decay.into())),
+                Node::new(Value::Object(ground.into())),
             ]),
         );
         root.insert(
             "m_Initializers".into(),
-            obj_arr(vec![Node::new(Value::Object(ring_wave)), Node::new(Value::Object(life_init))]),
+            obj_arr(vec![Node::new(Value::Object(ring_wave.into())), Node::new(Value::Object(life_init.into()))]),
         );
-        root.insert("m_Emitters".into(), obj_arr(vec![Node::new(Value::Object(emitter))]));
+        root.insert("m_Emitters".into(), obj_arr(vec![Node::new(Value::Object(emitter.into()))]));
 
-        let data = kv3::write(&Block::made(Node::new(Value::Object(root)))).unwrap();
+        let data = kv3::write(&Block::made(Node::new(Value::Object(root.into())))).unwrap();
         resource::made(&[("RERL", make_rerl(&["materials/particle/beam_generic_2.vtex"])), ("DATA", data)])
     }
 
@@ -601,7 +601,7 @@ mod tests {
             .map(|c| {
                 let mut m = IndexMap::new();
                 m.insert("m_ChildRef".into(), Node { value: Value::Str((*c).to_string()), flag: KV3_RESOURCE_FLAG });
-                Node::new(Value::Object(m))
+                Node::new(Value::Object(m.into()))
             })
             .collect();
         let mut root = IndexMap::new();
@@ -614,7 +614,7 @@ mod tests {
                 ty: KV3_ARRAY_TYPED,
             }),
         );
-        let data = kv3::write(&Block::made(Node::new(Value::Object(root)))).unwrap();
+        let data = kv3::write(&Block::made(Node::new(Value::Object(root.into())))).unwrap();
         resource::made(&[("RERL", make_rerl(stock_children)), ("DATA", data)])
     }
 

@@ -11,14 +11,14 @@
  */
 const { betaName } = require('./mirror-plan.js');
 
-/** What electron-updater reads on each channel, and what src/portable-update.ts reads. */
+/** What electron-updater in the installed 5.x copies reads on each channel, and what portable_update.rs reads. */
 const FEEDS = ['latest.yml', 'latest-linux.yml', 'portable.yml', 'beta.yml', 'beta-linux.yml'];
 /** What those feeds point at. */
 const BINARIES = ['Dota-2-Mod-Manager-Setup.exe', 'Dota-2-Mod-Manager-Portable.exe', 'Dota-2-Mod-Manager.AppImage'];
 /** The Linux system packages, under the names the Rust build's had, so a package manager replaces it. */
 const PACKAGES = ['Dota-2-Mod-Manager-amd64.deb', 'Dota-2-Mod-Manager-x86_64.rpm'];
 /** The Apple Silicon and the Intel image (release.yml, the macos job). No feed points at it: a Mac copy is sent
- *  to the release page (src/updater-mac.ts), so it stays off the mirror and only the release holds it. */
+ *  to the release page (gpui/app/src/update.rs), so it stays off the mirror and only the release holds it. */
 const MAC = ['Dota-2-Mod-Manager-macOS-arm64.dmg', 'Dota-2-Mod-Manager-macOS-x64.dmg'];
 /** What the Rust copies (4.0 to 4.15) read to come over to this build: their feeds, and each file
  *  they install signed with the project's Tauri key (tools/tauri-release.mjs). */

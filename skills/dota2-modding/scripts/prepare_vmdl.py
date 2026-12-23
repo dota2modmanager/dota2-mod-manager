@@ -3,13 +3,13 @@
 # config.json:
 #   {
 #     "vmdl":   "work/decomp/models/heroes/necrolyte/necrolyte.vmdl",   Source2Viewer's decompile
-#     "model":  "work/model.json",          from: npm run modkit -- model <hero> --out work/model.json
+#     "model":  "work/model.json",          from: mm-ci modkit model <hero> --out work/model.json
 #     "addon":  "<...>/dota 2 beta/content/dota_addons/my_clips",       where to write
 #     "clips":  {"idle_anim": "work/clips/idle_anim.dmx"},               Valve's clip name -> your DMX
 #     "sounds": {"loadout_spawn": [[24, "Hero_Necrolyte.Scream.ring"]]}, optional, see below
 #     "move_last": ["sickle1"]                                           optional, see below
 #   }
-# Then: npm run modkit -- compile my_clips, and npm run modkit -- clips on the compiled model.
+# Then: mm-ci modkit compile my_clips, and mm-ci modkit clips on the compiled model.
 #
 # What the decompile gets wrong, and what this puts right:
 # - Activity modifiers are missing. Without them an item's clip (immosh, ti7, injured...) loses its

@@ -8,6 +8,8 @@ on:
   workflow_run:
     workflows: [CLA]
     types: [completed]
+    # the merge queue's runs have nobody to remind
+    branches-ignore: ['gh-readonly-queue/**']
 
 permissions:
   contents: read

@@ -15,6 +15,7 @@ use crate::Shell;
 /// Names in one call: smaller batches side by side put the first pictures up sooner.
 const BATCH: usize = 12;
 const PORTRAIT: &str = "portrait:";
+const NAMED: &str = "named:";
 
 impl Shell {
     /// An item's icon by its name: there now, or asked for and drawn when it comes.
@@ -25,6 +26,12 @@ impl Shell {
     /// A hero's upright portrait by id ("antimage").
     pub fn portrait(&mut self, hero: &str, cx: &mut Context<Self>) -> Option<Arc<Image>> {
         self.game_picture(format!("{PORTRAIT}{hero}"), cx)
+    }
+
+    /// A hero's landscape portrait by the name the catalog prints, for one the item table does not
+    /// know (views/hero-grid.ts loadHeroArt); None as well once the game turned out to have none.
+    pub fn portrait_by_name(&mut self, hero: &str, cx: &mut Context<Self>) -> Option<Arc<Image>> {
+        self.game_picture(format!("{NAMED}{hero}"), cx)
     }
 
     /// A pedestal's picture: the one kept in the app's folder, else drawn out of its model and kept
@@ -69,14 +76,19 @@ impl Shell {
 
     fn send_picture_queue(&mut self, cx: &mut Context<Self>) {
         let queue = std::mem::take(&mut self.picture_queue);
-        let (portraits, icons): (Vec<String>, Vec<String>) = queue.into_iter().partition(|k| k.starts_with(PORTRAIT));
+        let (portraits, rest): (Vec<String>, Vec<String>) = queue.into_iter().partition(|k| k.starts_with(PORTRAIT));
+        let (named, icons): (Vec<String>, Vec<String>) = rest.into_iter().partition(|k| k.starts_with(NAMED));
+        for chunk in named.chunks(BATCH * 2) {
+            let names: Vec<String> = chunk.iter().map(|k| k[NAMED.len()..].to_string()).collect();
+            self.fetch_pictures("cosmetics:heroPortraitsByName", chunk.to_vec(), names, None, cx);
+        }
         for chunk in portraits.chunks(BATCH * 2) {
             let ids: Vec<String> = chunk.iter().map(|k| k[PORTRAIT.len()..].to_string()).collect();
-            self.fetch_pictures("cosmetics:heroPortraits", chunk.to_vec(), ids, json!(true), cx);
+            self.fetch_pictures("cosmetics:heroPortraits", chunk.to_vec(), ids, Some(json!(true)), cx);
         }
         for chunk in icons.chunks(BATCH) {
             let names: Vec<String> = chunk.iter().map(|k| k["icon:".len()..].to_string()).collect();
-            self.fetch_pictures("cosmetics:icons", chunk.to_vec(), names, json!(true), cx);
+            self.fetch_pictures("cosmetics:icons", chunk.to_vec(), names, Some(json!(true)), cx);
         }
     }
 
@@ -85,7 +97,7 @@ impl Shell {
         channel: &'static str,
         keys: Vec<String>,
         names: Vec<String>,
-        flag: Value,
+        flag: Option<Value>,
         cx: &mut Context<Self>,
     ) {
         let backend = self.backend.clone();
@@ -94,7 +106,7 @@ impl Shell {
             let got: Vec<Option<Arc<Image>>> = cx
                 .background_executor()
                 .spawn(async move {
-                    let answer = backend.call(channel, vec![json!(names), flag]).unwrap_or(Value::Null);
+                    let answer = backend.call(channel, std::iter::once(json!(names)).chain(flag).collect()).unwrap_or(Value::Null);
                     // icons answer {pictures: {name: uri}}, portraits {id: uri}
                     let map = if answer["pictures"].is_object() { &answer["pictures"] } else { &answer };
                     names.iter().map(|n| map[n].as_str().and_then(from_data_uri)).collect()

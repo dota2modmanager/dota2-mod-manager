@@ -30,7 +30,7 @@ run, a mask that falls off on death, and a hero-picker entrance with a telephone
 ## See what is there
 
 ```
-npm run modkit -- model <hero> --out work/model.json
+mm-ci modkit model <hero> --out work/model.json
 ```
 
 prints every sequence with its number, the activity that plays it, its modifiers and the clips it
@@ -52,7 +52,7 @@ it shows #15 `idle_anim` (ACT_DOTA_IDLE), #36 `immosh_idle_anim` (ACT_DOTA_IDLE 
 
 ## The pipeline
 
-You need Source2Viewer, Blender, Python with numpy and the Workshop Tools (`npm run modkit -- check`).
+You need Source2Viewer, Blender, Python with numpy and the Workshop Tools (`mm-ci modkit check`).
 
 ### 1. Decompile the model and get a Blender file
 
@@ -115,7 +115,7 @@ Write `work/clips.json`:
 
 ```
 python scripts/prepare_vmdl.py work/clips.json
-npm run modkit -- compile my_clips models/heroes/<hero>/<hero>.vmdl
+mm-ci modkit compile my_clips models/heroes/<hero>/<hero>.vmdl
 ```
 
 `prepare_vmdl.py` repairs what the decompile gets wrong: it puts the activity modifiers back
@@ -127,7 +127,7 @@ materials and textures: ignore them, only the animation blocks are used.
 ### 5. Put the clips into Valve's model
 
 ```
-npm run modkit -- clips "<game>/dota_addons/my_clips/models/heroes/<hero>/<hero>.vmdl_c" --hero <hero> --out work/mod
+mm-ci modkit clips "<game>/dota_addons/my_clips/models/heroes/<hero>/<hero>.vmdl_c" --hero <hero> --out work/mod
 ```
 
 It takes Valve's model from pak01 and replaces only its ANIM, ASEQ and AGRP blocks with yours,
@@ -146,8 +146,8 @@ after checking and repairing them:
 It refuses with a message when something cannot be repaired. Then pack, doctor and look:
 
 ```
-npm run modkit -- pack work/mod --out my_mod.vpk
-npm run doctor -- my_mod.vpk
+mm-ci modkit pack work/mod --out my_mod.vpk
+mm-ci doctor my_mod.vpk
 ```
 
 ## Look before the game

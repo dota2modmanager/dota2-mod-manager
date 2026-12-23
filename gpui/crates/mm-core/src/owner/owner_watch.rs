@@ -17,6 +17,8 @@ pub struct Watches {
     pub crash: CrashWatch,
     /// time in Dota with mods on, for the profile (app/usage_stats.rs)
     pub play: crate::usage_stats::PlayClock,
+    /// what Dota said in its own message box, while this run lasts (game/fatal_error.rs)
+    pub said: Option<String>,
 }
 
 /// One turn: the system's answer taken in, what the window is to be told, and when to ask again.
@@ -33,7 +35,7 @@ pub fn turn(o: &Owner, open: bool) -> u64 {
             tell(&mut c.watches.game, &mut c.watches.crash, open, now, &mut last_good, &mods, &mut |l| lines.push(l));
         // the verdict for a hunt in flight: a quick exit blames the half that stayed on, a run of
         // a minute or more clears it (owner_bisect.rs)
-        let hunt = if told.iter().any(|(ch, _)| *ch == "game:quickExit") {
+        let mut hunt = if told.iter().any(|(ch, _)| *ch == "game:quickExit") {
             Some(true)
         } else if last_good != before {
             Some(false)
@@ -66,6 +68,28 @@ pub fn turn(o: &Owner, open: bool) -> u64 {
         if last_good != before {
             let _ = c.settings.set("lastGoodGameAt", last_good.map_or(Value::Null, crate::js::json_number));
         }
+        // Dota named the file that stopped it: that says more than the time or a hunt can, and it
+        // counts however long the game had run (a player's profile opened an hour in)
+        if let Some((_, open)) = told.first() {
+            let said = c.watches.said.take().filter(|_| *open == Value::Bool(false));
+            if let Some(said) = said {
+                let lang = c.installer.lang_folder().ok();
+                let fatal = crate::fatal_error::explain(&said, lang.as_deref(), &mods);
+                lines.push(format!("Dota said: {said}"));
+                if told.iter().all(|(ch, _)| *ch != "game:quickExit") {
+                    told.push(("game:quickExit", json!({ "seconds": 0, "suspects": [] })));
+                }
+                let exit = &mut told.last_mut().unwrap().1;
+                // a file with a known owner takes the place of the guesses, and of a hunt's step
+                let owned = |k: &str| fatal[k].as_array().is_some_and(|l| !l.is_empty());
+                if owned("suspects") || owned("foreignPaks") || !fatal["broken"].is_null() {
+                    exit["suspects"] = fatal["suspects"].clone();
+                    exit["foreignPaks"] = fatal["foreignPaks"].clone();
+                    hunt = None;
+                }
+                exit["fatal"] = fatal;
+            }
+        }
         (told, c.watches.game.wait_ms(), played, hunt)
     };
     for l in lines {
@@ -75,6 +99,10 @@ pub fn turn(o: &Owner, open: bool) -> u64 {
         // a number for the statistics; which mods were on goes with the day's ping (app/telemetry.rs)
         if channel == "game:quickExit" && o.telemetry_on.load(std::sync::atomic::Ordering::SeqCst) {
             o.telemetry.count("crash:dota");
+        }
+        // Dota has just written its voice language: put right before anything is built or started
+        if channel == "game:running" && value == Value::Bool(false) {
+            o.keep_mod_folder();
         }
         // match mode builds what it waited for once Dota has closed (owner_match.rs)
         if channel == "game:running" {
@@ -99,6 +127,10 @@ pub fn start(o: &Arc<Owner>) {
         let Some(o) = weak.upgrade() else { break };
         let open = (o.opts.dota_running)();
         let wait = turn(&o, open);
+        // after the turn: it forgets what an earlier run said when a new one starts
+        if let Some(said) = open.then(crate::fatal_error::on_screen).flatten() {
+            o.core().watches.said = Some(said);
+        }
         drop(o);
         std::thread::sleep(std::time::Duration::from_millis(wait));
     });
@@ -226,11 +258,65 @@ mod tests {
         assert_eq!(got[1], ("game:running".to_string(), json!(false)));
         assert_eq!(got[2].0, "game:quickExit");
         assert_eq!(got[2].1["seconds"], json!(5));
+        // Dota's own message goes with the exit, and one late in a game is told of as well
+        launched(&o);
+        turn(&o, true);
+        o.core().watches.said = Some("FATAL ERROR: Failed to load rendersystemdx11.dll, which is".into());
+        NOW.fetch_add(3_600_000, Ordering::SeqCst);
+        take();
+        turn(&o, false);
+        let got = take();
+        assert_eq!(got[1].0, "game:quickExit");
+        assert_eq!(got[1].1["fatal"]["broken"], json!("rendersystemdx11.dll"));
+        assert!(o.core().watches.said.is_none(), "told once");
         // a full game afterwards is the last good one
         turn(&o, true);
         NOW.fetch_add(120_000, Ordering::SeqCst);
         turn(&o, false);
         assert_eq!(o.core().settings.get("lastGoodGameAt"), Some(&crate::js::json_number(now())));
+        drop(o);
+        let _ = std::fs::remove_dir_all(ud);
+    }
+
+    /// Reports KHCEVX, THJEGE and F9DPC4: the app was started beside an open Dota, or stayed in the
+    /// tray over a few games, and the English voice Dota wrote on exit kept every mod out.
+    #[test]
+    fn an_english_voice_is_put_right_when_dota_closes_and_before_play() {
+        let ud = std::env::temp_dir().join(format!("mm-owner-voice-{}", uuid::Uuid::new_v4().simple()));
+        let game = ud.join("game");
+        let boot = game.join("dota").join("cfg").join("boot.vcfg");
+        std::fs::create_dir_all(boot.parent().unwrap()).unwrap();
+        std::fs::write(game.join("dota").join("pak01_dir.vpk"), b"").unwrap();
+        let english = "\"boot\"\n{\n\t\"UILanguage\"\t\t\"russian\"\n\t\"AudioLanguage\"\t\t\"english\"\n}\n";
+        let voice = || crate::gamelang::boot_languages(Some(&game)).unwrap().1.unwrap();
+        std::fs::write(&boot, english).unwrap();
+        std::fs::write(ud.join("settings.json"), json!({ "dotaGamePath": game.to_string_lossy() }).to_string())
+            .unwrap();
+        let runs = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let asked = runs.clone();
+        let o = Owner::start(
+            Options {
+                user_data: ud.clone(),
+                app_version: "9.9.9".into(),
+                app_root: ud.clone(),
+                downloads: ud.clone(),
+                uninstall: false,
+                system_languages: None,
+                find_game: Box::new(|| None),
+                dota_running: Box::new(move || asked.load(Ordering::SeqCst)),
+                now,
+            },
+            Arc::new(Told::default()),
+        );
+        turn(&o, true);
+        assert_eq!(voice(), "english", "nothing is written under an open game");
+        runs.store(false, Ordering::SeqCst);
+        turn(&o, false);
+        assert_eq!(voice(), "russian", "put right once Dota has closed");
+        // a game the watcher did not see end
+        std::fs::write(&boot, english).unwrap();
+        crate::owner_app::launch(&o);
+        assert_eq!(voice(), "russian", "put right before Play");
         drop(o);
         let _ = std::fs::remove_dir_all(ud);
     }

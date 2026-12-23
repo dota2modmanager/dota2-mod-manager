@@ -465,6 +465,41 @@ impl Shell {
                                 })),
                         )
                     })
+                    // catalog.css `.mtag-play`
+                    .when_some(m.playable.clone(), |d, url| {
+                        let name = m.name.to_string();
+                        d.child(
+                            div()
+                                .id(SharedString::from(format!("play-{fk}")))
+                                .named(|| Mark::new(format!("play:{fk}")))
+                                .absolute()
+                                .top(px(8.))
+                                .left(px(8.))
+                                .flex()
+                                .items_center()
+                                .gap_1()
+                                .pt(px(5.))
+                                .pb(px(5.))
+                                .pl(px(8.))
+                                .pr(px(11.))
+                                .rounded_full()
+                                .bg(rgba(0x0e0c14db))
+                                .border_1()
+                                .border_color(alpha(primary(), 0.35))
+                                .text_color(primary())
+                                .text_size(px(10.5))
+                                .line_height(px(14.))
+                                .font_weight(FontWeight::BOLD)
+                                .cursor_pointer()
+                                .hover(|s| s.bg(alpha(primary(), 0.35)).text_color(rgba(0xffffffff)))
+                                .child(icon("play_arrow", 14.))
+                                .child(L!("Превью").to_uppercase())
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    cx.stop_propagation();
+                                    this.open_clip(url.clone(), name.clone(), window, cx);
+                                })),
+                        )
+                    })
                     .child(
                         div()
                             .absolute()

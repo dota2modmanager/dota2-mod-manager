@@ -6,9 +6,11 @@
 
 mod assets;
 mod backend;
+mod catalog_watch;
 mod chrome;
 mod command_line;
 mod crash;
+mod crash_hunt;
 mod data;
 mod dialog;
 mod game_pictures;
@@ -24,6 +26,7 @@ mod item_drafts;
 mod item_gems;
 mod item_looks;
 mod items_data;
+mod kept;
 mod links;
 mod match_dialog;
 mod match_note;
@@ -32,9 +35,12 @@ mod match_state;
 mod motion;
 mod pages;
 mod paint_canvas;
+mod patch_news;
 mod place;
 mod previews;
 mod single;
+mod section_keys;
+mod shuffle;
 mod smooth_scroll;
 mod sound;
 mod scroll_test;
@@ -45,10 +51,12 @@ mod text_input;
 mod video;
 mod theme;
 mod theme_fx;
+mod toast_help;
 mod tray;
 mod uninstall_window;
 mod update;
 mod words;
+mod zoom;
 #[cfg(windows)]
 mod win_frame;
 
@@ -56,14 +64,14 @@ use std::sync::Arc;
 
 use futures::StreamExt;
 use gpui::{
-    canvas, div, img, Entity, linear_color_stop, linear_gradient, prelude::*, px, size, AnyElement, App, Bounds, Context,
+    canvas, div, img, Entity, linear_color_stop, linear_gradient, prelude::*, px, AnyElement, App, Bounds, Context,
     Decorations, HitboxBehavior, Image, MouseButton, ObjectFit, TitlebarOptions, Window, WindowBounds, WindowDecorations,
     WindowOptions,
 };
-use gpui_platform::application;
 use serde_json::{json, Value};
 
 use backend::{Backend, Event};
+use catalog_watch::How;
 use data::{CatalogData, Installed, SettingsView};
 use previews::{Previews, Slot};
 use text_input::TextInput;
@@ -73,10 +81,10 @@ gpui::actions!(mm_gpui, [Quit]);
 
 /// The program's name, wherever the system shows one.
 pub const NAME: &str = "Dota 2 Mod Manager";
-/// The identity Windows files the program under, the same as package.json's appId: the installer's
+/// The identity Windows files the program under, the one electron-builder gave 3.x and 5.x: the installer's
 /// shortcut carries it, and the taskbar and notifications go by it.
 pub const APP_ID: &str = "com.thefleece.dota2modmanager";
-/// The .desktop file's name and its StartupWMClass (package.json desktopName, deep_links.rs).
+/// The .desktop file's name and its StartupWMClass (deep_links.rs).
 pub const LINUX_APP_ID: &str = "dota2-mod-manager";
 
 /// Said in a system box before the window, or instead of it.
@@ -102,6 +110,11 @@ pub struct Toast {
     pub text: gpui::SharedString,
     pub kind: chrome::ToastKind,
     pub since: std::time::Instant,
+    /// what can be done about it from here (toast_help.rs)
+    pub acts: Vec<toast_help::Act>,
+    /// how long it stays once nothing points at it, and which of its waits is the running one
+    pub ms: u64,
+    pub wait: u32,
 }
 
 /// The signed-in account, as settings.json keeps it.
@@ -113,7 +126,8 @@ pub struct Account {
 pub enum Status {
     Loading,
     Ready { stale: Option<String> },
-    Failed(String),
+    /// no catalog at all, not even an older copy: the error, and whether the computer is offline
+    Failed { error: String, offline: bool, at: std::time::Instant },
 }
 
 /// The bar over the status bar while the core works (renderer/shell/progress.ts).
@@ -124,6 +138,8 @@ pub struct Progress {
     pub stage: Option<String>,
     /// "54 / 54", or the size downloaded
     pub count: Option<String>,
+    /// the item table's build: Cancel puts back the change that started it (build_undo.rs)
+    pub cancel: bool,
 }
 
 pub struct Shell {
@@ -206,6 +222,8 @@ pub struct Shell {
     account: Option<Account>,
     match_now: match_state::MatchState,
     match_ui: match_dialog::MatchUi,
+    /// the shuffle lists as the core last told them (shuffle.rs)
+    shuffle: shuffle::Shuffle,
     studio: pages::studio::StudioState,
     motion: motion::Motion,
     event_on: bool,
@@ -224,11 +242,29 @@ pub struct Shell {
     hero_input: Entity<TextInput>,
     hero_query: String,
     list_mods: Vec<data::ModCard>,
+    /// the tool cards a search put above them
+    list_leads: usize,
     list_head: Option<pages::ListHead>,
     /// the confirm, prompt or check box open over the window
     dialog: Option<dialog::Dialog>,
     /// the bar about a new version (update.rs)
     update: update::Ui,
+    /// the bar about a game that closed right after Play (crash_hunt.rs)
+    hunt: crash_hunt::Ui,
+    /// the sections visited (section_keys.rs)
+    sections: section_keys::Sections,
+    /// what the window remembers of itself between runs (kept.rs)
+    kept: kept::Kept,
+    /// the search field of a long dropdown, one for them all as one is open at a time
+    drop_input: Entity<TextInput>,
+    /// the preview player (pages/clip_player.rs)
+    clip: Option<pages::Clip>,
+    /// the sets' toolbar, the same for every hero (pages/set_filters.rs)
+    set_filters: pages::SetFilters,
+    /// the news the signed config brought, and which were put away (pages/notice.rs)
+    news: pages::notice::News,
+    /// whether this start already told of followed authors' mods
+    follow_told: bool,
     /// the 18+ question, the statistics word or the support request, opened by the start
     offer: Option<start_offers::Offer>,
     /// whether this start already looked for them
@@ -331,6 +367,10 @@ impl Shell {
         })
         .detach();
 
+        let drop_input = cx.new(|cx| TextInput::new(L!("Поиск…"), cx).with_size(13.));
+        cx.subscribe(&drop_input, |_, _, _: &text_input::Changed, cx| cx.notify()).detach();
+        let kept = kept::Kept::load();
+
         let mut me = Shell {
             backend,
             presets: vec![],
@@ -383,25 +423,34 @@ impl Shell {
             toasts: vec![],
             toast_id: 0,
             update: update::Ui::default(),
+            hunt: Default::default(),
+            sections: Default::default(),
+            drop_input,
+            news: Default::default(),
+            clip: None,
+            set_filters: pages::SetFilters::load(&kept),
+            follow_told: false,
             help_open: false,
             help_shut: None,
             drag_armed: None,
             account: None,
             match_now: Default::default(),
             match_ui: Default::default(),
+            shuffle: Default::default(),
             studio: Default::default(),
             motion: Default::default(),
             event_on: pages::event_season_on(),
             event: Default::default(),
-            studio_new: false,
+            studio_new: kept.studio_dot(),
             home: pages::HomeData::default(),
             downloads: data::Downloads::default(),
             likes: data::Likes::default(),
-            cat: pages::CatalogView::default(),
+            cat: pages::CatalogView::remembered(&kept),
             open_dropdown: None,
             hero_input,
             hero_query: String::new(),
             list_mods: vec![],
+            list_leads: 0,
             list_head: None,
             dialog: None,
             offer: None,
@@ -417,8 +466,9 @@ impl Shell {
             queue: Default::default(),
             mascot_menu: None,
             glow_hot: None,
+            kept,
         };
-        // MM_GPUI_PAGE=mymods | settings | map | cat:<category id> | mod:<category id>/<name> | fx:<particle path>: where the window opens
+        // MM_GPUI_PAGE=mymods | settings | map | creator | cat:<category id> | mod:<category id>/<name> | fx:<particle path>: where the window opens
         match std::env::var("MM_GPUI_PAGE").as_deref() {
             Ok("catalog") => me.page = Page::Catalog,
             Ok("mymods") => me.page = Page::MyMods,
@@ -428,6 +478,7 @@ impl Shell {
             Ok("items") => me.page = Page::Items,
             Ok("event") => me.page = Page::Event,
             Ok("map") => me.studio_open(pages::studio::StudioTool::Map, cx),
+            Ok("creator") => me.open_creator(None, cx),
             Ok(p) if p.starts_with("hero:") => {
                 me.page = Page::Items;
                 me.items_hero = Some(p[5..].to_string());
@@ -460,9 +511,12 @@ impl Shell {
             me.search_input.update(cx, |input, cx| input.set_text(&q, cx));
         }
         me.load_catalog(false, cx);
+        me.watch_catalog(cx);
         me.load_settings(cx);
         me.start_themes(cx);
         me.offer_crash_report(cx);
+        me.hunt_resume(cx);
+        me.switch_off_stale_terrains(cx);
         me.scroll_test(cx);
         me.pick_test(cx);
         if me.page == Page::Settings {
@@ -472,6 +526,7 @@ impl Shell {
             this.master_off = r.ok().and_then(|v| v["off"].as_bool()).unwrap_or(false);
         });
         me.refresh_match(true, cx);
+        me.refresh_shuffle(cx);
         me.call("event:state", vec![], cx, |this, r, _| {
             // the tab is there while an event runs (views/event.ts, ui/season.ts)
             let live = r.ok().is_some_and(|v| v["on"].as_bool() == Some(true) || v["active"].as_bool() == Some(true));
@@ -521,14 +576,30 @@ impl Shell {
         cx.spawn(async move |this, cx| {
             let answer = cx.background_executor().spawn(async move { backend.call(channel, args) }).await;
             let _ = this.update(cx, |this, cx| {
-                if let Err(e) = &answer {
-                    log::warn!("{channel}: {e}");
+                match &answer {
+                    Err(e) => log::warn!("{channel}: {e}"),
+                    // whichever screen asked first: the core gives this out once
+                    Ok(v) if channel == "settings:get" => this.tell_what_moved(v, cx),
+                    Ok(_) => {}
                 }
                 then(this, answer, cx);
                 cx.notify();
             });
         })
         .detach();
+    }
+
+    /// The core laid the installed mods out anew by itself (game_upkeep.rs): into the folder the
+    /// game's voice language mounts, which Dota reads after a restart, or in another load order.
+    fn tell_what_moved(&mut self, settings: &Value, cx: &mut Context<Self>) {
+        if let Some(to) = settings["langMigration"]["to"].as_str() {
+            let text = L!("Моды перенесены в dota_{0} — папку, которую монтирует твоя озвучка. Перезапусти игру.", to);
+            self.toast_for(text, chrome::ToastKind::Info, 9000, cx);
+        }
+        if settings["slotMigration"].is_object() {
+            let text = L!("Порядок загрузки обновлён: шейдеры, деревья, река, эффекты героев и ещё несколько категорий теперь грузятся раньше остальных модов.");
+            self.toast_for(text, chrome::ToastKind::Info, 9000, cx);
+        }
     }
 
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
@@ -570,6 +641,7 @@ impl Shell {
                             let mb = |b: f64| b / 1024. / 1024.;
                             format!("{:.1} / {:.1} MB", mb(first["loaded"].as_f64().unwrap_or(0.)), mb(t))
                         }),
+                        cancel: false,
                     }),
                     Some("count") => Some(Progress {
                         label,
@@ -578,8 +650,9 @@ impl Shell {
                         }),
                         stage: None,
                         count: first["total"].as_u64().map(|t| format!("{} / {t}", first["done"].as_u64().unwrap_or(0))),
+                        cancel: first["cancel"] == "schema",
                     }),
-                    _ => Some(Progress { label, fraction: None, stage: first["stage"].as_str().map(str::to_string), count: None }),
+                    _ => Some(Progress { label, fraction: None, stage: first["stage"].as_str().map(str::to_string), count: None, cancel: false }),
                 };
             }
             // another copy was started, or a link came (links.rs)
@@ -590,17 +663,28 @@ impl Shell {
             "preset-link" => self.preset_arrived(&first, cx),
             "mod-link" => self.open_mod_link(first, cx),
             "match:focus-restart" => self.restart_called(first.as_bool().unwrap_or(false), cx),
-            "match:changed" => self.match_said(&first, cx),
+            "match:changed" => {
+                self.match_said(&first, cx);
+                self.follow_shuffle(cx);
+            }
+            "shuffle:changed" => self.shuffle_told(&first, cx),
             "match:built" => {
                 if let Some(words) = match_pill::built_words(&first) {
                     self.toast(words, chrome::ToastKind::Ok, cx);
                 }
             }
-            "game:running" => self.dota_running = first.as_bool().unwrap_or(false),
-            "patch-repair" => {
-                self.lib.banners.repair = first;
-                self.lib.banners.rev = self.lib.banners.rev.wrapping_add(1);
+            "game:running" => {
+                self.dota_running = first.as_bool().unwrap_or(false);
+                if !self.dota_running {
+                    self.queue_dota_closed(cx);
+                }
+                self.follow_shuffle(cx);
             }
+            "patch-repair" => self.repair_said(first, cx),
+            "game:quickExit" => self.dota_closed_early(&first, cx),
+            "game:bisect" => self.hunt_said(&first, cx),
+            // the sign-in got as far as the browser (it may be refused before)
+            "account:browser" => self.toast(L!("Открыл Discord в браузере — подтверди вход там"), chrome::ToastKind::Ok, cx),
             // the web window dispatches mm:account after a sign-in or out (shell/titlebar.ts)
             "account:changed" => {
                 self.load_settings(cx);
@@ -615,15 +699,38 @@ impl Shell {
 
     pub fn load_catalog(&mut self, force: bool, cx: &mut Context<Self>) {
         self.status = Status::Loading;
+        self.fetch_catalog(force, How::Shown, cx);
+    }
+
+    pub fn fetch_catalog(&mut self, force: bool, how: How, cx: &mut Context<Self>) {
         let backend = self.backend.clone();
         cx.spawn(async move |this, cx| {
             let (r, packs) = cx
                 .background_executor()
-                .spawn(async move { (backend.call("catalog:load", vec![json!(force)]), pages::custom_packs::load()) })
+                .spawn(async move { 
+                    // whole: a failure says beside its words whether the computer is offline
+                    (backend.call_raw("catalog:load", vec![json!(force)]), pages::custom_packs::load())
+                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 match r {
+                    Ok(v) if how != How::Shown && !catalog_watch::came(&v) => log::info!("catalog:load: kept the old one, {}", v["stale"]),
+                    Ok(v) if v["error"].is_string() => {
+                        let error = v["error"].as_str().unwrap_or("").to_string();
+                        log::warn!("catalog:load: {error}");
+                        if how != How::Shown {
+                            return;
+                        }
+                        this.catalog_failed(error, v["offline"] == true, cx);
+                    }
                     Ok(v) => {
+                        if force && how == How::Shown && v["stale"].is_string() {
+                            this.toast(L!("Каталог не обновился, показан последний загруженный"), chrome::ToastKind::Info, cx);
+                        }
+                        if how == How::Told {
+                            this.toast(L!("Каталог обновлён"), chrome::ToastKind::Info, cx);
+                        }
+                        let old = !force && catalog_watch::is_old(&v, catalog_watch::now_ms());
                         this.catalog = data::parse_catalog(&v);
                         this.custom_packs = packs;
                         pages::custom_packs::apply(&mut this.catalog, &this.custom_packs);
@@ -631,10 +738,12 @@ impl Shell {
                         this.status = Status::Ready { stale: v["stale"].as_str().map(str::to_string) };
                         this.load_library(cx);
                         this.start_offers(cx);
-                        this.call("social:state", vec![], cx, |this, r, _| {
+                        // a refresh by hand is for the likes as well
+                        this.call("social:state", vec![json!(force)], cx, |this, r, cx| {
                             if let Ok(v) = r {
                                 this.likes = data::Likes::from(&v);
                                 this.profile.social = v;
+                                this.tell_follow_news(cx);
                             }
                         });
                         this.call("catalog:downloadCounts", vec![], cx, |this, r, _| {
@@ -651,13 +760,37 @@ impl Shell {
                         if let Some(link) = this.link_waiting.take() {
                             this.open_mod_link(link, cx);
                         }
+                        if old {
+                            this.fetch_catalog(true, How::Behind, cx);
+                        }
                     }
                     Err(e) => {
                         log::warn!("catalog:load: {e}");
-                        this.status = Status::Failed(e);
+                        if how != How::Shown {
+                            return;
+                        }
+                        this.catalog_failed(e, false, cx);
                     }
                 }
                 cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// No catalog came and none is kept: the page says so, what is installed still loads, and the
+    /// catalog is asked for again until it comes.
+    fn catalog_failed(&mut self, error: String, offline: bool, cx: &mut Context<Self>) {
+        let failed = std::time::Instant::now();
+        self.status = Status::Failed { error, offline, at: failed };
+        self.load_library(cx);
+        self.start_offers(cx);
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(std::time::Duration::from_secs(30)).await;
+            let _ = this.update(cx, |this, cx| {
+                if matches!(this.status, Status::Failed { at, .. } if at == failed) {
+                    this.fetch_catalog(true, How::Shown, cx);
+                }
             });
         })
         .detach();
@@ -681,6 +814,9 @@ impl Shell {
                 this.external = external;
                 this.installed = mods;
                 this.note_picks(&v);
+                if this.shuffle.looks_moved(&v) {
+                    this.refresh_shuffle(cx);
+                }
                 this.slots = slots;
                 // a preset is told apart by what is on, so it is read again with the library
                 this.load_presets(cx);
@@ -694,7 +830,7 @@ impl Shell {
                 this.settings = data::settings_from(&v);
                 this.event_read_winter(&v["winter"]);
                 this.lib.labels = pages::labels_from(&v["modLabels"]);
-                this.items_ui.looks = v["itemLooks"].as_array().cloned().unwrap_or_default();
+                this.set_looks(v["itemLooks"].as_array().cloned().unwrap_or_default());
                 this.dota_path = this.settings.game_path.clone();
                 tray::settings_read(&v);
                 theme::set_theme(&this.settings.theme);
@@ -730,12 +866,11 @@ impl Shell {
     /// A picture by full HTTPS URL (event reward previews), cached in `previews.slots`.
     pub fn picture_url(&mut self, url: &str, cx: &mut Context<Self>) -> Option<Arc<Image>> {
         let key = format!("url:{url}");
-        match self.previews.slots.get(&key) {
-            Some(Slot::Ready(i)) => return Some(i.clone()),
-            Some(_) => return None,
-            None => {}
+        match previews::want(&mut self.previews.slots, &key, std::time::Instant::now()) {
+            previews::Want::Draw(i) => return Some(i),
+            previews::Want::Wait => return None,
+            previews::Want::Fetch => {}
         }
-        self.previews.slots.insert(key.clone(), Slot::Loading);
         let store = self.previews.store.clone();
         let net = self.previews.net.clone();
         let url = url.to_string();
@@ -757,12 +892,11 @@ impl Shell {
         fetch: fn(&Arc<mm_core::preview_cache::PreviewStore>, &str) -> Option<Arc<Image>>,
         cx: &mut Context<Self>,
     ) -> Option<Arc<Image>> {
-        match self.previews.slots.get(&key) {
-            Some(Slot::Ready(i)) => return Some(i.clone()),
-            Some(_) => return None,
-            None => {}
+        match previews::want(&mut self.previews.slots, &key, std::time::Instant::now()) {
+            previews::Want::Draw(i) => return Some(i),
+            previews::Want::Wait => return None,
+            previews::Want::Fetch => {}
         }
-        self.previews.slots.insert(key.clone(), Slot::Loading);
         let store = self.previews.store.clone();
         let rel = rel.to_string();
         cx.spawn(async move |this, cx| {
@@ -805,7 +939,7 @@ impl Shell {
     fn no_picture(&self, rel: Option<&str>) -> Option<AnyElement> {
         match rel {
             None => Some(pages::noimg("image")),
-            Some(rel) => matches!(self.previews.slots.get(rel), Some(Slot::Missing)).then(|| pages::noimg("image_not_supported")),
+            Some(rel) => matches!(self.previews.slots.get(rel), Some(Slot::Missing(_))).then(|| pages::noimg("image_not_supported")),
         }
     }
 
@@ -854,6 +988,9 @@ impl Shell {
         if page == Page::Home {
             self.load_home(cx);
         }
+        if page == Page::Catalog {
+            self.ask_news(cx);
+        }
         if page == Page::Settings {
             self.load_settings_screen(cx);
         }
@@ -870,8 +1007,11 @@ impl Shell {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        previews::let_go_unseen(window, cx);
         hands::frame();
         pages::forget_cards();
+        self.section_shown(cx);
+        pages::drop_let_go(window);
         self.motion_for_frame(window);
         self.sky_frame(window, cx);
         let body = match self.page {
@@ -918,6 +1058,10 @@ impl Render for Shell {
             // base.css .ambient: two soft blobs of the theme's colours in the corners, still
             // the wheel's glide listens first, before any pane takes the notch
             .child(canvas(|_, _, _| {}, |_, _, window, _| smooth_scroll::listen(window)).absolute().size_0())
+            .child({
+                let shell = cx.entity();
+                canvas(|_, _, _| {}, move |_, _, window, _| section_keys::listen(shell, window)).absolute().size_0()
+            })
             .children(self.theme_backdrop())
             .children(theme_fx::backlight_patches(p))
             .child(blob(p.accent).top(px(-180.)).right(px(-120.)))
@@ -927,10 +1071,10 @@ impl Render for Shell {
             .child(grip_h("gripTop"))
             .child(div().flex_1().min_h_0().flex().child(body))
             .child(grip_h("gripBottom"))
-            .child(self.statusbar(cx))
+            .child(self.statusbar(window, cx))
             // styles/winter.css .wsn: over the bars' edge (z-bar + 5) and under modals and dialogs
             .children(self.winter_layer(window, cx))
-            .children(self.progress_bar())
+            .children(self.progress_bar(cx))
             .children(self.mod_window(window, cx))
             .children(self.queue_layer(window, cx))
             .children(self.hero_window_layer(window, cx))
@@ -943,8 +1087,10 @@ impl Render for Shell {
             .children(self.lib_overlay_layer(cx))
             .children(self.studio_layer(window, cx))
             .children(self.creator_layer(cx))
+            .children(self.clip_layer(window, cx))
             // feedback.css z-index 250: over the windows, under the questions
             .children(self.update_layer(cx))
+            .children(self.hunt_layer(window, cx))
             .children(self.report_layer(cx))
             .children(self.offer_layer(cx))
             .children(self.dialog_layer(cx))
@@ -990,6 +1136,7 @@ pub fn cover_of(image: Option<Arc<Image>>, corners: gpui::Corners<gpui::Pixels>)
     match image {
         Some(image) => {
             let shown = motion::picture_shown(image.id());
+            previews::drawn(&image);
             img(image).size_full().object_fit(ObjectFit::Cover).corners(corners).opacity(shown).into_any_element()
         }
         None => {
@@ -1029,7 +1176,7 @@ pub fn give_back_freed_memory() {
 #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
 pub fn give_back_freed_memory() {}
 
-/// The app's own fonts (theme.rs FONT, HEAD and the icons), from the Electron app's.
+/// The app's own fonts (theme.rs FONT, HEAD and the icons), cut by gpui/tools/fonts.py.
 /// `.panel-grip.grip-h`: a strip between a bar and the body, lit under the pointer.
 fn grip_h(id: &'static str) -> impl IntoElement {
     div().id(id).h(px(6.)).flex_none().hover(|s| s.bg(primary_dim()))
@@ -1156,7 +1303,7 @@ fn main() {
     }
     // Windows started it at sign-in: only the tray, the window comes on its click
     let hidden = tray::started_hidden() && tray::wanted_in(&saved);
-    let app = application().with_assets(assets::Assets);
+    let app = zoom::application().with_assets(assets::Assets);
     // macOS hands over links and opened files as events, the one that starts the app too
     app.on_open_urls(links::opened);
     app.run(move |cx: &mut App| {
@@ -1192,29 +1339,34 @@ fn main() {
             }
         })
         .detach();
-        let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
+        let (size, smallest, chosen) = zoom::at_start(&saved, cx);
+        let bounds = Bounds::centered(None, size, cx);
         let opened = cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 titlebar: Some(TitlebarOptions {
                     title: Some(NAME.into()),
                     appears_transparent: true,
-                    traffic_light_position: cfg!(target_os = "macos").then(|| gpui::point(px(14.), px(16.))),
+                    traffic_light_position: cfg!(target_os = "macos").then(zoom::mac_lights),
                 }),
                 // the window draws its own bar and buttons, as the Electron one does
                 window_decorations: Some(WindowDecorations::Client),
                 app_owns_titlebar_drag: true,
-                window_min_size: Some(size(px(900.), px(560.))),
+                window_min_size: Some(smallest),
                 app_id: Some(LINUX_APP_ID.into()),
                 show: !hidden,
                 // the end-to-end run needs no keyboard, and somebody may be typing
                 focus: !hands::on(),
                 ..Default::default()
             },
-            |window, cx| {
+            move |window, cx| {
                 let shell = cx.new(Shell::new);
+                if let Some(zoom) = chosen {
+                    shell.update(cx, |shell, cx| shell.save_zoom(zoom, cx));
+                }
                 shell.update(cx, |shell, cx| shell.follow_window(window, cx));
                 shell.update(cx, |shell, cx| shell.lib_follow_window(window, cx));
+                shell.update(cx, |shell, cx| shell.keys_follow_window(cx));
                 shell.update(cx, |shell, cx| shell.paint_follow_window(window, cx));
                 shell.update(cx, |shell, cx| shell.preset_ui.init(cx));
                 shell.update(cx, |shell, cx| shell.creator.init(cx));

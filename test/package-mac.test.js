@@ -49,20 +49,20 @@ function universal(slices) {
   return Buffer.concat([head, ...slices]);
 }
 
-test("the bundle is the Electron build's app, with this version", async () => {
+test("the bundle is the app the released copies are, with this version", async () => {
   const { fillPlist, minimumSystem } = await load();
   const plist = fillPlist(template, '6.0.0-beta.1');
   const value = (key) => new RegExp(`<key>${key}</key>\\s*<string>([^<]*)</string>`).exec(plist)?.[1];
-  assert.equal(value('CFBundleIdentifier'), pkg.build.appId);
-  assert.equal(value('CFBundleName'), pkg.build.productName);
+  assert.equal(value('CFBundleIdentifier'), 'com.thefleece.dota2modmanager');
+  assert.equal(value('CFBundleName'), pkg.productName);
   // release.yml and e2e start the program by this name
-  assert.equal(value('CFBundleExecutable'), pkg.build.productName);
+  assert.equal(value('CFBundleExecutable'), pkg.productName);
   assert.equal(value('CFBundleShortVersionString'), '6.0.0-beta.1');
   assert.equal(value('CFBundleVersion'), '6.0.0');
-  assert.equal(value('LSApplicationCategoryType'), pkg.build.mac.category);
+  assert.equal(value('LSApplicationCategoryType'), 'public.app-category.utilities');
   assert.equal(minimumSystem(plist), '12.0');
-  assert.match(plist, new RegExp(`<key>CFBundleURLSchemes</key>\\s*<array><string>${pkg.build.protocols[0].schemes[0]}</string>`));
-  assert.match(plist, new RegExp(`<key>CFBundleTypeExtensions</key>\\s*<array><string>${pkg.build.fileAssociations[0].ext}</string>`));
+  assert.match(plist, /<key>CFBundleURLSchemes<\/key>\s*<array><string>d2mm<\/string>/);
+  assert.match(plist, /<key>CFBundleTypeExtensions<\/key>\s*<array><string>d2mm<\/string>/);
   assert.ok(!plist.includes('@'), 'nothing left to fill in');
 });
 
@@ -100,5 +100,5 @@ test("MoltenVK's own licence is found, not somebody else's", async (t) => {
 
 test('the image keeps the name the site and the release link to', async () => {
   const { dmgName } = await load();
-  for (const arch of ['arm64', 'x64']) assert.equal(dmgName(arch), pkg.build.dmg.artifactName.replace('${arch}', arch).replace('${ext}', 'dmg'));
+  for (const arch of ['arm64', 'x64']) assert.equal(dmgName(arch), `Dota-2-Mod-Manager-macOS-${arch}.dmg`);
 });

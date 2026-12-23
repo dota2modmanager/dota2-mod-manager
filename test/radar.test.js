@@ -45,6 +45,8 @@ test('an issue waits on the project until the project has the last word', async 
   assert.equal(waitingSince(reporter, [{ author_association: 'OWNER', created_at: ago(50), user: { login: 'TheFleece' } }, reply]), reply.created_at);
   const backlog = { author_association: 'OWNER', created_at: ago(500), user: { login: 'TheFleece' } };
   assert.equal(waitingSince(backlog, []), null, "the maintainer's own issue is backlog, not a question");
+  const signed = { author_association: 'CONTRIBUTOR', created_at: ago(300), user: { login: 'someone' }, body: 'I have read the CLA Document and I hereby sign the CLA' };
+  assert.equal(waitingSince(backlog, [signed]), null, 'a signature is not a question');
   const withBot = [{ author_association: 'NONE', created_at: ago(5), user: { login: 'github-actions[bot]' } }];
   assert.equal(waitingSince(reporter, withBot), reporter.created_at, 'a bot comment is not a reply');
 });
@@ -318,9 +320,9 @@ test('an advisory accepted in osv-scanner.toml is settled until its date, the ch
       'something-else': { name: 'something-else', severity: 'high', isDirect: false, via: [{ title: 'Not accepted', url: 'https://github.com/advisories/GHSA-1111-1111-1111' }], fixAvailable: true },
     },
   };
-  const toml = fs.readFileSync(path.join(ROOT, 'osv-scanner.toml'), 'utf8');
+  const toml = '# why\n[[IgnoredVulns]]\nid = "GHSA-hp3w-g68c-fv3c"\nignoreUntil = 2027-01-08\nreason = "Build-time only."\n';
   const accepted = acceptedAdvisories(toml);
-  assert.ok(accepted.some((a) => a.id === 'GHSA-hp3w-g68c-fv3c' && a.until && a.reason), 'the repository\'s own file names sprintf-js, with a date and a reason');
+  assert.deepEqual(accepted, [{ id: 'GHSA-hp3w-g68c-fv3c', until: '2027-01-08', reason: 'Build-time only.' }]);
 
   const before = evaluate({ audit: { app: report }, accepted: { app: accepted } }, Date.parse('2026-10-08'));
   assert.deepEqual(before.decide.map((x) => x.title), [
@@ -392,6 +394,23 @@ test('a workflow that only runs when a release is published is watched wherever 
     workflows: [{ name: 'Tests', state: 'active', url: 'u', intervalHours: null, lastRun: { conclusion: 'failure', created_at: ago(10), url: 'r', branch: 'main' } }],
   }, NOW);
   assert.deepEqual(onMain.red.map((x) => x.title), ['Tests failed on main']);
+});
+
+test('a run GitHub had no machine for is told, and is not a failure of ours', async () => {
+  const { evaluate, neverStarted } = await load();
+  const passed = { name: 'Linux', conclusion: 'success', runner_id: 7 };
+  const starved = { name: 'macOS', conclusion: 'cancelled', runner_id: 0 };
+  assert.deepEqual(neverStarted([passed, starved]), ['macOS']);
+  assert.equal(neverStarted([passed, starved, { name: 'Windows', conclusion: 'failure', runner_id: 8 }]), null, 'a real failure beside it stays red');
+  assert.equal(neverStarted([passed, { name: 'Slow', conclusion: 'cancelled', runner_id: 9 }]), null, 'a job stopped by its time limit did run');
+  assert.equal(neverStarted([passed]), null);
+
+  const run = (noRunner) => evaluate({
+    workflows: [{ name: 'macOS', state: 'active', url: 'u', intervalHours: null, lastRun: { conclusion: 'failure', created_at: ago(10), url: 'r', branch: 'main', noRunner } }],
+  }, NOW);
+  assert.deepEqual(run(['macOS']).red, []);
+  assert.match(run(['macOS']).look[0].title, /GitHub had no machine/);
+  assert.deepEqual(run(null).red.map((x) => x.title), ['macOS failed on main']);
 });
 
 test('the badge entry is watched for the answers it never took', async () => {

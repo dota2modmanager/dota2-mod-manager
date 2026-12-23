@@ -17,6 +17,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import portableManifest from '../../tools/portable-manifest.js';
 import { ROOT, readPackage, releaseVersion, runAsScript, updateYml } from './lib/release.mjs';
+import { FILE as LICENCES, licencesOf } from './licences.mjs';
 
 const SCRIPT = path.join(ROOT, 'gpui', 'installer', 'windows', 'installer.nsi');
 export const SETUP = 'Dota-2-Mod-Manager-Setup.exe';
@@ -96,7 +97,7 @@ export const nsisText = (text) => String(text).replace(/[\r\n]+/g, ' ').replace(
 export const latestYml = ({ version, file, bytes, date }) => updateYml({ version, files: [{ file, bytes }], date });
 
 /** The -D switches installer.nsi reads. */
-export function nsisDefines({ version, exe, exeBytes, out, root, pkg }) {
+export function nsisDefines({ version, exe, exeBytes, out, root, pkg, licences }) {
   const defines = {
     VERSION: version,
     VERSION4: fourNumbers(version),
@@ -105,6 +106,7 @@ export function nsisDefines({ version, exe, exeBytes, out, root, pkg }) {
     APP_SOURCE: exe,
     OUT_FILE: out,
     ROOT: root,
+    LICENCES: licences,
     // text that ends up inside the script's strings
     PUBLISHER: nsisText(pkg.author),
     HOMEPAGE: nsisText(pkg.homepage),
@@ -143,8 +145,10 @@ function main() {
   const setup = path.join(out, SETUP);
   // a failed compile must not leave an earlier run's installer to be published as this one
   fs.rmSync(setup, { force: true });
+  const licences = path.join(out, LICENCES);
+  fs.writeFileSync(licences, licencesOf(['x86_64-pc-windows-msvc']));
   // -WX: a warning of makensis is a variable nobody sets or a function nobody calls, so a mistake
-  execFileSync(makensis, ['-V3', '-WX', '-INPUTCHARSET', 'UTF8', ...nsisDefines({ version, exe, exeBytes: bytes.length, out: setup, root: ROOT, pkg }), SCRIPT], { stdio: 'inherit' });
+  execFileSync(makensis, ['-V3', '-WX', '-INPUTCHARSET', 'UTF8', ...nsisDefines({ version, exe, exeBytes: bytes.length, out: setup, root: ROOT, pkg, licences }), SCRIPT], { stdio: 'inherit' });
 
   fs.copyFileSync(exe, path.join(out, portableManifest.FILE));
   portableManifest.build(out, version);

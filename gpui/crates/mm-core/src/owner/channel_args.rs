@@ -291,18 +291,20 @@ fn lang_folder_lock(v: Option<&Value>) -> Option<String> {
     }
 }
 
-/// Where the window's 3D view opens: `on`, and each place's "auto", "button" or "off".
+/// Where the window's 3D view opens: `on`, and each place's "auto", "button" or "off"; `quality`
+/// is how sharp its picture is.
 fn preview3d(v: Option<&Value>) -> Option<String> {
     const PLACES: [&str; 5] = ["catalog", "hero", "paint", "map", "effects"];
     let Some(o) = obj_view(v) else { return fail("an object") };
     let good = o.iter().all(|(k, v)| match k.as_str() {
         "on" => v.is_boolean(),
+        "quality" => matches!(v.as_str(), Some("full" | "medium" | "fast")),
         k => PLACES.contains(&k) && matches!(v.as_str(), Some("auto" | "button" | "off")),
     });
     if good {
         None
     } else {
-        fail("on and the places' auto, button or off")
+        fail("on, quality and the places' auto, button or off")
     }
 }
 
@@ -470,12 +472,6 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
     T.get_or_init(|| {
         let mut m: HashMap<&'static str, Vec<Check>> = HashMap::new();
         let none: &[&str] = &[
-            "win:minimize",
-            "win:maximize",
-            "win:close",
-            "win:isMaximized",
-            "render3d:ready",
-            "render3d:prepare",
             "app:version",
             "app:notesSeen",
             "app:stars",
@@ -483,6 +479,8 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             "update:fetchPortable",
             "beta:state",
             "game:launch",
+            "game:leftOver",
+            "game:endLeftOver",
             "game:steamDownloads",
             "game:steamProperties",
             "game:bisectStart",
@@ -500,7 +498,6 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             "catalog:terrainAges",
             "catalog:patchImpact",
             "catalog:downloadCounts",
-            "social:state",
             "profile:stats",
             "authors:list",
             "authors:mine",
@@ -528,6 +525,7 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             "patch:repairSeen",
             "schema:refresh",
             "schema:cancel",
+            "shuffle:state",
             "cosmetics:slots",
             "cosmetics:pedestals",
             "tools:state",
@@ -574,23 +572,6 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
         for c in none {
             m.insert(c, vec![]);
         }
-        let slot_stock = || shape(vec![("slot", str_(120, 1)), ("stock", str_(20, 1))]);
-        // a slot of a previewed hero: the stock item in it, and what is tried on
-        let slot_try_on = || {
-            shape(vec![
-                ("slot", str_(120, 1)),
-                ("stock", str_(20, 1)),
-                ("form", optional(num(1.0, 9.0))),
-                (
-                    "tryOn",
-                    optional(shape(vec![
-                        ("itemId", str_(20, 0)),
-                        ("effectId", str_(500, 0)),
-                        ("targetItemId", optional(str_(20, 0))),
-                    ])),
-                ),
-            ])
-        };
         let entries: Vec<(&'static str, Vec<Check>)> = vec![
             ("app:notes", vec![str_(16, 0)]),
             ("update:revealPortable", vec![PATH()]),
@@ -605,6 +586,8 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             ("profile:submissions", vec![str_(crate::submissions::MAX_AUTHOR, 1)]),
             ("support:choose", vec![one_of(&[Some("later"), Some("done")])]),
             ("catalog:load", vec![optional(bool_())]),
+            // whether a person pressed refresh
+            ("social:state", vec![optional(bool_())]),
             (
                 "social:mark",
                 vec![one_of(&[Some("like"), Some("follow")]), str_(crate::social::MAX_MOD_KEY, 1), bool_()],
@@ -631,10 +614,6 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             ("mods:update", vec![ID()]),
             ("mods:clearPrePatch", vec![ID()]),
             ("mods:importPaths", vec![list(PATH(), 10000)]),
-            (
-                "mods:importBuffers",
-                vec![list(shape(vec![("name", str_(1000, 1)), ("data", bytes(4096.0 * MB))]), 1000)],
-            ),
             ("mods:exportSingle", vec![ID()]),
             ("mods:unpackToFolder", vec![ID()]),
             ("mods:setMaster", vec![bool_()]),
@@ -645,6 +624,9 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             // up to 5 hero ids (or one), or nothing/[] to clear the plan (owner_match_plan.rs)
             ("match:plan", vec![optional(either(vec![str_(64, 1), list(str_(64, 1), 5)]))]),
             ("match:state", vec![optional(bool_())]),
+            ("shuffle:roll", vec![optional(str_(200, 1))]),
+            ("shuffle:member", vec![str_(200, 1), either(vec![str_(200, 1), list(str_(200, 1), 20000)]), bool_()]),
+            ("shuffle:setSwitch", vec![str_(200, 1), bool_(), optional(list(str_(200, 1), 20000))]),
             ("mods:setEnabled", vec![ID(), bool_()]),
             ("mods:setEnabledMany", vec![IDS(), bool_()]),
             ("mods:remove", vec![ID()]),
@@ -688,7 +670,8 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
                 ],
             ),
             ("presets:importFile", vec![PATH()]),
-            ("community:list", vec![optional(bool_())]),
+            // ask for what is old; a person pressed refresh
+            ("community:list", vec![optional(bool_()), optional(bool_())]),
             ("community:publish", vec![ID(), optional(str_(500, 0))]),
             ("community:unpublish", vec![ID()]),
             ("community:vote", vec![ID(), num(-1.0, 1.0)]),
@@ -725,60 +708,17 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             ("cosmetics:dressAll", vec![optional(bool_())]),
             ("cosmetics:wearLook", vec![str_(200, 1), list(look_pick(), 40)]),
             ("cosmetics:pickMany", vec![str_(200, 1), list(slot_pick(), 40)]),
-            ("preview:video", vec![str_(500, 1)]),
             ("media:background", vec![str_(1000, 1)]),
+            ("media:portrait", vec![str_(1000, 1)]),
             ("media:song", vec![str_(1000, 1)]),
-            ("preview:frame", vec![str_(500, 1), bytes(32.0 * MB)]),
             ("tools:install", vec![str_(100, 1)]),
             ("tools:remove", vec![str_(100, 1)]),
-            ("preview3d:warm", vec![str_(80, 1), list(slot_stock(), 40)]),
-            ("preview3d:prefetch", vec![str_(80, 1), list(slot_stock(), 40), str_(120, 1), list(str_(20, 1), 400)]),
-            ("preview3d:models", vec![str_(80, 1), list(slot_try_on(), 40)]),
-            ("render3d:open", vec![str_(80, 1), list(slot_try_on(), 40)]),
-            (
-                "render3d:frame",
-                vec![
-                    num(1.0, 1e9),
-                    shape(vec![
-                        ("clip", str_(200, 0)),
-                        ("seconds", num(0.0, 1e6)),
-                        ("turn", num(-1e6, 1e6)),
-                        ("width", num(1.0, 4096.0)),
-                        ("height", num(1.0, 4096.0)),
-                        ("position", list(num(-1e6, 1e6), 3)),
-                        ("angles", list(num(-1e6, 1e6), 3)),
-                    ]),
-                ],
-            ),
-            ("render3d:close", vec![num(1.0, 1e9)]),
             ("preview3d:modHero", vec![str_(40, 1), str_(200, 1), str_(200, 0)]),
             ("catalog:modSounds", vec![str_(40, 1), str_(200, 1)]),
             ("catalog:modMovie", vec![str_(200, 1)]),
             ("catalog:modSound", vec![str_(40, 1), str_(200, 1), str_(300, 1)]),
-            ("preview3d:modProps", vec![str_(40, 1), str_(200, 1), optional(num(0.0, 63.0))]),
-            (
-                "preview3d:modModels",
-                vec![
-                    str_(40, 1),
-                    str_(200, 1),
-                    str_(80, 1),
-                    list(shape(vec![("slot", str_(120, 1)), ("stock", str_(20, 1))]), 40),
-                ],
-            ),
-            ("preview3d:slice", vec![num(1.0, 9007199254740991.0), num(0.0, 9007199254740991.0)]),
-            ("preview3d:motions", vec![str_(200, 1)]),
-            ("preview3d:effect", vec![str_(200, 1)]),
-            ("decor:ground", vec![str_(16, 0), optional(one_of(&[None, Some("small"), Some("large")]))]),
-            ("decor:modTrees", vec![str_(200, 1)]),
-            ("decor:paint", vec![str_(200, 1)]),
-            ("decor:modModel", vec![str_(200, 1), str_(200, 1)]),
-            ("decor:scene", vec![optional(str_(220, 0))]),
-            ("decor:map", vec![optional(str_(220, 0))]),
-            ("preview3d:model", vec![str_(200, 1)]),
             ("preview3d:pedestalPicture", vec![str_(200, 1)]),
             ("preview3d:keepPedestalPicture", vec![str_(200, 1), bytes(2.0 * MB)]),
-            ("preview3d:backdrop", vec![str_(200, 1)]),
-            ("preview3d:keepBackdrop", vec![str_(200, 1), bytes(2.0 * MB)]),
             ("sounds:hero", vec![str_(60, 1)]),
             ("sounds:remove", vec![str_(60, 1), str_(200, 1)]),
             (
@@ -987,4 +927,52 @@ pub fn check_args(channel: &str, args: &[Value]) -> Option<String> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn what_a_call_could_try_is_refused_before_any_handler_runs() {
+        let many: Vec<Value> = (0..10001).map(|i| json!(format!("{i}"))).collect();
+        for (channel, args) in [
+            ("grid:apply", json!(["winrate", "../../etc"])),
+            ("people:save", json!([{ "links": [{ "type": "site", "url": "http://example.org/x" }] }])),
+            ("people:save", json!([{ "links": [{ "type": "site", "url": "https://user@evil.example/" }] }])),
+            ("settings:set", json!(["dotaGamePath", "C:\\Windows"])),
+            ("settings:set", json!(["account", { "id": "1" }])),
+            ("settings:set", json!(["schemaStamp", null])),
+            ("settings:set", json!(["showAdult", "yes"])),
+            ("settings:set", json!(["modLabels", { "path:C:\\Windows": "x" }])),
+            ("settings:set", json!(["downloadProxy", "ftp://proxy.example:21"])),
+            ("settings:set", json!(["uiLang", "../../etc"])),
+            ("settings:testProxy", json!(["http://user:pass@proxy.example:8080"])),
+            ("misc:openExternal", json!(["file:///C:/Windows/System32/calc.exe"])),
+            ("misc:openExternal", json!(["javascript:alert(1)"])),
+            ("misc:openExternal", json!(["ms-settings:"])),
+            ("misc:openExternal", json!(["\\\\server\\share\\run.exe"])),
+            ("misc:cacheRemove", json!([{ "key": "../x" }])),
+            ("mods:install", json!([{ "categoryId": "heroes", "name": "x", "styleLabel": null, "fileRef": "a", "preview": null, "dest": "C:\\" }])),
+            ("mods:remove", json!(["id", "extra"])),
+            ("mods:remove", json!([42])),
+            ("mods:removeMany", json!([many])),
+            ("mods:move", json!(["id", 7])),
+            ("map:install", json!(["roshan", "a", "b"])),
+            ("presets:export", json!(["id", { "skip": [], "author": "me", "note": "", "path": "C:\\" }])),
+            ("uninstall:run", json!([{ "revert": "yes" }])),
+            ("nonexistent:channel", json!([])),
+        ] {
+            assert!(check_args(channel, args.as_array().unwrap()).is_some(), "{channel}: {}", args.to_string().chars().take(90).collect::<String>());
+        }
+        for (channel, args) in [
+            ("misc:openExternal", json!(["https://dota2modmanager.com/docs/"])),
+            ("settings:set", json!(["telemetry", false])),
+            ("mods:remove", json!(["0b0b7c52-5c1f-4f3e-9f0e-6d6b8f6f4a11"])),
+            ("uninstall:run", json!([{ "revert": true, "mods": false, "data": false }])),
+        ] {
+            assert_eq!(check_args(channel, args.as_array().unwrap()), None, "{channel}");
+        }
+    }
 }
