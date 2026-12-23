@@ -394,6 +394,7 @@ Function WriteStage
   File "/oname=${APP_EXE}" "${APP_SOURCE}"
   File "/oname=LICENSE" "${ROOT}\LICENSE"
   File "/oname=NOTICE" "${ROOT}\NOTICE"
+  File "/oname=THIRD-PARTY-LICENSES.txt" "${LICENCES}"
   WriteUninstaller "$Stage\${UNINSTALLER}"
   ${If} ${Errors}
   ${OrIfNot} ${FileExists} "$Stage\${APP_EXE}"
@@ -408,6 +409,7 @@ Function ClearStage
     Delete "$Stage\${APP_EXE}"
     Delete "$Stage\LICENSE"
     Delete "$Stage\NOTICE"
+    Delete "$Stage\THIRD-PARTY-LICENSES.txt"
     Delete "$Stage\${UNINSTALLER}"
     RMDir $Stage
   ${EndIf}
@@ -461,6 +463,8 @@ Function PutInPlace
   Rename "$Stage\LICENSE" "$INSTDIR\LICENSE"
   Delete "$INSTDIR\NOTICE"
   Rename "$Stage\NOTICE" "$INSTDIR\NOTICE"
+  Delete "$INSTDIR\THIRD-PARTY-LICENSES.txt"
+  Rename "$Stage\THIRD-PARTY-LICENSES.txt" "$INSTDIR\THIRD-PARTY-LICENSES.txt"
   ; one still held goes with the next update, or with the uninstaller
   Delete "$AppExe.old"
   Delete "$INSTDIR\${UNINSTALLER}.old"
@@ -864,6 +868,7 @@ Section "Uninstall"
   ; by name, and the folder only when that leaves it empty: it may be one a person shares
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\NOTICE"
+  Delete "$INSTDIR\THIRD-PARTY-LICENSES.txt"
   Delete "$INSTDIR\${UNINSTALLER}.old"
   StrCpy $0 0
   ${Do}

@@ -19,6 +19,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { compareNumbers, machoSlices } from './lib/programs.mjs';
 import { PRODUCT, ROOT, releaseVersion, runAsScript } from './lib/release.mjs';
+import { FILE as LICENCES, licencesOf } from './licences.mjs';
 
 const PLIST = path.join(ROOT, 'gpui', 'tools', 'macos', 'Info.plist');
 export const dmgName = (arch) => `Dota-2-Mod-Manager-macOS-${arch}.dmg`;
@@ -85,6 +86,7 @@ function bundle({ app, exe, moltenvk, thin, arch, plist, work }) {
   fs.chmodSync(library, 0o755);
   const resources = path.join(contents, 'Resources');
   for (const name of ['LICENSE', 'NOTICE']) fs.copyFileSync(path.join(ROOT, name), path.join(resources, name));
+  fs.writeFileSync(path.join(resources, LICENCES), licencesOf([arch === 'x64' ? 'x86_64-apple-darwin' : 'aarch64-apple-darwin']));
   fs.copyFileSync(moltenvkLicence(moltenvk), path.join(resources, 'MoltenVK-LICENSE'));
   icns(work, path.join(resources, 'icon.icns'));
   // the inside first: the bundle's signature covers it

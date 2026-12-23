@@ -115,12 +115,15 @@ export function sbom({ perTarget, sums, pkg, date = new Date(), serial = crypto.
   };
 }
 
+/** `cargo metadata` as one system sees it; it fetches the source of a crate that is not here yet. */
+export const cargoMetadata = (target) => JSON.parse(execFileSync(
+  'cargo', ['metadata', '--locked', '--format-version', '1', '--filter-platform', target],
+  { cwd: GPUI, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'inherit'] },
+));
+
 function main() {
   const { values } = parseArgs({ options: { out: { type: 'string' }, target: { type: 'string', multiple: true, default: TARGETS } } });
-  const perTarget = values.target.map((target) => [target, JSON.parse(execFileSync(
-    'cargo', ['metadata', '--locked', '--format-version', '1', '--filter-platform', target],
-    { cwd: GPUI, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'inherit'] },
-  ))]);
+  const perTarget = values.target.map((target) => [target, cargoMetadata(target)]);
   const sums = lockChecksums(fs.readFileSync(path.join(GPUI, 'Cargo.lock'), 'utf8'));
   const doc = sbom({ perTarget, sums, pkg: readPackage() });
   const text = `${JSON.stringify(doc, null, 2)}\n`;

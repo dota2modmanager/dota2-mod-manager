@@ -188,8 +188,10 @@ The window's text field (gpui/app/src/text_input.rs) is GPUI's own example,
 changed here.
 
 The other Rust crates the program is built from are listed, with their
-versions, in gpui/Cargo.lock, each under its own license. The installer also
-carries LICENSE and this file, and the macOS image MoltenVK's license.
+versions, in gpui/Cargo.lock, each under its own license. Their licenses are in
+THIRD-PARTY-LICENSES.txt, written by gpui/tools/licences.mjs: every package
+carries it beside LICENSE and this file, and the release page has it for the
+portable copy. The macOS image carries MoltenVK's license too.
 
 
 Fonts

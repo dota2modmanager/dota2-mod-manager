@@ -106,7 +106,7 @@ function entries(buf) {
 async function builtDeb(version = '6.0.0') {
   const { buildDeb } = await load();
   const exe = program(NEEDS);
-  const file = buildDeb({ exe, version, pkg, date: DATE });
+  const file = buildDeb({ exe, version, pkg, date: DATE, licences: 'the crates' });
   const [mark, control, data] = members(file);
   return { exe, file, mark, control: entries(zlib.gunzipSync(control.bytes)), data: entries(zlib.gunzipSync(data.bytes)), names: members(file).map((m) => m.name) };
 }
@@ -200,7 +200,7 @@ test('the scripts take over the command 5.x registered with update-alternatives'
 
 test('the .rpm lists every file and makes its command after the old package is gone', async () => {
   const { rpmSpec, packageFiles } = await load();
-  const files = packageFiles(program(NEEDS), 'rpm');
+  const files = packageFiles(program(NEEDS), 'rpm', 'the crates');
   const spec = rpmSpec({ files, needs: NEEDS, version: '6.0.0-beta.1', pkg: { ...pkg, description: '100% mods' }, stage: '/tmp/x' });
   assert.match(spec, /^Version: 6\.0\.0~beta\.1$/m);
   assert.match(spec, /^100%% mods$/m);
@@ -213,12 +213,12 @@ test('the .rpm lists every file and makes its command after the old package is g
   assert.ok(!/^%post$/m.test(spec));
 });
 
-test('the menu entry carries the name the window goes by, and opens links and presets', async () => {
+test('the menu entry carries the name the window goes by, and opens links and presets; the licences are inside', async () => {
   const { data } = await builtDeb();
   const { appDirFiles, APP_ID } = await load();
   // the AppImage writes the same entry for itself on its first start
   assert.equal(APP_ID, /const APP_ID: &str = "([^"]*)"/.exec(read('gpui', 'crates', 'mm-core', 'src', 'catalog', 'deep_links.rs'))[1]);
-  const image = new Map(appDirFiles({ exe: program({}), version: '6.0.0' }).map((f) => [f.path, f]));
+  const image = new Map(appDirFiles({ exe: program({}), version: '6.0.0', licences: 'the crates' }).map((f) => [f.path, f]));
   const installed = data.get(`./usr/share/applications/${APP_ID}.desktop`).bytes.toString();
   assert.match(installed, /^Exec="\/opt\/Dota 2 Mod Manager\/dota2-mod-manager" %u$/m);
   for (const text of [installed, image.get(`/${APP_ID}.desktop`).bytes.toString()]) {
@@ -226,6 +226,7 @@ test('the menu entry carries the name the window goes by, and opens links and pr
     assert.match(text, new RegExp(`^Icon=${APP_ID}$`, 'm'));
     assert.match(text, /^MimeType=x-scheme-handler\/d2mm;application\/x-d2mm;$/m);
   }
+  for (const file of [data.get('./opt/Dota 2 Mod Manager/THIRD-PARTY-LICENSES.txt'), image.get('/THIRD-PARTY-LICENSES.txt')]) assert.equal(file.bytes.toString(), 'the crates');
   assert.ok(image.has(`/${APP_ID}.png`) && image.has('/AppRun'));
   assert.match(data.get(`./usr/share/mime/packages/${APP_ID}.xml`).bytes.toString(), /type="application\/x-d2mm"[^]*pattern="\*\.d2mm"/);
 });
