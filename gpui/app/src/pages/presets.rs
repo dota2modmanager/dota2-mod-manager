@@ -175,7 +175,7 @@ impl Shell {
         // a "not now" still applies the mods (ui/game-files.ts allowItemTable)
         let waits = channel == "presets:apply"
             && self.presets.iter().find(|p| p["id"] == id.as_str()).is_some_and(|p| {
-                p["picks"].as_array().into_iter().flatten().any(|x| !x["slot"].as_str().unwrap_or("").starts_with("item:"))
+                p["picks"].as_array().into_iter().flatten().any(|x| !mm_core::schema::goes_as_files(x["slot"].as_str().unwrap_or("")))
             });
         if waits {
             self.allow_item_table(cx, move |this, _, cx| this.preset_action_now(channel, id, cx));
@@ -190,7 +190,7 @@ impl Shell {
         let waits = channel == "presets:apply"
             && !self.settings.schema_patch
             && self.presets.iter().find(|p| p["id"] == id.as_str()).is_some_and(|p| {
-                p["picks"].as_array().into_iter().flatten().any(|x| !x["slot"].as_str().unwrap_or("").starts_with("item:"))
+                p["picks"].as_array().into_iter().flatten().any(|x| !mm_core::schema::goes_as_files(x["slot"].as_str().unwrap_or("")))
             });
         self.busy_preset = Some(id.clone());
         cx.notify();

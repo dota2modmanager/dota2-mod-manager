@@ -171,6 +171,12 @@ mod tests {
         let game = std::path::Path::new(&pak).ancestors().nth(2).unwrap();
         let mut build = crate::schema_build::TableBuild::new();
         let built = build.build(&table, game, &[pick], &mut |_, _| {}, &mut |l| panic!("{l}")).unwrap();
+        // with the item table off too, in the pak of files
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let files =
+            crate::item_files::item_files(&built.list, &built.beneath, &read, Some(&built.files_shared)).unwrap();
+        assert!(files.entries.iter().any(|e| e.path() == file_of("announcer_killing_spree")));
+        assert!(files.left.is_empty());
         let made = built.list[0].assets.as_ref().unwrap();
         assert_eq!(made.len(), 1);
         assert_eq!(made[0].path(), file_of("announcer_killing_spree"));

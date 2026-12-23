@@ -152,9 +152,9 @@ pub fn matches(haystack: &str, query: &str) -> bool {
     fold(query).split(' ').filter(|w| !w.is_empty()).all(|w| haystack.contains(w))
 }
 
-/// community.ts needsTable: a hero's item goes in by files, every other look by the table.
+/// A hero's item and an announcer go in by files, every other look by the table.
 pub fn needs_table(slots: &[String]) -> bool {
-    slots.iter().any(|s| !s.starts_with("item:"))
+    slots.iter().any(|s| !mm_core::schema::goes_as_files(s))
 }
 
 /// community.ts nextVote: the same thumb again takes the vote back.
@@ -1121,7 +1121,7 @@ mod tests {
 
     #[test]
     fn needs_table_only_for_non_item_looks() {
-        assert!(!needs_table(&["item:axe:head".into()]));
+        assert!(!needs_table(&["item:axe:head".into(), "announcer".into(), "mega_kills".into()]));
         assert!(needs_table(&["item:axe:head".into(), "weather".into()]));
         assert!(!needs_table(&[]));
     }

@@ -134,7 +134,8 @@ fn flag(c: &mut Core, group: &str, id: &str, member: bool) -> Result<(), String>
     let empty = current_groups(settings, records).get(group).is_none_or(|g| g.ids.is_empty());
     set_member(settings, records, group, &[id.to_string()], member)?;
     let table_on = settings.get("schemaPatch") == Some(&Value::Bool(true));
-    if !member || !(table_on || hero_of_group(group).is_some()) {
+    let as_files = group.strip_prefix("slot:").is_some_and(crate::schema::goes_as_files);
+    if !member || !(table_on || as_files || hero_of_group(group).is_some()) {
         return Ok(());
     }
     let equipped = if empty { equipped_in(settings, records, group) } else { String::new() };

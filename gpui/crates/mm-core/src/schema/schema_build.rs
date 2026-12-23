@@ -232,6 +232,11 @@ pub fn is_item_pick(rec: &Value) -> bool {
     rec.get("categoryId").and_then(Value::as_str) == Some("cosmetic") && (slot == "items" || slot.starts_with("item:"))
 }
 
+/// Whether a record is a pick that works with the table off (schema::goes_as_files).
+pub fn is_files_pick(rec: &Value) -> bool {
+    rec.get("categoryId").and_then(Value::as_str) == Some("cosmetic") && crate::schema::goes_as_files(&slot_of(rec))
+}
+
 /// Which files a base fills, as a short name: a new version of a base builds its own parts again.
 fn base_signature(r: &ReadyBase) -> String {
     let mut paths: Vec<&String> = r.paths.iter().collect();
