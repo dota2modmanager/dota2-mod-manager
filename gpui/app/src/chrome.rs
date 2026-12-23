@@ -534,7 +534,7 @@ impl Shell {
         Some(div().flex_none().flex().flex_col().child(chip).children(name.filter(|_| self.profile.menu_open).map(|n| self.account_menu(n, cx))).into_any_element())
     }
 
-    /// titlebar.ts paintAccount's menu: the profile, the author's cabinet (not ported: dimmed), signing out.
+    /// titlebar.ts paintAccount's menu: the profile, the author's cabinet, signing out.
     fn account_menu(&mut self, name: String, cx: &mut Context<Self>) -> AnyElement {
         let item = |id: &'static str, ic: &'static str, label: String| {
             div()

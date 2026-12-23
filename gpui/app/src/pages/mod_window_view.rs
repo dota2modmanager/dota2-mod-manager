@@ -677,7 +677,7 @@ impl Shell {
             about.push(self.pack_save_row(card.custom, cx));
         }
 
-        // the sounds (SoundList.tsx); the port has no player, so a row shows its length
+        // the sounds (SoundList.tsx)
         if sounds_for(&card.cat_id, target.as_deref()) {
             about.push(self.sound_list(cx));
         }

@@ -7,15 +7,13 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use base64::Engine;
 use indexmap::IndexMap;
 use serde_json::{json, Map, Value};
 
 use crate::mod_preview::{ModPreviews, ART, TEX, VID};
 use crate::owner::{arg, Core, Owner, R};
 
-pub const CHANNELS: &[&str] =
-    &["cosmetics:heroPortraits", "cosmetics:heroPortraitsByName", "cosmetics:icons", "preview:video", "preview:frame"];
+pub const CHANNELS: &[&str] = &["cosmetics:heroPortraits", "cosmetics:heroPortraitsByName", "cosmetics:icons"];
 
 pub fn handle(o: &Owner, channel: &str, args: &[Value]) -> Option<R> {
     CHANNELS.contains(&channel).then(|| Ok(answer(o, channel, args)))
@@ -62,14 +60,6 @@ fn to_object(m: IndexMap<String, String>) -> Value {
 
 fn is_mod(s: &str) -> bool {
     s.starts_with(VID) || s.starts_with(ART) || s.starts_with(TEX)
-}
-
-fn key_of(v: &Value) -> String {
-    if crate::js::truthy(v) {
-        crate::js::string(v)
-    } else {
-        String::new()
-    }
 }
 
 /// Pictures for the tiles' chains, and the clips still worth a frame from the window.
@@ -201,30 +191,6 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             Value::Object(out)
         }
         "cosmetics:icons" => icons(o, &a0, arg(args, 1) == Value::Bool(true)),
-        "preview:video" => {
-            let lines: Lines = Arc::new(Mutex::new(Vec::new()));
-            let prev = previews(&o.core(), &lines);
-            let got = prev.video_bytes(&key_of(&a0));
-            flush(o, &lines);
-            match got {
-                Some(b) => json!({ "$b64": base64::engine::general_purpose::STANDARD.encode(b) }),
-                None => Value::Null,
-            }
-        }
-        "preview:frame" => {
-            let png = match crate::owner::bytes_of(&arg(args, 1)) {
-                Ok(b) => b.unwrap_or_default(),
-                Err(e) => {
-                    o.diag(&format!("mod preview frame failed: {e}"));
-                    return Value::Null;
-                }
-            };
-            let lines: Lines = Arc::new(Mutex::new(Vec::new()));
-            let prev = previews(&o.core(), &lines);
-            let got = prev.save_frame(&key_of(&a0), Some(&png));
-            flush(o, &lines);
-            got.map(Value::String).unwrap_or(Value::Null)
-        }
         _ => json!({ "error": format!("no handler for {channel}") }),
     }
 }

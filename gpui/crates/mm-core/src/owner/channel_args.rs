@@ -472,12 +472,6 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
     T.get_or_init(|| {
         let mut m: HashMap<&'static str, Vec<Check>> = HashMap::new();
         let none: &[&str] = &[
-            "win:minimize",
-            "win:maximize",
-            "win:close",
-            "win:isMaximized",
-            "render3d:ready",
-            "render3d:prepare",
             "app:version",
             "app:notesSeen",
             "app:stars",
@@ -578,23 +572,6 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
         for c in none {
             m.insert(c, vec![]);
         }
-        let slot_stock = || shape(vec![("slot", str_(120, 1)), ("stock", str_(20, 1))]);
-        // a slot of a previewed hero: the stock item in it, and what is tried on
-        let slot_try_on = || {
-            shape(vec![
-                ("slot", str_(120, 1)),
-                ("stock", str_(20, 1)),
-                ("form", optional(num(1.0, 9.0))),
-                (
-                    "tryOn",
-                    optional(shape(vec![
-                        ("itemId", str_(20, 0)),
-                        ("effectId", str_(500, 0)),
-                        ("targetItemId", optional(str_(20, 0))),
-                    ])),
-                ),
-            ])
-        };
         let entries: Vec<(&'static str, Vec<Check>)> = vec![
             ("app:notes", vec![str_(16, 0)]),
             ("update:revealPortable", vec![PATH()]),
@@ -637,10 +614,6 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             ("mods:update", vec![ID()]),
             ("mods:clearPrePatch", vec![ID()]),
             ("mods:importPaths", vec![list(PATH(), 10000)]),
-            (
-                "mods:importBuffers",
-                vec![list(shape(vec![("name", str_(1000, 1)), ("data", bytes(4096.0 * MB))]), 1000)],
-            ),
             ("mods:exportSingle", vec![ID()]),
             ("mods:unpackToFolder", vec![ID()]),
             ("mods:setMaster", vec![bool_()]),
@@ -735,60 +708,16 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             ("cosmetics:dressAll", vec![optional(bool_())]),
             ("cosmetics:wearLook", vec![str_(200, 1), list(look_pick(), 40)]),
             ("cosmetics:pickMany", vec![str_(200, 1), list(slot_pick(), 40)]),
-            ("preview:video", vec![str_(500, 1)]),
             ("media:background", vec![str_(1000, 1)]),
             ("media:song", vec![str_(1000, 1)]),
-            ("preview:frame", vec![str_(500, 1), bytes(32.0 * MB)]),
             ("tools:install", vec![str_(100, 1)]),
             ("tools:remove", vec![str_(100, 1)]),
-            ("preview3d:warm", vec![str_(80, 1), list(slot_stock(), 40)]),
-            ("preview3d:prefetch", vec![str_(80, 1), list(slot_stock(), 40), str_(120, 1), list(str_(20, 1), 400)]),
-            ("preview3d:models", vec![str_(80, 1), list(slot_try_on(), 40)]),
-            ("render3d:open", vec![str_(80, 1), list(slot_try_on(), 40)]),
-            (
-                "render3d:frame",
-                vec![
-                    num(1.0, 1e9),
-                    shape(vec![
-                        ("clip", str_(200, 0)),
-                        ("seconds", num(0.0, 1e6)),
-                        ("turn", num(-1e6, 1e6)),
-                        ("width", num(1.0, 4096.0)),
-                        ("height", num(1.0, 4096.0)),
-                        ("position", list(num(-1e6, 1e6), 3)),
-                        ("angles", list(num(-1e6, 1e6), 3)),
-                    ]),
-                ],
-            ),
-            ("render3d:close", vec![num(1.0, 1e9)]),
             ("preview3d:modHero", vec![str_(40, 1), str_(200, 1), str_(200, 0)]),
             ("catalog:modSounds", vec![str_(40, 1), str_(200, 1)]),
             ("catalog:modMovie", vec![str_(200, 1)]),
             ("catalog:modSound", vec![str_(40, 1), str_(200, 1), str_(300, 1)]),
-            ("preview3d:modProps", vec![str_(40, 1), str_(200, 1), optional(num(0.0, 63.0))]),
-            (
-                "preview3d:modModels",
-                vec![
-                    str_(40, 1),
-                    str_(200, 1),
-                    str_(80, 1),
-                    list(shape(vec![("slot", str_(120, 1)), ("stock", str_(20, 1))]), 40),
-                ],
-            ),
-            ("preview3d:slice", vec![num(1.0, 9007199254740991.0), num(0.0, 9007199254740991.0)]),
-            ("preview3d:motions", vec![str_(200, 1)]),
-            ("preview3d:effect", vec![str_(200, 1)]),
-            ("decor:ground", vec![str_(16, 0), optional(one_of(&[None, Some("small"), Some("large")]))]),
-            ("decor:modTrees", vec![str_(200, 1)]),
-            ("decor:paint", vec![str_(200, 1)]),
-            ("decor:modModel", vec![str_(200, 1), str_(200, 1)]),
-            ("decor:scene", vec![optional(str_(220, 0))]),
-            ("decor:map", vec![optional(str_(220, 0))]),
-            ("preview3d:model", vec![str_(200, 1)]),
             ("preview3d:pedestalPicture", vec![str_(200, 1)]),
             ("preview3d:keepPedestalPicture", vec![str_(200, 1), bytes(2.0 * MB)]),
-            ("preview3d:backdrop", vec![str_(200, 1)]),
-            ("preview3d:keepBackdrop", vec![str_(200, 1), bytes(2.0 * MB)]),
             ("sounds:hero", vec![str_(60, 1)]),
             ("sounds:remove", vec![str_(60, 1), str_(200, 1)]),
             (
@@ -1028,7 +957,6 @@ mod tests {
             ("mods:remove", json!(["id", "extra"])),
             ("mods:remove", json!([42])),
             ("mods:removeMany", json!([many])),
-            ("mods:importBuffers", json!([[{ "name": "x.vpk", "data": "not bytes" }]])),
             ("mods:move", json!(["id", 7])),
             ("map:install", json!(["roshan", "a", "b"])),
             ("presets:export", json!(["id", { "skip": [], "author": "me", "note": "", "path": "C:\\" }])),

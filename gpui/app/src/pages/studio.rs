@@ -1,7 +1,7 @@
 //! The Workshop (renderer/studio/StudioScreen.tsx, views/studio.ts, styles/studio.css): the tools
 //! the app builds out of the user's own game, grouped by what in the game they change. A tile is
 //! the glyph, the name, one line on what it does and the green status of what is on now, with "New" on
-//! it until it has been opened once. A tile whose window is not ported yet stands dimmed and does not press.
+//! it until it has been opened once.
 //! The windows open through one enum (StudioTool) and one match (`studio_body`): a new window is
 //! one variant and one line there.
 
@@ -105,7 +105,7 @@ enum Open {
     Ai,
     /// Кабинет автора: the author's desk
     Creator,
-    /// the window is not ported yet
+    /// no window: an item colour the app does not know
     None,
 }
 
@@ -306,7 +306,7 @@ impl Shell {
             )
     }
 
-    /// `.studio-tile`: the glyph, the name, one line, the green status. Dimmed when not ported.
+    /// `.studio-tile`: the glyph, the name, one line, the green status. Dimmed when it opens nothing.
     fn studio_tile(&mut self, t: Tile, i: usize, cx: &mut Context<Self>) -> AnyElement {
         let dim = t.open == Open::None;
         let is_on = t.status.is_some();
