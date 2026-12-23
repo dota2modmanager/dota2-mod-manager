@@ -322,6 +322,22 @@ test('no workflow keeps a whole target folder: the cache has 10 GB for everythin
   assert.deepEqual(bad, []);
 });
 
+test('only main writes the cache of built crates, and every check reads the one of its system', () => {
+  /* What a pull request built must not reach another one, and ten copies of the crates would push
+     everything else out of the 10 GB. A key nobody writes would build them all again, in silence. */
+  const uses = workflows.flatMap((f) => read(f).split(/\n\s*- (?=name:|uses:|run:)/).filter((s) => /uses: Swatinem\/rust-cache@/.test(s))
+    .map((s) => ({ f, key: /shared-key: (\S+)/.exec(s)[1], save: /save-if: '(\w+)'/.exec(s)[1] })));
+  const written = uses.filter((u) => u.save === 'true');
+  assert.deepEqual(written.map((u) => u.f), ['main-cache.yml', 'main-cache.yml']);
+  const readers = uses.filter((u) => u.save === 'false');
+  assert.ok(readers.length >= 5, `${readers.length} jobs read it`);
+  assert.deepEqual(readers.filter((u) => !written.some((w) => w.key === u.key)), []);
+  // the flags are part of the cache's key, so each Windows job has to have the same ones
+  for (const [file, job] of [['main-cache.yml', 'windows'], ['gpui.yml', 'windows'], ['rust.yml', 'windows-tests']]) {
+    assert.match(jobOf(file, job), /\n {4}env:\n(?: {6}#[^\n]*\n)* {6}RUSTFLAGS: -C target-feature=\+crt-static\n/, `${file} ${job}`);
+  }
+});
+
 test('every file a release must carry is put on the draft by some job', () => {
   const { REQUIRED_ASSETS } = require('../tools/release-state.js');
   const text = read('release.yml');

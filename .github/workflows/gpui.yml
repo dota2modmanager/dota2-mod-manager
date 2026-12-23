@@ -14,6 +14,8 @@
 # through in minutes. A file missing from that list would mean an old program is what gets checked, so
 # test/program-inputs.test.js reads the code for what it builds in and holds the list to it. release.yml
 # takes nothing from here.
+# A change to our own code builds only our own crates: the hundreds under them come as main-cache.yml built
+# them. Only main writes that cache, everything else reads it.
 name: GPUI
 
 on:
@@ -84,6 +86,14 @@ jobs:
         with:
           path: gpui/target/release/mm-gpui.exe
           key: mm-gpui-windows-crt-static-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png') }}
+      - name: The crates main has built
+        if: steps.program.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: gpui
+          shared-key: windows-crt-static
+          cache-bin: false
+          save-if: 'false'
       - name: Build
         if: steps.program.outputs.cache-hit != 'true'
         # in the folder, so rustup takes its rust-toolchain.toml
@@ -326,6 +336,14 @@ jobs:
         with:
           path: gpui/target/release/mm-gpui
           key: mm-gpui-ubuntu-22.04-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png') }}
+      - name: The crates main has built
+        if: steps.program.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: gpui
+          shared-key: linux
+          cache-bin: false
+          save-if: 'false'
       - name: Build
         if: steps.program.outputs.cache-hit != 'true'
         # in the folder, so rustup takes its rust-toolchain.toml
