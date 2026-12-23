@@ -292,6 +292,39 @@ fn group_dropdown_label(cat_id: &str) -> String {
     }
 }
 
+/// The page with no catalog to show (screen/Screen.tsx Offline). No network is one thing and a
+/// server that did not answer another; the mods already installed work either way.
+fn catalog_missing(error: &str, offline: bool, cx: &mut Context<Shell>) -> AnyElement {
+    let (glyph, title, said) = if offline {
+        (
+            "wifi_off",
+            L!("Нет соединения с интернетом"),
+            L!("Моды, которые уже стоят, работают. Каталог появится, как только связь вернётся."),
+        )
+    } else {
+        ("cloud_off", L!("Каталог сейчас недоступен"), L!("Моды, которые уже стоят, работают. Попробуй ещё раз через минуту."))
+    };
+    div()
+        .flex_1()
+        .flex()
+        .flex_col()
+        .items_center()
+        .justify_center()
+        .gap_3()
+        .px(px(26.))
+        .text_size(px(TEXT_SM))
+        .text_color(muted())
+        .child(icon(glyph, 40.).text_color(faint()))
+        .child(div().text_size(px(TEXT_MD)).font_weight(FontWeight::SEMIBOLD).text_color(text()).child(title))
+        .child(said)
+        .child(
+            btn("retryCat", Btn::Primary, Size::Md, Some("refresh"), L!("Повторить"))
+                .on_click(cx.listener(|this, _, _, cx| this.load_catalog(true, cx))),
+        )
+        .child(div().max_w(px(560.)).text_size(px(TEXT_XS)).text_color(faint()).child(error.to_string()))
+        .into_any_element()
+}
+
 // `.view-title`
 
 impl Shell {
@@ -305,6 +338,8 @@ impl Shell {
                 .text_color(muted())
                 .child(L!("Загрузка каталога…"))
                 .into_any_element()
+        } else if let (Status::Failed { error, offline, .. }, true) = (&self.status, self.catalog.categories.is_empty()) {
+            catalog_missing(error, *offline, cx)
         } else if !self.query.is_empty() {
             self.search_grid(window, cx)
         } else if self.cat.all_recent {
@@ -1206,7 +1241,11 @@ impl Shell {
                         .items_center()
                         .gap_3()
                         .text_color(muted())
-                        .child(L!("Ничего не найдено — сбрось фильтры"))
+                        .child(if this.category.as_deref() == Some("favorites") && !has_filters {
+                            L!("Здесь пусто — жми на сердечко у мода в каталоге")
+                        } else {
+                            L!("Ничего не найдено — сбрось фильтры")
+                        })
                         .when(has_filters, |d| {
                             d.child(
                                 super::home::ghost_button("emptyReset", Some(("filter_alt_off", None)), L!("Сбросить фильтры")).on_click(
