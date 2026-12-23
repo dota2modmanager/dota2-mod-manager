@@ -645,10 +645,7 @@ impl TableBuild {
             let layouts = crate::item_builder_slots::persona_layouts(vanilla).map_err(|e| e.to_string())?;
             let cues: Vec<VoiceCue> = match layouts.get(hero).and_then(|l| l.voice.as_ref()) {
                 Some(v) => item_voices(vanilla, v.start)
-                    .map_err(|e| e.to_string())?
-                    .into_iter()
-                    .map(|c| VoiceCue { whole: true, ..c })
-                    .collect(),
+                    .map_err(|e| e.to_string())?,
                 None => vec![],
             };
             let selector = recs.iter().find(|r| {
