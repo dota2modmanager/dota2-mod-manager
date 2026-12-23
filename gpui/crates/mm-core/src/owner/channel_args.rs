@@ -291,18 +291,20 @@ fn lang_folder_lock(v: Option<&Value>) -> Option<String> {
     }
 }
 
-/// Where the window's 3D view opens: `on`, and each place's "auto", "button" or "off".
+/// Where the window's 3D view opens: `on`, and each place's "auto", "button" or "off"; `quality`
+/// is how sharp its picture is.
 fn preview3d(v: Option<&Value>) -> Option<String> {
     const PLACES: [&str; 5] = ["catalog", "hero", "paint", "map", "effects"];
     let Some(o) = obj_view(v) else { return fail("an object") };
     let good = o.iter().all(|(k, v)| match k.as_str() {
         "on" => v.is_boolean(),
+        "quality" => matches!(v.as_str(), Some("full" | "medium" | "fast")),
         k => PLACES.contains(&k) && matches!(v.as_str(), Some("auto" | "button" | "off")),
     });
     if good {
         None
     } else {
-        fail("on and the places' auto, button or off")
+        fail("on, quality and the places' auto, button or off")
     }
 }
 
