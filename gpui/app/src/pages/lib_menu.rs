@@ -677,6 +677,10 @@ impl Shell {
         if !self.file_drag || !cx.has_active_drag() {
             return None;
         }
+        // the cursors' tiles take a picture and light up under it: the hint would lie over them
+        if self.studio.tool == Some(super::studio::StudioTool::Cursor) {
+            return None;
+        }
         Some(
             div()
                 .absolute()

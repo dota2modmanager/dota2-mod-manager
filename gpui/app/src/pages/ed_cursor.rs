@@ -2,8 +2,8 @@
 //! design.ts, kinds.ts, draw.ts, views/catalog/cursor.ts): every cursor of the game taken from the
 //! game, from one of the game's cursor sets, or from a picture of the user's, drawn at each size
 //! the game keeps it in (the image crate does the drawing the web does on a canvas) and written by
-//! the core. Not ported: the strip that wears the result as a real mouse cursor (GPUI cannot set
-//! an image cursor) and dropping a picture on a tile (the picture is picked in a dialog).
+//! the core. A picture is picked in a dialog or dropped on a cursor's tile. Not ported: the strip
+//! that wears the result as a real mouse cursor (GPUI cannot set an image cursor).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -333,6 +333,14 @@ fn source_label(s: &Source) -> String {
     }
 }
 
+/// The kinds of picture a cursor is made of.
+const PICTURES: [&str; 5] = ["png", "jpg", "jpeg", "webp", "gif"];
+
+/// The picture among the files dropped on a tile.
+fn dropped_picture(paths: &[std::path::PathBuf]) -> Option<std::path::PathBuf> {
+    paths.iter().find(|p| p.extension().and_then(|e| e.to_str()).is_some_and(|e| PICTURES.contains(&e.to_ascii_lowercase().as_str()))).cloned()
+}
+
 impl Shell {
     /// views/catalog/cursor.ts openCursor.
     pub fn open_cursor(&mut self, cx: &mut Context<Self>) {
@@ -403,14 +411,17 @@ impl Shell {
         });
     }
 
-    /// A picture picked in the dialog and read off the window's thread.
-    fn cursor_own(&mut self, name: String, cx: &mut Context<Self>) {
+    /// A picture picked in the dialog, or `dropped` on the cursor's tile, read off the window's thread.
+    fn cursor_own(&mut self, name: String, dropped: Option<std::path::PathBuf>, cx: &mut Context<Self>) {
         let epoch = self.studio.cursor.epoch;
         cx.spawn(async move |this, cx| {
             let got = cx
                 .background_executor()
                 .spawn(async move {
-                    let f = rfd::FileDialog::new().set_title(L!("Своя картинка…")).add_filter("PNG, JPG, WebP, GIF", &["png", "jpg", "jpeg", "webp", "gif"]).pick_file()?;
+                    let f = match dropped {
+                        Some(f) => f,
+                        None => rfd::FileDialog::new().set_title(L!("Своя картинка…")).add_filter("PNG, JPG, WebP, GIF", &PICTURES).pick_file()?,
+                    };
                     Some(std::fs::read(&f).map_err(|e| e.to_string()).and_then(|b| take_picture(&b)))
                 })
                 .await;
@@ -641,6 +652,7 @@ impl Shell {
                     Source::Pack(_) => primary(),
                     Source::Game => faint(),
                 };
+                let dropped_on = name.clone();
                 grid = grid.child(
                     div()
                         .id(SharedString::from(format!("cursorTile-{g}-{i}")))
@@ -663,6 +675,15 @@ impl Shell {
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.studio.cursor.selected = Some(name.clone());
                             cx.notify();
+                        }))
+                        // a picture dropped on the tile is that cursor's; other files go where they go anywhere else
+                        .drag_over::<gpui::ExternalPaths>(|s, paths, _, _| if dropped_picture(paths.paths()).is_some() { s.bg(surface_hover()).border_color(primary()) } else { s })
+                        .on_drop(cx.listener(move |this, paths: &gpui::ExternalPaths, _, cx| {
+                            this.file_drag = false;
+                            match dropped_picture(paths.paths()) {
+                                Some(p) => this.cursor_own(dropped_on.clone(), Some(p), cx),
+                                None => this.files_dropped(paths.paths(), cx),
+                            }
                         })),
                 );
             }
@@ -777,7 +798,7 @@ impl Shell {
                     btn("cursorOwnBtn", Btn::Plain, Size::Md, Some("add_photo_alternate"), if own { L!("Другая картинка…") } else { L!("Своя картинка…") })
                         .w_full()
                         .when(own, |d| d.border_color(success()))
-                        .on_click(cx.listener(move |this, _, _, cx| this.cursor_own(n.clone(), cx))),
+                        .on_click(cx.listener(move |this, _, _, cx| this.cursor_own(n.clone(), None, cx))),
                 )
                 .into_any_element(),
         )
@@ -847,6 +868,13 @@ mod tests {
 
     fn own(id: &str) -> Source {
         Source::Own { picture: id.into(), hot: [0.1, 0.2] }
+    }
+
+    #[test]
+    fn a_dropped_picture_is_told_from_a_mod() {
+        let p = |n: &str| std::path::PathBuf::from(n);
+        assert_eq!(dropped_picture(&[p("a.vpk"), p("Sword.PNG")]), Some(p("Sword.PNG")));
+        assert_eq!(dropped_picture(&[p("a.vpk"), p("png")]), None);
     }
 
     #[test]
