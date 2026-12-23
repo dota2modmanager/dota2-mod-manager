@@ -30,8 +30,12 @@ pub struct Backdrop {
     pub(crate) soft: bool,
 }
 
+/// The turn of the camera, in degrees, up to which the page's mask stays whole, and the one from which
+/// it hides nothing: it is made for the game's own view, and from above it covers the pedestal.
+const OPENS: [f32; 2] = [4.0, 20.0];
+
 /// Where a point of a picture of `size` is on the game's page, whose mask stays with the hero when the
-/// camera leaves `home`: how many times, then how far.
+/// camera leaves `home` and opens as the camera turns: how many times, then how far.
 pub(crate) fn fade(home: &Camera, now: &Camera, size: [f32; 2]) -> Vec<u8> {
     // where the hero stands and how large he is there, in heights of the picture from its middle
     let seen = |camera: &Camera| {
@@ -46,7 +50,12 @@ pub(crate) fn fade(home: &Camera, now: &Camera, size: [f32; 2]) -> Vec<u8> {
     let wide = size[0] / size[1];
     let by = [times * wide * WINDOW / PAGE[0], times * WINDOW / PAGE[1]];
     let middle = [(x - now_x * times) * WINDOW / PAGE[0] + 0.5, ((y - now_y * times + 0.5) * WINDOW + PAGE[1] - WINDOW) / PAGE[1]];
-    let far = [middle[0] - by[0] / 2.0, middle[1] - by[1] / 2.0];
+    let cos: f32 = home.axes()[0].iter().zip(now.axes()[0]).map(|(a, b)| a * b).sum();
+    let turned = ((cos.clamp(-1.0, 1.0).acos().to_degrees() - OPENS[0]) / (OPENS[1] - OPENS[0])).clamp(0.0, 1.0);
+    let open = turned * turned * (3.0 - 2.0 * turned);
+    // every point goes toward the middle of the mask, where the page shows all of the scene
+    let far = [0, 1].map(|k| (middle[k] - by[k] / 2.0) * (1.0 - open) + 0.5 * open);
+    let by = by.map(|v| v * (1.0 - open));
     by.into_iter().chain(far).flat_map(f32::to_le_bytes).collect()
 }
 
@@ -212,6 +221,19 @@ mod tests {
         let turned = blurred(&flat, 4);
         let brightest = (0..12).max_by(|&a, &b| turned[a][0].total_cmp(&turned[b][0]));
         assert_eq!(brightest, Some(9), "the start of the last of four rows");
+    }
+
+    #[test]
+    fn the_mask_opens_as_the_camera_turns() {
+        let home = Camera { position: [200.0, 0.0, 100.0], angles: [5.0, 180.0, 0.0], fov: 40.0, far: 1000.0 };
+        let place = |pitch: f32| -> Vec<f32> {
+            let now = Camera { angles: [5.0 + pitch, 180.0, 0.0], ..home.clone() };
+            fade(&home, &now, [600.0, 1000.0]).chunks(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect()
+        };
+        assert!(place(0.0)[1] > 0.9, "the game's own view keeps the page's mask");
+        assert_eq!(place(30.0), [0.0, 0.0, 0.5, 0.5], "from above nothing is hidden");
+        let half = place(12.0);
+        assert!(half[1] > 0.1 && half[1] < place(0.0)[1], "{half:?}");
     }
 
     #[test]
