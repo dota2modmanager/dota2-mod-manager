@@ -24,7 +24,7 @@ use super::pad::thumb;
 use super::widgets::{Btn, Size, btn};
 use crate::chrome::ToastKind;
 use crate::hero_paint::{
-    GRAD_LIGHT_DEFAULT, MATERIAL_PRESETS, PaintCell, PaintEditorModel, PaintGem, PaintModel, PaintModelEditor,
+    GRAD_LIGHT_DEFAULT, MATERIAL_PRESETS, Mats, PaintCell, PaintEditorModel, PaintGem, PaintModel, PaintModelEditor,
     PaintMode, PaintPartPicture, READY_COLORS, SET_THEMES, TRIO_DARK, TRIO_LIGHT, Zone, parse_installed, parse_layers,
     parse_part_picture, part_name, rgba_hex, shade_png, split_key,
 };
@@ -1093,7 +1093,7 @@ impl Shell {
         });
 
         let desc = if m.id.is_none() {
-            L!("Цвет и режим для всех включённых. Нажми на часть героя, чтобы покрасить её отдельно.")
+            L!("Цвет, режим и материал для всех включённых. Нажми на часть героя, чтобы покрасить её отдельно.")
         } else if m.picture {
             L!("Цвет этой части; режим говорит, как текстура его берёт.")
         } else {
@@ -1298,6 +1298,10 @@ impl Shell {
         });
 
         let model_section = m.model.as_ref().map(|me| self.paint_model_editor(me, width - 32., cx));
+        let all_material = m
+            .all_mats
+            .as_ref()
+            .map(|mats| self.paint_materials(mats, width - 32., cx).pt_2().border_t_1().border_color(border()));
 
         let modes_section = m.picture.then(|| {
             let avail: Vec<PaintMode> = MODE_ORDER
@@ -1364,6 +1368,7 @@ impl Shell {
             .children(threshold)
             .children(draw_open)
             .children(model_section)
+            .children(all_material)
             .children(modes_section)
             .into_any_element()
     }
@@ -1451,7 +1456,36 @@ impl Shell {
             zones_row = zones_row.child(icon("progress_activity", 16.).text_color(muted()));
         }
 
-        let matched_preset = MATERIAL_PRESETS.iter().find(|p| p.mats == m.mats).map(|p| p.key);
+        let no_masks = (!m.masks).then(|| {
+            div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .text_size(px(TEXT_XS))
+                .text_color(muted())
+                .child(icon("info", 15.).text_color(primary()))
+                .child(L!(
+                    "У материала этой части нет масок: в игре изменится только цвет, металл и блеск останутся как были."
+                ))
+        });
+
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .pt_2()
+            .border_t_1()
+            .border_color(border())
+            .children(parts_row)
+            .child(zones_row)
+            .child(self.paint_materials(&m.mats, width, cx))
+            .children(no_masks)
+            .into_any_element()
+    }
+
+    /// The material presets and sliders: of the part picked, or of every model that is on.
+    fn paint_materials(&self, mats: &Mats, width: f32, cx: &mut Context<Self>) -> gpui::Div {
+        let matched_preset = MATERIAL_PRESETS.iter().find(|p| p.mats == *mats).map(|p| p.key);
         let mut presets_row = div()
             .flex()
             .flex_wrap()
@@ -1478,7 +1512,7 @@ impl Shell {
             .into_iter()
             .enumerate()
             .map(|(i, (name, _hint))| {
-                let v = m.mats[i];
+                let v = mats[i];
                 let shown = v.unwrap_or(50) as f32 / 100.;
                 let slider_el = self.slider(MAT_SLIDER_IDS[i], shown, false, cx, move |this, x, _, _| {
                     let step = ((x * 20.).round() * 5.).clamp(0., 100.) as u8;
@@ -1527,32 +1561,7 @@ impl Shell {
             })
             .collect();
 
-        let no_masks = (!m.masks).then(|| {
-            div()
-                .flex()
-                .items_center()
-                .gap_1()
-                .text_size(px(TEXT_XS))
-                .text_color(muted())
-                .child(icon("info", 15.).text_color(primary()))
-                .child(L!(
-                    "У материала этой части нет масок: в игре изменится только цвет, металл и блеск останутся как были."
-                ))
-        });
-
-        div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .pt_2()
-            .border_t_1()
-            .border_color(border())
-            .children(parts_row)
-            .child(zones_row)
-            .child(presets_row)
-            .child(rows_of(sliders, slider_cols, 6.))
-            .children(no_masks)
-            .into_any_element()
+        div().flex().flex_col().gap_2().child(presets_row).child(rows_of(sliders, slider_cols, 6.))
     }
 
     /// `PaintTiles.tsx ItemTile`: wide item picture + name + `Цвет`/`Эффект` chips.
