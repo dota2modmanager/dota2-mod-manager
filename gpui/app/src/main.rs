@@ -56,6 +56,7 @@ mod tray;
 mod uninstall_window;
 mod update;
 mod words;
+mod zoom;
 #[cfg(windows)]
 mod win_frame;
 
@@ -63,11 +64,10 @@ use std::sync::Arc;
 
 use futures::StreamExt;
 use gpui::{
-    canvas, div, img, Entity, linear_color_stop, linear_gradient, prelude::*, px, size, AnyElement, App, Bounds, Context,
+    canvas, div, img, Entity, linear_color_stop, linear_gradient, prelude::*, px, AnyElement, App, Bounds, Context,
     Decorations, HitboxBehavior, Image, MouseButton, ObjectFit, TitlebarOptions, Window, WindowBounds, WindowDecorations,
     WindowOptions,
 };
-use gpui_platform::application;
 use serde_json::{json, Value};
 
 use backend::{Backend, Event};
@@ -1248,7 +1248,7 @@ fn main() {
     }
     // Windows started it at sign-in: only the tray, the window comes on its click
     let hidden = tray::started_hidden() && tray::wanted_in(&saved);
-    let app = application().with_assets(assets::Assets);
+    let app = zoom::application().with_assets(assets::Assets);
     // macOS hands over links and opened files as events, the one that starts the app too
     app.on_open_urls(links::opened);
     app.run(move |cx: &mut App| {
@@ -1284,27 +1284,31 @@ fn main() {
             }
         })
         .detach();
-        let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
+        let (size, smallest, chosen) = zoom::at_start(&saved, cx);
+        let bounds = Bounds::centered(None, size, cx);
         let opened = cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 titlebar: Some(TitlebarOptions {
                     title: Some(NAME.into()),
                     appears_transparent: true,
-                    traffic_light_position: cfg!(target_os = "macos").then(|| gpui::point(px(14.), px(16.))),
+                    traffic_light_position: cfg!(target_os = "macos").then(zoom::mac_lights),
                 }),
                 // the window draws its own bar and buttons, as the Electron one does
                 window_decorations: Some(WindowDecorations::Client),
                 app_owns_titlebar_drag: true,
-                window_min_size: Some(size(px(900.), px(560.))),
+                window_min_size: Some(smallest),
                 app_id: Some(LINUX_APP_ID.into()),
                 show: !hidden,
                 // the end-to-end run needs no keyboard, and somebody may be typing
                 focus: !hands::on(),
                 ..Default::default()
             },
-            |window, cx| {
+            move |window, cx| {
                 let shell = cx.new(Shell::new);
+                if let Some(zoom) = chosen {
+                    shell.update(cx, |shell, cx| shell.save_zoom(zoom, cx));
+                }
                 shell.update(cx, |shell, cx| shell.follow_window(window, cx));
                 shell.update(cx, |shell, cx| shell.lib_follow_window(window, cx));
                 shell.update(cx, |shell, cx| shell.keys_follow_window(cx));

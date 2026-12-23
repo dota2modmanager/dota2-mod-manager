@@ -622,14 +622,15 @@ impl EntityInputHandler for TextInput {
             let range = self.range_from_utf16(&range_utf16);
             let r = &self.area[row_at(&self.area, range.start)?];
             let top = bounds.top() + r.top - self.scroll;
-            return Some(Bounds::from_corners(point(bounds.left() + r.x(range.start), top), point(bounds.left() + r.x(range.end), top + px(LINE))));
+            // the system puts an input method's list here, in its own px
+            return Some(crate::zoom::more(Bounds::from_corners(point(bounds.left() + r.x(range.start), top), point(bounds.left() + r.x(range.end), top + px(LINE)))));
         }
         let last_layout = self.last_layout.as_ref()?;
         if last_layout.text != self.content {
             return None;
         }
         let range = self.range_from_utf16(&range_utf16);
-        Some(Bounds::from_corners(
+        Some(crate::zoom::more(Bounds::from_corners(
             point(
                 bounds.left() + last_layout.x_for_index(range.start),
                 bounds.top(),
@@ -638,7 +639,7 @@ impl EntityInputHandler for TextInput {
                 bounds.left() + last_layout.x_for_index(range.end),
                 bounds.bottom(),
             ),
-        ))
+        )))
     }
 
     fn selection_bounds_for_range(
@@ -659,7 +660,7 @@ impl EntityInputHandler for TextInput {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<usize> {
-        let line_point = self.last_bounds?.localize(&point)?;
+        let line_point = self.last_bounds?.localize(&crate::zoom::asked_at(point))?;
         if self.many() {
             return Some(self.offset_to_utf16(self.area_index(line_point)));
         }
