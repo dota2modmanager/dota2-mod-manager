@@ -1,7 +1,6 @@
 //! The HUD editor of the Workshop (renderer/catalog/hud/HudModal.tsx, parts.ts, views/catalog/hud.ts):
 //! the game's screen as a plan with its panels on it, to drag, size, tint or hide, then the build.
-//! Not ported: the arrow keys that move a panel by a pixel, and the cell grids drawn inside the
-//! panels of abilities, items and heroes (the plan shows each panel as one block).
+//! The arrow keys move the chosen panel by a pixel, by ten with Shift.
 
 use gpui::{div, prelude::*, px, AnyElement, Context, Entity, FontWeight, SharedString};
 use serde_json::{json, Value};
@@ -76,7 +75,7 @@ const fn sh(id: &'static str, x: f32, y: f32, w: f32, h: f32, ax: f32, ay: f32, 
 const STAGE: [f32; 2] = [1920., 1080.];
 
 /// parts.ts SHAPES, read off the game at 1920 x 1080.
-const SHAPES: [Shape; 11] = [
+const SHAPES: [Shape; 14] = [
     sh("lower_hud", 500., 935., 900., 145., 0.5, 1., 0, 0, false),
     sh("PortraitGroup", 540., 942., 100., 138., 0., 1., 0, 0, true),
     sh("stats_container", 640., 942., 60., 138., 0., 1., 0, 0, true),
@@ -88,6 +87,10 @@ const SHAPES: [Shape; 11] = [
     sh("shop_launcher_block", 1628., 976., 292., 104., 1., 1., 0, 0, false),
     sh("combat_events", 0., 395., 250., 150., 0., 0., 0, 0, false),
     sh("HudChat", 300., 640., 560., 160., 0., 1., 0, 0, false),
+    // the three below are off the game's styles: a column under the menu buttons, and the corner
+    sh("quickstats", 0., 60., 180., 62., 0., 0., 0, 0, false),
+    sh("PlusStatus", 0., 126., 180., 38., 0., 0., 0, 0, false),
+    sh("NetGraph", 1700., 0., 220., 44., 1., 0., 0, 0, false),
 ];
 
 /// The width of the row of abilities that scales (parts.ts ABILITY_ROW).
@@ -177,6 +180,19 @@ fn clamp_shift(v: f32) -> i32 {
     ((v / 5.).round() as i32 * 5).clamp(-1920, 1920)
 }
 
+/// Where an arrow key takes a panel's shift.
+fn nudged(key: &str, shift: bool, (x, y): (i32, i32)) -> Option<(i32, i32)> {
+    let by = if shift { 10 } else { 1 };
+    let (dx, dy) = match key {
+        "left" => (-by, 0),
+        "right" => (by, 0),
+        "up" => (0, -by),
+        "down" => (0, by),
+        _ => return None,
+    };
+    Some(((x + dx).clamp(-1920, 1920), (y + dy).clamp(-1920, 1920)))
+}
+
 /// The panel under a point of the plan, the last drawn first.
 fn hit(parts: &[Part], at: [f32; 2]) -> Option<&'static str> {
     let (x, y) = (at[0] * STAGE[0], at[1] * STAGE[1]);
@@ -199,6 +215,9 @@ fn part_name(id: &str) -> String {
         "minimap_container" => L!("Мини-карта"),
         "shop_launcher_block" => L!("Лавка и золото"),
         "combat_events" => L!("Лента событий"),
+        "quickstats" => L!("Счёт и крипы"),
+        "PlusStatus" => L!("Испытание Dota Plus"),
+        "NetGraph" => L!("FPS и пинг"),
         _ => L!("Чат"),
     }
 }
@@ -247,6 +266,23 @@ impl Shell {
             }
             Err(e) => this.toast(e, ToastKind::Error, cx),
         });
+    }
+
+    /// A key pressed while the editor is open: whether it moved the chosen panel.
+    pub fn hud_key(&mut self, key: &str, shift: bool, cx: &mut Context<Self>) -> bool {
+        if self.studio.tool != Some(StudioTool::Hud) || self.studio.hud.building || self.studio.hud.drag.is_some() {
+            return false;
+        }
+        let h = &mut self.studio.hud;
+        let at = h.parts.iter().find(|p| p.id == h.chosen).map_or((0, 0), |p| (p.x.unwrap_or(0), p.y.unwrap_or(0)));
+        let Some((x, y)) = nudged(key, shift, at) else { return false };
+        let chosen = h.chosen.clone();
+        with_patch(&mut h.parts, &chosen, |p| {
+            p.x = (x != 0).then_some(x);
+            p.y = (y != 0).then_some(y);
+        });
+        cx.notify();
+        true
     }
 
     fn hud_install(&mut self, cx: &mut Context<Self>) {
@@ -620,6 +656,15 @@ mod tests {
         // the middle of the abilities row is inside the bar too
         assert_eq!(hit(&[], [900. / 1920., 980. / 1080.]), Some("abilities"));
         assert_eq!(hit(&[], [0.01, 0.01]), None);
+        assert_eq!(hit(&[], [0.99, 0.01]), Some("NetGraph"));
+    }
+
+    #[test]
+    fn an_arrow_moves_a_panel_by_a_pixel_and_by_ten_with_shift() {
+        assert_eq!(nudged("left", false, (0, 0)), Some((-1, 0)));
+        assert_eq!(nudged("down", true, (3, 4)), Some((3, 14)));
+        assert_eq!(nudged("right", true, (1915, 0)), Some((1920, 0)));
+        assert_eq!(nudged("a", false, (0, 0)), None);
     }
 
     #[test]

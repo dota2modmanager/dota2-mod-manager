@@ -14,7 +14,7 @@ pub const MAX_SCALE: f64 = 130.0;
 pub const MAX_SHIFT: f64 = 1920.0;
 
 /// The panels the window offers, by id in the HUD's layout (renderer/catalog/hud/parts.ts draws them).
-pub const PARTS: [&str; 11] = [
+pub const PARTS: [&str; 14] = [
     "topbar",
     "minimap_container",
     "lower_hud",
@@ -26,6 +26,9 @@ pub const PARTS: [&str; 11] = [
     "shop_launcher_block",
     "combat_events",
     "HudChat",
+    "quickstats",
+    "PlusStatus",
+    "NetGraph",
 ];
 
 /// A scale the window sent, as a whole step in range; 100 for anything else.
@@ -129,6 +132,11 @@ fn rule_of(p: &Value) -> String {
     }
     let body: Vec<String> = lines.iter().map(|l| format!("\t{l}")).collect();
     let rule = format!("#{id}\n{{\n{}\n}}\n", body.join("\n"));
+    if id == "PlusStatus" && num(p, "opacity") != 0.0 {
+        // The game shows this one by fading it: with no challenge on, the panel's own
+        // QuestStatusHidden class has opacity 0, which this id rule would outrank.
+        return format!("{rule}\n#{id}.QuestStatusHidden\n{{\n\topacity: 0;\n}}\n");
+    }
     if (x == 0.0 && y == 0.0) || !["lower_hud", "minimap_container"].contains(&id) {
         return rule;
     }

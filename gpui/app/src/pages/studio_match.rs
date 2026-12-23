@@ -340,7 +340,7 @@ impl Shell {
             }
             StudioTool::MatchPlus => {
                 body = body
-                    .child(self.match_row(true, "forceDotaPlusToggle", L!("Dota Plus принудительно"), L!("Игра показывает всё, что открывает Dota Plus, как при подписке. Приложение прописывает это в gameinfo.gi игры при каждом запуске. Заработает после перезапуска Dota."), s["forceDotaPlus"] == true, true, "forceDotaPlus", cx))
+                    .child(self.match_row(true, "forceDotaPlusToggle", L!("Dota Plus принудительно"), L!("Игра показывает всё, что открывает Dota Plus, как при подписке. Но экран итогов после матча может остаться пустым: если он нужен, выключи. Приложение прописывает это в gameinfo.gi игры при каждом запуске. Заработает после перезапуска Dota."), s["forceDotaPlus"] == true, true, "forceDotaPlus", cx))
                     .child(self.match_row(false, "allEmoticonsToggle", L!("Все смайлики в чате"), L!("Любой смайлик в чате, а не только твои. Приложение прописывает это в gameinfo.gi игры при каждом запуске. Заработает после перезапуска Dota."), s["allEmoticons"] == true, true, "allEmoticons", cx));
             }
             _ => {}
