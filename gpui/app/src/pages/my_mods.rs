@@ -1672,7 +1672,7 @@ impl Shell {
     }
 
     /// combineSelection: a name asked for, then the ticked mods made into one pack.
-    fn combine(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn combine(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let ids: Vec<String> = self.installed.iter().filter(|m| self.lib.sel.contains(&m.id) && (m.packable || m.pack)).map(|m| m.id.clone()).collect();
         let existing = self.installed.iter().find(|m| m.pack && ids.contains(&m.id)).map(|m| m.name.to_string());
         let input = self.prompt_input.clone();

@@ -1,10 +1,11 @@
 //! The window that asks which mods to put into a pack (views/library/pick-mods.ts): standalone
 //! mods, each with a tick, one box that ticks them all, a counter, Cancel and Add. The pack's menu
-//! opens it (record-actions.ts addToPack); the chosen ids go to `packs:addMembers`.
+//! opens it (record-actions.ts addToPack); the chosen ids go to `packs:addMembers`. The "slots are
+//! running out" banner opens it to make a new pack, and the chosen ones are then asked a name for.
 
 use std::collections::HashSet;
 
-use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, SharedString};
+use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, SharedString, Window};
 use serde_json::json;
 
 use super::lib_data::{LibOverlay, PickDialog};
@@ -36,7 +37,7 @@ impl Shell {
             return self.toast(L!("Нет отдельных модов для добавления"), ToastKind::Info, cx);
         }
         self.lib.overlay = Some(LibOverlay::Pick(PickDialog {
-            id,
+            id: Some(id),
             title: L!("Добавить моды в пак"),
             ok: L!("Добавить"),
             candidates,
@@ -45,8 +46,25 @@ impl Shell {
         cx.notify();
     }
 
+    /// actions.ts combine: the picker for a new pack, nothing ticked: which mods share a slot is the
+    /// person's choice, and with all of them ticked one press packed the whole list.
+    pub(crate) fn open_pick_new(&mut self, cx: &mut Context<Self>) {
+        let candidates = self.pack_candidates();
+        if candidates.len() < 2 {
+            return self.toast(L!("Нет отдельных модов для добавления"), ToastKind::Info, cx);
+        }
+        self.lib.overlay = Some(LibOverlay::Pick(PickDialog {
+            id: None,
+            title: L!("Объединить в пак"),
+            ok: L!("Объединить"),
+            candidates,
+            sel: HashSet::new(),
+        }));
+        cx.notify();
+    }
+
     /// pick-mods.ts done: the ticked ids into the pack, or nothing when none are ticked.
-    fn pick_add(&mut self, cx: &mut Context<Self>) {
+    fn pick_add(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(LibOverlay::Pick(d)) = &self.lib.overlay else { return };
         let id = d.id.clone();
         let ids: Vec<String> = d.candidates.iter().filter(|(cid, _, _)| d.sel.contains(cid)).map(|(cid, _, _)| cid.clone()).collect();
@@ -55,6 +73,11 @@ impl Shell {
         if ids.is_empty() {
             return;
         }
+        let Some(id) = id else {
+            // the same as ticking them in the list and pressing the button there
+            self.lib.sel = ids.into_iter().collect();
+            return self.combine(window, cx);
+        };
         self.call("packs:addMembers", vec![json!(id), json!(ids)], cx, |this, r, cx| {
             match r {
                 Err(e) => this.toast(e, ToastKind::Error, cx),
@@ -73,6 +96,8 @@ impl Shell {
         let n = sel.len();
         let all_on = n == total && total > 0;
         let some = n > 0 && n < total;
+        // a new pack is of two mods at least
+        let ready = n >= if d.id.is_none() { 2 } else { 1 };
         let rows: Vec<AnyElement> = candidates
             .iter()
             .map(|(id, name, sub)| {
@@ -132,7 +157,9 @@ impl Shell {
                         .child(
                             div().flex().justify_end().gap(px(10.)).mt(px(12.))
                                 .child(btn("pickNo", Btn::Plain, Size::Md, None, L!("Отмена")).on_click(cx.listener(|this, _, _, cx| this.lib_close_overlay(cx))))
-                                .child(btn("pickYes", Btn::Primary, Size::Md, None, ok).on_click(cx.listener(|this, _, _, cx| this.pick_add(cx)))),
+                                .child(btn("pickYes", Btn::Primary, Size::Md, None, ok)
+                                    .when(!ready, |b| b.opacity(0.45))
+                                    .when(ready, |b| b.on_click(cx.listener(|this, _, window, cx| this.pick_add(window, cx))))),
                         ),
                 )
                 .into_any_element(),

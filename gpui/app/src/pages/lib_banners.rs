@@ -313,7 +313,7 @@ impl Shell {
             ));
         }
         if let Some((slots, ceil)) = b.near_limit.filter(|_| !b.master_off) {
-            let go = btn("combineHintBtn", Btn::Primary, Size::Sm, Some("merge"), L!("Объединить")).on_click(cx.listener(|this, _, _, cx| this.combine_hint(cx)));
+            let go = btn("combineHintBtn", Btn::Primary, Size::Sm, Some("merge"), L!("Объединить")).on_click(cx.listener(|this, _, _, cx| this.open_pick_new(cx)));
             out.push(self.banner_box(
                 Kind::Warn,
                 "warning",
@@ -492,13 +492,6 @@ impl Shell {
             }
         }
         self.load_library(cx);
-    }
-
-    /// actions.ts combine: the picker is not ported, so the mods that can go into a pack are ticked
-    /// and the bulk bar offers "Объединить в пак".
-    fn combine_hint(&mut self, cx: &mut Context<Self>) {
-        self.lib.sel = self.installed.iter().filter(|m| m.packable).map(|m| m.id.clone()).collect();
-        cx.notify();
     }
 
     /// actions.ts moveFrom: pull stranded mods from another `dota_<suffix>` folder into ours.
