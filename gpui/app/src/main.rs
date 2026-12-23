@@ -241,6 +241,8 @@ pub struct Shell {
     hero_input: Entity<TextInput>,
     hero_query: String,
     list_mods: Vec<data::ModCard>,
+    /// the tool cards a search put above them
+    list_leads: usize,
     list_head: Option<pages::ListHead>,
     /// the confirm, prompt or check box open over the window
     dialog: Option<dialog::Dialog>,
@@ -447,6 +449,7 @@ impl Shell {
             hero_input,
             hero_query: String::new(),
             list_mods: vec![],
+            list_leads: 0,
             list_head: None,
             dialog: None,
             offer: None,

@@ -68,6 +68,8 @@ pub enum LeadCard {
     /// towers or trees out of the game's own looks; the item whose picture stands for the towers
     MapLook { towers: bool, picture: Option<String>, installed: bool },
     Creator,
+    /// a Workshop tile a search named (search_tools.rs)
+    Studio { id: &'static str, ic: &'static str, title: String, text: String, installed: bool },
 }
 
 impl LeadCard {
@@ -77,6 +79,7 @@ impl LeadCard {
             | LeadCard::Background { installed, .. }
             | LeadCard::Cursor { installed }
             | LeadCard::Rank { installed }
+            | LeadCard::Studio { installed, .. }
             | LeadCard::MapLook { installed, .. } => *installed,
             LeadCard::Sound { count } => *count > 0,
             LeadCard::Hud { changed } => changed.is_some(),
@@ -823,6 +826,10 @@ impl Shell {
                 if super::creator_extra::creator_lead(&self.query) {
                     out.push(LeadCard::Creator);
                 }
+                if !super::search_tools::tools_for(&self.query).is_empty() {
+                    self.studio_ensure_loaded(cx);
+                    out.extend(self.studio_leads(&self.query));
+                }
             }
             return out;
         }
@@ -973,6 +980,14 @@ impl Shell {
                 (!installed).then(|| L!("Собрать")),
                 Some(L!("Radiant и Dire")),
             ),
+            LeadCard::Studio { id, ic, title, text, .. } => (
+                format!("lead-studio-{id}").into(),
+                ic,
+                None,
+                title.clone(),
+                Some(text.clone()),
+                None,
+            ),
             LeadCard::Creator => (
                 "creatorLeadCard".into(),
                 "edit_note",
@@ -1032,6 +1047,7 @@ impl Shell {
                 // the towers and trees of both sides are picked in "Своя карта" here
                 LeadCard::MapLook { .. } => this.studio_open(StudioTool::Map, cx),
                 LeadCard::Creator => this.open_creator(None, cx),
+                LeadCard::Studio { id, .. } => this.studio_press_lead(id, cx),
             }))
             .child(
                 div()
@@ -1074,7 +1090,7 @@ impl Shell {
                             .gap_2()
                             .text_size(px(11.5))
                             .text_color(faint())
-                            .children(left_meta.map(|t| div().min_w_0().flex_1().line_clamp(2).child(t)))
+                            .children(left_meta.map(|t| div().min_w_0().flex_1().line_clamp(2).text_ellipsis().child(t)))
                             .children(pill.map(|p| mtag_styled(p, TagStyle::Soft))),
                     ),
             )
@@ -1138,6 +1154,8 @@ impl Shell {
         }
         let leads = self.grid_leads(key, cat_id.as_deref(), cx);
         let (cols, card_w) = self.grid_geometry(window);
+        // a search counts the tools it found among its results
+        self.list_leads = if key == "search" { leads.len() } else { 0 };
         let grid_rows = build_list_rows(leads, &mods, grouped, cols);
         let empty = grid_rows.is_empty();
         // a new list, or the same one in other columns, is measured afresh, from the top when it
@@ -1255,7 +1273,7 @@ impl Shell {
         if !all.iter().any(|m| m.authors.iter().any(|a| same_name(a, &f.author))) {
             f.author.clear();
         }
-        let count = self.list_mods.len();
+        let count = self.list_mods.len() + self.list_leads;
         let tag_map = cat_id.as_deref().and_then(|c| self.catalog.tag_labels.get(c));
         // the authors, groups, slots and tags this list has (screens.ts, tags.ts)
         let mut authors: Vec<(String, usize)> = vec![];
