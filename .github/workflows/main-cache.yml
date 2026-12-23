@@ -23,7 +23,9 @@ permissions:
 # only the newest main is worth keeping
 concurrency:
   group: main-cache
-  cancel-in-progress: true
+  # a run lets the next one wait: with merges minutes apart each cancelled the one before, and on
+  # 2026-12-23 four in a row kept nothing. Of those that wait GitHub keeps the newest
+  cancel-in-progress: false
 
 # The checks build without the whole-program pass a release gets (gpui/Cargo.toml): it takes most of the
 # time and changes no answer. What a release built with it does, its own try jobs find out.
