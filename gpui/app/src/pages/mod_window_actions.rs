@@ -270,6 +270,7 @@ impl Shell {
         mm.installing = true;
         let modal_key = fav_key(&card.cat_id, &card.name);
         let payload = install_payload(&card, style);
+        let waits = super::queue::can_queue(&self.catalog, &card).then(|| super::queue::queue_entry(&card, style));
         let name = card.name.to_string();
         let is_tool = card.cat_id == "tools";
         let (cat_id, group_id) = (card.cat_id.to_string(), card.group_id.clone());
@@ -289,6 +290,7 @@ impl Shell {
             match r {
                 Err(e) => this.toast(install_failed(&name, &e), ToastKind::Error, cx),
                 Ok(v) if v["already"] == true => {}
+                Ok(v) if v["gameOpen"] == true && waits.is_some() => this.queue_after_dota(waits, cx),
                 Ok(v) if v["error"].is_string() => {
                     this.toast(install_failed(&name, v["error"].as_str().unwrap_or("")), ToastKind::Error, cx);
                 }

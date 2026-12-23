@@ -655,6 +655,9 @@ impl Shell {
             }
             "game:running" => {
                 self.dota_running = first.as_bool().unwrap_or(false);
+                if !self.dota_running {
+                    self.queue_dota_closed(cx);
+                }
                 self.follow_shuffle(cx);
             }
             "patch-repair" => self.repair_said(first, cx),

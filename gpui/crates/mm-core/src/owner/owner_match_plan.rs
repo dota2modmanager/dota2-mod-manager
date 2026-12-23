@@ -153,12 +153,11 @@ pub fn set_stock_others(o: &Owner, on: bool) -> Value {
 /// A plan's build (plan.rs) holds the same gate, with its own words: no Dota is being restarted then.
 pub fn restarting(o: &Owner) -> Option<Value> {
     let step = o.core().match_watch.step?;
-    let error = if step == "planning" {
-        t("Строится образ героя: подожди, пока он закончится", &[])
-    } else {
-        t("Идёт перезапуск Dota: подожди, пока он закончится", &[])
-    };
-    Some(json!({ "error": error }))
+    if step == "planning" {
+        return Some(json!({ "error": t("Строится образ героя: подожди, пока он закончится", &[]) }));
+    }
+    // closed for a moment only: the install list waits as it does for an open game (pages/queue.rs)
+    Some(json!({ "error": t("Идёт перезапуск Dota: подожди, пока он закончится", &[]), "gameOpen": true }))
 }
 
 /// The heroes a Restart & play is for. Pressing Force close is the same restart again, so what it
