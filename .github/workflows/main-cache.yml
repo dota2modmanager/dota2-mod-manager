@@ -125,3 +125,24 @@ jobs:
           cargo test --release --locked --workspace --no-run
           rustup component add clippy
           cargo clippy --locked --workspace --all-targets
+
+  # Nothing can read what a merge queue run saved once its branch is gone, yet it takes room: 3.5 GB of the
+  # 10 on 2026-12-23, and GitHub makes room by throwing out what was read longest ago, main's as well.
+  sweep:
+    name: Drop what the merge queue left
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Entries of queue branches older than three hours
+        run: |
+          before=$(date -u -d '3 hours ago' +%FT%TZ)
+          gh cache list --repo "$GH_REPO" --limit 1000 --json id,ref,createdAt \
+            --jq ".[] | select((.ref | startswith(\"refs/heads/gh-readonly-queue/\")) and .createdAt < \"$before\") | .id" > dead
+          echo "$(wc -l < dead) to drop"
+          # one that went by itself meanwhile is no failure
+          while read -r id; do gh cache delete "$id" --repo "$GH_REPO" || true; done < dead
