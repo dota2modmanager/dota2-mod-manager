@@ -1,6 +1,6 @@
 {
   "heroes": 154,
-  "mods": 2592,
+  "mods": 2597,
   "byHero": {
     "abaddon": {
       "name": "Abaddon",
@@ -1214,6 +1214,7 @@
         {"name":"Kez Captain Anchorbeak","categoryId":"heroes","styleLabel":null,"slots":["belt","head","offhand","shoulder","weapon"]},
         {"name":"Kez Chicken Gun Napapiri","categoryId":"heroes","styleLabel":null,"slots":["belt","misc","head","offhand","shoulder","weapon","back"]},
         {"name":"Kez Chickez","categoryId":"heroes","styleLabel":null,"slots":["belt","misc","head","offhand","shoulder","weapon"]},
+        {"name":"Kez Guts","categoryId":"heroes","styleLabel":null,"slots":["arms","belt","head","offhand","misc","shoulder","weapon"]},
         {"name":"Kez Guts Sword","categoryId":"hero-items","styleLabel":null,"slots":["weapon"]},
         {"name":"Kez Itachi","categoryId":"heroes","styleLabel":null,"slots":["belt","head","offhand","misc","shoulder","weapon"]},
         {"name":"Kez Nanami Yachiyo Kai","categoryId":"heroes","styleLabel":null,"slots":["arms","belt","misc","head","offhand","shoulder","weapon","back"]},
@@ -1784,6 +1785,7 @@
         {"name":"Shadow Fiend 7.28","categoryId":"heroes","styleLabel":null,"slots":["shoulder","head","arms","wings","misc"]},
         {"name":"Shadow Fiend Fire","categoryId":"heroes","styleLabel":null,"slots":[]},
         {"name":"Shadow Fiend Harvest Red","categoryId":"heroes","styleLabel":null,"slots":["arms","head","shoulder"]},
+        {"name":"Shadow Fiend Harvest Red","categoryId":"hero-items","styleLabel":null,"slots":["shoulder"]},
         {"name":"Shadow Fiend King of Vipers","categoryId":"heroes","styleLabel":"Style II","slots":["arms","head","shoulder"]},
         {"name":"Shadow Fiend King of Vipers","categoryId":"heroes","styleLabel":"Style III","slots":["arms","head","shoulder"]},
         {"name":"Shadow Fiend Lightning Soul","categoryId":"heroes","styleLabel":null,"slots":["head","wings","shoulder","arms"]},
@@ -1967,6 +1969,7 @@
         {"name":"Phantom Lancer Ame","categoryId":"heroes","styleLabel":null,"slots":["belt","misc","head","shoulder","weapon","arms"]},
         {"name":"Phantom Lancer Arima","categoryId":"heroes","styleLabel":null,"slots":["belt","misc","head","shoulder","weapon"]},
         {"name":"Phantom Lancer Black","categoryId":"heroes","styleLabel":null,"slots":["belt","misc","head","shoulder","weapon"]},
+        {"name":"Phantom Lancer Chef","categoryId":"heroes","styleLabel":null,"slots":["belt","misc","head","shoulder","weapon"]},
         {"name":"Phantom Lancer Concord Dominion","categoryId":"hero-items","styleLabel":null,"slots":["shoulder"]},
         {"name":"Phantom Lancer Concord Revers","categoryId":"hero-items","styleLabel":null,"slots":["head"]},
         {"name":"Phantom Lancer Crimson Furry","categoryId":"heroes","styleLabel":null,"slots":["belt","misc","head","shoulder","weapon"]},
@@ -2644,6 +2647,7 @@
         {"name":"Storm Spirit Lightning Orchid","categoryId":"hero-items","styleLabel":"Retro v2","slots":["head"]},
         {"name":"Storm Spirit Lightning Orchid Tyrian","categoryId":"hero-items","styleLabel":null,"slots":["head"]},
         {"name":"Storm Spirit Of Yokai","categoryId":"heroes","styleLabel":null,"slots":["misc","shoulder","head","arms"]},
+        {"name":"Storm Spirit Raiden","categoryId":"heroes","styleLabel":null,"slots":["head","misc","shoulder"]},
         {"name":"Storm Spirit Stormborn Mandate","categoryId":"hero-items","styleLabel":"Golden","slots":["shoulder"]},
         {"name":"Storm Spirit Stormborn Mandate","categoryId":"hero-items","styleLabel":null,"slots":["shoulder"]},
         {"name":"Storm Spirit Tengu Stormspirit","categoryId":"heroes","styleLabel":null,"slots":["misc","shoulder","head","belt","arms"]},
@@ -2961,6 +2965,7 @@
         {"name":"Ursa Feast of the Damned","categoryId":"heroes","styleLabel":null,"slots":["arms","misc","head","legs"]},
         {"name":"Ursa Godslayer Beast","categoryId":"heroes","styleLabel":null,"slots":["misc","arms","legs","head","back","belt","weapon"]},
         {"name":"Ursa Immortal Hallowed Hunt","categoryId":"heroes","styleLabel":null,"slots":["arms","misc","head","legs"]},
+        {"name":"Ursa Nevesta","categoryId":"heroes","styleLabel":null,"slots":["arms","misc","head","legs"]},
         {"name":"Ursa Roshan Hunter","categoryId":"heroes","styleLabel":null,"slots":["arms","misc","head","legs"]},
         {"name":"Ursa Savage Beast","categoryId":"heroes","styleLabel":null,"slots":["arms","misc","legs","head","back","belt"]},
         {"name":"Ursa Swift Claw","categoryId":"hero-items","styleLabel":null,"slots":["arms"]},

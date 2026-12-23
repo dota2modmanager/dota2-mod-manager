@@ -1258,6 +1258,15 @@
       "id": "hero-items",
       "mods": [
         {
+          "name": "Shadow Fiend Harvest Red",
+          "styleLabel": null,
+          "group": "shadow-fiend",
+          "image": {"src":"/mods/shadow-fiend-harvest-red-2.webp","width":854,"height":480},
+          "author": "XIIIpsiblade",
+          "authorUrl": "https://t.me/XIIIpsibladeXIII",
+          "date": 1798058265
+        },
+        {
           "name": "Tinker Miku X Teto Slippers",
           "styleLabel": null,
           "group": "tinker",
