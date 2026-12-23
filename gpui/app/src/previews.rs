@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use gpui::{Image, ImageFormat};
 use mm_core::preview_cache::PreviewStore;
@@ -9,13 +10,43 @@ use mm_core::preview_cache::PreviewStore;
 pub enum Slot {
     Loading,
     Ready(Arc<Image>),
-    Missing,
+    /// It did not come, and when: a dropped connection is no reason to go without until a restart.
+    Missing(Instant),
+}
+
+/// How long a picture that did not come is left alone before it is asked for again.
+const ASK_AGAIN: Duration = Duration::from_secs(60);
+
+/// What to do about a picture a screen wants to draw.
+pub enum Want {
+    Draw(Arc<Image>),
+    Wait,
+    Fetch,
+}
+
+/// Whether the picture under `key` is there, on its way, or to be fetched now. One that is fetched
+/// again stays `Missing` meanwhile, so its card keeps the glyph and does not blink.
+pub fn want(slots: &mut HashMap<String, Slot>, key: &str, now: Instant) -> Want {
+    match slots.get_mut(key) {
+        Some(Slot::Ready(i)) => return Want::Draw(i.clone()),
+        Some(Slot::Loading) => return Want::Wait,
+        Some(Slot::Missing(since)) => {
+            if now.duration_since(*since) < ASK_AGAIN {
+                return Want::Wait;
+            }
+            *since = now;
+        }
+        None => {
+            slots.insert(key.to_string(), Slot::Loading);
+        }
+    }
+    Want::Fetch
 }
 
 impl Slot {
     /// A picture waited for, in at last: it fades in where it is drawn.
     pub fn arrived(got: Option<Arc<Image>>) -> Slot {
-        let Some(image) = got else { return Slot::Missing };
+        let Some(image) = got else { return Slot::Missing(Instant::now()) };
         crate::motion::picture_arrived(image.id());
         Slot::Ready(image)
     }
@@ -103,6 +134,22 @@ pub fn from_data_uri(uri: &str) -> Option<Arc<Image>> {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_that_did_not_come_is_asked_for_again() {
+        let mut slots = HashMap::new();
+        let start = Instant::now();
+        assert!(matches!(want(&mut slots, "a.webp", start), Want::Fetch));
+        assert!(matches!(want(&mut slots, "a.webp", start), Want::Wait), "one request at a time");
+        slots.insert("a.webp".into(), Slot::Missing(start));
+        assert!(matches!(want(&mut slots, "a.webp", start + ASK_AGAIN / 2), Want::Wait), "not on every frame");
+        let later = start + ASK_AGAIN;
+        assert!(matches!(want(&mut slots, "a.webp", later), Want::Fetch));
+        assert!(matches!(slots["a.webp"], Slot::Missing(_)), "the card keeps its glyph while it waits");
+        assert!(matches!(want(&mut slots, "a.webp", later), Want::Wait), "one request at a time");
+    }
+
     #[test]
     fn a_data_uri_is_read_by_its_type() {
         assert!(super::from_data_uri("data:image/png;base64,iVBORw0KGgo=").is_some());
