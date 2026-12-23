@@ -1,6 +1,6 @@
 {
   "heroes": 154,
-  "mods": 2590,
+  "mods": 2592,
   "byHero": {
     "abaddon": {
       "name": "Abaddon",
@@ -1627,6 +1627,7 @@
         {"name":"Meepo Prancing Lion","categoryId":"heroes","styleLabel":null,"slots":["tail","weapon","misc","head","shoulder","arms","belt"]},
         {"name":"Meepo Restless Mortician","categoryId":"heroes","styleLabel":null,"slots":["weapon","shoulder","head","misc","tail","arms","back"]},
         {"name":"Meepo Voodoo","categoryId":"heroes","styleLabel":null,"slots":["arms","misc","head","shoulder","tail","weapon"]},
+        {"name":"Meepo Zxc","categoryId":"heroes","styleLabel":null,"slots":["arms","head","weapon","misc","shoulder","tail"]},
         {"name":"Warcraft 3 Meepo","categoryId":"heroes","styleLabel":null,"slots":["arms","head","weapon","misc","shoulder","tail","back"]}
       ]
     },
@@ -3182,6 +3183,7 @@
         {"name":"IO Madame Scrio","categoryId":"heroes","styleLabel":null,"slots":[]},
         {"name":"IO Pink Arcana","categoryId":"heroes","styleLabel":null,"slots":[]},
         {"name":"IO Purple","categoryId":"heroes","styleLabel":null,"slots":[]},
+        {"name":"Io Yuno Gasai","categoryId":"heroes","styleLabel":null,"slots":[]},
         {"name":"Nemestice Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
         {"name":"Pink Diretide Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
         {"name":"Red Diretide Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},

@@ -14256,6 +14256,266 @@
       ]
     },
     {
+      "id": "io",
+      "name": "Io",
+      "slug": "io",
+      "mods": [
+        {
+          "name": "IO Benevolent Companion",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc"],
+          "image": {"src":"/mods/io-benevolent-companion.webp","width":854,"height":480},
+          "author": "buba43",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199220865017",
+          "date": 1786848392
+        },
+        {
+          "name": "IO Histoire",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc"],
+          "image": {"src":"/mods/io-histoire.webp","width":854,"height":480},
+          "author": null,
+          "authorUrl": null,
+          "date": 1769345119
+        },
+        {
+          "name": "Io Verity",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc"],
+          "image": {"src":"/mods/io-verity.webp","width":854,"height":480},
+          "author": "Mirik522",
+          "authorUrl": "https://t.me/Moggdeli",
+          "date": 1791882610
+        },
+        {
+          "name": "Stariy Bog Io",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc"],
+          "image": {"src":"/mods/stariy-bog-io.webp","width":854,"height":480},
+          "author": "qizlik",
+          "authorUrl": "https://t.me/qizlikmod",
+          "date": 1795162294
+        },
+        {
+          "name": "Warcraft 3 IO",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc"],
+          "image": {"src":"/mods/warcraft-3-io.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1794779021
+        },
+        {
+          "name": "Chaos IO",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/chaos-io.webp","width":854,"height":480},
+          "author": "Amir4an",
+          "authorUrl": "https://vk.com/amir4an",
+          "date": 1766253727
+        },
+        {
+          "name": "Galactic IO",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/galactic-io.webp","width":854,"height":480},
+          "author": "Anonymous",
+          "authorUrl": null,
+          "date": 1765100855
+        },
+        {
+          "name": "IO Madame Scrio",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/io-madame-scrio.webp","width":854,"height":480},
+          "author": "hrdq",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
+          "date": 1783522642
+        },
+        {
+          "name": "IO Pink Arcana",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/io-pink-arcana.webp","width":854,"height":480},
+          "author": "Defiree",
+          "authorUrl": "https://vk.com/defiree2mods",
+          "date": 1756539017
+        },
+        {
+          "name": "IO Purple",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/io-purple.webp","width":854,"height":480},
+          "author": "hrdq",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
+          "date": 1756539017
+        },
+        {
+          "name": "Io Yuno Gasai",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/io-yuno-gasai.webp","width":854,"height":480},
+          "author": "GJSTUB",
+          "authorUrl": null,
+          "date": 1798008939
+        },
+        {
+          "name": "Aghanim Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/aghanim-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Blue Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/blue-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Green Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/green-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Nemestice Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/nemestice-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Pink Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/pink-diretide-ranged-attack.webp","width":854,"height":480},
+          "author": "cursedseizures",
+          "authorUrl": "https://t.me/cvrsxdseizures",
+          "date": 1794145496
+        },
+        {
+          "name": "Red Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/red-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Relocate Timer",
+          "categoryId": "herofx",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/relocate-timer.webp","width":854,"height":480},
+          "author": "YZT",
+          "authorUrl": "https://t.me/YZTdota",
+          "date": 1797318391
+        },
+        {
+          "name": "TI10 Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/ti10-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "TI12 Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/ti12-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "TI9 Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/ti9-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "White Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/white-diretide-ranged-attack.webp","width":854,"height":480},
+          "author": "cursedseizures",
+          "authorUrl": "https://t.me/cvrsxdseizures",
+          "date": 1794043573
+        },
+        {
+          "name": "Yellow Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/yellow-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        }
+      ]
+    },
+    {
       "id": "naga",
       "name": "Naga Siren",
       "slug": "naga-siren",
@@ -16245,255 +16505,6 @@
           "author": null,
           "authorUrl": null,
           "date": 1794152898
-        },
-        {
-          "name": "TI10 Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/ti10-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "TI12 Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/ti12-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "TI9 Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/ti9-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "White Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/white-diretide-ranged-attack.webp","width":854,"height":480},
-          "author": "cursedseizures",
-          "authorUrl": "https://t.me/cvrsxdseizures",
-          "date": 1794043573
-        },
-        {
-          "name": "Yellow Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/yellow-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        }
-      ]
-    },
-    {
-      "id": "io",
-      "name": "Io",
-      "slug": "io",
-      "mods": [
-        {
-          "name": "IO Benevolent Companion",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc"],
-          "image": {"src":"/mods/io-benevolent-companion.webp","width":854,"height":480},
-          "author": "buba43",
-          "authorUrl": "https://steamcommunity.com/profiles/76561199220865017",
-          "date": 1786848392
-        },
-        {
-          "name": "IO Histoire",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc"],
-          "image": {"src":"/mods/io-histoire.webp","width":854,"height":480},
-          "author": null,
-          "authorUrl": null,
-          "date": 1769345119
-        },
-        {
-          "name": "Io Verity",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc"],
-          "image": {"src":"/mods/io-verity.webp","width":854,"height":480},
-          "author": "Mirik522",
-          "authorUrl": "https://t.me/Moggdeli",
-          "date": 1791882610
-        },
-        {
-          "name": "Stariy Bog Io",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc"],
-          "image": {"src":"/mods/stariy-bog-io.webp","width":854,"height":480},
-          "author": "qizlik",
-          "authorUrl": "https://t.me/qizlikmod",
-          "date": 1795162294
-        },
-        {
-          "name": "Warcraft 3 IO",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc"],
-          "image": {"src":"/mods/warcraft-3-io.webp","width":854,"height":480},
-          "author": "Fr0dech",
-          "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1794779021
-        },
-        {
-          "name": "Chaos IO",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/chaos-io.webp","width":854,"height":480},
-          "author": "Amir4an",
-          "authorUrl": "https://vk.com/amir4an",
-          "date": 1766253727
-        },
-        {
-          "name": "Galactic IO",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/galactic-io.webp","width":854,"height":480},
-          "author": "Anonymous",
-          "authorUrl": null,
-          "date": 1765100855
-        },
-        {
-          "name": "IO Madame Scrio",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/io-madame-scrio.webp","width":854,"height":480},
-          "author": "hrdq",
-          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1783522642
-        },
-        {
-          "name": "IO Pink Arcana",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/io-pink-arcana.webp","width":854,"height":480},
-          "author": "Defiree",
-          "authorUrl": "https://vk.com/defiree2mods",
-          "date": 1756539017
-        },
-        {
-          "name": "IO Purple",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/io-purple.webp","width":854,"height":480},
-          "author": "hrdq",
-          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1756539017
-        },
-        {
-          "name": "Aghanim Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/aghanim-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Blue Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/blue-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Green Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/green-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Nemestice Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/nemestice-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Pink Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/pink-diretide-ranged-attack.webp","width":854,"height":480},
-          "author": "cursedseizures",
-          "authorUrl": "https://t.me/cvrsxdseizures",
-          "date": 1794145496
-        },
-        {
-          "name": "Red Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/red-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Relocate Timer",
-          "categoryId": "herofx",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/relocate-timer.webp","width":854,"height":480},
-          "author": "YZT",
-          "authorUrl": "https://t.me/YZTdota",
-          "date": 1797318391
         },
         {
           "name": "TI10 Ranged Attack",
@@ -20048,6 +20059,222 @@
       ]
     },
     {
+      "id": "meepo",
+      "name": "Meepo",
+      "slug": "meepo",
+      "mods": [
+        {
+          "name": "Meepo Chicken Gun",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","weapon","misc","shoulder","tail","back"],
+          "image": {"src":"/mods/meepo-chicken-gun.webp","width":854,"height":480},
+          "author": "Mirik522",
+          "authorUrl": "https://t.me/Moggdeli",
+          "date": 1794145496
+        },
+        {
+          "name": "Meepo Disguise of Winter Festinvals",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","arms","misc","shoulder","tail","weapon","back"],
+          "image": {"src":"/mods/meepo-disguise-of-winter-festinvals.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Meepo Dwarf",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["weapon","tail","shoulder","head","misc","arms","back"],
+          "image": {"src":"/mods/meepo-dwarf.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Meepo Fishy",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["weapon","head","tail","shoulder","misc","arms","back"],
+          "image": {"src":"/mods/meepo-fishy.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Meepo New Years elf",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["weapon","head","shoulder","misc","arms","tail","back"],
+          "image": {"src":"/mods/meepo-new-years-elf.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Meepo Prancing Lion",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["tail","weapon","misc","head","shoulder","arms","belt"],
+          "image": {"src":"/mods/meepo-prancing-lion.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Meepo Restless Mortician",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["weapon","shoulder","head","misc","tail","arms","back"],
+          "image": {"src":"/mods/meepo-restless-mortician.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Warcraft 3 Meepo",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","weapon","misc","shoulder","tail","back"],
+          "image": {"src":"/mods/warcraft-3-meepo.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1795593424
+        },
+        {
+          "name": "Meepo Blueness",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","weapon","misc","shoulder","tail"],
+          "image": {"src":"/mods/meepo-blueness.webp","width":854,"height":480},
+          "author": "lansory",
+          "authorUrl": "https://discord.com/users/1108248721768071210",
+          "date": 1787119140
+        },
+        {
+          "name": "Meepo Fractured Haul",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","weapon","misc","shoulder","tail"],
+          "image": {"src":"/mods/meepo-fractured-haul.webp","width":854,"height":480},
+          "author": "Niski25",
+          "authorUrl": "https://github.com/cus-nyam",
+          "date": 1787848064
+        },
+        {
+          "name": "Meepo Jester King",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","shoulder","misc","tail","weapon"],
+          "image": {"src":"/mods/meepo-jester-king.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Meepo Jungle Babysitter",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","weapon","misc","shoulder","tail"],
+          "image": {"src":"/mods/meepo-jungle-babysitter.webp","width":854,"height":480},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1793264883
+        },
+        {
+          "name": "Meepo Loong Recluse",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","misc","shoulder","tail","weapon"],
+          "image": {"src":"/mods/meepo-loong-recluse.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Meepo Lotus Bear",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","weapon","misc","shoulder","tail"],
+          "image": {"src":"/mods/meepo-lotus-bear.webp","width":854,"height":480},
+          "author": "Anonymous",
+          "authorUrl": null,
+          "date": 1775307626
+        },
+        {
+          "name": "Meepo Mafia",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","weapon","misc","shoulder","tail"],
+          "image": {"src":"/mods/meepo-mafia.webp","width":854,"height":480},
+          "author": "твавт",
+          "authorUrl": "https://steamcommunity.com/id/myasu0/",
+          "date": 1791389366
+        },
+        {
+          "name": "Meepo Mocking Bird",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","weapon","misc","shoulder","tail"],
+          "image": {"src":"/mods/meepo-mocking-bird.webp","width":854,"height":480},
+          "author": "Anonymous",
+          "authorUrl": null,
+          "date": 1775307626
+        },
+        {
+          "name": "Meepo Voodoo",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","misc","head","shoulder","tail","weapon"],
+          "image": {"src":"/mods/meepo-voodoo.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Meepo Zxc",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","weapon","misc","shoulder","tail"],
+          "image": {"src":"/mods/meepo-zxc.webp","width":854,"height":480},
+          "author": "Mirik522",
+          "authorUrl": "https://t.me/Moggdeli",
+          "date": 1798008939
+        },
+        {
+          "name": "Meepo Diretide",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","misc","weapon","shoulder","back"],
+          "image": {"src":"/mods/meepo-diretide.webp","width":854,"height":480},
+          "author": "Haruma",
+          "authorUrl": "https://t.me/DotA_2_Mods",
+          "date": 1779111814
+        }
+      ]
+    },
+    {
       "id": "venomancer",
       "name": "Venomancer",
       "slug": "venomancer",
@@ -21695,211 +21922,6 @@
           "author": "Ромчик",
           "authorUrl": "https://watchmy.bio/shidehara",
           "date": 1784702480
-        }
-      ]
-    },
-    {
-      "id": "meepo",
-      "name": "Meepo",
-      "slug": "meepo",
-      "mods": [
-        {
-          "name": "Meepo Chicken Gun",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","weapon","misc","shoulder","tail","back"],
-          "image": {"src":"/mods/meepo-chicken-gun.webp","width":854,"height":480},
-          "author": "Mirik522",
-          "authorUrl": "https://t.me/Moggdeli",
-          "date": 1794145496
-        },
-        {
-          "name": "Meepo Disguise of Winter Festinvals",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","arms","misc","shoulder","tail","weapon","back"],
-          "image": {"src":"/mods/meepo-disguise-of-winter-festinvals.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Meepo Dwarf",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["weapon","tail","shoulder","head","misc","arms","back"],
-          "image": {"src":"/mods/meepo-dwarf.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Meepo Fishy",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["weapon","head","tail","shoulder","misc","arms","back"],
-          "image": {"src":"/mods/meepo-fishy.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Meepo New Years elf",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["weapon","head","shoulder","misc","arms","tail","back"],
-          "image": {"src":"/mods/meepo-new-years-elf.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Meepo Prancing Lion",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["tail","weapon","misc","head","shoulder","arms","belt"],
-          "image": {"src":"/mods/meepo-prancing-lion.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Meepo Restless Mortician",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["weapon","shoulder","head","misc","tail","arms","back"],
-          "image": {"src":"/mods/meepo-restless-mortician.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Warcraft 3 Meepo",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","weapon","misc","shoulder","tail","back"],
-          "image": {"src":"/mods/warcraft-3-meepo.webp","width":854,"height":480},
-          "author": "Fr0dech",
-          "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1795593424
-        },
-        {
-          "name": "Meepo Blueness",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","weapon","misc","shoulder","tail"],
-          "image": {"src":"/mods/meepo-blueness.webp","width":854,"height":480},
-          "author": "lansory",
-          "authorUrl": "https://discord.com/users/1108248721768071210",
-          "date": 1787119140
-        },
-        {
-          "name": "Meepo Fractured Haul",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","weapon","misc","shoulder","tail"],
-          "image": {"src":"/mods/meepo-fractured-haul.webp","width":854,"height":480},
-          "author": "Niski25",
-          "authorUrl": "https://github.com/cus-nyam",
-          "date": 1787848064
-        },
-        {
-          "name": "Meepo Jester King",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","shoulder","misc","tail","weapon"],
-          "image": {"src":"/mods/meepo-jester-king.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Meepo Jungle Babysitter",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","weapon","misc","shoulder","tail"],
-          "image": {"src":"/mods/meepo-jungle-babysitter.webp","width":854,"height":480},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1793264883
-        },
-        {
-          "name": "Meepo Loong Recluse",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","misc","shoulder","tail","weapon"],
-          "image": {"src":"/mods/meepo-loong-recluse.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Meepo Lotus Bear",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","weapon","misc","shoulder","tail"],
-          "image": {"src":"/mods/meepo-lotus-bear.webp","width":854,"height":480},
-          "author": "Anonymous",
-          "authorUrl": null,
-          "date": 1775307626
-        },
-        {
-          "name": "Meepo Mafia",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","weapon","misc","shoulder","tail"],
-          "image": {"src":"/mods/meepo-mafia.webp","width":854,"height":480},
-          "author": "твавт",
-          "authorUrl": "https://steamcommunity.com/id/myasu0/",
-          "date": 1791389366
-        },
-        {
-          "name": "Meepo Mocking Bird",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","weapon","misc","shoulder","tail"],
-          "image": {"src":"/mods/meepo-mocking-bird.webp","width":854,"height":480},
-          "author": "Anonymous",
-          "authorUrl": null,
-          "date": 1775307626
-        },
-        {
-          "name": "Meepo Voodoo",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","misc","head","shoulder","tail","weapon"],
-          "image": {"src":"/mods/meepo-voodoo.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Meepo Diretide",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","misc","weapon","shoulder","back"],
-          "image": {"src":"/mods/meepo-diretide.webp","width":854,"height":480},
-          "author": "Haruma",
-          "authorUrl": "https://t.me/DotA_2_Mods",
-          "date": 1779111814
         }
       ]
     },
