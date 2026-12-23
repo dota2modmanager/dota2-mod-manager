@@ -97,7 +97,7 @@ impl<'a> Writer<'a> {
             Value::Number { ty, cell, raw, .. } => {
                 let bytes: Option<&[u8]> = match (raw, cell) {
                     (Some(r), _) => Some(r),
-                    (None, Some(c)) => Some(&self.kv.buffers[c.buffer as usize][c.offset..c.offset + c.width as usize]),
+                    (None, Some(c)) => Some(&self.kv.buffers[c.buffer as usize][c.range()]),
                     _ => None,
                 };
                 match bytes {
@@ -147,7 +147,7 @@ impl<'a> Writer<'a> {
             Value::Object(m) => {
                 self.objects += 1;
                 self.int(m.len() as i32);
-                for (name, x) in m {
+                for (name, x) in m.iter() {
                     self.ty(slot_type(x), x.flag);
                     let i = self.sid(name);
                     self.int(i);

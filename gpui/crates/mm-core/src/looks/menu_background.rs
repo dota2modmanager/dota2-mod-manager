@@ -29,7 +29,7 @@ fn str_node(s: &str) -> Node {
     Node::new(Value::Str(s.to_string()))
 }
 fn obj(members: Vec<(&str, Node)>) -> Node {
-    Node::new(Value::Object(members.into_iter().map(|(k, v)| (k.to_string(), v)).collect::<IndexMap<_, _>>()))
+    Node::new(Value::Object(members.into_iter().map(|(k, v)| (k.to_string(), v)).collect::<IndexMap<_, _>>().into()))
 }
 fn list(items: Vec<Node>) -> Node {
     Node::new(Value::Array { items, element: None, ty: 8 })

@@ -220,14 +220,14 @@ mod tests {
         vp.insert("m_name".into(), Node::new(Kv::Str("g_vColorTint".into())));
         let white = [1.0f32, 1.0, 1.0, 1.0]
             .into_iter()
-            .map(|v| Node::new(Kv::Number { ty: 19, cell: None, type_at: None, raw: Some(v.to_le_bytes().to_vec()) }))
+            .map(|v| Node::new(Kv::Number { ty: 19, cell: None, type_at: None, raw: Some(v.to_le_bytes().to_vec().into()) }))
             .collect();
         vp.insert("m_value".into(), Node::new(Kv::Array { items: white, element: None, ty: 8 }));
         mat_map.insert(
             "m_vectorParams".into(),
-            Node::new(Kv::Array { items: vec![Node::new(Kv::Object(vp))], element: None, ty: 8 }),
+            Node::new(Kv::Array { items: vec![Node::new(Kv::Object(vp.into()))], element: None, ty: 8 }),
         );
-        let data = kv3::write(&Block::made(Node::new(Kv::Object(mat_map)))).unwrap();
+        let data = kv3::write(&Block::made(Node::new(Kv::Object(mat_map.into())))).unwrap();
         let vmat = resource::made(&[("DATA", data)]);
         let pak_bytes = vpk::build(&[vpk::entry_at("materials/dev/white.vmat_c", vmat.into())]);
         let tmp = std::env::temp_dir().join(format!("mm-line-style-{}.vpk", uuid::Uuid::new_v4().simple()));

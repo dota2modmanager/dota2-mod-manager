@@ -28,21 +28,12 @@ pub struct Library {
 const USUAL: [&str; 3] = ["global_lit_simple", "hero", CARDS];
 
 impl Library {
-    /// Reads what most heroes need, ahead of them and all at once.
+    /// Reads what most heroes need, ahead of them. One after another: a shader's tables take up to
+    /// half a gigabyte while they are read, and all at once took them all together.
     pub fn prepare(&mut self, files: &Files) {
-        let missing = USUAL.into_iter().filter(|name| !self.read.contains_key(*name));
-        let missing: Vec<_> = missing.map(|name| (name, packed(name, files))).collect();
-        let dll = files.material_system;
-        let read: Vec<_> = std::thread::scope(|s| {
-            let each = |(name, packed)| (name, s.spawn(move || unpacked(name, packed?, dll)));
-            let threads: Vec<_> = missing.into_iter().map(each).collect();
-            threads.into_iter().map(|(name, t)| (name, t.join())).collect()
-        });
-        // one that fails here fails again, with its reason, for the hero that needs it
-        for (name, shaders) in read {
-            if let Ok(Ok(shaders)) = shaders {
-                self.read.insert(name.to_string(), Arc::new(shaders));
-            }
+        for name in USUAL {
+            // one that fails here fails again, with its reason, for the hero that needs it
+            let _ = self.shaders(name, files);
         }
     }
 

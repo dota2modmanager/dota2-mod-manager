@@ -299,7 +299,7 @@ pub fn fit_boxes(points: &[(String, [f64; 3])]) -> Vec<SurfaceBox> {
 }
 
 fn raw_number(ty: u8, bytes: Vec<u8>) -> Node {
-    Node::new(Value::Number { ty, cell: None, type_at: None, raw: Some(bytes) })
+    Node::new(Value::Number { ty, cell: None, type_at: None, raw: Some(bytes.into()) })
 }
 
 fn double(v: f64) -> Node {
@@ -323,7 +323,7 @@ fn typed(items: Vec<Node>, ty: u8) -> Node {
 }
 
 fn object(members: Vec<(&str, Node)>) -> Node {
-    Node::new(Value::Object(members.into_iter().map(|(k, v)| (k.to_string(), v)).collect()))
+    Node::new(Value::Object(members.into_iter().map(|(k, v)| (k.to_string(), v)).collect::<indexmap::IndexMap<_, _>>().into()))
 }
 
 fn hitbox(b: &SurfaceBox, index: usize) -> Node {

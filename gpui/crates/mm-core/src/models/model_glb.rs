@@ -543,7 +543,7 @@ impl ModelGlb {
                 // and the pictures of the map's light, from the game's files: the clouds the global
                 // light casts, the way the water runs
                 let mut own: Vec<(&str, Vec<u8>)> = Vec::new();
-                let clouds = crate::map_build::global_light(&lumps)
+                let clouds = crate::map_build::global_light(&crate::map_build::light_lumps(&lumps))
                     .get("cloud_texture")
                     .and_then(serde_json::Value::as_str)
                     .map(String::from);

@@ -958,6 +958,7 @@ impl Shell {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        previews::let_go_unseen(window, cx);
         hands::frame();
         pages::forget_cards();
         self.section_shown(cx);
@@ -1086,6 +1087,7 @@ pub fn cover_of(image: Option<Arc<Image>>, corners: gpui::Corners<gpui::Pixels>)
     match image {
         Some(image) => {
             let shown = motion::picture_shown(image.id());
+            previews::drawn(&image);
             img(image).size_full().object_fit(ObjectFit::Cover).corners(corners).opacity(shown).into_any_element()
         }
         None => {

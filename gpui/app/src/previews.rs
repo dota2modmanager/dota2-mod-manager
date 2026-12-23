@@ -14,6 +14,62 @@ pub enum Slot {
     Missing(Instant),
 }
 
+/// How long a picture stays decoded once it is off the screen. A card's takes half a megabyte, and
+/// GPUI keeps every one it ever drew, twice: a look through the catalog held hundreds of megabytes.
+const KEEP_DECODED: Duration = Duration::from_secs(60);
+
+/// The pictures drawn: the frame each was last drawn in, and when.
+#[derive(Default)]
+struct Drawn {
+    frame: u64,
+    swept: Option<Instant>,
+    pictures: HashMap<u64, (Arc<Image>, u64, Instant)>,
+}
+
+impl Drawn {
+    fn mark(&mut self, image: &Arc<Image>, now: Instant) {
+        self.pictures.insert(image.id(), (image.clone(), self.frame, now));
+    }
+
+    /// The pictures the last whole frame did not draw and nothing drew for KEEP_DECODED. A window
+    /// that stands still draws no frames, so the time alone would take away what is on the screen.
+    fn unseen(&mut self, now: Instant) -> Vec<Arc<Image>> {
+        self.frame += 1;
+        if self.swept.is_some_and(|at| now.duration_since(at) < KEEP_DECODED / 4) {
+            return vec![];
+        }
+        self.swept = Some(now);
+        let last = self.frame - 1;
+        self.pictures.extract_if(|_, (_, frame, at)| *frame < last && now.duration_since(*at) >= KEEP_DECODED).map(|(_, (image, _, _))| image).collect()
+    }
+}
+
+thread_local! {
+    static DRAWN: std::cell::RefCell<Drawn> = std::cell::RefCell::default();
+}
+
+/// A picture goes on the screen in this frame.
+pub fn drawn(image: &Arc<Image>) {
+    DRAWN.with_borrow_mut(|d| d.mark(image, Instant::now()));
+}
+
+/// Called as a frame begins: pictures long off the screen are let go, decoded and in the video
+/// memory. Their files stay (`Slot::Ready`), so one that is drawn again is decoded again.
+pub fn let_go_unseen(window: &mut gpui::Window, cx: &mut gpui::App) {
+    let unseen = DRAWN.with_borrow_mut(|d| d.unseen(Instant::now()));
+    if unseen.is_empty() {
+        return;
+    }
+    window.defer(cx, move |window, cx| {
+        for image in unseen {
+            if let Some(decoded) = image.clone().get_render_image(window, cx) {
+                cx.drop_image(decoded, Some(window));
+            }
+            image.remove_asset(cx);
+        }
+    });
+}
+
 /// How long a picture that did not come is left alone before it is asked for again.
 const ASK_AGAIN: Duration = Duration::from_secs(60);
 
@@ -148,6 +204,25 @@ mod tests {
         assert!(matches!(want(&mut slots, "a.webp", later), Want::Fetch));
         assert!(matches!(slots["a.webp"], Slot::Missing(_)), "the card keeps its glyph while it waits");
         assert!(matches!(want(&mut slots, "a.webp", later), Want::Wait), "one request at a time");
+    }
+
+    #[test]
+    fn a_picture_is_let_go_a_minute_after_it_left_the_screen() {
+        let picture = |n: u8| Arc::new(Image::from_bytes(ImageFormat::Png, vec![n]));
+        let (stays, leaves) = (picture(1), picture(2));
+        let start = Instant::now();
+        let mut d = Drawn::default();
+        assert!(d.unseen(start).is_empty());
+        d.mark(&stays, start);
+        d.mark(&leaves, start);
+        // the window stood still for an hour: both are on the screen all that time
+        let later = start + Duration::from_secs(3600);
+        assert!(d.unseen(later).is_empty(), "the last frame drew both");
+        d.mark(&stays, later);
+        let next = later + KEEP_DECODED;
+        assert_eq!(d.unseen(next).iter().map(|i| i.id()).collect::<Vec<_>>(), [leaves.id()]);
+        d.mark(&stays, next);
+        assert!(d.unseen(next + KEEP_DECODED).is_empty(), "let go once, and what is drawn stays");
     }
 
     #[test]

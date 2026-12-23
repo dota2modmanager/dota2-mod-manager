@@ -7,12 +7,14 @@
 
 use std::collections::HashMap;
 use std::fs::File;
+use std::hash::BuildHasher;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use indexmap::IndexMap;
-use rustc_hash::FxHashMap;
+use hashbrown::HashTable;
+use rustc_hash::FxBuildHasher;
 use sha1::{Digest, Sha1};
 
 /// The first four bytes of every VPK index.
@@ -309,50 +311,75 @@ pub fn read_entry_file(dir_path: &Path, wanted: &str) -> Result<Option<(Vec<u8>,
     }
 }
 
-/// A reader over one index that seeks straight to a file: the game's pak01, 388 000 entries.
+/// A reader over one index that seeks straight to a file: the game's pak01, 400 000 entries. It is
+/// held while the app lives, so the paths lie in one text and the table holds only their numbers:
+/// a String for each, in the table and again in the order, took four times the memory.
 pub struct Index {
     buf: Vec<u8>,
     dir_path: PathBuf,
     inline_base: usize,
-    entries: FxHashMap<String, usize>,
-    order: Vec<String>,
+    /// every path, one after another, in stored order
+    text: String,
+    /// where a path ends in `text`, and its record in `buf`
+    places: Vec<(u32, u32)>,
+    /// a path's number in `places`, by the hash of the path
+    table: HashTable<u32>,
+}
+
+fn path_hash(p: &str) -> u64 {
+    FxBuildHasher.hash_one(p)
+}
+
+fn path_at<'a>(text: &'a str, places: &[(u32, u32)], n: usize) -> &'a str {
+    let start = if n == 0 { 0 } else { places[n - 1].0 as usize };
+    &text[start..places[n].0 as usize]
 }
 
 impl Index {
     pub fn open(dir_path: &Path) -> Result<Self> {
         let buf = read_index_file(dir_path)?;
         let (h, t) = header(&buf)?;
-        let mut entries = FxHashMap::with_capacity_and_hasher(400_000, Default::default());
-        let mut order = Vec::with_capacity(400_000);
+        let (mut text, mut places) = (String::new(), Vec::<(u32, u32)>::new());
+        let mut table = HashTable::<u32>::new();
         each_entry(&buf, |ext, folder, name, rec| {
             let p = join_path(folder, name, ext);
-            if let std::collections::hash_map::Entry::Vacant(v) = entries.entry(p) {
-                order.push(v.key().clone());
-                v.insert(rec.preload_at - 18);
+            let hash = path_hash(&p);
+            // a repeated path keeps its first record
+            if table.find(hash, |&n| path_at(&text, &places, n as usize) == p).is_none() {
+                let n = places.len() as u32;
+                text.push_str(&p);
+                places.push((text.len() as u32, (rec.preload_at - 18) as u32));
+                table.insert_unique(hash, n, |&n| path_hash(path_at(&text, &places, n as usize)));
             }
             true
         })?;
-        Ok(Index { buf, dir_path: dir_path.to_path_buf(), inline_base: h + t, entries, order })
+        text.shrink_to_fit();
+        places.shrink_to_fit();
+        Ok(Index { buf, dir_path: dir_path.to_path_buf(), inline_base: h + t, text, places, table })
+    }
+    fn record(&self, p: &str) -> Option<usize> {
+        let p = p.to_lowercase();
+        let n = *self.table.find(path_hash(&p), |&n| path_at(&self.text, &self.places, n as usize) == p)?;
+        Some(self.places[n as usize].1 as usize)
     }
     pub fn size(&self) -> usize {
-        self.entries.len()
+        self.places.len()
     }
     pub fn has(&self, p: &str) -> bool {
-        self.entries.contains_key(&p.to_lowercase())
+        self.record(p).is_some()
     }
     pub fn paths(&self) -> impl Iterator<Item = &str> {
-        self.order.iter().map(|s| s.as_str())
+        (0..self.places.len()).map(|n| path_at(&self.text, &self.places, n))
     }
     /// The _dir.vpk this index was read from.
     pub fn dir_path(&self) -> &Path {
         &self.dir_path
     }
     pub fn crc(&self, p: &str) -> Option<u32> {
-        let at = *self.entries.get(&p.to_lowercase())?;
-        read_record(&self.buf, at).ok().map(|r| r.crc)
+        read_record(&self.buf, self.record(p)?).ok().map(|r| r.crc)
     }
     pub fn read(&self, p: &str) -> Result<Option<Vec<u8>>> {
-        let Some(&at) = self.entries.get(&p.to_lowercase()) else { return Ok(None) };
+        let Some(at) = self.record(p) else { return Ok(None) };
         let rec = read_record(&self.buf, at)?;
         entry_bytes(&self.buf, &self.dir_path, self.inline_base, &rec).map(Some)
     }

@@ -1,6 +1,6 @@
 //! A VPK index opened once for everything that reads the same file in a row.
 //! Every pick of the item builder reads its models out of the game's pak01, and so do its sounds,
-//! portraits and pictures. The index is ~90 MB in memory and takes seconds to read, so it is read
+//! portraits and pictures. The index is ~55 MB in memory and takes seconds to read, so it is read
 //! in the background when the game folder becomes known ([`warm`]) and held while the process
 //! lives. It is let go when another file is asked for (another game folder) and read anew when
 //! the file changed (size or time): Dota updates pak01_dir.vpk in place.

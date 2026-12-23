@@ -47,7 +47,7 @@ pub fn kv_text(kv: &Block, n: &Node, indent: usize) -> Result<String, String> {
         Value::Str(s) => quoted(s),
         Value::Object(m) => {
             let mut out = String::from("{\n");
-            for (k, v) in m {
+            for (k, v) in m.iter() {
                 let plain = k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
                     && k.bytes().next().is_some_and(|b| !b.is_ascii_digit());
                 let k = if plain { k.clone() } else { quoted(k) };

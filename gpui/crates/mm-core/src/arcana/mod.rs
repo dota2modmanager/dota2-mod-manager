@@ -156,7 +156,7 @@ pub fn arcana_set(name: &str) -> Option<&'static ArcanaSet> {
 
 /// A whole number made, not read: an INT32 with its bytes.
 fn int32(n: i32) -> Node {
-    Node::new(Value::Number { ty: 11, cell: None, type_at: None, raw: Some(n.to_le_bytes().to_vec()) })
+    Node::new(Value::Number { ty: 11, cell: None, type_at: None, raw: Some(n.to_le_bytes().to_vec().into()) })
 }
 
 fn class_of(n: &Node) -> &str {
@@ -173,7 +173,7 @@ fn is_array(n: &Node) -> bool {
 
 fn members(n: &Node) -> IndexMap<String, Node> {
     match &n.value {
-        Value::Object(m) => m.clone(),
+        Value::Object(m) => (**m).clone(),
         _ => IndexMap::new(),
     }
 }
@@ -254,7 +254,7 @@ pub fn with_children(file: &[u8], children: &[Child]) -> Result<Vec<u8>, String>
             let mut driver = members(&like);
             driver.insert("m_iControlPoint".into(), int32(k as i32));
             driver.insert("m_attachmentName".into(), with_str(like.get("m_attachmentName").unwrap(), attachment));
-            first_drivers_mut(&mut kv.root).unwrap().push(Node::new(Value::Object(driver)));
+            first_drivers_mut(&mut kv.root).unwrap().push(Node::new(Value::Object(driver.into())));
             let pre = items_mut(kv.root.get_mut("m_PreEmissionOperators").unwrap()).unwrap();
             if let Value::Object(m) = &mut pre[spread.unwrap()].value {
                 m.insert("m_nNumControlPoints".into(), int32(k as i32 + 1));
@@ -262,7 +262,7 @@ pub fn with_children(file: &[u8], children: &[Child]) -> Result<Vec<u8>, String>
         }
         let mut copy = members(&first);
         copy.insert("m_ChildRef".into(), with_str(&reference, &child.path));
-        items_mut(kv.root.get_mut("m_Children").unwrap()).unwrap().push(Node::new(Value::Object(copy)));
+        items_mut(kv.root.get_mut("m_Children").unwrap()).unwrap().push(Node::new(Value::Object(copy.into())));
     }
     let paths: Vec<&str> = children.iter().map(|c| c.path.as_str()).collect();
     finish(file, &kv, &paths)
@@ -293,7 +293,7 @@ fn used_points(kv: &Block, ops: &[&Node]) -> f64 {
             top = js_max(top, 1.0);
         }
         if let Value::Object(m) = &o.value {
-            for (key, v) in m {
+            for (key, v) in m.iter() {
                 if matches!(v.value, Value::Number { .. }) && names_point(key) {
                     top = js_max(top, kv.number_of(v).unwrap_or(f64::NAN));
                 }
@@ -326,17 +326,17 @@ pub fn with_child_at(file: &[u8], child: &str, attachment: &str) -> Result<Vec<u
     let mut driver = members(&like);
     driver.insert("m_iControlPoint".into(), int32(point));
     driver.insert("m_attachmentName".into(), with_str(like.get("m_attachmentName").unwrap(), attachment));
-    first_drivers_mut(&mut kv.root).unwrap().push(Node::new(Value::Object(driver)));
+    first_drivers_mut(&mut kv.root).unwrap().push(Node::new(Value::Object(driver.into())));
     let mut copy = members(&first);
     copy.insert("m_ChildRef".into(), with_str(first.get("m_ChildRef").unwrap(), child));
     let list = kv.root.get_mut("m_Children").unwrap();
-    items_mut(list).unwrap().insert(0, Node::new(Value::Object(copy)));
+    items_mut(list).unwrap().insert(0, Node::new(Value::Object(copy.into())));
     let mut shape = list.clone();
     let mut hand = IndexMap::new();
     hand.insert("_class".to_string(), Node::new(Value::Str("C_OP_SetParentControlPointsToChildCP".into())));
     hand.insert("m_nNumControlPoints".to_string(), int32(1));
     hand.insert("m_nFirstSourcePoint".to_string(), int32(point));
-    let hand = Node::new(Value::Object(hand));
+    let hand = Node::new(Value::Object(hand.into()));
     if has_pre {
         items_mut(kv.root.get_mut("m_PreEmissionOperators").unwrap()).unwrap().push(hand);
     } else {

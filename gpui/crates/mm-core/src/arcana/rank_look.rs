@@ -163,7 +163,7 @@ fn str_node(s: &str) -> Node {
 }
 
 fn obj(members: Vec<(&str, Node)>) -> Node {
-    Node::new(Kv::Object(members.into_iter().map(|(k, v)| (k.to_string(), v)).collect()))
+    Node::new(Kv::Object(members.into_iter().map(|(k, v)| (k.to_string(), v)).collect::<indexmap::IndexMap<_, _>>().into()))
 }
 
 /// Whether any node under this one names `r`.

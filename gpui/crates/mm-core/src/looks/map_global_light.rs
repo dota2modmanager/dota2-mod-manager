@@ -5,10 +5,8 @@ use super::map_build::{entity_of, numbers};
 use crate::kv3;
 
 /// The way the first entity of a class is turned (pitch, yaw, roll), which look_json leaves out (OWN).
-fn angles_of(default_entities: &[Vec<u8>], class: &str) -> Option<serde_json::Value> {
-    for file in default_entities {
-        let Ok(data) = crate::resource::data(file, "DATA", 0) else { continue };
-        let Ok(kv) = kv3::read(data) else { continue };
+fn angles_of(lumps: &[kv3::Block], class: &str) -> Option<serde_json::Value> {
+    for kv in lumps {
         for e in kv.root.get("m_entityKeyValues").map(|n| n.items()).unwrap_or(&[]) {
             let Some(values) = e.get("keyValues3Data").and_then(|d| d.get("values")) else { continue };
             if values.get("classname").and_then(kv3::Node::as_str) != Some(class) {
@@ -30,10 +28,10 @@ fn angles_of(default_entities: &[Vec<u8>], class: &str) -> Option<serde_json::Va
 /// game lights the map by env_global_light and env_fog_controller, whose numbers are the zone's
 /// own on the default map (its default_RF: color, ambientcolor1, ambientcolor2 and 3, groundscale).
 /// Without this the window lit Winter with nothing and drew it black under a cyan fog.
-pub fn global_look(default_entities: &[Vec<u8>]) -> serde_json::Value {
-    let light = entity_of(default_entities, "env_global_light");
-    let fog = entity_of(default_entities, "env_fog_controller");
-    global_look_of(&light, &fog, angles_of(default_entities, "env_global_light"))
+pub fn global_look(lumps: &[kv3::Block]) -> serde_json::Value {
+    let light = entity_of(lumps, "env_global_light");
+    let fog = entity_of(lumps, "env_fog_controller");
+    global_look_of(&light, &fog, angles_of(lumps, "env_global_light"))
 }
 
 /// [`global_look`] of the two entities' values (look_json) and the global light's angles.

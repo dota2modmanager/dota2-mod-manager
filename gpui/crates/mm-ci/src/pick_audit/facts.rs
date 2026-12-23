@@ -61,7 +61,7 @@ fn is_blank(part: &str) -> bool {
 fn draw_materials(n: &Node, out: &mut Vec<String>) {
     match &n.value {
         Value::Object(m) => {
-            for (k, v) in m {
+            for (k, v) in m.iter() {
                 match v.as_str() {
                     Some(s) if k == "m_material" => {
                         let s = s.to_lowercase();

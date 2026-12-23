@@ -131,7 +131,7 @@ fn a_backgrounds_old_play_page_gives_way_to_the_games() {
         m.insert("eType".into(), Node::new(Kv::Str("PANEL".into())));
         m.insert("name".into(), Node::new(Kv::Str(name.into())));
         m.insert("vecChildren".into(), Node::new(Kv::Array { items: Vec::new(), element: None, ty: 8 }));
-        crate::resource::made(&[("LaCo", crate::kv3::write(&Block::made(Node::new(Kv::Object(m)))).unwrap())])
+        crate::resource::made(&[("LaCo", crate::kv3::write(&Block::made(Node::new(Kv::Object(m.into())))).unwrap())])
     };
     let marked = |what: &str| crate::resource::made(&[("LaCo", crate::resource::made_kv3(&[("name", what)]))]);
     let layouts = [
