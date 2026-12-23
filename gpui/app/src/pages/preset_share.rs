@@ -2,16 +2,17 @@
 //! One door with the ways behind it: publish to the community, a link that installs from the
 //! catalog, and a file that carries anything. The file's pre-flight says what travels as a
 //! reference and what as bytes, so a 190 MB file is a choice and not a surprise. The picture
-//! (picture.ts) is not ported. This file also holds PresetUi, the presets screen's whole state.
+//! of the link is drawn in preset_picture.rs. This file also holds PresetUi, the presets screen's whole state.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use gpui::{div, prelude::*, px, AnyElement, ClipboardItem, Context, Entity, FontWeight};
+use gpui::{div, prelude::*, px, AnyElement, ClipboardItem, Context, Entity, FontWeight, Image, ImageFormat};
 use serde_json::{json, Value};
 
 use super::preset_community::{CommunityShare, CommunityState};
 use super::preset_menu::PresetMenu;
+use super::preset_picture::{self, Colours, PresetPicture};
 use super::preset_table::TableAsk;
 use super::widgets::{btn, check_box, Btn, Size};
 use crate::chrome::ToastKind;
@@ -152,6 +153,40 @@ impl Shell {
             cx.write_to_clipboard(ClipboardItem::new_string(web));
             self.toast(L!("Скопировано"), ToastKind::Ok, cx);
         }
+    }
+
+    /// The link as a picture on the clipboard (preset_picture.rs): the covers and a code for a phone.
+    fn copy_share_picture(&mut self, cx: &mut Context<Self>) {
+        let Some(share) = self.preset_ui.share.as_ref() else { return };
+        let Some(link) = share.link["web"].as_str().map(str::to_string) else { return };
+        let count = share.link["count"].as_u64().unwrap_or(0);
+        let covers = super::presets::covers_of(&self.preset_ui.own_cache, &share.id);
+        let store = self.previews.store.clone();
+        let mut picture = PresetPicture {
+            name: share.name.clone(),
+            count: format!("{count} {}", plural(count as i64, "мод", "мода", "модов")),
+            hint: L!("Наведи камеру телефона"),
+            covers: vec![],
+            link,
+            colours: Colours { back: bg_base(), surface: surface_solid(), text: text(), muted: muted(), primary: primary() },
+        };
+        cx.spawn(async move |this, cx| {
+            let png = cx
+                .background_executor()
+                .spawn(async move {
+                    picture.covers = covers.iter().take(preset_picture::COVERS).filter_map(|rel| crate::previews::fetch(&store, rel)).collect();
+                    preset_picture::draw(&picture)
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| match png {
+                Some(png) => {
+                    cx.write_to_clipboard(ClipboardItem::new_image(&Image::from_bytes(ImageFormat::Png, png)));
+                    this.toast(L!("Скопировано"), ToastKind::Ok, cx);
+                }
+                None => this.toast(L!("Не получилось скопировать картинку"), ToastKind::Error, cx),
+            });
+        })
+        .detach();
     }
 
     /// shareSheet's file way: the plan of what travels, then the pre-flight window.
@@ -325,6 +360,11 @@ impl Shell {
                             .child(div().text_size(px(11.5)).text_color(muted()).line_height(gpui::relative(1.5)).child(L!("Свой мод сначала отправь в каталог: «Мастерская» → «Кабинет автора». После модерации ссылка донесёт и его. Или сохрани пресет файлом."))),
                     )
                 })
+            })
+            .when(web.as_deref().is_some_and(preset_picture::holds), |d| {
+                d.child(div().mt(px(12.)).child(btn("sharePicture", Btn::Plain, Size::Md, Some("qr_code_2"), L!("Скопировать картинку"))
+                    .on_click(cx.listener(|this, _, _, cx| this.copy_share_picture(cx)))))
+                .child(hint(L!("Обложки модов и QR-код на ту же ссылку. Вставь в Discord или на стрим.")))
             })
             .when(web.is_none(), |d| d.child(hint(L!("В пресете только свои моды — ссылка их не донесёт."))));
 

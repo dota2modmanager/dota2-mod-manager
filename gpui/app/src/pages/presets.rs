@@ -58,6 +58,21 @@ pub enum StripTile {
     Absent { glyph: &'static str, title: String },
 }
 
+/// The covers a card of the person's own preset shows, in its order (preset_picture.rs draws them).
+pub fn covers_of(cards: &[std::sync::Arc<CachedPreset>], id: &str) -> Vec<String> {
+    let own = cards.iter().find_map(|c| match &**c {
+        CachedPreset::Own(o) if o.id == id => Some(o),
+        _ => None,
+    });
+    own.into_iter()
+        .flat_map(|o| &o.strip)
+        .filter_map(|t| match t {
+            StripTile::Mod { preview, .. } => preview.clone(),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Precomputed own preset card (views/presets.ts ownCard), cached until presets/library/catalog/lang change.
 pub struct CachedOwn {
     raw_index: usize,
