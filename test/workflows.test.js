@@ -304,7 +304,7 @@ test('the checks leave the whole-program pass out, and only the release has it',
   assert.ok(seen >= 7, `only ${seen} workflows build Rust`);
   assert.deepEqual(bad, []);
   assert.doesNotMatch(read('release.yml'), /CARGO_PROFILE/);
-  assert.match(fs.readFileSync(path.join(ROOT, 'gpui', 'Cargo.toml'), 'utf8'), /\[profile\.release\]\r?\ncodegen-units = 1\r?\nlto = true\r?\n/);
+  assert.match(fs.readFileSync(path.join(ROOT, 'gpui', 'Cargo.toml'), 'utf8'), /\[profile\.release\]\r?\ncodegen-units = 16\r?\nlto = "thin"\r?\n/);
   const keys = workflows.flatMap((f) => [...read(f).matchAll(/key: (mm-ci-[^\n]+)/g)].map((m) => m[1]));
   assert.ok(keys.length >= 5, `mm-ci is kept in ${keys.length} places`);
   assert.equal(new Set(keys).size, 1, 'mm-ci is kept under two keys, and built once for each');
