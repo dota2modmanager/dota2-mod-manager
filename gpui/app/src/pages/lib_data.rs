@@ -248,7 +248,8 @@ pub struct PartsDialog {
 
 /// pick-mods.ts: the standalone mods to put into a pack, and which are ticked.
 pub struct PickDialog {
-    pub id: String,
+    /// the pack the mods go into; None makes a new one of them
+    pub id: Option<String>,
     pub title: String,
     pub ok: String,
     pub candidates: Vec<(String, String, String)>,

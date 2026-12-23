@@ -535,8 +535,7 @@ impl Shell {
         });
     }
 
-    /// SoundList.tsx play: the sound is fetched for its length and silence; the port has no
-    /// player yet, so nothing is heard (SoundList.tsx's Audio is not ported).
+    /// SoundList.tsx play: the sound fetched out of the mod's file and played; a second press stops it.
     pub fn probe_mod_sound(&mut self, path: String, cx: &mut gpui::Context<Self>) {
         let Some(m) = self.modal.as_ref() else { return };
         let card = m.card.clone();
