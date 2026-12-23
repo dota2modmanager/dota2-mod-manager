@@ -2,6 +2,59 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 6.1.0
+
+### New
+
+- **Mods wait for Dota to close.** Press Install while the game is open, and the mod goes to the install
+  list and installs by itself once you close Dota.
+- **You see Dota's own error.** When Dota closes with an error, the app shows the text of that error. If it
+  names a file, the app names the mod that brought it, or tells you to verify the game's files in Steam.
+- **The search finds tools.** Type "weather", "music" or "cursor", and the Workshop tool for it comes first.
+- **Recolour: material for every part.** Set one material or pattern for the whole hero at once.
+- **Interface editor: three more panels.** Move, resize or hide the FPS counter, the score and the Dota Plus challenge.
+- **A preset as a picture.** "Copy the picture" in the share window makes one with the mods' covers and a QR
+  code, ready to paste into Discord.
+- **A picture onto a cursor.** Drop an image on a tile in the cursor editor, and it becomes that cursor.
+- **3D quality.** Settings, "3D preview": Sharp, Medium or Fast. Pick Fast if the hero moves in jerks.
+- **Your own clip on a hero's portrait.** A video or a GIF that plays when you point at it: Workshop, "Hero portraits".
+- **Costumes take paint.** Paint a hero in a Diretide Shimmer costume, and the costume changes colour with the hero.
+- **No internet.** The catalog says that you are offline, or that the server does not answer, and tries again by
+  itself. My mods open without it.
+- **A Dota that hangs without a window.** The app sees that only its process is left and offers to end it.
+
+### Fixed
+
+- **Big presets install whole.** Mods past the game's limit of about seventy go into a pack by themselves.
+- **"Merge into a pack"** asks which mods to merge. It used to tick every one of them.
+- **Force Dota Plus** warns that the results screen after a match can stay empty.
+- **Mods that vanished from the game.** Dota could switch its voice language to English as it closed, and
+  then it did not load your mods. The app now checks the language when Dota closes and before Play.
+- **Announcers and mega-kills** picked in the item builder speak in a match. Dota used to keep the default ones.
+- **Announcers work without the item table**, and picking weather, a courier or another item that needs the
+  table offers to turn it on.
+- **One hero's glow on every hero.** The ability effect of Winter Wyvern's Iceflight Edifice lit the feet of all
+  heroes. Eight more items could do the same.
+- **A bald Earthshaker.** Planetfall keeps its head with the item table off, and heads of other sets fit it.
+- **The pedestal** stays in sight when you look at a hero from above in the 3D view. It used to go dark.
+- **Techies' embers** take the colour of the arcana's gem. They used to stay orange.
+- **Install right after the start** works. The app used to ask for the path to Dota for a second, though it knew it.
+- **Steam starts** also when Windows has lost the `steam://` link.
+- **Persona voices** speak all of their lines. Axe's automaton replaced 264 lines of 673, Pudge's Toy
+  Butcher 228 of 1103, and the voices sold for Spectre said nothing.
+- **Less memory.** The app takes about a fifth less, and a hero's page no longer jumps to 3 GB while it opens.
+- **Arrow keys in the interface editor** move the chosen panel by a pixel, by ten with Shift.
+- **Your own music** has its play button back, for installed songs too.
+- **Item colours** show on the picture when you point at them, as in 5.x.
+- **Tyrian Rectifier** for Timbersaw goes into the game: one effect missing from Dota kept the whole item out.
+- **Dark Artistry Hair** for Invoker gives its ability effects in either style.
+- **Disk space.** The app deletes the caches that 4.x and 5.x left, hundreds of megabytes.
+- **"What's new" on the home page** lists the changes themselves instead of the words "New" and "Fixed".
+- **Pictures** in the catalog and in My mods that did not load are asked for again.
+- **A message tells you** when the app moved your mods to another language folder or load order.
+- **Pop-up messages** have a cross to close them.
+- **A map mod's menu** says "Change the look". It used to offer a rank and levels.
+
 ## 6.0.0
 
 We rebuilt the app in Rust with a window of its own, drawn on your graphics card. Electron is gone, and
