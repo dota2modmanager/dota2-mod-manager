@@ -30,6 +30,12 @@ use crate::vpk;
 /// Where the item table sits inside a VPK.
 pub const SCHEMA_REL: &str = "scripts/items/items_game.txt";
 
+/// Whether a pick of this slot works with the item table off, as files: a hero's items, and the
+/// announcers, whose lines are heard from the soundevents files alone (announcer_voice.rs).
+pub fn goes_as_files(slot: &str) -> bool {
+    slot == "items" || slot.starts_with("item:") || matches!(slot, "announcer" | "mega_kills")
+}
+
 /// The slots with no free item of their own.
 pub const OWNERLESS_SLOTS: [&str; 2] = ["multikill_banner", "tormentor"];
 

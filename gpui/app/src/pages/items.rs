@@ -788,6 +788,7 @@ impl Shell {
         let Some(slot) = self.items.as_ref().and_then(|d| d.slots.get(slot_ix)) else { return centered(String::new()) };
         let title = slot.label.to_string();
         let name = slot.slot.clone();
+        let table = !mm_core::schema::goes_as_files(&name);
         let every: Vec<String> = slot.options.iter().map(|o| o.id.clone()).collect();
         let avail = f32::from(window.viewport_size().width) - super::RAIL_W - 6. - 52. - 9.;
         let mut options = self.slot_options(slot_ix, &self.items_query);
@@ -829,8 +830,8 @@ impl Shell {
                         .flex_wrap()
                         .items_center()
                         .gap_2()
-                        .children(self.shuffle_all_button(&group, every, true, cx))
-                        .child(self.shuffle_switch(&group, hint, true, cx)),
+                        .children(self.shuffle_all_button(&group, every, table, cx))
+                        .child(self.shuffle_switch(&group, hint, table, cx)),
                 )
             });
         div()
