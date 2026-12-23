@@ -36,6 +36,7 @@ pub fn refresh(o: &Arc<Owner>) {
     let _ = spawn_named("start-tools", move || {
         std::thread::sleep(TOOLS_AFTER);
         if let Some(o) = me.upgrade() {
+            clear_old(&o);
             crate::owner_game::catch_up_tools(&o);
         }
     });
@@ -47,6 +48,18 @@ pub fn refresh(o: &Arc<Owner>) {
 /// notice's first check.
 pub fn warm(o: &Owner) {
     let _ = crate::owner_mods::handle(o, "mods:list", &[]);
+}
+
+/// What earlier versions left on the disk, cleared (app/left_behind.rs).
+fn clear_old(o: &Owner) {
+    let (ud, glb) = {
+        let c = o.core();
+        (c.user_data.clone(), c.glb.clone())
+    };
+    let freed = crate::left_behind::sweep(&ud, glb.build_folder().as_deref());
+    if freed > 0 {
+        o.diag(&format!("old caches: {} MB cleared", freed / 1_000_000));
+    }
 }
 
 /// How long after start the installed tools are brought up to their pins.
