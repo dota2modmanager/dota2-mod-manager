@@ -213,7 +213,18 @@ pub fn item_visuals(text: &[u8], start: usize) -> Result<Option<Vec<u8>>, KvErro
 /// The response criteria an item sets: a persona's voice item.
 pub fn item_voices(text: &[u8], start: usize) -> Result<Vec<crate::item_sounds::VoiceCue>, KvError> {
     let Some(visuals) = item_visuals(text, start)? else { return Ok(vec![]) };
-    Ok(item_assets(text, &visuals, &item_heroes(text, start)?, None)?.voices)
+    let voices = item_assets(text, &visuals, &item_heroes(text, start)?, None)?.voices;
+    Ok(if whole_voice(&item_fields(text, start)?) { all_lines(voices) } else { voices })
+}
+
+/// Whether an item's voice is the hero's whole voice: a persona's, or an item that is a voice.
+/// An arcana speaks up in its own situations and leaves the hero his other lines.
+fn whole_voice(fields: &[(String, String)]) -> bool {
+    field(fields, "item_slot").is_some_and(|s| s == "persona_selector" || s == "voice" || s.starts_with("voice_"))
+}
+
+fn all_lines(voices: Vec<crate::item_sounds::VoiceCue>) -> Vec<crate::item_sounds::VoiceCue> {
+    voices.into_iter().map(|c| crate::item_sounds::VoiceCue { whole: true, ..c }).collect()
 }
 
 /// The stock default_item that matches a wearable by slot and by the hero(es) that can equip it.
@@ -405,6 +416,9 @@ pub fn worn_item_patch(
 
     let mut summon = summon;
     let mut assets = item_assets(base, &visuals, &heroes, summon.as_deref_mut()).map_err(err)?;
+    if whole_voice(&source_fields) {
+        assets.voices = all_lines(assets.voices);
+    }
     let source_model =
         styled_model.clone().or_else(|| field(&source_fields, "model_player").map(String::from)).unwrap_or_default();
     let target_model = field(&target_fields, "model_player").unwrap_or("").to_string();
