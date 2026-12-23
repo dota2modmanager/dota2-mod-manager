@@ -3,7 +3,7 @@
 //! chosen, the colours of a mod's looks, the game's prismatic gems and one of the player's own, then
 //! the build. The colour of the own button is a hex line: the system colour dialog has no GPUI twin
 //! (the picker of item_gems_pane.rs is bound to the slots' state, so it is not reused). Pointing at
-//! a colour does not preview it yet: the picture follows the click.
+//! a colour shows the picture in it.
 
 use std::sync::Arc;
 
@@ -61,6 +61,8 @@ pub struct ArcanaUi {
     loading: bool,
     set: Option<&'static str>,
     chosen: Rgb,
+    /// the colour under the mouse, which the picture shows instead of the chosen one
+    pointed: Option<Rgb>,
     /// true once the user picked a colour or an initial installed colour was applied
     chosen_ready: bool,
     /// the colour of the own button, once one was typed
@@ -186,6 +188,7 @@ impl Shell {
         let now = built.or_else(|| self.studio.arcanas.iter().find(|a| a["set"] == set).and_then(|a| rgb_in(&a["installed"]["color"])));
         let ui = &mut self.studio.arcana;
         ui.epoch = ui.epoch.wrapping_add(1);
+        ui.pointed = None;
         ui.set = Some(set);
         ui.chosen = now.unwrap_or_else(|| gem_of(set));
         ui.chosen_ready = now.is_some();
@@ -269,14 +272,24 @@ impl Shell {
         cx.notify();
     }
 
-    /// The picture in the chosen colour, tinted off the window's thread whenever the colour changes.
+    /// The mouse came onto a colour or left it. The next one can be entered before this one is left.
+    fn arcana_point(&mut self, c: Rgb, over: bool, cx: &mut Context<Self>) {
+        let at = &mut self.studio.arcana.pointed;
+        let next = if over { Some(c) } else { at.filter(|was| *was != c) };
+        if *at != next {
+            *at = next;
+            cx.notify();
+        }
+    }
+
+    /// The picture in the chosen colour, or the one pointed at, tinted off the window's thread whenever the colour changes.
     fn arcana_picture(&mut self, a: &Value, set: &'static str, cx: &mut Context<Self>) -> Option<Arc<Image>> {
         let base = match a["picture"].as_str().and_then(crate::previews::from_data_uri) {
             Some(i) => i,
             // Techies' art is block-compressed: the item pictures' loader has it by the item's name
             None => self.item_icon(a["name"].as_str().unwrap_or(""), cx)?,
         };
-        let chosen = self.studio.arcana.chosen;
+        let chosen = self.studio.arcana.pointed.unwrap_or(self.studio.arcana.chosen);
         let key = format!("{set}|{chosen:?}|{}", base.bytes().len());
         if let Some((k, pic)) = &self.studio.arcana.pic && *k == key {
             return Some(pic.clone());
@@ -377,11 +390,18 @@ impl Shell {
         // .style-row: the presets, then the own colour (with colorize glyph before a custom colour is picked)
         let mut row: Vec<AnyElement> = vec![];
         for (i, (c, label)) in presets(set).into_iter().enumerate() {
-            row.push(style_btn(SharedString::from(format!("arcanaPreset{i}")), Some(c), label, c == chosen).on_click(cx.listener(move |this, _, _, cx| this.arcana_choose(c, false, cx))).into_any_element());
+            row.push(
+                style_btn(SharedString::from(format!("arcanaPreset{i}")), Some(c), label, c == chosen)
+                    .on_hover(cx.listener(move |this, over: &bool, _, cx| this.arcana_point(c, *over, cx)))
+                    .on_click(cx.listener(move |this, _, _, cx| this.arcana_choose(c, false, cx)))
+                    .into_any_element(),
+            );
         }
         let own_on = own.is_some_and(|c| c == chosen);
         let own_label = own.map_or_else(|| L!("Свой цвет"), |c| to_hex(c).to_uppercase());
-        let own_btn = style_btn("arcanaOwn".into(), own, own_label, own_on).on_click(cx.listener(|this, _, _, cx| {
+        let own_btn = style_btn("arcanaOwn".into(), own, own_label, own_on)
+            .when_some(own, |d, c| d.on_hover(cx.listener(move |this, over: &bool, _, cx| this.arcana_point(c, *over, cx))))
+            .on_click(cx.listener(|this, _, _, cx| {
             this.studio.arcana.own_open = !this.studio.arcana.own_open;
             if this.studio.arcana.own_open && let Some(h) = this.studio.arcana.hex.clone() {
                 let text = to_hex(this.studio.arcana.chosen);
@@ -415,7 +435,8 @@ impl Shell {
             .and_then(|s| s["gems"].as_array())
             .map(|l| l.iter().filter_map(|g| Some((g["key"].as_str()?.to_string(), g["name"].as_str().unwrap_or("").to_string(), rgb_in(&g["rgb"])?))).collect())
             .unwrap_or_default();
-        let picked = gems.iter().find(|g| g.2 == chosen).map(|g| g.1.clone()).unwrap_or_default();
+        let shown = self.studio.arcana.pointed.unwrap_or(chosen);
+        let picked = gems.iter().find(|g| g.2 == shown).map(|g| g.1.clone()).unwrap_or_default();
         let gems_block = (!gems.is_empty()).then(|| {
             let dots = gems.iter().map(|(key, _, c)| {
                 let c = *c;
@@ -436,6 +457,7 @@ impl Shell {
                         ])
                     })
                     .cursor_pointer()
+                    .on_hover(cx.listener(move |this, over: &bool, _, cx| this.arcana_point(c, *over, cx)))
                     .on_click(cx.listener(move |this, _, _, cx| this.arcana_choose(c, false, cx)))
             });
             div()
