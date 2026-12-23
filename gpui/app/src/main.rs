@@ -575,14 +575,30 @@ impl Shell {
         cx.spawn(async move |this, cx| {
             let answer = cx.background_executor().spawn(async move { backend.call(channel, args) }).await;
             let _ = this.update(cx, |this, cx| {
-                if let Err(e) = &answer {
-                    log::warn!("{channel}: {e}");
+                match &answer {
+                    Err(e) => log::warn!("{channel}: {e}"),
+                    // whichever screen asked first: the core gives this out once
+                    Ok(v) if channel == "settings:get" => this.tell_what_moved(v, cx),
+                    Ok(_) => {}
                 }
                 then(this, answer, cx);
                 cx.notify();
             });
         })
         .detach();
+    }
+
+    /// The core laid the installed mods out anew by itself (game_upkeep.rs): into the folder the
+    /// game's voice language mounts, which Dota reads after a restart, or in another load order.
+    fn tell_what_moved(&mut self, settings: &Value, cx: &mut Context<Self>) {
+        if let Some(to) = settings["langMigration"]["to"].as_str() {
+            let text = L!("Моды перенесены в dota_{0} — папку, которую монтирует твоя озвучка. Перезапусти игру.", to);
+            self.toast_for(text, chrome::ToastKind::Info, 9000, cx);
+        }
+        if settings["slotMigration"].is_object() {
+            let text = L!("Порядок загрузки обновлён: шейдеры, деревья, река, эффекты героев и ещё несколько категорий теперь грузятся раньше остальных модов.");
+            self.toast_for(text, chrome::ToastKind::Info, 9000, cx);
+        }
     }
 
     fn on_event(&mut self, event: Event, cx: &mut Context<Self>) {
