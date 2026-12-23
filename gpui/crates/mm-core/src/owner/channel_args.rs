@@ -737,6 +737,7 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             ("cosmetics:pickMany", vec![str_(200, 1), list(slot_pick(), 40)]),
             ("preview:video", vec![str_(500, 1)]),
             ("media:background", vec![str_(1000, 1)]),
+            ("media:portrait", vec![str_(1000, 1)]),
             ("media:song", vec![str_(1000, 1)]),
             ("preview:frame", vec![str_(500, 1), bytes(32.0 * MB)]),
             ("tools:install", vec![str_(100, 1)]),

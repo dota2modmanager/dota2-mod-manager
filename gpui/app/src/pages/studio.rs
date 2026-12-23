@@ -611,7 +611,7 @@ impl Shell {
             StudioTool::Hud => (L!("Редактор интерфейса"), String::new(), None, self.studio_hud_body(inner_w, cx)),
             StudioTool::Icons => (L!("Иконки способностей"), L!("Любая иконка способности из предметов этого героя"), None, self.studio_icons_body(inner_w, cx)),
             StudioTool::Cursor => (L!("Свой курсор"), L!("Каждый курсор Доты — как в игре, из любого набора курсоров игры или своей картинкой."), None, self.studio_cursor_body(inner_w, cx)),
-            StudioTool::Portraits => (L!("Портреты героев"), L!("Своя картинка и свой ролик героя в выборе героя. Наведи на героя, чтобы увидеть ролик из игры."), None, self.studio_portraits_body(inner_w, cx)),
+            StudioTool::Portraits => (L!("Портреты героев"), L!("Своя картинка и свой ролик героя в выборе героя. Наведи на героя, чтобы увидеть ролик из игры."), None, self.studio_portraits_body(inner_w, window, cx)),
             StudioTool::Sounds => (L!("Свои звуки"), L!("Способности героев, найденный матч, пинги, руны: твой файл вместо звука игры или поверх него"), None, self.studio_sounds_body(inner_w, cx)),
             StudioTool::Map | StudioTool::Optimize => {
                 // the window's own height less its title, its line and its padding
