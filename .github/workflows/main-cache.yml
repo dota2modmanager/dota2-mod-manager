@@ -141,8 +141,8 @@ jobs:
       - name: Entries of queue branches older than three hours
         run: |
           before=$(date -u -d '3 hours ago' +%FT%TZ)
-          gh cache list --limit 1000 --json id,ref,createdAt \
+          gh cache list --repo "$GH_REPO" --limit 1000 --json id,ref,createdAt \
             --jq ".[] | select((.ref | startswith(\"refs/heads/gh-readonly-queue/\")) and .createdAt < \"$before\") | .id" > dead
           echo "$(wc -l < dead) to drop"
           # one that went by itself meanwhile is no failure
-          while read -r id; do gh cache delete "$id" || true; done < dead
+          while read -r id; do gh cache delete "$id" --repo "$GH_REPO" || true; done < dead
