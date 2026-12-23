@@ -744,7 +744,23 @@ impl Shell {
                             ToastKind::Error => danger(),
                         }))
                         .cursor_pointer()
-                        .child(t.text.clone())
+                        .group("toast")
+                        // the whole message closes on a click; the cross says so
+                        .child(
+                            div()
+                                .flex()
+                                .items_start()
+                                .gap_3()
+                                .child(div().flex_1().min_w_0().child(t.text.clone()))
+                                .child(
+                                    div()
+                                        .flex_none()
+                                        .mt(px(2.))
+                                        .text_color(faint())
+                                        .group_hover("toast", |s| s.text_color(text()))
+                                        .child(icon("close", 16.)),
+                                ),
+                        )
                         .children(self.toast_acts(t, cx))
                         // a button must not vanish under the click: it stays while the pointer is on it
                         .on_hover(cx.listener(move |this, on: &bool, _, cx| this.toast_held(id, *on, cx)))
