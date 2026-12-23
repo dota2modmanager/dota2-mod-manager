@@ -3,6 +3,8 @@
 [workspace]
 resolver = "2"
 members = ["app", "crates/mm-ci", "crates/mm-core", "crates/mm-render"]
+# libFuzzer targets with a lockfile and a nightly toolchain of their own (.github/workflows/fuzz.yml)
+exclude = ["fuzz"]
 
 [workspace.package]
 edition = "2021"

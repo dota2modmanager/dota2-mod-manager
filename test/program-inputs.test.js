@@ -126,7 +126,8 @@ test('everything the Rust tests open is in the key their answer is kept under', 
 
 test('no crate is taken from outside the folders the key covers', () => {
   const bad = [];
-  for (const file of files.filter((f) => /^gpui\/.*Cargo\.toml$/.test(f))) {
+  // the fuzz targets are a workspace of their own, and nothing of them is in the program
+  for (const file of files.filter((f) => /^gpui\/.*Cargo\.toml$/.test(f) && !f.startsWith('gpui/fuzz/'))) {
     for (const m of read(file).matchAll(/\bpath\s*=\s*"([^"]+)"/g)) {
       const at = path.join(path.dirname(file), m[1]);
       if (!/^gpui\/(app|crates)(\/|$)/.test(at)) bad.push(`${file} takes ${at}`);

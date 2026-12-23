@@ -17,7 +17,7 @@ document points at a file that is gone. The date below is left out of that on
 purpose: it records when the whole file was last read against the repository, and a test that kept
 it current would be forging a read-through nobody did.
 
-Last gone over on 2026-10-14, at version 2.11.0.
+Last gone over on 2026-12-23, at version 6.0.0.
 
 ---
 
@@ -273,7 +273,7 @@ account and should answer with the same commit on `main` and the same tags as th
 
 ### This project is written with Claude Code, and says so
 
-Since the first commit, on 20 July 2026. Commits carry a `Co-Authored-By` trailer, `README.md`
+Since the first commit, on 20 July 2026. Commits carry a `Co-Authored-By` trailer since 7 August, `README.md`
 has a section about it above the dependency table, and `AGENTS.md` asks anyone sending a change
 to keep the trailer on theirs.
 
@@ -829,15 +829,14 @@ base; the cold list of free looks at start holds it for 0.08 s.
 *Check:* `node --test test/schema-service.test.ts` (the tests under "building in the background"
 and "the window first, the table behind it"), and `git show v5.1.0:src/steps.ts`.
 
-### No macOS build, and the Linux one is young
-
-*Out of date: releases carry a `.dmg` for both Macs. See `gpui/README.md`.*
+### The Linux and macOS builds are young
 
 Windows has a year behind it. Linux has shipped an AppImage since 2.4.0 and is started against a
-game tree by CI, but it has a fraction of the running time. macOS is not built at all, and Dota's
-own layout there has never been tested here.
+game tree by CI, but it has a fraction of the running time. macOS has a `.dmg` for each kind of Mac, which CI
+installs and clicks through; Apple has not notarized it, and nobody here has played with it on a
+real Mac with the game.
 
-*Check:* the assets on any release, and `.github/workflows/gpui.yml`.
+*Check:* the assets on any release, `.github/workflows/gpui.yml` and `.github/workflows/macos.yml`.
 
 ---
 
