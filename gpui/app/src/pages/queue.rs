@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 
 use gpui::{div, prelude::*, px, AnyElement, Context, Entity, FontWeight, SharedString, Window};
-use serde_json::json;
+use serde_json::{json, Value};
 
 use super::mod_window_actions::reasons;
 use super::mod_window_info::target_of;
@@ -202,6 +202,30 @@ impl Shell {
         self.queue.wait_with(entry);
         let words = L!("Dota открыта. Поставлю сам, когда игра закроется: в списке {0}", self.queue.items.len());
         self.toast_for(words, ToastKind::Info, 6000, cx);
+        self.ask_left_over(false, cx);
+    }
+
+    /// "Dota is open" with no Dota in sight: its process stayed behind, and nothing in the app could
+    /// end it. Asked about when an install was refused, and on a press of the status bar's words;
+    /// `pressed` says so when it is a real, open game.
+    pub fn ask_left_over(&mut self, pressed: bool, cx: &mut Context<Self>) {
+        self.call("game:leftOver", vec![], cx, move |this, r, cx| {
+            if r != Ok(Value::Bool(true)) {
+                if pressed {
+                    this.toast(L!("Dota 2 открыта: закрой её, чтобы ставить моды"), ToastKind::Info, cx);
+                }
+                return;
+            }
+            let text = L!("Окна у Dota нет, но её процесс не закрылся и держит файлы игры. Завершить его?");
+            this.dialog = Some(crate::dialog::Dialog::confirm(text, L!("Завершить"), true, |this, cx| {
+                this.call("game:endLeftOver", vec![], cx, |this, r, cx| {
+                    if let Err(e) = r {
+                        this.toast(e, ToastKind::Error, cx);
+                    }
+                });
+            }));
+            cx.notify();
+        });
     }
 
     /// `game:running` said Dota has closed.
