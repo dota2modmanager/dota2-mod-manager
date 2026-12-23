@@ -1,5 +1,5 @@
 //! The app around the mods: folders and the
-//! download cache opened, a tool started, Dota started, the window's buttons, the version and what
+//! download cache opened, a tool started, Dota started, the version and what
 //! changed in it, the star count on Home and the interface's scale.
 
 use std::path::{Path, PathBuf};
@@ -22,10 +22,6 @@ pub const CHANNELS: &[&str] = &[
     "game:launch",
     "game:leftOver",
     "game:endLeftOver",
-    "win:minimize",
-    "win:maximize",
-    "win:close",
-    "win:isMaximized",
     "update:fetchPortable",
     "update:revealPortable",
     "update:install",
@@ -174,16 +170,6 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
                 Err(e) => json!({ "error": e }),
             }
         }
-        "win:minimize" | "win:close" => {
-            let _ = o.shell.request(if channel == "win:close" { "win.close" } else { "win.minimize" }, vec![]);
-            Value::Null
-        }
-        "win:maximize" => {
-            let now = is_maximized(o);
-            let _ = o.shell.request(if now { "win.unmaximize" } else { "win.maximize" }, vec![]);
-            json!(is_maximized(o))
-        }
-        "win:isMaximized" => json!(is_maximized(o)),
         "update:fetchPortable" => fetch_portable(o),
         "update:revealPortable" => reveal_portable(o, &a0),
         "update:install" => {
@@ -210,11 +196,6 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
         }
         _ => json!({ "error": format!("no handler for {channel}") }),
     }
-}
-
-/// Whether the window fills the screen, as the shell knows it; false from one that cannot say.
-fn is_maximized(o: &Owner) -> bool {
-    o.shell.request("win.isMaximized", vec![]).ok().and_then(|v| v.as_bool()).unwrap_or(false)
 }
 
 /// Dota started through Steam: the item table that is still building goes in first, and what a

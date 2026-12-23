@@ -312,26 +312,6 @@ pub fn import_vpks(
     Ok(errors)
 }
 
-/// Dropped .vpk/.zip files given as bytes, staged and imported as paths.
-pub fn import_vpk_buffers(
-    inst: &Installer,
-    items: &[(String, Vec<u8>)],
-    on_step: &mut dyn FnMut(usize, usize),
-) -> Result<Vec<Value>, String> {
-    let tmp = mkdtemp("mm-import-")?;
-    let mut paths = Vec::new();
-    for (name, data) in items {
-        let lower = name.to_lowercase();
-        if !(lower.ends_with(".vpk") || lower.ends_with(".zip")) {
-            continue;
-        }
-        let p = tmp.0.join(base_name(Path::new(name)));
-        fs::write(&p, data).map_err(io)?;
-        paths.push(p);
-    }
-    import_vpks(inst, &paths, on_step)
-}
-
 /// A VPK handed over as bytes (a mod in a shared preset): parsed first, so only a real VPK
 /// reaches the game folder, under a slot name of ours.
 pub fn install_vpk_buffer(inst: &Installer, buf: &[u8]) -> Result<Vec<Value>, String> {

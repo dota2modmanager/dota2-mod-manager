@@ -130,9 +130,6 @@ pub const PROPS: [&str; 10] = [
     "trees",
 ];
 
-/// At most this many models on a stage that gets them all at once: a creep set brings a dozen.
-pub const MAX_MODELS: usize = 6;
-
 /// The pedestal the hero loadout stands on.
 pub const PEDESTAL: &str = "models/heroes/pedestal/loadout_pedestal_2023.vmdl";
 
@@ -311,8 +308,8 @@ mod tests {
             let n: usize = p.trim_start_matches("models/creeps/c")[..2].parse().unwrap();
             Some(if n < 10 { b"same".to_vec() } else { format!("own{n}").into_bytes() })
         };
-        let shown = distinct(models, &read, MAX_MODELS);
-        assert_eq!(shown.len(), MAX_MODELS);
+        let shown = distinct(models, &read, 6);
+        assert_eq!(shown.len(), 6);
         assert_eq!(shown[..3], ["models/creeps/c00.vmdl", "models/creeps/c10.vmdl", "models/creeps/c11.vmdl"]);
     }
 

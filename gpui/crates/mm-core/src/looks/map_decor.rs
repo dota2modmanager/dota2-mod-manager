@@ -9,7 +9,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use indexmap::IndexMap;
 use serde_json::{json, Value};
 
 use crate::generated_pak::{files_json, swap_pak, write_pak};
@@ -132,9 +131,6 @@ pub fn clamp_groups(raw: &Value) -> Vec<&'static str> {
     }
 }
 
-/// A map that has a ground of its own for at least this many of the map's grounds is offered.
-const GROUND_AT_LEAST: usize = 3;
-
 fn io(e: std::io::Error) -> String {
     e.to_string()
 }
@@ -219,9 +215,6 @@ impl MapChoice {
 /// window scanned the map again, a second and a half).
 static COUNTED: Mutex<Option<Counted>> = Mutex::new(None);
 
-/// Another map's word and, for each of this map's grounds, the one of that map in its place.
-pub type Grounds = (String, IndexMap<String, String>);
-
 /// Which map file was scanned, each group's count on it, and what the scene stands for each.
 type Counted = (String, Vec<(&'static str, usize)>, Value);
 
@@ -297,33 +290,6 @@ impl MapDecor {
             *COUNTED.lock().unwrap_or_else(|e| e.into_inner()) = Some((key, counts, samples));
         }
         Ok((pak, plan))
-    }
-
-    /// Each other map of the game with a ground of its own, and which of the map in force's grounds
-    /// it gives one for. Reading every map's names takes about a second.
-    pub fn grounds(&self, inst: &Installer) -> Result<Vec<Grounds>, String> {
-        let game = self.game.as_ref().ok_or_else(|| t("Не указана папка игры", &[]))?;
-        let ours = crate::map_ground::blends_of(&Index::open(&self.map_file(inst, game)).map_err(|e| e.to_string())?);
-        let mut out = Vec::new();
-        for (word, path) in crate::map_ground::terrain_maps(&game.join("dota").join("maps")) {
-            let Ok(map) = Index::open(&path) else { continue };
-            let pairs = crate::map_ground::ground_pairs(&ours, &crate::map_ground::blends_of(&map), &word);
-            if pairs.len() >= GROUND_AT_LEAST {
-                out.push((word, pairs));
-            }
-        }
-        Ok(out)
-    }
-
-    /// This map's own grounds: its terrain blends' materials.
-    pub fn own_grounds(&self, inst: &Installer) -> Result<Vec<String>, String> {
-        let game = self.game.as_ref().ok_or_else(|| t("Не указана папка игры", &[]))?;
-        Ok(crate::map_ground::blends_of(&Index::open(&self.map_file(inst, game)).map_err(|e| e.to_string())?))
-    }
-
-    /// The pairs of one other map's ground, or none for a map that has none to give.
-    pub fn ground_pairs_of(&self, inst: &Installer, word: &str) -> Result<IndexMap<String, String>, String> {
-        Ok(self.grounds(inst)?.into_iter().find(|(w, _)| w == word).map(|(_, p)| p).unwrap_or_default())
     }
 
     /// Optimization's groups taken off the map in force, put in My mods in place of the record

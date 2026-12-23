@@ -23,7 +23,6 @@ pub const CHANNELS: &[&str] = &[
     "mods:importDialog",
     "mods:importFolderDialog",
     "mods:importPaths",
-    "mods:importBuffers",
     "mods:list",
     "mods:switchOffStaleTerrains",
     "catalog:downloadCounts",
@@ -107,7 +106,6 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> R {
                 .unwrap_or_default();
             import_paths(o, &paths)
         }
-        "mods:importBuffers" => import_buffers(o, &arg(args, 0)),
         "mods:list" => {
             let r = list(o);
             crate::owner_presence::refresh(o);
@@ -508,25 +506,6 @@ fn run_import(
 
 fn import_paths(o: &Owner, paths: &[PathBuf]) -> Value {
     run_import(o, |inst, step| crate::import::import_vpks(inst, paths, step))
-}
-
-/// From raw bytes: the drag-and-drop fallback for when a real path cannot be resolved.
-fn import_buffers(o: &Owner, items: &Value) -> Value {
-    let list: Vec<(String, Vec<u8>)> = items
-        .as_array()
-        .map(|a| {
-            a.iter()
-                .map(|it| {
-                    let data = crate::owner::bytes_of(it.get("data").unwrap_or(&Value::Null))
-                        .ok()
-                        .flatten()
-                        .unwrap_or_default();
-                    (text(it.get("name")), data)
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    run_import(o, |inst, step| crate::import::import_vpk_buffers(inst, &list, step))
 }
 
 /// What My mods is drawn from, and the notes kept current from here: the ownership note, the
