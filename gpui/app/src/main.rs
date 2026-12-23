@@ -811,12 +811,11 @@ impl Shell {
     /// A picture by full HTTPS URL (event reward previews), cached in `previews.slots`.
     pub fn picture_url(&mut self, url: &str, cx: &mut Context<Self>) -> Option<Arc<Image>> {
         let key = format!("url:{url}");
-        match self.previews.slots.get(&key) {
-            Some(Slot::Ready(i)) => return Some(i.clone()),
-            Some(_) => return None,
-            None => {}
+        match previews::want(&mut self.previews.slots, &key, std::time::Instant::now()) {
+            previews::Want::Draw(i) => return Some(i),
+            previews::Want::Wait => return None,
+            previews::Want::Fetch => {}
         }
-        self.previews.slots.insert(key.clone(), Slot::Loading);
         let store = self.previews.store.clone();
         let net = self.previews.net.clone();
         let url = url.to_string();
@@ -838,12 +837,11 @@ impl Shell {
         fetch: fn(&Arc<mm_core::preview_cache::PreviewStore>, &str) -> Option<Arc<Image>>,
         cx: &mut Context<Self>,
     ) -> Option<Arc<Image>> {
-        match self.previews.slots.get(&key) {
-            Some(Slot::Ready(i)) => return Some(i.clone()),
-            Some(_) => return None,
-            None => {}
+        match previews::want(&mut self.previews.slots, &key, std::time::Instant::now()) {
+            previews::Want::Draw(i) => return Some(i),
+            previews::Want::Wait => return None,
+            previews::Want::Fetch => {}
         }
-        self.previews.slots.insert(key.clone(), Slot::Loading);
         let store = self.previews.store.clone();
         let rel = rel.to_string();
         cx.spawn(async move |this, cx| {
@@ -886,7 +884,7 @@ impl Shell {
     fn no_picture(&self, rel: Option<&str>) -> Option<AnyElement> {
         match rel {
             None => Some(pages::noimg("image")),
-            Some(rel) => matches!(self.previews.slots.get(rel), Some(Slot::Missing)).then(|| pages::noimg("image_not_supported")),
+            Some(rel) => matches!(self.previews.slots.get(rel), Some(Slot::Missing(_))).then(|| pages::noimg("image_not_supported")),
         }
     }
 

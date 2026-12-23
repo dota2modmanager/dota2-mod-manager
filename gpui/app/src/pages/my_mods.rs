@@ -938,7 +938,7 @@ impl Shell {
         }
         let pic = self.thumb_pic(&id, Want::Rec);
         let frame = frame().named(|| {
-            let failed = matches!(&pic, Pic::Rel(p) if matches!(self.previews.slots.get(p), Some(crate::previews::Slot::Missing)));
+            let failed = matches!(&pic, Pic::Rel(p) if matches!(self.previews.slots.get(p), Some(crate::previews::Slot::Missing(_))));
             Mark::new(format!("row-picture:{}", self.installed[i].name)).on(!failed)
         });
         frame.child(self.pic_view(&pic, Some(cat), RADIUS_XS, cx))
