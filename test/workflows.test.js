@@ -480,15 +480,30 @@ test('a required check that waits for a build fails when the build does, and is 
     for (const [, id] of read(f).split(/\njobs:\n/)[1].matchAll(/^ {2}([A-Za-z0-9_-]+):\s*$/gm)) {
       const body = `\n${jobOf(f, id)}`;
       const name = (/\n {4}name: ([^\n]+)/.exec(body) || [])[1] || id;
-      const need = (/\n {4}needs: ([\w-]+)\n/.exec(body) || [])[1];
-      if (!required.has(name) || !/\n {4}needs:/.test(body)) continue;
+      const needs = ((/\n {4}needs: \[?([\w, -]+)\]?\n/.exec(body) || [])[1] || '').split(', ').filter(Boolean);
+      const need = needs.find((n) => n !== 'scope');
+      if (!required.has(name) || !needs.length) continue;
+      // the build itself waits only for the word on what to run; the jobs after it fail when that word did
+      if (!need) {
+        assert.match(body, /\n {4}if: needs\.scope\.outputs\.here == 'true'\n/, `${f}: ${name}`);
+        continue;
+      }
       seen += 1;
       const first = stepsOf(body)[0] || '';
-      if (!/\n {4}if: always\(\)\n/.test(body) || !first.includes(`BUILT: \${{ needs.${need}.result }}`) || !/\[ "\$BUILT" = success \] \|\| \{[^\n]*exit 1; \}/.test(first)) bad.push(`${f}: ${name}`);
+      if (!/\n {4}if: always\(\) && needs\.scope\.outputs\.here != 'false'\n/.test(body) || !first.includes(`BUILT: \${{ needs.${need}.result }}`) || !/\[ "\$BUILT" = success \] \|\| \{[^\n]*exit 1; \}/.test(first)) bad.push(`${f}: ${name}`);
     }
   }
   assert.equal(seen, 3, 'the two windows and the start against the sandbox');
   assert.deepEqual(bad, [], `skipped, and so passed, when what they need failed: ${bad.join(', ')}`);
+});
+
+test('the merge queue, the night and a release run every program check, and a fork runs them on its pull request', () => {
+  /* A branch of this repository leaves them to the queue, and "skipped" counts as passed there. */
+  const scope = stepsOf(`\n${jobOf('gpui.yml', 'scope')}`).find((s) => /id: scope/.test(s));
+  assert.match(scope, /installs=true here=true\n/);
+  const off = scope.split('\n').filter((l) => /here=/.test(l) && !/here=true|printf/.test(l));
+  assert.deepEqual(off.map((l) => l.trim()), ['if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$FROM" = "$GITHUB_REPOSITORY" ]; then here=$installs; fi']);
+  assert.match(scope, /FROM: \$\{\{ github\.event\.pull_request\.head\.repo\.full_name \}\}/);
 });
 
 test('the checks click through what they packed, and look at the start for a crash', () => {

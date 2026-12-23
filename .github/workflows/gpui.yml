@@ -1,4 +1,4 @@
-# The program built, packed and used on Windows and Linux, on every change. macos.yml does the same on
+# The program built, packed and used on Windows and Linux, on every change before it lands. macos.yml does the same on
 # macOS every night. Nothing is published: the builds are this run's
 # artifacts.
 #
@@ -47,30 +47,28 @@ env:
   CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
 
 jobs:
-  windows:
-    name: Build the Windows installer
-    runs-on: windows-latest
-    timeout-minutes: 45
+  scope:
+    name: What to try here
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       installs: ${{ steps.scope.outputs.installs }}
-    env:
-      # the C runtime goes into the exe: a clean Windows has no VCRUNTIME140.dll
-      RUSTFLAGS: -C target-feature=+crt-static
+      here: ${{ steps.scope.outputs.here }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # HEAD is the pull request merged into main, and its first parent is main
           fetch-depth: 2
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 24
       # Installing, updating and removing it for real takes nine more jobs, so a pull request that changes
       # nothing they look at leaves them out, and so does the merge queue: they run every night.
+      # A branch of this repository leaves the rest to the merge queue, which does all of it again on the
+      # commit that lands. A fork's pull request, and one that can alter an install, run it here as well.
       - name: Whether this change can alter an install
         id: scope
-        shell: bash
+        env:
+          FROM: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
-          installs=true
+          installs=true here=true
           case "$GITHUB_EVENT_NAME" in
             merge_group) installs=false ;;
             pull_request)
@@ -78,7 +76,23 @@ jobs:
                 gpui/app/src/update.rs gpui/crates/mm-core/src/app gpui/crates/mm-core/src/install tools/portable-manifest.js \
                 .github/workflows/gpui.yml; then installs=false; fi ;;
           esac
-          echo "installs=$installs" | tee -a "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$FROM" = "$GITHUB_REPOSITORY" ]; then here=$installs; fi
+          printf 'installs=%s\nhere=%s\n' "$installs" "$here" | tee -a "$GITHUB_OUTPUT"
+
+  windows:
+    name: Build the Windows installer
+    needs: scope
+    if: needs.scope.outputs.here == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      # the C runtime goes into the exe: a clean Windows has no VCRUNTIME140.dll
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
       # raise the number in the key when the program is built another way
       - name: The program, if this tree's was built already
         id: program
@@ -115,8 +129,9 @@ jobs:
 
   windows-window:
     name: Install a mod through the window on Windows
-    needs: windows
-    if: always()
+    needs: [scope, windows]
+    # not run is 'false' and nothing else: a scope that failed says nothing, and this job fails below
+    if: always() && needs.scope.outputs.here != 'false'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -159,8 +174,8 @@ jobs:
 
   windows-installer:
     name: Installer (${{ matrix.name }})
-    needs: windows
-    if: needs.windows.outputs.installs == 'true'
+    needs: [scope, windows]
+    if: needs.scope.outputs.installs == 'true'
     runs-on: windows-latest
     timeout-minutes: 20
     strategy:
@@ -203,8 +218,8 @@ jobs:
   # never run is a release blocked on the day.
   update:
     name: Update the last release with an installer built here
-    needs: windows
-    if: needs.windows.outputs.installs == 'true'
+    needs: [scope, windows]
+    if: needs.scope.outputs.installs == 'true'
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -295,34 +310,16 @@ jobs:
 
   linux:
     name: Build the AppImage
+    needs: scope
+    if: needs.scope.outputs.here == 'true'
     # the oldest image: a program linked against its glibc starts on Mint 21 and everything newer
     runs-on: ubuntu-22.04
     timeout-minutes: 45
-    outputs:
-      installs: ${{ steps.scope.outputs.installs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          # HEAD is the pull request merged into main, and its first parent is main
-          fetch-depth: 2
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
-      # Installing, updating and removing it for real takes nine more jobs, so a pull request that changes
-      # nothing they look at leaves them out, and so does the merge queue: they run every night.
-      - name: Whether this change can alter an install
-        id: scope
-        shell: bash
-        run: |
-          installs=true
-          case "$GITHUB_EVENT_NAME" in
-            merge_group) installs=false ;;
-            pull_request)
-              if git diff --quiet HEAD^1 HEAD -- gpui/installer gpui/tools build LICENSE NOTICE \
-                gpui/app/src/update.rs gpui/crates/mm-core/src/app gpui/crates/mm-core/src/install tools/portable-manifest.js \
-                .github/workflows/gpui.yml; then installs=false; fi ;;
-          esac
-          echo "installs=$installs" | tee -a "$GITHUB_OUTPUT"
       # needed with the program out of the cache too: the AppImage carries some of these libraries
       - name: Libraries to link, and rpmbuild
         timeout-minutes: 10
@@ -390,8 +387,9 @@ jobs:
 
   linux-start:
     name: Start it against the sandbox
-    needs: linux
-    if: always()
+    needs: [scope, linux]
+    # not run is 'false' and nothing else: a scope that failed says nothing, and this job fails below
+    if: always() && needs.scope.outputs.here != 'false'
     # a newer image on purpose: the software Vulkan of 22.04 (Mesa 23.2) shows any of GPUI's windows
     # black, and this also starts the build on a system it was not made on
     runs-on: ubuntu-24.04
@@ -499,8 +497,9 @@ jobs:
 
   linux-window:
     name: Install a mod through the window
-    needs: linux
-    if: always()
+    needs: [scope, linux]
+    # not run is 'false' and nothing else: a scope that failed says nothing, and this job fails below
+    if: always() && needs.scope.outputs.here != 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -541,8 +540,8 @@ jobs:
 
   linux-packages:
     name: Linux packages (${{ matrix.name }})
-    needs: linux
-    if: needs.linux.outputs.installs == 'true'
+    needs: [scope, linux]
+    if: needs.scope.outputs.installs == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
