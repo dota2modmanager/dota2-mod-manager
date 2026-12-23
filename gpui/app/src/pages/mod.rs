@@ -76,6 +76,7 @@ mod profile_privacy;
 mod profile_works;
 pub use profile::ProfileState;
 mod set_filters;
+mod search_tools;
 mod settings;
 mod settings_downloads;
 mod settings_game;

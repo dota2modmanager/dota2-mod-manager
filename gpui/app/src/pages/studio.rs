@@ -11,6 +11,7 @@ use std::sync::Arc;
 use gpui::{div, img, prelude::*, px, AnyElement, Context, Div, Entity, FontWeight, Image, ObjectFit, SharedString, Window};
 use serde_json::Value;
 
+use super::catalog::LeadCard;
 use super::ed_cursor::CursorUi;
 use super::ed_effects::EffectsUi;
 use super::ed_hud::HudUi;
@@ -338,23 +339,7 @@ impl Shell {
                 d.cursor_pointer()
                     .hover(|s| s.bg(surface_hover()).border_color(border_strong()))
                     .active(|s| s.bg(state_active()))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.kept.studio_mark(tile);
-                        this.studio_new = this.kept.studio_dot();
-                        match open {
-                            Open::Tool(tool) => this.studio_open(tool, cx),
-                            Open::Items => this.go(Page::Items, cx),
-                            Open::Paint => this.studio_paint(cx),
-                            Open::Import => {
-                                // views/studio.ts importVpk: the library, its import button pressed
-                                this.go(Page::MyMods, cx);
-                                this.call("mods:importDialog", vec![], cx, |this, r, cx| this.import_result(r, cx));
-                            }
-                            Open::Ai => this.open_external(ai_guide(), cx),
-                            Open::Creator => this.open_creator(None, cx),
-                            Open::None => {}
-                        }
-                    }))
+                    .on_click(cx.listener(move |this, _, _, cx| this.studio_press(tile, open, cx)))
             })
             .relative()
             .when(fresh, |d| d.child(super::widgets::new_tag().absolute().top(px(12.)).right(px(12.))))
@@ -383,6 +368,45 @@ impl Shell {
                     .when_some(t.status, |d, s| d.child(div().mt(px(4.)).text_size(px(TEXT_XS)).font_weight(FontWeight::SEMIBOLD).text_color(installed()).child(s))),
             )
             .into_any_element()
+    }
+
+    fn studio_press(&mut self, tile: &'static str, open: Open, cx: &mut Context<Self>) {
+        self.kept.studio_mark(tile);
+        self.studio_new = self.kept.studio_dot();
+        match open {
+            Open::Tool(tool) => self.studio_open(tool, cx),
+            Open::Items => self.go(Page::Items, cx),
+            Open::Paint => self.studio_paint(cx),
+            Open::Import => {
+                // views/studio.ts importVpk: the library, its import button pressed
+                self.go(Page::MyMods, cx);
+                self.call("mods:importDialog", vec![], cx, |this, r, cx| this.import_result(r, cx));
+            }
+            Open::Ai => self.open_external(ai_guide(), cx),
+            Open::Creator => self.open_creator(None, cx),
+            Open::None => {}
+        }
+    }
+
+    /// The Workshop's tiles a catalog search names, as lead cards (search_tools.rs).
+    pub(super) fn studio_leads(&self, query: &str) -> Vec<LeadCard> {
+        let ids = super::search_tools::tools_for(query);
+        if ids.is_empty() {
+            return vec![];
+        }
+        let tiles = self.studio_groups().into_iter().flat_map(|(_, tiles)| tiles);
+        tiles
+            .filter(|t| ids.contains(&t.id))
+            .map(|t| LeadCard::Studio { id: t.id, ic: t.ic, title: t.title, installed: t.status.is_some(), text: t.status.unwrap_or(t.text) })
+            .collect()
+    }
+
+    /// A lead card out of [`Self::studio_leads`] pressed: what its tile does.
+    pub(super) fn studio_press_lead(&mut self, id: &'static str, cx: &mut Context<Self>) {
+        let open = self.studio_groups().into_iter().flat_map(|(_, tiles)| tiles).find(|t| t.id == id).map(|t| t.open);
+        if let Some(open) = open {
+            self.studio_press(id, open, cx);
+        }
     }
 
     /// A tile pressed: the window over the page. The match windows read the settings again first
