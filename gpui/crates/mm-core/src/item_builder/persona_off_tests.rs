@@ -99,3 +99,23 @@ fn without_a_persona_the_ambient_stays() {
     let (out, _) = persona_records(&[pick("item:pugna:belt", "157")], TABLE).unwrap();
     assert!(!out.iter().any(|r| r.get("persona").is_some()), "{out:#?}");
 }
+
+/// On the game's own table: every persona the app has a base for is put over its hero's stock
+/// persona item, and each of its records has a patch.
+#[test]
+fn every_persona_with_a_base_goes_into_the_table() {
+    let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+    let game = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+    let table = game.read("scripts/items/items_game.txt").unwrap().unwrap();
+    for base in crate::data::arcana_bases().iter().filter(|b| b.persona == Some(true)) {
+        let picks = [pick(&format!("item:{}:persona_selector", base.hero), &base.item)];
+        let (out, left) = persona_records(&picks, &table).unwrap();
+        assert!(left.is_empty(), "{}: {left:?}", base.id);
+        for rec in out.iter().filter(|r| r["persona"]["off"] != json!(true)) {
+            let target = rec["persona"]["target"].as_str();
+            assert!(target.is_some(), "{}: {rec}", base.id);
+            crate::item_builder::worn_item_patch(&table, rec["itemId"].as_str().unwrap(), &[], target, None, None)
+                .unwrap_or_else(|e| panic!("{}: {rec}: {e}", base.id));
+        }
+    }
+}

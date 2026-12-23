@@ -11,7 +11,7 @@ use crate::item_builder::{effect_key, item_visuals, set_visuals_block, without_f
 use crate::item_builder_ability_fx::{fx_target, fx_visuals, has_modifiers};
 use crate::item_builder_assets::{item_assets, normalize_asset_path, AssetCopy, ItemAssets, SummonModels};
 use crate::item_builder_slots::item_heroes;
-use crate::item_builder_styles::{style_of, with_style};
+use crate::item_builder_styles::{style_of, style_tokens, with_style};
 use crate::schema::items_of;
 
 /// Shaped as item_builder::Patch, with no model of its own.
@@ -71,8 +71,17 @@ pub fn ability_fx_patch(
         return Err(t("items_game: default_item для предмета {0} не найден", &[json!(item_id)]));
     };
     let own = item_visuals(base, start).map_err(e)?.unwrap_or_else(|| b"\"visuals\"\r\n{\r\n}".to_vec());
-    let (styled, _, _) = with_style(&own, style_of(&effect_key(effect_ids))).map_err(e)?;
-    let mut visuals = fx_visuals(&styled, n).map_err(e)?;
+    let in_style = |style: u64| fx_visuals(&with_style(&own, style)?.0, n);
+    let mut visuals = in_style(style_of(&effect_key(effect_ids))).map_err(e)?;
+    // Dark Artistry Hair gives its orbs and spells in its second style only, and the pick is
+    // offered whatever the style: the first style that gives the slot something is worn then
+    let styles = style_tokens(Some(&own)).map_err(e)?.len() as u64;
+    for style in 0..styles {
+        if has_modifiers(&visuals) {
+            break;
+        }
+        visuals = in_style(style).map_err(e)?;
+    }
     if !has_modifiers(&visuals) {
         return Err(t("У предмета {0} нет эффектов для этой способности", &[json!(item_id)]));
     }
@@ -81,4 +90,36 @@ pub fn ability_fx_patch(
     visuals = without_file_swaps(&visuals, &units, &stock).map_err(e)?;
     let block = set_visuals_block(&base[target.start..target.end], &visuals).map_err(e)?;
     Ok(FxPatch { id: target.id.clone(), block, own: None, added: vec![], unplaced: false, assets })
+}
+
+#[cfg(test)]
+mod style_tests {
+    use super::*;
+
+    const TABLE: &[u8] = br#""items_game"
+{
+    "items"
+    {
+        "9" { "name" "Effects 7" "prefab" "default_item" "item_slot" "ability_effects_7" "visuals" { } }
+        "10" { "name" "Hair" "prefab" "wearable" "item_slot" "head"
+            "used_by_heroes" { "npc_dota_hero_invoker" "1" }
+            "visuals"
+            {
+                "styles" { "0" { "name" "first" } "1" { "name" "second" } }
+                "asset_modifier0" { "type" "particle_create" "modifier" "particles/orb.vpcf" "style" "1" "apply_when_equipped_in_ability_effects_slot" "7" }
+            }
+        }
+    }
+}
+"#;
+
+    #[test]
+    fn an_effect_of_a_later_style_goes_in_whatever_style_is_picked() {
+        for picked in [vec![], vec!["style-1".to_string()]] {
+            let p = ability_fx_patch(TABLE, "10", &picked, 7, None).unwrap();
+            assert_eq!(p.id, "9");
+            assert!(String::from_utf8_lossy(&p.block).contains("particles/orb.vpcf"), "{picked:?}");
+        }
+        assert!(ability_fx_patch(TABLE, "10", &[], 3, None).is_err(), "no such slot");
+    }
 }
