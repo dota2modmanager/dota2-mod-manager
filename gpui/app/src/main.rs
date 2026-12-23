@@ -392,7 +392,7 @@ impl Shell {
             lib: pages::LibraryState::default(),
             gift_input,
             prompt_input,
-            settings: SettingsView::default(),
+            settings: SettingsView::unread(),
             set_ui: pages::SettingsUi::default(),
             dota_path: None,
             dota_running: false,
