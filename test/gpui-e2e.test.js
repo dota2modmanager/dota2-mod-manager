@@ -146,7 +146,7 @@ test('a row of My mods is scrolled for, and Install is pressed in the smallest w
       assert.equal(step.seek, true, `${list}: "${step.name}" fails on a small screen`);
     }
   }
-  const smallest = fs.readFileSync(path.join(APP, 'main.rs'), 'utf8').match(/window_min_size: Some\(size\(px\((\d+)\.\), px\((\d+)\.\)\)\)/);
+  const smallest = fs.readFileSync(path.join(APP, 'zoom', 'mod.rs'), 'utf8').match(/const SMALLEST: \(f32, f32\) = \((\d+)\., (\d+)\.\)/);
   const e2e = fs.readFileSync(path.join(ROOT, 'gpui', 'tools', 'e2e.mjs'), 'utf8');
   assert.ok(e2e.includes(`size: [${smallest[1]}, ${smallest[2]}]`), 'the smallest window is another one now');
 });

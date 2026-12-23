@@ -14,6 +14,9 @@ thread_local! {
     static ZOOM: Cell<f32> = const { Cell::new(1.) };
 }
 
+/// The window's floor in the system's px, lower than the web page's was.
+const SMALLEST: (f32, f32) = (900., 560.);
+
 /// How many of the system's px one of the window's is.
 pub fn get() -> f32 {
     ZOOM.get()
@@ -32,8 +35,7 @@ pub fn at_start(saved: &Value, cx: &App) -> (gpui::Size<Pixels>, gpui::Size<Pixe
     let zoom = first.unwrap_or_else(|| clamp_zoom(saved.get("uiScale").unwrap_or(&json!(1))));
     ZOOM.set(zoom as f32);
     let fit = window_fit(area, zoom);
-    // the floor of the window is the port's own, lower than the web page's
-    let floor = gpui::size(px((fit.min_width as f32).min(900.)), px((fit.min_height as f32).min(560.)));
+    let floor = gpui::size(px((fit.min_width as f32).min(SMALLEST.0)), px((fit.min_height as f32).min(SMALLEST.1)));
     (gpui::size(px(fit.width as f32), px(fit.height as f32)), floor, first)
 }
 
