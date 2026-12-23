@@ -179,10 +179,17 @@ pub fn find_dota_in(windows: bool, steam_root: Option<&str>, fallbacks: &[String
 
 #[cfg(windows)]
 fn reg_query(hive: &str, key: &str, value: &str) -> Option<String> {
+    reg_ask(&format!("{hive}\\{key}"), &["/v", value])
+}
+
+/// `reg query` of one value: `/v name`, or `/ve` for the key's own.
+#[cfg(windows)]
+fn reg_ask(key: &str, which: &[&str]) -> Option<String> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let out = std::process::Command::new("reg")
-        .args(["query", &format!("{hive}\\{key}"), "/v", value])
+        .args(["query", key])
+        .args(which)
         .creation_flags(CREATE_NO_WINDOW)
         .output()
         .ok()?;
@@ -229,6 +236,27 @@ pub fn steam_install_root() -> Option<String> {
     }
 }
 
+/// The program a link's command in the registry starts: `"c:\steam\steam.exe" -- "%1"`.
+#[cfg(any(windows, test))]
+fn program_of(command: &str) -> &str {
+    let command = command.trim();
+    match command.strip_prefix('"') {
+        Some(rest) => rest.split('"').next().unwrap_or(""),
+        None => command.split_whitespace().next().unwrap_or(""),
+    }
+}
+
+/// steam.exe, when Windows itself would not open a steam:// link with it: after Steam was moved or
+/// installed anew the link may belong to nobody, and Windows then offers its store instead.
+#[cfg(windows)]
+pub fn steam_for_a_lost_link() -> Option<std::path::PathBuf> {
+    let command = reg_ask("HKCR\\steam\\Shell\\Open\\Command", &["/ve"]);
+    if command.is_some_and(|c| Path::new(program_of(&c)).is_file()) {
+        return None;
+    }
+    Some(Path::new(&steam_install_root()?).join("steam.exe")).filter(|p| p.is_file())
+}
+
 /// Where Dota is on this computer: the libraries Steam names first, then the usual places.
 pub fn find_dota_game_path() -> Option<String> {
     let home = home_dir();
@@ -240,6 +268,13 @@ pub fn find_dota_game_path() -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_links_command_names_its_program() {
+        assert_eq!(program_of(r#""c:\program files (x86)\steam\steam.exe" -- "%1""#), r"c:\program files (x86)\steam\steam.exe");
+        assert_eq!(program_of(r"C:\Steam\steam.exe -- %1"), r"C:\Steam\steam.exe");
+        assert_eq!(program_of("  "), "");
+    }
 
     #[test]
     fn macos_keeps_steam_in_one_folder_under_application_support() {
