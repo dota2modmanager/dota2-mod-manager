@@ -578,6 +578,10 @@ jobs:
       - name: Write the SBOM
         run: node gpui/tools/sbom.mjs --out release/dota2-mod-manager.cdx.json
 
+      # The packages carry their own; the portable copy is one file and has nowhere to
+      - name: Write the licences of the crates in the program
+        run: node gpui/tools/licences.mjs --out release/THIRD-PARTY-LICENSES.txt
+
       - name: Write SHA256SUMS
         working-directory: release
         run: |
@@ -608,7 +612,7 @@ jobs:
           set -euo pipefail
           cp "$BUNDLE" SHA256SUMS.intoto.jsonl
           gh release upload "$TAG" SHA256SUMS SHA256SUMS.intoto.jsonl release/dota2-mod-manager.cdx.json \
-            release/beta.yml release/beta-linux.yml release/latest.json release/beta.json --repo "$REPO" --clobber
+            release/THIRD-PARTY-LICENSES.txt release/beta.yml release/beta-linux.yml release/latest.json release/beta.json --repo "$REPO" --clobber
 
   # Install the build that is about to go out, and use it.
   #

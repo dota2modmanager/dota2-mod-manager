@@ -102,7 +102,7 @@ function Test-Installed([string]$dir) {
   if (Test-Path -LiteralPath $portable) {
     Check ((Get-FileHash -LiteralPath $exe).Hash -eq (Get-FileHash -LiteralPath $portable).Hash) 'it is the exe of this build'
   }
-  foreach ($name in 'uninstall.exe', 'LICENSE', 'NOTICE') { Check (Test-Path -LiteralPath (Join-Path $dir $name)) $name }
+  foreach ($name in 'uninstall.exe', 'LICENSE', 'NOTICE', 'THIRD-PARTY-LICENSES.txt') { Check (Test-Path -LiteralPath (Join-Path $dir $name)) $name }
   foreach ($name in "Uninstall $product.exe", 'resources', 'locales', 'icudtl.dat', 'app', "$exeName.old", 'uninstall.exe.old') {
     Check (-not (Test-Path -LiteralPath (Join-Path $dir $name))) "no $name"
   }
@@ -120,7 +120,7 @@ function Uninstall([string]$dir) {
   Start-Process -FilePath (Join-Path $dir 'uninstall.exe') -ArgumentList '/S'
   Check (Wait-For { -not (Test-Path -LiteralPath $installKey) } 60) 'the uninstaller finished'
   Check (-not (Test-Path -LiteralPath "$list\$guid")) "gone from Windows' list"
-  foreach ($name in $exeName, "$exeName.old", 'uninstall.exe', 'LICENSE', 'NOTICE') {
+  foreach ($name in $exeName, "$exeName.old", 'uninstall.exe', 'LICENSE', 'NOTICE', 'THIRD-PARTY-LICENSES.txt') {
     Check (-not (Test-Path -LiteralPath (Join-Path $dir $name))) "no $name"
   }
   foreach ($link in $desktopLink, $menuLink) { Check (-not (Test-Path -LiteralPath $link)) "no $link" }

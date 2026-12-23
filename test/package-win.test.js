@@ -96,7 +96,7 @@ test('text cannot end an NSIS string or name a variable in it', async () => {
 
 test('the script is given every define it uses and does not set itself', async () => {
   const { nsisDefines } = await load();
-  const given = nsisDefines({ version: '6.0.0', exe: 'a.exe', exeBytes: 2049, out: 'b.exe', root: '.', pkg }).map((d) => d.slice(2, d.indexOf('=')));
+  const given = nsisDefines({ version: '6.0.0', exe: 'a.exe', exeBytes: 2049, out: 'b.exe', root: '.', pkg, licences: 'c.txt' }).map((d) => d.slice(2, d.indexOf('=')));
   for (const name of given) assert.ok(script.includes(`\${${name}}`), `installer.nsi does not use ${name}`);
   const own = new Set([...script.matchAll(/^!define (\w+)/gm)].map((m) => m[1]));
   // LogicLib's and NSIS's own words are the mixed-case ones; ours are capitals
