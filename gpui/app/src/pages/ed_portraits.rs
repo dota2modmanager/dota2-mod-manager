@@ -2,16 +2,14 @@
 //! PortraitPanel.tsx, cut.ts, views/catalog/portraits.ts): every hero of the game's picker, and a
 //! hero up close with the game's picture beside his own. The picture is cut to each size the game
 //! keeps it in, filling it from the middle (the image crate does what the web does on a canvas).
-//! Not ported: the movie shown when the hero is pointed at (there is no encoder for it here, and
-//! a movie of the user's cannot be made); a movie already on stays as it is, the build never
-//! takes it off.
+//! The movie shown while the pointer is on the hero is in portrait_movie.rs.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use base64::Engine;
-use gpui::{div, img, prelude::*, px, AnyElement, Context, Entity, FontWeight, Image, ImageFormat, ObjectFit, SharedString};
+use gpui::{div, img, prelude::*, px, AnyElement, Context, Entity, FontWeight, Image, ImageFormat, ObjectFit, SharedString, Window};
 use image::RgbaImage;
 use serde_json::{json, Value};
 
@@ -82,7 +80,8 @@ pub struct PortraitsUi {
     have: Option<Arc<Image>>,
     picked: Option<Picked>,
     drop_still: bool,
-    mine_view: bool,
+    pub(super) movie: super::portrait_movie::PortraitMovie,
+    pub(super) mine_view: bool,
     busy: bool,
     loading: bool,
 }
@@ -117,6 +116,7 @@ impl Shell {
             p.mine_view = true;
             p.targets.clear();
             p.have = None;
+            p.movie.forget();
         }
         p.open = Some(hero.clone());
         p.loading = true;
@@ -136,6 +136,7 @@ impl Shell {
                         .filter(|t| !t.path.is_empty() && t.width > 0 && t.height > 0)
                         .collect();
                     p.have = v["ownStill"].as_str().and_then(crate::previews::from_data_uri);
+                    p.movie.read(&v, !reset);
                     if !reset {
                         p.picked = None;
                         p.drop_still = false;
@@ -143,6 +144,9 @@ impl Shell {
                 }
                 Ok(_) => {}
                 Err(e) => this.toast(e, ToastKind::Error, cx),
+            }
+            if current {
+                this.portrait_play(cx);
             }
             cx.notify();
         });
@@ -196,7 +200,10 @@ impl Shell {
             Some(k) => (Some(k.path.clone()), Some(mm_core::js::slice_utf16(&k.name, 200))),
             None => (None, None),
         };
-        let drops: Vec<&str> = if p.drop_still && path.is_none() { vec!["still"] } else { vec![] };
+        let (movie, movie_name, drop_movie) = p.movie.to_send();
+        let source = source.or(movie_name.map(|n| mm_core::js::slice_utf16(&n, 200)));
+        let drop_still = p.drop_still && path.is_none();
+        let drops: Vec<&str> = [("still", drop_still), ("movie", drop_movie)].into_iter().filter(|d| d.1).map(|d| d.0).collect();
         let drops = json!(drops);
         cx.notify();
         cx.spawn(async move |this, cx| {
@@ -221,7 +228,7 @@ impl Shell {
                 }
                 Ok(stills) => {
                     let h = hero.clone();
-                    this.call("portraits:set", vec![json!(hero), Value::Array(stills), Value::Null, drops, json!(source)], cx, move |this, r, cx| {
+                    this.call("portraits:set", vec![json!(hero), Value::Array(stills), movie, drops, json!(source)], cx, move |this, r, cx| {
                         this.studio.portraits.busy = false;
                         match r {
                             Ok(v) => {
@@ -323,14 +330,16 @@ impl Shell {
 
     /// PortraitStudio focus + PortraitPanel (portraits.css): big stage + game/mine view toggle on
     /// the left, panel card with Было -> Стало and actions on the right.
-    fn portraits_detail(&mut self, hero: String, cx: &mut Context<Self>) -> AnyElement {
+    fn portraits_detail(&mut self, hero: String, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let name = self.studio.portraits.heroes.iter().find(|h| h.0 == hero).map_or(hero.clone(), |h| h.1.clone());
         let game = self.portrait(&hero, cx);
+        let frame = self.portrait_frame(window);
         let p = &self.studio.portraits;
         let own_pic = p.picked.as_ref().map(|k| k.preview.clone()).or_else(|| if p.drop_still { None } else { p.have.clone() });
         let installed_now = p.own.get(&hero).copied().unwrap_or(false);
-        let dirty = p.picked.is_some() || p.drop_still;
-        let can_install = dirty && !p.targets.is_empty();
+        let dirty = p.picked.is_some() || p.drop_still || p.movie.is_dirty();
+        let can_install = dirty && !p.targets.is_empty() && !p.movie.is_encoding();
+        let any_own = own_pic.is_some() || p.movie.is_own();
         let busy = p.busy;
         let has_own = own_pic.is_some();
         let mine_view = p.mine_view;
@@ -346,6 +355,8 @@ impl Shell {
             .gap(px(16.))
             .child(
                 div()
+                    .id("portraitStage")
+                    .on_hover(cx.listener(|this, on: &bool, _, cx| this.portrait_hovered(*on, cx)))
                     .relative()
                     .w(px(260.))
                     .h(px(344.))
@@ -355,6 +366,7 @@ impl Shell {
                     .border_1()
                     .border_color(alpha(white(), 0.08))
                     .child(match stage_pic {
+                        _ if frame.is_some() => img(frame.unwrap()).size_full().object_fit(ObjectFit::Cover).into_any_element(),
                         Some(i) => img(i).size_full().object_fit(ObjectFit::Cover).into_any_element(),
                         None => div().size_full().flex().items_center().justify_center().child(icon("person", 36.).text_color(faint())).into_any_element(),
                     })
@@ -408,7 +420,7 @@ impl Shell {
         let install = if busy {
             Shell::studio_busy_btn("portraitInstallBtn", L!("Собираю…")).into_any_element()
         } else {
-            btn("portraitInstallBtn", Btn::Primary, Size::Md, Some("download"), install_label(has_own, installed_now))
+            btn("portraitInstallBtn", Btn::Primary, Size::Md, Some("download"), install_label(any_own, installed_now))
                 .when(!can_install, |d| d.opacity(0.45))
                 .when(can_install, |d| d.on_click(cx.listener(|this, _, _, cx| this.portraits_install(cx))))
                 .into_any_element()
@@ -435,6 +447,7 @@ impl Shell {
                         p.open = None;
                         p.picked = None;
                         p.drop_still = false;
+                        p.movie.forget();
                         cx.notify();
                     })))
                     .child(div().font_family(HEAD).text_size(px(TEXT_LG)).font_weight(FontWeight::SEMIBOLD).truncate().child(name)),
@@ -471,17 +484,18 @@ impl Shell {
                             }),
                     ),
             )
+            .child(self.portrait_movie_part(cx))
             .child(Shell::studio_actions().child(install))
             .child(Shell::studio_note(L!("Картинка обрезается под портрет игры по центру. Видео до 12 секунд, без звука, по кругу.")));
         div().flex().items_start().gap(px(16.)).child(stage).child(panel).into_any_element()
     }
 
-    pub fn studio_portraits_body(&mut self, inner_w: f32, cx: &mut Context<Self>) -> AnyElement {
+    pub fn studio_portraits_body(&mut self, inner_w: f32, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         if !self.studio.portraits.read {
             self.portraits_read(cx);
         }
         match self.studio.portraits.open.clone() {
-            Some(h) => self.portraits_detail(h, cx),
+            Some(h) => self.portraits_detail(h, window, cx),
             None => self.portraits_grid(inner_w, cx),
         }
     }

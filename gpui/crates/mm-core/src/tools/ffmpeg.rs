@@ -187,6 +187,24 @@ pub fn background_args(kind: Kind, format: &str, input: &str, probe: &Probe, out
     a
 }
 
+/// The hero picker's movies are 256x256 VP8; the user's is cut to that from the middle, and kept
+/// short like theirs (5.x's cut.ts).
+pub const PORTRAIT_SIDE: u32 = 256;
+pub const PORTRAIT_SECONDS: f64 = 12.0;
+
+/// The arguments of the portrait movie's run.
+pub fn portrait_args(format: &str, input: &str, output: &str) -> Vec<String> {
+    let mut a = base_args(format, input);
+    let side = PORTRAIT_SIDE;
+    let filter = format!("scale={side}:{side}:force_original_aspect_ratio=increase:flags=lanczos,crop={side}:{side},setsar=1");
+    let long = PORTRAIT_SECONDS.to_string();
+    a.extend(["-an", "-sn", "-dn", "-map", "0:v:0", "-vf", filter.as_str(), "-t", long.as_str()].map(String::from));
+    a.extend(["-c:v", "libvpx", "-pix_fmt", "yuv420p", "-deadline", "good", "-cpu-used", "2", "-b:v", "1500k"].map(String::from));
+    a.extend(["-force_key_frames", "expr:gte(t,n_forced*2)", "-fpsmax", "30"].map(String::from));
+    a.extend(["-progress", "pipe:1", "-nostats", "-f", "webm", output].map(String::from));
+    a
+}
+
 /// The arguments of a song's run: 16-bit stereo 44.1 kHz WAV, ten minutes at most.
 pub fn song_args(format: &str, input: &str, output: &str) -> Vec<String> {
     let mut a = base_args(format, input);
@@ -339,8 +357,36 @@ pub struct Clip {
 /// encode.ts encodeBackground: the picture, GIF or video as the menu's VP9 WebM. `progress` hears
 /// a part from 0 to 1 while a clip is encoded.
 pub fn background(exe: &Path, work_root: &Path, src: &Path, progress: &mut dyn FnMut(f64)) -> Result<Clip, String> {
+    let Some((kind, format)) = video_format(&ext_of(src)) else { return Err(t("Нужна картинка, GIF или видео", &[])) };
+    let longest = if kind == Kind::Still { None } else { Some(MAX_SECONDS) };
+    let args = |input: &str, probe: &Probe, output: &str| background_args(kind, format, input, probe, output);
+    encode(exe, work_root, src, format, longest, &args, &|p| fit_size(p.width, p.height), progress)
+}
+
+/// A GIF or video as the movie the hero picker plays for a hero.
+pub fn portrait(exe: &Path, work_root: &Path, src: &Path, progress: &mut dyn FnMut(f64)) -> Result<Clip, String> {
+    let format = match video_format(&ext_of(src)) {
+        Some((Kind::Animation | Kind::Video, format)) => format,
+        _ => return Err(t("Нужно видео или GIF", &[])),
+    };
+    let args = |input: &str, _: &Probe, output: &str| portrait_args(format, input, output);
+    encode(exe, work_root, src, format, Some(PORTRAIT_SECONDS), &args, &|_| (PORTRAIT_SIDE, PORTRAIT_SIDE), progress)
+}
+
+/// `src` made into a WebM: `args` names the run's arguments (input, what the input is, output),
+/// `longest` is how much of it is taken, None for a still picture.
+#[allow(clippy::too_many_arguments)]
+fn encode(
+    exe: &Path,
+    work_root: &Path,
+    src: &Path,
+    format: &str,
+    longest: Option<f64>,
+    args: &dyn Fn(&str, &Probe, &str) -> Vec<String>,
+    sides: &dyn Fn(&Probe) -> (u32, u32),
+    progress: &mut dyn FnMut(f64),
+) -> Result<Clip, String> {
     let ext = ext_of(src);
-    let Some((kind, format)) = video_format(&ext) else { return Err(t("Нужна картинка, GIF или видео", &[])) };
     let work = Work::new(work_root)?;
     let (input, output) = (format!("in.{ext}"), "out.webm");
     bring_in(src, &work.0.join(&input))?;
@@ -351,8 +397,8 @@ pub fn background(exe: &Path, work_root: &Path, src: &Path, progress: &mut dyn F
     let Some(probe) = parse_probe(&said) else {
         return Err(t("Этот файл окно прочитать не смогло: {0}", &[json!(file_name(src))]));
     };
-    let total = if kind == Kind::Still { STILL_SECONDS } else { probe.seconds.unwrap_or(MAX_SECONDS).min(MAX_SECONDS) };
-    let args = background_args(kind, format, &input, &probe, output);
+    let total = longest.map_or(STILL_SECONDS, |most| probe.seconds.unwrap_or(most).min(most));
+    let args = args(&input, &probe, output);
     let mut hear = |l: &str| {
         if let Some(s) = parse_progress(l) {
             progress((s / total.max(0.1)).clamp(0.0, 1.0));
@@ -367,7 +413,7 @@ pub fn background(exe: &Path, work_root: &Path, src: &Path, progress: &mut dyn F
         return Err(t("Получилось больше 20 МБ: возьми ролик короче", &[]));
     }
     let webm = std::fs::read(work.0.join(output)).map_err(|e| e.to_string())?;
-    let (width, height) = fit_size(probe.width, probe.height);
+    let (width, height) = sides(&probe);
     progress(1.0);
     Ok(Clip { webm, width, height, seconds: total })
 }
@@ -488,6 +534,36 @@ mod tests {
         assert_eq!(still[still.iter().position(|x| x == "-t").unwrap() + 1], "2");
         let s = song_args("flac", "in.flac", "out.wav");
         assert!(s.windows(2).any(|w| w == ["-ar", "44100"]) && s.windows(2).any(|w| w == ["-c:a", "pcm_s16le"]));
+    }
+
+    #[test]
+    fn a_portrait_movie_is_cut_to_the_games_size_and_length() {
+        let a = portrait_args("gif", "in.gif", "out.webm");
+        let after = |k: &str| a[a.iter().position(|x| x == k).unwrap() + 1].as_str();
+        assert_eq!((after("-c:v"), after("-t"), after("-protocol_whitelist")), ("libvpx", "12", "file,pipe"));
+        assert!(after("-vf").ends_with("crop=256:256,setsar=1"));
+        let refused = portrait(Path::new("ffmpeg"), Path::new("."), Path::new("a.png"), &mut |_| {});
+        assert!(refused.is_err(), "a picture that does not move is not a movie");
+    }
+
+    /// With MM_TEST_FFMPEG: a wide GIF through the real encoder, read back as what the game plays.
+    #[test]
+    #[ignore = "needs ffmpeg"]
+    fn a_gif_becomes_a_movie_the_picker_plays() {
+        let Some(exe) = std::env::var_os("MM_TEST_FFMPEG").map(PathBuf::from) else { return };
+        let dir = std::env::temp_dir().join(format!("mm-portrait-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let args: Vec<String> = ["-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x180:rate=10:duration=3", "in.gif"].map(String::from).into();
+        assert_eq!(run(&exe, &args, &dir, PROBE_MS, &mut |_| {}).unwrap().0, 0);
+        let mut last = 0.0;
+        let clip = portrait(&exe, &dir, &dir.join("in.gif"), &mut |p| last = p).unwrap();
+        assert_eq!((clip.width, clip.height, last), (256, 256, 1.0));
+        assert_eq!(crate::menu_background::webm_problem(&clip.webm, crate::hero_portrait_service::MAX_MOVIE), None);
+        std::fs::write(dir.join("back.webm"), &clip.webm).unwrap();
+        let (_, said) = run(&exe, &["-hide_banner", "-i", "back.webm"].map(String::from), &dir, PROBE_MS, &mut |_| {}).unwrap();
+        assert!(said.contains("vp8"), "{said}");
+        assert_eq!(parse_probe(&said).map(|p| (p.width, p.height)), Some((256, 256)));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

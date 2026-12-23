@@ -38,6 +38,7 @@ mod mod_window_view;
 mod queue;
 pub use queue::QueueUi;
 pub mod clip_player;
+pub mod portrait_movie;
 mod creator;
 mod creator_draft;
 mod creator_extra;
