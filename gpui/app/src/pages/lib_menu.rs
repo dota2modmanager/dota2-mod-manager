@@ -1,6 +1,5 @@
 //! The row's right-button menu and what it does (views/library/record-actions.ts menuFor,
-//! views/library/label.ts, library/labels.ts, library/drag.ts, shell/drop.ts). The items whose
-//! screen is not ported (the map's looks) is left out whole.
+//! views/library/label.ts, library/labels.ts, library/drag.ts, shell/drop.ts).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -145,7 +144,8 @@ pub fn menu_entries(r: &MenuRec) -> Vec<MenuEntry> {
                 BuiltBy::Tool(StudioTool::Background) => (L!("Изменить фон"), "wallpaper"),
                 BuiltBy::Tool(StudioTool::Hud) => (L!("Изменить размер"), "aspect_ratio"),
                 BuiltBy::Tool(StudioTool::Cursor) => (L!("Изменить курсор"), "arrow_selector_tool"),
-                BuiltBy::Tool(_) => (L!("Изменить ранг и уровни"), "military_tech"),
+                BuiltBy::Tool(StudioTool::Rank) => (L!("Изменить ранг и уровни"), "military_tech"),
+                BuiltBy::Tool(_) => (L!("Изменить вид"), "tune"),
             };
             out.push(entry(label, ic, MenuAction::Rebuild));
             out.push(separator());
@@ -785,6 +785,11 @@ mod tests {
         assert_eq!(built_by(&Value::Null), None);
         let r = MenuRec { built_by: built_by(&hero), place: Some((true, true)), ..rec() };
         assert_eq!(labels_of(&menu_entries(&r))[..3], [L!("Перекрасить"), "|".to_string(), L!("Загружать раньше")]);
+        // the map's windows are not the rank's
+        for g in [json!({ "map": ["base:winter"] }), json!({ "decor": ["grass"] })] {
+            let r = MenuRec { built_by: built_by(&g), ..rec() };
+            assert_eq!(labels_of(&menu_entries(&r))[0], L!("Изменить вид"));
+        }
     }
 
     #[test]
