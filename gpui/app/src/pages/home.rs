@@ -72,35 +72,25 @@ pub fn full_notes(section: &str) -> Vec<String> {
             open = false;
         }
     }
-    if items.is_empty() { all_note_points(section) } else { items.iter().map(|i| plain(i)).collect() }
+    if items.is_empty() {
+        return section.lines().filter_map(|l| l.strip_prefix("### ")).map(plain).collect();
+    }
+    items.iter().map(|i| plain(i)).collect()
 }
 
-/// All changelog points in a version's section: its headings, or its items when it has none.
-fn all_note_points(section: &str) -> Vec<String> {
-    let lines: Vec<&str> = section.lines().collect();
-    let heads: Vec<String> = lines.iter().filter_map(|l| l.strip_prefix("### ")).map(plain).collect();
-    let items: Vec<String> = if heads.is_empty() {
-        lines
-            .iter()
-            .filter_map(|l| l.strip_prefix("- ").or_else(|| l.strip_prefix("* ")))
-            .map(plain)
-            .collect()
-    } else {
-        heads
-    };
-    let mut seen = Vec::new();
-    for i in items.into_iter().filter(|i| !i.is_empty()) {
-        if !seen.contains(&i) {
-            seen.push(i);
+/// A version's changes on the home page, each its first sentence. What stands above the first
+/// heading is about the update itself, so with headings only the lists under them count; a
+/// section with no list gives its headings.
+pub fn note_points(section: &str) -> Vec<String> {
+    let changes = section.find("### ").map_or(section, |at| &section[at..]);
+    let mut seen: Vec<String> = Vec::new();
+    for point in full_notes(changes) {
+        let end = point.match_indices(". ").next().map_or(point.len(), |(at, _)| at);
+        let first = point[..end].trim_end_matches('.').to_string();
+        if !first.is_empty() && !seen.contains(&first) {
+            seen.push(first);
         }
     }
-    seen
-}
-
-/// home/model.ts notePoints: a version's changelog section as one line per change, its `###`
-/// headings, or its list's items when it has none.
-pub fn note_points(section: &str) -> Vec<String> {
-    let mut seen = all_note_points(section);
     seen.truncate(NOTES_SHOWN);
     seen
 }
@@ -408,7 +398,7 @@ impl Shell {
                                                         .flex()
                                                         .gap_2()
                                                         .child(div().mt(px(8.)).ml_1().size(px(5.)).flex_none().rounded_full().bg(primary()))
-                                                        .child(n.clone())
+                                                        .child(div().flex_1().min_w_0().child(n.clone()))
                                                 }),
                                             ))
                                         }
@@ -537,8 +527,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_changelog_section_reads_as_its_headings_then_its_items() {
+    fn a_changelog_section_reads_as_its_items_and_without_them_as_its_headings() {
         assert_eq!(note_points("### One [link](http://x)\ntext\n### Two\n### One [link](http://y)"), vec!["One link", "Two"]);
+        let section = "We moved.\n\n- On Mac do this.\n\n### New\n\n- **Shuffle.** Pick\n  looks.\n- Two\n\n### Fixed\n\n- Three in 6.0.0. Four";
+        assert_eq!(note_points(section), vec!["Shuffle", "Two", "Three in 6.0.0"]);
         assert_eq!(note_points("- a *b*\n- c"), vec!["a b", "c"]);
         let wrapped = "### Fixed\n\n- **One** and\n  its [end](http://x).\n- Two\n\nwords\n\n### New\n- Three";
         assert_eq!(full_notes(wrapped), vec!["One and its end.", "Two", "Three"]);
