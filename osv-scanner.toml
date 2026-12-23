@@ -5,4 +5,5 @@
 # stops asking for a decision until the date runs out, when the advisory comes back as a question.
 # DECISIONS.md, under Known gaps, says why each one is here.
 #
-# None today: the two there were came with electron-builder.
+# None today: the two there were came with electron-builder. The Rust crates have a file of their own,
+# gpui/osv-scanner.toml: the scanner looks for it beside each lockfile.
