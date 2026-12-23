@@ -126,7 +126,8 @@ pub struct Account {
 pub enum Status {
     Loading,
     Ready { stale: Option<String> },
-    Failed(String),
+    /// no catalog at all, not even an older copy: the error, and whether the computer is offline
+    Failed { error: String, offline: bool, at: std::time::Instant },
 }
 
 /// The bar over the status bar while the core works (renderer/shell/progress.ts).
@@ -690,12 +691,26 @@ impl Shell {
         cx.spawn(async move |this, cx| {
             let (r, packs) = cx
                 .background_executor()
-                .spawn(async move { (backend.call("catalog:load", vec![json!(force)]), pages::custom_packs::load()) })
+                .spawn(async move { 
+                    // whole: a failure says beside its words whether the computer is offline
+                    (backend.call_raw("catalog:load", vec![json!(force)]), pages::custom_packs::load())
+                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 match r {
                     Ok(v) if how != How::Shown && !catalog_watch::came(&v) => log::info!("catalog:load: kept the old one, {}", v["stale"]),
+                    Ok(v) if v["error"].is_string() => {
+                        let error = v["error"].as_str().unwrap_or("").to_string();
+                        log::warn!("catalog:load: {error}");
+                        if how != How::Shown {
+                            return;
+                        }
+                        this.catalog_failed(error, v["offline"] == true, cx);
+                    }
                     Ok(v) => {
+                        if force && how == How::Shown && v["stale"].is_string() {
+                            this.toast(L!("Каталог не обновился, показан последний загруженный"), chrome::ToastKind::Info, cx);
+                        }
                         if how == How::Told {
                             this.toast(L!("Каталог обновлён"), chrome::ToastKind::Info, cx);
                         }
@@ -738,10 +753,28 @@ impl Shell {
                         if how != How::Shown {
                             return;
                         }
-                        this.status = Status::Failed(e);
+                        this.catalog_failed(e, false, cx);
                     }
                 }
                 cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// No catalog came and none is kept: the page says so, what is installed still loads, and the
+    /// catalog is asked for again until it comes.
+    fn catalog_failed(&mut self, error: String, offline: bool, cx: &mut Context<Self>) {
+        let failed = std::time::Instant::now();
+        self.status = Status::Failed { error, offline, at: failed };
+        self.load_library(cx);
+        self.start_offers(cx);
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(std::time::Duration::from_secs(30)).await;
+            let _ = this.update(cx, |this, cx| {
+                if matches!(this.status, Status::Failed { at, .. } if at == failed) {
+                    this.fetch_catalog(true, How::Shown, cx);
+                }
             });
         })
         .detach();
