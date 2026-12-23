@@ -298,6 +298,8 @@ struct Unplaced {
     added: HashSet<String>,
     /// its second models (Fluid Frenzy's shoulders wear their water as one): they go in beside it
     extras: Vec<String>,
+    /// the model an arcana worn with it makes of its own, for the arcana's body
+    refit: Option<String>,
 }
 
 /// What putting an unplaced pick into a model the hero wears made: that model's path, the model,
@@ -332,9 +334,10 @@ fn stock_models(table: &[u8], hero: &str) -> Result<Vec<String>, KvError> {
 fn unplaced_into(
     pick: &Unplaced,
     table: Option<&[u8]>,
-    current: &dyn Fn(&str) -> Option<Vec<u8>>,
+    made: &dyn Fn(&str) -> Option<Vec<u8>>,
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
 ) -> Result<Option<Hosted>, String> {
+    let current = |at: &str| made(at).or_else(|| read(at));
     let e = |x: KvError| x.to_string();
     let fields = crate::schema::item_fields(&pick.block, 0).map_err(e)?;
     let model = normalize_asset_path(fields.iter().find(|(k, _)| k == "model_player").map_or("", |(_, v)| v));
@@ -355,7 +358,10 @@ fn unplaced_into(
     let heroes = crate::item_builder_slots::item_heroes(&pick.block, 0).map_err(e)?;
     let [hero] = heroes.as_slice() else { return Ok(None) };
     let at = compiled(&model).to_lowercase();
-    let Some(item) = current(&at) else { return Ok(None) };
+    // a base's copy is in the arcana's style already; else the refit for its body, else its own
+    let refit = pick.refit.as_deref().filter(|r| !r.is_empty());
+    let item = made(&at).or_else(|| refit.and_then(|r| read(&compiled(r)))).or_else(|| read(&at));
+    let Some(item) = item else { return Ok(None) };
     let mut hosts: Vec<String> = body_path(read, hero).into_iter().collect();
     if let Some(t) = table {
         for h in stock_models(t, hero).map_err(e)? {
@@ -452,7 +458,9 @@ pub fn item_files(
             motions.clear();
             groups.clear();
             extras.clear();
-            what.clear();
+            // but a piece whose slot's stock item has no model has no path in the base either
+            // (Planetfall's head): it goes into the body below, or is said to be left out
+            what.retain(|w| patch.unplaced == Some(true) && (w == "its model" || w == "its effect"));
         }
         for en in patch.assets.as_deref().unwrap_or(&[]) {
             let p = en.path().to_lowercase();
@@ -496,7 +504,7 @@ pub fn item_files(
         // a pick for a slot whose stock item has no model (Tidehunter's head and back, Brewmaster's
         // head) has no path to go under: after the other picks, so none writes over it, its model
         // goes into a model the hero wears instead of being left out
-        if patch.unplaced == Some(true) && pick_own.is_none() && !patch.based {
+        if patch.unplaced == Some(true) && pick_own.is_none() {
             unplaced.push(Unplaced {
                 block: patch.block.clone(),
                 id: patch.id.clone(),
@@ -506,6 +514,7 @@ pub fn item_files(
                 systems: systems.clone(),
                 added: added_all.clone(),
                 extras: extras.clone(),
+                refit: patch.refit.clone(),
             });
         }
         if let Some(own) = pick_own.filter(|_| !systems.is_empty() || skin != 0.0) {
@@ -660,7 +669,7 @@ pub fn item_files(
         table = read(crate::schema::SCHEMA_REL);
     }
     for pick in &unplaced {
-        let now = |at: &str| current(&entries, at);
+        let now = |at: &str| entries.get(at).map(|en| en.data.to_vec()).or_else(|| under.get(at).cloned());
         let Some((host_at, host, files, with_fx, with_extras)) = unplaced_into(pick, table.as_deref(), &now, read)?
         else {
             continue;
@@ -949,5 +958,82 @@ mod tests {
                 assert!(placed.iter().any(|n| n.starts_with("Maelrawn's abyssal Guard")), "{placed:?}");
             }
         }
+    }
+
+    /// On the game's own files (MM_TEST_PAK01): the Planetfall head worn with the arcana it is a part
+    /// of. The slot's stock item has no model, so the base has no path to put the head at, and it was
+    /// left out without a word: a bald Earthshaker (Discord, after 6.0.0).
+    #[test]
+    fn a_set_piece_its_base_has_no_place_for_goes_on_the_arcanas_body() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let text = read(crate::schema::SCHEMA_REL).unwrap();
+        let (start, end) = crate::schema_merge::items_by_id(&text).unwrap().find(&text, "34382").unwrap().unwrap();
+        let at = body_path(&read, "npc_dota_hero_earthshaker").unwrap();
+        let own = "models/items/earthshaker/earthshaker_arcana/earthshaker_arcana_head_refit.vmdl";
+        let refit = "models/items/earthshaker/earthshaker_arcana/earthshaker_arcana_head.vmdl";
+        for id in ["planetfall", "planetfall_v2"] {
+            let base = crate::data::arcana_bases().iter().find(|b| b.id == id).unwrap();
+            let beneath = crate::game_base::game_base_entries(base, &text, &read).unwrap();
+            let body = beneath.iter().find(|e| e.path().eq_ignore_ascii_case(&at)).unwrap().data.to_vec();
+            let mut patch = TablePatch::worn_pick("34382", &text[start..end], true);
+            patch.unplaced = Some(true);
+            patch.refit = Some(refit.into());
+            let made = item_files(&[patch], &beneath, &read, None).unwrap();
+            let worn = made.entries.iter().find(|e| e.path().eq_ignore_ascii_case(&at)).unwrap();
+            // the head as the arcana's style wears it: the base's own copy, or the game's refit
+            let head = beneath.iter().find(|e| e.path().eq_ignore_ascii_case(&compiled(own)));
+            let head = head.map(|e| e.data.to_vec()).or_else(|| read(&compiled(refit))).unwrap();
+            assert_eq!(meshes(&worn.data), meshes(&body) + meshes(&head), "{id}");
+            assert!(!made.left.iter().any(|l| l.what.contains(&"its model".to_string())), "{id}: {:?}", made.left);
+            whole(&worn.data);
+        }
+    }
+
+    /// The same picks through the whole build, as the window saves them, and a head of another set
+    /// under the arcana, which goes in as the arcana makes it (its `_refit`). Nothing is written.
+    #[test]
+    fn heads_picked_with_planetfall_are_on_its_body_after_the_build() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let pak = std::path::PathBuf::from(pak);
+        let game = pak.parent().unwrap().parent().unwrap();
+        let ix = crate::vpk::Index::open(&pak).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let text = read(crate::schema::SCHEMA_REL).unwrap();
+        let at = body_path(&read, "npc_dota_hero_earthshaker").unwrap();
+        let rec = |slot: &str, id: &str| {
+            serde_json::json!({ "categoryId": "cosmetic", "slot": format!("item:earthshaker:{slot}"), "itemId": id, "name": id, "enabled": true })
+        };
+        let body_with = |heads: &[&str]| {
+            let mut recs = vec![rec("hero_base", "12692")];
+            recs.extend(heads.iter().map(|id| rec("head", id)));
+            let mut log = Vec::new();
+            let built = crate::schema_build::TableBuild::new()
+                .build(&text, game, &recs, &mut |_, _| {}, &mut |l| log.push(l))
+                .unwrap();
+            assert_eq!(built.list.iter().filter(|p| p.item == Some(true)).count(), recs.len(), "{log:?}");
+            let refit = built.list.iter().find_map(|p| p.refit.clone());
+            let made = item_files(&built.list, &built.beneath, &read, Some(&built.files_shared)).unwrap();
+            assert!(!made.left.iter().any(|l| l.what.contains(&"its model".to_string())), "{:?}", made.left);
+            (meshes(&made.entries.iter().find(|e| e.path().eq_ignore_ascii_case(&at)).unwrap().data), refit)
+        };
+        let (bald, _) = body_with(&[]);
+        for id in ["34382", "17858"] {
+            let (with_head, refit) = body_with(&[id]);
+            let refit = refit.expect("the arcana makes this head again");
+            assert_eq!(with_head, bald + meshes(&read(&compiled(&refit)).unwrap()), "{id} {refit}");
+        }
+    }
+
+    /// A set piece with no stock path that no model takes is said to be left out, base or not.
+    #[test]
+    fn a_set_piece_that_goes_nowhere_is_not_left_out_in_silence() {
+        let block = b"\"34382\"\n{\n\t\"item_slot\"\t\t\"head\"\n\t\"prefab\"\t\t\"wearable\"\n\t\"model_player\"\t\t\"models/x/head.vmdl\"\n}";
+        let mut patch = TablePatch::worn_pick("34382", block, true);
+        patch.unplaced = Some(true);
+        let made = item_files(&[patch], &[], &|_: &str| None, None).unwrap();
+        assert_eq!(made.left.len(), 1, "{:?}", made.left);
+        assert_eq!(made.left[0].what, vec!["its model".to_string()]);
     }
 }

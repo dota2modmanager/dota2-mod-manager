@@ -69,7 +69,9 @@ fn sound_of(event: &str, ability: &str) -> bool {
 /// The visuals with only the modifiers ability effects slot `n` takes, in the first style, their
 /// style mark gone. A sound the item gives that same ability goes too, marked or not: the
 /// Interstellar Astrarium marks its March of the Machines icon and particle for the slot and not
-/// its music, so the march went silent in the slot (Discord, after 4.5.0).
+/// its music, so the march went silent in the slot (Discord, after 4.5.0). An effect the item hangs
+/// on whoever wears it (`particle_create`) stays out, marked or not: the slot's stock item is one
+/// for all heroes, and the glow of the Iceflight Edifice's gem was on every hero (Discord, after 6.0.0).
 pub fn fx_visuals(visuals: &[u8], n: u64) -> Result<Vec<u8>, KvError> {
     static HEAD: OnceLock<Regex> = OnceLock::new();
     static STYLE: OnceLock<Regex> = OnceLock::new();
@@ -99,6 +101,9 @@ pub fn fx_visuals(visuals: &[u8], n: u64) -> Result<Vec<u8>, KvError> {
     for (c, f) in mods {
         let style_n = js_number(f.get("style"));
         if (if style_n.is_nan() { 0.0 } else { style_n }) != 0.0 {
+            continue;
+        }
+        if f.get("type").is_some_and(|t| t.eq_ignore_ascii_case("particle_create")) {
             continue;
         }
         let marked = js_number(f.get(TAG)) == n as f64;

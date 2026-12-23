@@ -48,6 +48,8 @@ pub struct TablePatch {
     /// a part of an arcana whose base is here (not a persona's): the base's files are its look
     /// without the table, so its block in items_game is not taken apart again on top of them
     pub based: bool,
+    /// the model another pick makes of this one's (an arcana's body has heads made again for it)
+    pub refit: Option<String>,
     fx: bool,
 }
 
@@ -66,6 +68,7 @@ impl TablePatch {
             item: None,
             item_id: None,
             based: false,
+            refit: None,
             fx: false,
         }
     }
@@ -83,6 +86,7 @@ impl TablePatch {
             item: Some(true),
             item_id: Some(id.into()),
             based,
+            refit: None,
             fx: false,
         }
     }
@@ -192,6 +196,7 @@ fn fx_over_worn(vanilla: &[u8], out: &mut Vec<TablePatch>) -> Result<(), crate::
             item: None,
             item_id: None,
             based: false,
+            refit: None,
             fx: false,
         });
     }
@@ -725,6 +730,7 @@ impl TableBuild {
                             item: Some(is_worn),
                             item_id: Some(item_id.clone()),
                             based,
+                            refit: refit.map(String::from),
                             fx: is_fx(rec),
                         });
                         let persona = !is_worn;
@@ -769,6 +775,7 @@ impl TableBuild {
                                 item: None,
                                 item_id: None,
                                 based: false,
+                                refit: None,
                                 fx: false,
                             });
                         }
@@ -798,6 +805,7 @@ impl TableBuild {
                     item: None,
                     item_id: None,
                     based: false,
+                    refit: None,
                     fx: false,
                 });
             }

@@ -106,7 +106,8 @@ mod style_tests {
             "visuals"
             {
                 "styles" { "0" { "name" "first" } "1" { "name" "second" } }
-                "asset_modifier0" { "type" "particle_create" "modifier" "particles/orb.vpcf" "style" "1" "apply_when_equipped_in_ability_effects_slot" "7" }
+                "asset_modifier0" { "type" "particle" "asset" "particles/plain_orb.vpcf" "modifier" "particles/orb.vpcf" "style" "1" "apply_when_equipped_in_ability_effects_slot" "7" }
+                "asset_modifier1" { "type" "particle_create" "modifier" "particles/gem_glow.vpcf" "style" "1" "apply_when_equipped_in_ability_effects_slot" "7" }
             }
         }
     }
@@ -121,5 +122,33 @@ mod style_tests {
             assert!(String::from_utf8_lossy(&p.block).contains("particles/orb.vpcf"), "{picked:?}");
         }
         assert!(ability_fx_patch(TABLE, "10", &[], 3, None).is_err(), "no such slot");
+    }
+
+    /// The slot's stock item is every hero's: the glow of Winter Wyvern's Iceflight Edifice, written
+    /// there with her Cold Embrace, was at the feet of all of them.
+    #[test]
+    fn an_effect_hung_on_the_wearer_stays_out_of_the_item_all_heroes_share() {
+        let p = ability_fx_patch(TABLE, "10", &[], 7, None).unwrap();
+        let block = String::from_utf8_lossy(&p.block).into_owned();
+        assert!(!block.contains("particle_create") && !block.contains("gem_glow"), "{block}");
+    }
+
+    /// On the game's own files (MM_TEST_PAK01): no pick of any ability effects slot hangs an effect
+    /// on every hero, and each still gives its ability something.
+    #[test]
+    fn no_ability_effect_of_the_game_goes_on_every_hero() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let text = ix.read(crate::schema::SCHEMA_REL).unwrap().unwrap();
+        let mut picks = 0;
+        for slot in crate::item_builder_slots::item_slots(&text).unwrap() {
+            let Some(n) = slot.ability_fx else { continue };
+            for o in &slot.options {
+                let p = ability_fx_patch(&text, &o.id, &[], n, None).unwrap_or_else(|e| panic!("{}: {e}", o.name));
+                assert!(!String::from_utf8_lossy(&p.block).contains("particle_create"), "{}", o.name);
+                picks += 1;
+            }
+        }
+        assert!(picks > 300, "{picks}");
     }
 }
