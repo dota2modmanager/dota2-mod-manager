@@ -507,6 +507,7 @@ fn nothing_is_installed_or_started_while_a_restart_runs() {
         o.core().match_watch.step = Some(step);
         let stop = o.blocked("install").unwrap_or_else(|| panic!("an install is refused while {step}"));
         assert!(stop["error"].as_str().is_some_and(|e| !e.is_empty()));
+        assert_eq!(stop["gameOpen"] == true, step != "planning", "the install list waits for the restart: {step}");
         assert!(o.blocked("toggle").is_some());
         let play = o.invoke("game:launch", &[]).unwrap().unwrap();
         assert!(play["error"].is_string(), "Play is refused while {step}");
