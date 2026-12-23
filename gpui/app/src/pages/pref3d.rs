@@ -90,16 +90,55 @@ impl Open {
     }
 }
 
+/// How many of the stage's pixels the 3D view draws; the window stretches the frame over the rest.
+/// People with weak video cards asked for it as for Dota's own "render quality".
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Quality {
+    Full,
+    Medium,
+    Fast,
+}
+
+impl Quality {
+    pub const ALL: [Quality; 3] = [Quality::Full, Quality::Medium, Quality::Fast];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Quality::Full => "full",
+            Quality::Medium => "medium",
+            Quality::Fast => "fast",
+        }
+    }
+
+    pub fn label(self) -> String {
+        match self {
+            Quality::Full => L!("Чёткая"),
+            Quality::Medium => L!("Средняя"),
+            Quality::Fast => L!("Быстрая"),
+        }
+    }
+
+    /// The part of the stage's width and height that is drawn: 70 % is half the pixels, 50 % a quarter.
+    pub fn part(self) -> f32 {
+        match self {
+            Quality::Full => 1.,
+            Quality::Medium => 0.7,
+            Quality::Fast => 0.5,
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Prefs3d {
     /// 3D anywhere at all
     pub on: bool,
+    pub quality: Quality,
     open: [Open; 5],
 }
 
 impl Default for Prefs3d {
     fn default() -> Self {
-        Prefs3d { on: true, open: [Open::Auto; 5] }
+        Prefs3d { on: true, quality: Quality::Full, open: [Open::Auto; 5] }
     }
 }
 
@@ -111,6 +150,7 @@ impl Prefs3d {
         let saved = &v["preview3d"];
         if saved.is_object() {
             p.on = saved["on"].as_bool().unwrap_or(true);
+            p.quality = Quality::ALL.into_iter().find(|q| Some(q.key()) == saved["quality"].as_str()).unwrap_or(Quality::Full);
             for place in Place::ALL {
                 if let Some(o) = saved[place.key()].as_str().and_then(Open::parse) {
                     p.open[place.index()] = o;
@@ -125,6 +165,7 @@ impl Prefs3d {
     pub fn to_json(&self) -> Value {
         let mut o = serde_json::Map::new();
         o.insert("on".into(), json!(self.on));
+        o.insert("quality".into(), json!(self.quality.key()));
         for place in Place::ALL {
             o.insert(place.key().into(), json!(self.open[place.index()].key()));
         }
@@ -290,6 +331,20 @@ impl Shell {
         }));
         let hint = L!("Выключено: нигде нет 3D, вместо него картинки, и видеокарта с памятью (около 1 ГБ) свободны. «По кнопке»: картинка и кнопка «Показать в 3D». В самом 3D есть кнопка, чтобы скрыть его один раз, и меню, чтобы поменять это здесь.");
         let mut s = section("view_in_ar", L!("3D-превью")).child(row_first(L!("3D-превью"), hint).child(main));
+        let group = Quality::ALL.into_iter().fold(seg_group(), |g, quality| {
+            let ic = match quality {
+                Quality::Full => "high_quality",
+                Quality::Medium => "tune",
+                Quality::Fast => "speed",
+            };
+            let b = seg_button(("preview3dQuality", quality as usize), ic, quality.label(), prefs.quality == quality);
+            g.child(b.when(prefs.on, |b| {
+                let prefs = prefs.clone();
+                b.on_click(cx.listener(move |this, _, _, cx| this.set_prefs3d(Prefs3d { quality, ..prefs.clone() }, cx)))
+            }))
+        });
+        let hint = L!("Если 3D тормозит, выбери «Быструю»: картинка мягче, зато видеокарта рисует вчетверо меньше точек.");
+        s = s.child(row(L!("Качество картинки"), hint).child(div().when(!prefs.on, |d| d.opacity(0.45)).child(group)));
         for place in Place::ALL {
             let now = prefs.chosen(place);
             let group = Open::ALL.into_iter().fold(seg_group(), |g, open| {
@@ -329,12 +384,14 @@ mod tests {
         // once the new setting is there it wins
         let p = Prefs3d::from_settings(&json!({ "modPreview3d": false, "preview3d": { "catalog": "button" } }));
         assert_eq!(p.open(Place::Catalog), Open::Button);
+        assert_eq!(p.quality, Quality::Full);
     }
 
     #[test]
     fn the_main_switch_turns_every_place_off_and_keeps_them() {
         let mut p = Prefs3d::default();
         p.set(Place::Paint, Open::Button);
+        p.quality = Quality::Fast;
         p.on = false;
         assert!(Place::ALL.iter().all(|&pl| p.open(pl) == Open::Off));
         assert_eq!(p.chosen(Place::Paint), Open::Button);

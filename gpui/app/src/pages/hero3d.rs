@@ -962,7 +962,7 @@ impl Shell {
         let Some(orbit) = h.orbit.as_ref() else { return true };
         let (position, angles) = orbit.at();
         let seconds = h.motion_from.map_or(0., |t| t.elapsed().as_secs_f32());
-        let size = frame_size(h.size.0, h.size.1, h.scale.max(1.));
+        let size = frame_size(h.size.0, h.size.1, h.scale);
         let map = h.map.map(|m| (MapShot { width: size.0, height: size.1, ..m }, h.map_hidden.clone(), h.map_weather.clone()));
         let shot = Shot { clip: h.motion.clone(), seconds, turn: h.yaw, size, position, angles, map };
         h.waiting = true;
@@ -1028,7 +1028,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.hero3d.touched = Some(Instant::now());
-        self.hero3d.scale = window.scale_factor();
+        self.hero3d.scale = window.scale_factor().max(1.) * self.settings.preview3d.quality.part();
         for old in std::mem::take(&mut self.hero3d.stale) {
             let _ = window.drop_image(old);
         }
@@ -1228,7 +1228,7 @@ impl Shell {
     fn hero3d_pick(&mut self, x: f32, y: f32, cx: &mut Context<Self>) {
         let h = &self.hero3d;
         let Some(m) = h.map else { return };
-        let size = frame_size(h.size.0, h.size.1, h.scale.max(1.));
+        let size = frame_size(h.size.0, h.size.1, h.scale);
         let k = size.0 as f32 / h.size.0.max(1.);
         let (px, py) = ((x - h.origin.0) * k, (y - h.origin.1) * k);
         let frame = (MapShot { width: size.0, height: size.1, ..m }, h.map_hidden.clone(), h.map_weather.clone());
