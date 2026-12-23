@@ -63,6 +63,14 @@ jobs:
         run: |
           bash tools/apt-missing.sh libxkbcommon-x11-dev libxkbcommon-dev libwayland-dev \
             libx11-xcb-dev libfontconfig-dev
+      - name: The crates main has built
+        if: steps.passed.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: gpui
+          shared-key: linux
+          cache-bin: false
+          save-if: 'false'
       - name: Tests
         if: steps.passed.outputs.cache-hit != 'true'
         # in the folder, so rustup takes its rust-toolchain.toml
@@ -86,6 +94,14 @@ jobs:
         with:
           path: gpui/target/tests-passed
           key: rust-tests-windows-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'config/**') }}
+      - name: The crates main has built
+        if: steps.passed.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: gpui
+          shared-key: windows-crt-static
+          cache-bin: false
+          save-if: 'false'
       - name: Tests
         if: steps.passed.outputs.cache-hit != 'true'
         working-directory: gpui
@@ -101,10 +117,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { arch: arm64, runner: macos-26 }
-          - { arch: x64, runner: macos-15-intel }
-    runs-on: ${{ matrix.runner }}
+        # the Intel Macs take three times as long: a release leaves them to the night
+        arch: ${{ fromJSON(startsWith(github.ref, 'refs/tags/') && '["arm64"]' || '["arm64", "x64"]') }}
+    runs-on: ${{ matrix.arch == 'x64' && 'macos-15-intel' || 'macos-26' }}
     timeout-minutes: 90
     env:
       MACOSX_DEPLOYMENT_TARGET: '12.0'
@@ -143,6 +158,14 @@ jobs:
         run: |
           bash tools/apt-missing.sh libxkbcommon-x11-dev libxkbcommon-dev libwayland-dev \
             libx11-xcb-dev libfontconfig-dev
+      - name: The crates main has built
+        if: steps.passed.outputs.cache-hit != 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: gpui
+          shared-key: linux
+          cache-bin: false
+          save-if: 'false'
       - name: Clippy
         if: steps.passed.outputs.cache-hit != 'true'
         # in the folder, so rustup takes its rust-toolchain.toml

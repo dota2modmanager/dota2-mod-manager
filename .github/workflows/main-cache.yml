@@ -35,9 +35,19 @@ jobs:
   windows:
     name: Keep the Windows build
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: The crates main has built
+        id: crates
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: gpui
+          shared-key: windows-crt-static
+          cache-bin: false
+          save-if: 'true'
       - name: The program, if this tree's was built already
         id: program
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -45,9 +55,7 @@ jobs:
           path: gpui/target/release/mm-gpui.exe
           key: mm-gpui-windows-crt-static-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png') }}
       - name: Build
-        if: steps.program.outputs.cache-hit != 'true'
-        env:
-          RUSTFLAGS: -C target-feature=+crt-static
+        if: steps.program.outputs.cache-hit != 'true' || steps.crates.outputs.cache-hit != 'true'
         # in the folder, so rustup takes its rust-toolchain.toml
         working-directory: gpui
         run: cargo build --release --locked -p mm-gpui
@@ -61,14 +69,27 @@ jobs:
         if: steps.mm-ci.outputs.cache-hit != 'true'
         working-directory: gpui
         run: cargo build --release --locked -p mm-ci
+      # built only when there is no such cache yet: a new lock file, another Rust
+      - name: The crates under the tests
+        if: steps.crates.outputs.cache-hit != 'true'
+        working-directory: gpui
+        run: cargo test --release --locked --workspace --no-run
 
   linux:
     name: Keep the Linux build
     # as in gpui.yml: a program linked against its glibc starts on Mint 21 and everything newer
     runs-on: ubuntu-22.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: The crates main has built
+        id: crates
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: gpui
+          shared-key: linux
+          cache-bin: false
+          save-if: 'true'
       - name: The program, if this tree's was built already
         id: program
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -76,13 +97,13 @@ jobs:
           path: gpui/target/release/mm-gpui
           key: mm-gpui-ubuntu-22.04-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png') }}
       - name: Libraries to link
-        if: steps.program.outputs.cache-hit != 'true'
+        if: steps.program.outputs.cache-hit != 'true' || steps.crates.outputs.cache-hit != 'true'
         timeout-minutes: 10
         run: |
           bash tools/apt-missing.sh libxkbcommon-x11-dev libxkbcommon-dev libwayland-dev \
             libx11-xcb-dev libfontconfig-dev
       - name: Build
-        if: steps.program.outputs.cache-hit != 'true'
+        if: steps.program.outputs.cache-hit != 'true' || steps.crates.outputs.cache-hit != 'true'
         working-directory: gpui
         run: cargo build --release --locked -p mm-gpui
       - name: Restore mm-ci
@@ -95,3 +116,10 @@ jobs:
         if: steps.mm-ci.outputs.cache-hit != 'true'
         working-directory: gpui
         run: cargo build --release --locked -p mm-ci
+      - name: The crates under the tests and clippy
+        if: steps.crates.outputs.cache-hit != 'true'
+        working-directory: gpui
+        run: |
+          cargo test --release --locked --workspace --no-run
+          rustup component add clippy
+          cargo clippy --locked --workspace --all-targets

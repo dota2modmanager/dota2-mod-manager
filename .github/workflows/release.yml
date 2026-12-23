@@ -236,8 +236,9 @@ jobs:
           compression-level: 0
           retention-days: 5
 
-  # A .dmg for Apple Silicon and one for Intel, from the same tag, each built and tried on a runner of its own kind. macos.yml builds the same two every
-  # night on main and clicks through them. It is ad-hoc signed and not
+  # A .dmg for Apple Silicon and one for Intel, from the same tag, both built on an Apple one, where the Intel
+  # one is tried under Rosetta. macos.yml builds the same two every night on main, each on a runner of its
+  # own kind, and clicks through them. It is ad-hoc signed and not
   # notarized, so it publishes no feed: a Mac copy asks GitHub for the newest version and sends its
   # person to the release page, as the Rust build's did, and there is no latest-mac.yml. The
   # clicks run on the app inside the image here, so a dmg that cannot install a mod never reaches the
@@ -248,13 +249,15 @@ jobs:
     strategy:
       matrix:
         include:
-          - { arch: arm64, runner: macos-26, file: arm64 }
-          - { arch: x64, runner: macos-15-intel, file: x86_64 }
-    runs-on: ${{ matrix.runner }}
+          - { arch: arm64, file: arm64, target: aarch64-apple-darwin }
+          - { arch: x64, file: x86_64, target: x86_64-apple-darwin }
+    # an Intel runner takes 35 minutes for what this one builds in 15
+    runs-on: macos-26
     timeout-minutes: 90
     env:
       ARCH: ${{ matrix.arch }}
       FILE_ARCH: ${{ matrix.file }}
+      CARGO_BUILD_TARGET: ${{ matrix.target }}
       # the oldest macOS MoltenVK runs on
       MACOSX_DEPLOYMENT_TARGET: '12.0'
       MOLTENVK: v1.4.2
@@ -289,11 +292,21 @@ jobs:
         env:
           UPLOADER_APP_TOKEN: ${{ secrets.UPLOADER_APP_TOKEN }}
 
+      - name: What the Intel program needs here
+        if: matrix.arch == 'x64'
+        working-directory: gpui
+        run: |
+          rustup target add "$CARGO_BUILD_TARGET"
+          sudo softwareupdate --install-rosetta --agree-to-license
+
       - name: Build
         working-directory: gpui
         env:
           MM_BUILD_SHA: ${{ github.sha }}
         run: cargo build --release --locked -p mm-gpui
+
+      - name: Put it where a build without a target is
+        run: mkdir -p gpui/target/release && cp "gpui/target/$CARGO_BUILD_TARGET/release/mm-gpui" gpui/target/release/
 
       # macOS has no Vulkan of its own; MoltenVK (Apache-2.0) is Khronos's, over Metal
       - name: MoltenVK

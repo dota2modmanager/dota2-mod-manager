@@ -304,7 +304,7 @@ test('the checks leave the whole-program pass out, and only the release has it',
   assert.ok(seen >= 7, `only ${seen} workflows build Rust`);
   assert.deepEqual(bad, []);
   assert.doesNotMatch(read('release.yml'), /CARGO_PROFILE/);
-  assert.match(fs.readFileSync(path.join(ROOT, 'gpui', 'Cargo.toml'), 'utf8'), /\[profile\.release\]\r?\ncodegen-units = 1\r?\nlto = true\r?\n/);
+  assert.match(fs.readFileSync(path.join(ROOT, 'gpui', 'Cargo.toml'), 'utf8'), /\[profile\.release\]\r?\ncodegen-units = 16\r?\nlto = "thin"\r?\n/);
   const keys = workflows.flatMap((f) => [...read(f).matchAll(/key: (mm-ci-[^\n]+)/g)].map((m) => m[1]));
   assert.ok(keys.length >= 5, `mm-ci is kept in ${keys.length} places`);
   assert.equal(new Set(keys).size, 1, 'mm-ci is kept under two keys, and built once for each');
@@ -320,6 +320,22 @@ test('no workflow keeps a whole target folder: the cache has 10 GB for everythin
     }
   }
   assert.deepEqual(bad, []);
+});
+
+test('only main writes the cache of built crates, and every check reads the one of its system', () => {
+  /* What a pull request built must not reach another one, and ten copies of the crates would push
+     everything else out of the 10 GB. A key nobody writes would build them all again, in silence. */
+  const uses = workflows.flatMap((f) => read(f).split(/\n\s*- (?=name:|uses:|run:)/).filter((s) => /uses: Swatinem\/rust-cache@/.test(s))
+    .map((s) => ({ f, key: /shared-key: (\S+)/.exec(s)[1], save: /save-if: '(\w+)'/.exec(s)[1] })));
+  const written = uses.filter((u) => u.save === 'true');
+  assert.deepEqual(written.map((u) => u.f), ['main-cache.yml', 'main-cache.yml']);
+  const readers = uses.filter((u) => u.save === 'false');
+  assert.ok(readers.length >= 5, `${readers.length} jobs read it`);
+  assert.deepEqual(readers.filter((u) => !written.some((w) => w.key === u.key)), []);
+  // the flags are part of the cache's key, so each Windows job has to have the same ones
+  for (const [file, job] of [['main-cache.yml', 'windows'], ['gpui.yml', 'windows'], ['rust.yml', 'windows-tests']]) {
+    assert.match(jobOf(file, job), /\n {4}env:\n(?: {6}#[^\n]*\n)* {6}RUSTFLAGS: -C target-feature=\+crt-static\n/, `${file} ${job}`);
+  }
 });
 
 test('every file a release must carry is put on the draft by some job', () => {
@@ -464,15 +480,30 @@ test('a required check that waits for a build fails when the build does, and is 
     for (const [, id] of read(f).split(/\njobs:\n/)[1].matchAll(/^ {2}([A-Za-z0-9_-]+):\s*$/gm)) {
       const body = `\n${jobOf(f, id)}`;
       const name = (/\n {4}name: ([^\n]+)/.exec(body) || [])[1] || id;
-      const need = (/\n {4}needs: ([\w-]+)\n/.exec(body) || [])[1];
-      if (!required.has(name) || !/\n {4}needs:/.test(body)) continue;
+      const needs = ((/\n {4}needs: \[?([\w, -]+)\]?\n/.exec(body) || [])[1] || '').split(', ').filter(Boolean);
+      const need = needs.find((n) => n !== 'scope');
+      if (!required.has(name) || !needs.length) continue;
+      // the build itself waits only for the word on what to run; the jobs after it fail when that word did
+      if (!need) {
+        assert.match(body, /\n {4}if: needs\.scope\.outputs\.here == 'true'\n/, `${f}: ${name}`);
+        continue;
+      }
       seen += 1;
       const first = stepsOf(body)[0] || '';
-      if (!/\n {4}if: always\(\)\n/.test(body) || !first.includes(`BUILT: \${{ needs.${need}.result }}`) || !/\[ "\$BUILT" = success \] \|\| \{[^\n]*exit 1; \}/.test(first)) bad.push(`${f}: ${name}`);
+      if (!/\n {4}if: always\(\) && needs\.scope\.outputs\.here != 'false'\n/.test(body) || !first.includes(`BUILT: \${{ needs.${need}.result }}`) || !/\[ "\$BUILT" = success \] \|\| \{[^\n]*exit 1; \}/.test(first)) bad.push(`${f}: ${name}`);
     }
   }
   assert.equal(seen, 3, 'the two windows and the start against the sandbox');
   assert.deepEqual(bad, [], `skipped, and so passed, when what they need failed: ${bad.join(', ')}`);
+});
+
+test('the merge queue, the night and a release run every program check, and a fork runs them on its pull request', () => {
+  /* A branch of this repository leaves them to the queue, and "skipped" counts as passed there. */
+  const scope = stepsOf(`\n${jobOf('gpui.yml', 'scope')}`).find((s) => /id: scope/.test(s));
+  assert.match(scope, /installs=true here=true\n/);
+  const off = scope.split('\n').filter((l) => /here=/.test(l) && !/here=true|printf/.test(l));
+  assert.deepEqual(off.map((l) => l.trim()), ['if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$FROM" = "$GITHUB_REPOSITORY" ]; then here=$installs; fi']);
+  assert.match(scope, /FROM: \$\{\{ github\.event\.pull_request\.head\.repo\.full_name \}\}/);
 });
 
 test('the checks click through what they packed, and look at the start for a crash', () => {
