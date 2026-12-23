@@ -134,7 +134,7 @@ impl Shell {
             .flex()
             .items_center()
             .gap(px(14.))
-            .pl(px(if mac_inset { 104. } else { 14. }))
+            .pl(px(if mac_inset { 104. / crate::zoom::get() } else { 14. }))
             .bg(alpha(bg_base(), 0.78))
             .border_b_1()
             .border_color(border())
@@ -385,7 +385,7 @@ impl Shell {
         };
         // the logo's button, the mascot, help, settings, queue, the window's capsule and the gaps
         let decorated = !cfg!(target_os = "macos") && (cfg!(windows) || matches!(window.window_decorations(), Decorations::Client { .. }));
-        let left_pad = if cfg!(target_os = "macos") && !window.is_fullscreen() { 104. } else { 14. };
+        let left_pad = if cfg!(target_os = "macos") && !window.is_fullscreen() { 104. / crate::zoom::get() } else { 14. };
         let controls = if decorated { 116. + 10. } else { 18. };
         let fixed = left_pad + 36. + 8. + 22. + 32. + 46. + 40. + controls + account + 14. * 8.;
         let fits = |title_on: bool, sub_on: bool, search: f32| {

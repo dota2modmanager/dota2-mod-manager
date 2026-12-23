@@ -137,6 +137,13 @@ impl Shell {
                 return;
             }
             let m = e.keystroke.modifiers;
+            if m.secondary(cx)
+                && !m.alt
+                && let Some(zoom) = mm_core::main_window::zoom_for(&e.keystroke.key, f64::from(crate::zoom::get()))
+            {
+                this.set_scale((zoom * 100.).round() as i32, cx);
+                return;
+            }
             let Some(key) = key_of(&e.keystroke.key, m.secondary(cx), &m) else { return };
             match key {
                 Key::Back => this.travel(NavigationDirection::Back, window, cx),
