@@ -17,6 +17,7 @@ pub mod ability_icons;
 pub mod ability_icons_service;
 pub mod ability_sounds;
 pub mod ability_sounds_service;
+pub mod announcer_voice;
 pub mod cosmetic_names;
 pub mod empty_slot;
 pub mod hero_pedestals;

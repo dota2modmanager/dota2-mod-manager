@@ -752,6 +752,10 @@ impl TableBuild {
                         };
                         let look = LookPick { name: &name, slot: &slot_of(rec), item_id: &text_of(rec, "itemId") };
                         if let Some(p) = look_patch(vanilla, &read, &look, log)? {
+                            if let Some(ix) = &ix {
+                                let lines = crate::announcer_voice::announcer_swaps(ix, vanilla, look.slot, look.item_id);
+                                sounds.extend(lines.into_iter().map(|s| (s, false)));
+                            }
                             out.push(TablePatch {
                                 id: p.id,
                                 block: p.block,
@@ -817,7 +821,9 @@ impl TableBuild {
         let first = list
             .iter()
             .position(|p| p.assets.is_some() && p.item == Some(true))
-            .or_else(|| list.iter().position(|p| p.assets.is_some()));
+            .or_else(|| list.iter().position(|p| p.assets.is_some()))
+            // an announcer alone brings no files of its own
+            .or_else(|| (!sounds.is_empty() && !list.is_empty()).then_some(0));
         let made = match first {
             Some(_) => self.shared_files(&mut pak, "", all(&sounds), all(&voices), all(&portraits), all(&sprites), log),
             None => Vec::new(),
