@@ -37,7 +37,7 @@ pub fn double(v: f64) -> Node {
     }
 }
 fn num(ty: u8, raw: Option<Vec<u8>>) -> Node {
-    Node::new(Value::Number { ty, cell: None, type_at: None, raw })
+    Node::new(Value::Number { ty, cell: None, type_at: None, raw: raw.map(Box::new) })
 }
 fn other(ty: u8) -> Node {
     Node::new(Value::Other { ty, value: None })
@@ -166,7 +166,7 @@ impl Parser<'_> {
                         None => return self.err("an unclosed {"),
                     }
                 }
-                Ok(Node::new(Value::Object(m)))
+                Ok(Node::new(Value::Object(m.into())))
             }
             b'[' => {
                 self.at += 1;
@@ -315,7 +315,7 @@ pub fn to_text(kv: &Block) -> String {
         match &n.value {
             Value::Object(m) => {
                 out.push_str("{\n");
-                for (k, v) in m {
+                for (k, v) in m.iter() {
                     out.push_str(&t);
                     out.push('\t');
                     out.push_str(&if plain_key(k) { k.clone() } else { quoted(k) });

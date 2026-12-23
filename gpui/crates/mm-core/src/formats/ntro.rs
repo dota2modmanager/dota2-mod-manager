@@ -296,7 +296,7 @@ impl<'a> Reader<'a> {
         checked_span(offset, 1, usize::from(width), self.data.len(), "scalar")?;
         self.take_node(Value::Number {
             ty,
-            cell: Some(Cell { buffer: 0, offset, width, signed, float }),
+            cell: Some(Cell { buffer: 0, offset: offset as u32, width, signed, float }),
             type_at: None,
             raw: None,
         })
@@ -360,7 +360,7 @@ impl<'a> Reader<'a> {
             }
         }
         normalize_struct(&s.name, &mut members);
-        self.take_node(Value::Object(members))
+        self.take_node(Value::Object(members.into()))
     }
 
     /// Base structs first, derived last, refusing cycles.
@@ -837,7 +837,7 @@ mod tests {
         assert_eq!(num("f_f32"), 1.5);
         // 64-bit mask preserves all bits in the backing buffer
         let Value::Number { cell: Some(c), .. } = kv.root.get("f_u64").unwrap().value else { panic!() };
-        assert_eq!(u64::from_le_bytes(kv.buffers[0][c.offset..c.offset + 8].try_into().unwrap()), u64::MAX - 1);
+        assert_eq!(u64::from_le_bytes(kv.buffers[0][c.range()].try_into().unwrap()), u64::MAX - 1);
         assert_eq!(kv.root.get("f_str").and_then(Node::as_str), Some("hello"));
         assert_eq!(kv.root.get("f_ref").and_then(Node::as_str), Some(mesh_path));
         assert_eq!(kv.root.get("f_enum").and_then(Node::as_str), Some("MORPH_BUNDLE_TYPE_POSITION_SPEED"));

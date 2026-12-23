@@ -117,7 +117,7 @@ fn set_num(kv: &mut Block, node: &mut Node, v: f64) -> Result<(), String> {
     };
     *ty = next_ty;
     *type_at = None;
-    *raw = Some(bytes);
+    *raw = Some(bytes.into());
     Ok(())
 }
 

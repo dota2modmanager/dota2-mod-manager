@@ -67,7 +67,7 @@ pub fn music_events(kv: &Block, plan: &Plan) -> Result<(String, usize), String> 
     let Value::Object(root) = &kv.root.value else { return Err("the music events file has no events".into()) };
     let mut changed = 0;
     let mut events: IndexMap<String, T> = IndexMap::new();
-    for (name, node) in root {
+    for (name, node) in root.iter() {
         let ev = T::Node(node.clone());
         let field = |k: &str| ev.get(k).and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
         let made = match (field("type").as_str(), ev.members()) {

@@ -113,7 +113,7 @@ fn made(v: f64, whole: bool) -> Result<Node, String> {
     } else {
         v.to_le_bytes().to_vec()
     };
-    Ok(Node::new(Value::Number { ty: if whole { 11 } else { 5 }, cell: None, type_at: None, raw: Some(raw) }))
+    Ok(Node::new(Value::Number { ty: if whole { 11 } else { 5 }, cell: None, type_at: None, raw: Some(raw.into()) }))
 }
 
 /// A number set where it lies when it fits there, or made anew.
@@ -198,7 +198,7 @@ fn literal(v: f64) -> Result<Node, String> {
     let mut m = IndexMap::new();
     m.insert("m_nType".to_string(), Node::new(Value::Str("PF_TYPE_LITERAL".into())));
     m.insert("m_flLiteralValue".to_string(), made(v, false)?);
-    Ok(Node::new(Value::Object(m)))
+    Ok(Node::new(Value::Object(m.into())))
 }
 
 fn list_mut<'a>(root: &'a mut Node, key: &str) -> &'a mut [Node] {

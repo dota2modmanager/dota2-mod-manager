@@ -490,7 +490,7 @@ mod tests {
 
     fn kv_obj(entries: Vec<(&str, Node)>) -> Node {
         let map: IndexMap<String, Node> = entries.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
-        Node::new(Kv::Object(map))
+        Node::new(Kv::Object(map.into()))
     }
     fn kv_arr(items: Vec<Node>) -> Node {
         Node::new(Kv::Array { items, element: None, ty: 8 })
@@ -499,7 +499,7 @@ mod tests {
         Node::new(Kv::Str(s.to_string()))
     }
     fn kv_f64(v: f64) -> Node {
-        Node::new(Kv::Number { ty: 5, cell: None, type_at: None, raw: Some(v.to_le_bytes().to_vec()) })
+        Node::new(Kv::Number { ty: 5, cell: None, type_at: None, raw: Some(v.to_le_bytes().to_vec().into()) })
     }
     fn kv_block(root: Node) -> Vec<u8> {
         kv3::write(&Block::made(root)).unwrap()

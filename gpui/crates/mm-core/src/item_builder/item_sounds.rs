@@ -53,13 +53,13 @@ fn list<'a>(n: Option<&'a Node>, key: &str) -> &'a [Node] {
 /// block's buffers, so it takes its bytes along.
 pub fn detached(kv: &Block, n: &Node) -> Node {
     let value = match &n.value {
-        Value::Object(m) => Value::Object(m.iter().map(|(k, v)| (k.clone(), detached(kv, v))).collect()),
+        Value::Object(m) => Value::Object(m.iter().map(|(k, v)| (k.clone(), detached(kv, v))).collect::<IndexMap<_, _>>().into()),
         Value::Array { items, element, ty } => {
             Value::Array { items: items.iter().map(|x| detached(kv, x)).collect(), element: *element, ty: *ty }
         }
         Value::Number { ty, cell, raw, .. } => {
             let raw = raw.clone().or_else(|| {
-                cell.map(|c| kv.buffers[c.buffer as usize][c.offset..c.offset + c.width as usize].to_vec())
+                cell.map(|c| kv.buffers[c.buffer as usize][c.range()].to_vec().into())
             });
             Value::Number { ty: *ty, cell: None, type_at: None, raw }
         }

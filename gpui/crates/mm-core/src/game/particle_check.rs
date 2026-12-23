@@ -197,7 +197,7 @@ mod tests {
             .map(|n| {
                 let mut m = indexmap::IndexMap::new();
                 m.insert("_class".into(), Node::new(Kv::Str((*n).into())));
-                Node::new(Kv::Object(m))
+                Node::new(Kv::Object(m.into()))
             })
             .collect();
         Node::new(Kv::Array { items, element: None, ty: 8 })
@@ -208,7 +208,7 @@ mod tests {
         let mut root = indexmap::IndexMap::new();
         root.insert("m_Initializers".into(), list(initializers));
         root.insert("m_Operators".into(), list(operators));
-        let data = crate::kv3::write(&Block::made(Node::new(Kv::Object(root)))).unwrap();
+        let data = crate::kv3::write(&Block::made(Node::new(Kv::Object(root.into())))).unwrap();
         crate::resource::made(&[("DATA", data)])
     }
 

@@ -53,9 +53,9 @@ fn number_like(like: &Node, v: f64) -> Node {
     // a 0 or a 1 written as a type alone holds no bytes to copy the width of
     if cell.is_none() && raw.is_none() {
         let raw = Some((v as i32).to_le_bytes().to_vec());
-        return Node::new(Value::Number { ty: INT32, cell: None, type_at: None, raw });
+        return Node::new(Value::Number { ty: INT32, cell: None, type_at: None, raw: raw.map(Box::new) });
     }
-    let width = cell.map(|c| c.width as usize).or(raw.as_ref().map(Vec::len)).unwrap_or(4);
+    let width = cell.map(|c| c.width as usize).or(raw.as_ref().map(|r| r.len())).unwrap_or(4);
     let bytes = if cell.is_some_and(|c| c.float) {
         if width == 4 {
             (v as f32).to_le_bytes().to_vec()
@@ -70,7 +70,7 @@ fn number_like(like: &Node, v: f64) -> Node {
             _ => (v as i64).to_le_bytes().to_vec(),
         }
     };
-    Node { value: Value::Number { ty, cell: None, type_at: None, raw: Some(bytes) }, flag: like.flag }
+    Node { value: Value::Number { ty, cell: None, type_at: None, raw: Some(bytes.into()) }, flag: like.flag }
 }
 
 fn u32_at(b: &[u8], at: usize) -> u32 {

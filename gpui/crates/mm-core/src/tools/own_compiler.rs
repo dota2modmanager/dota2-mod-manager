@@ -893,7 +893,7 @@ mod layouts_in_the_game {
                 e.1 = nm.chars().take(80).collect();
             }
         }
-        for (k, v) in m {
+        for (k, v) in m.iter() {
             if k == "child" {
                 walk(v, &ty, seen);
             }

@@ -294,7 +294,7 @@ pub fn made(blocks: &[(&str, Vec<u8>)]) -> Vec<u8> {
 #[cfg(test)]
 pub fn made_kv3(pairs: &[(&str, &str)]) -> Vec<u8> {
     use crate::kv3::{Block, Node, Value};
-    let map = pairs.iter().map(|(k, v)| (k.to_string(), Node::new(Value::Str(v.to_string())))).collect();
+    let map = pairs.iter().map(|(k, v)| (k.to_string(), Node::new(Value::Str(v.to_string())))).collect::<indexmap::IndexMap<_, _>>().into();
     crate::kv3::write(&Block::made(Node::new(Value::Object(map)))).unwrap()
 }
 

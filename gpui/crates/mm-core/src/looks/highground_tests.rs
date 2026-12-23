@@ -148,14 +148,14 @@ fn pick_line_material_clones_and_tints_stock_white() {
     vp.insert("m_name".into(), Node::new(Value::Str("g_vColorTint".into())));
     let white = [1.0f32, 1.0, 1.0, 1.0]
         .into_iter()
-        .map(|v| Node::new(Value::Number { ty: 19, cell: None, type_at: None, raw: Some(v.to_le_bytes().to_vec()) }))
+        .map(|v| Node::new(Value::Number { ty: 19, cell: None, type_at: None, raw: Some(v.to_le_bytes().to_vec().into()) }))
         .collect();
     vp.insert("m_value".into(), Node::new(Value::Array { items: white, element: None, ty: 8 }));
     mat_map.insert(
         "m_vectorParams".into(),
-        Node::new(Value::Array { items: vec![Node::new(Value::Object(vp))], element: None, ty: 8 }),
+        Node::new(Value::Array { items: vec![Node::new(Value::Object(vp.into()))], element: None, ty: 8 }),
     );
-    let data = kv3::write(&Block::made(Node::new(Value::Object(mat_map)))).unwrap();
+    let data = kv3::write(&Block::made(Node::new(Value::Object(mat_map.into())))).unwrap();
     let vmat = resource::made(&[("DATA", data)]);
     let pak_bytes = crate::vpk::build(&[entry_at("materials/dev/white.vmat_c", vmat.into())]);
     let tmp = std::env::temp_dir().join(format!("mm-hg-mat-{}.vpk", std::process::id()));

@@ -19,7 +19,7 @@ fn the_rain_zone_look() {
         .filter(|p| p.ends_with(".vents_c"))
         .filter_map(|p| default_map.read(p).ok().flatten())
         .collect();
-    let v = weather_light(&lumps, Some(WEATHERS[1]), "RF");
+    let v = weather_light(&light_lumps(&lumps), Some(WEATHERS[1]), "RF");
     eprintln!("{}", serde_json::to_string_pretty(&v).unwrap());
     assert!(v["plain"].is_object() && v["weather"].is_object());
 }
@@ -35,7 +35,7 @@ fn the_map_has_its_small_lights_and_effects() {
         .filter(|p| p.ends_with(".vents_c"))
         .filter_map(|p| default_map.read(p).ok().flatten())
         .collect();
-    let lights = local_lights(&lumps);
+    let lights = local_lights(&light_lumps(&lumps));
     assert!(lights.len() > 300, "{}", lights.len());
     assert!(lights.iter().all(|l| l[7] > 0.0 && l[0].abs() < 10000.0 && l[3].max(l[4]).max(l[5]) > 0.0));
     let v = weather_lights(&lumps, &["snow"]);
@@ -60,7 +60,7 @@ fn the_map_has_its_small_lights_and_effects() {
     // and its standing effects: the river's flow among them, each with a place
     // the picture the water runs by, a field of the zones a look leaves alone
     assert_eq!(water_flow_map(&lumps).map(|t| t.replace('\\', "/")).as_deref(), Some("maps/dota/water_flow_map.vtex"));
-    let fx = world_effects(&lumps);
+    let fx = world_effects(&light_lumps(&lumps));
     assert!(fx.len() > 800, "{}", fx.len());
     assert!(fx.iter().any(|f| f["fx"] == "particles/world_environmental_fx/map_riverflow_edges.vpcf"));
     // a building's own too: the Radiant's Ancient

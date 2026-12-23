@@ -520,13 +520,13 @@ mod tests {
         let items = rgb
             .iter()
             .map(|v| {
-                Node::new(Value::Number { ty: 11, cell: None, type_at: None, raw: Some(v.to_le_bytes().to_vec()) })
+                Node::new(Value::Number { ty: 11, cell: None, type_at: None, raw: Some(v.to_le_bytes().to_vec().into()) })
             })
             .collect();
         let color = Node::new(Value::Array { items, element: Some(Element { ty: 11, flag: 0 }), ty: 10 });
         let mut root = IndexMap::new();
         root.insert("m_ConstantColor".to_string(), color);
-        let data = kv3::write(&Block::made(Node::new(Value::Object(root)))).unwrap();
+        let data = kv3::write(&Block::made(Node::new(Value::Object(root.into())))).unwrap();
         resource::made(&[("DATA", data)])
     }
 

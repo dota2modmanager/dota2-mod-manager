@@ -106,7 +106,7 @@ fn kv_str(s: &str) -> crate::kv3::Node {
 }
 
 fn kv_obj(pairs: Vec<(&str, crate::kv3::Node)>) -> crate::kv3::Node {
-    crate::kv3::Node::new(crate::kv3::Value::Object(pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect()))
+    crate::kv3::Node::new(crate::kv3::Value::Object(pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect::<indexmap::IndexMap<_, _>>().into()))
 }
 
 fn kv_arr(items: Vec<crate::kv3::Node>) -> crate::kv3::Node {
@@ -114,11 +114,11 @@ fn kv_arr(items: Vec<crate::kv3::Node>) -> crate::kv3::Node {
 }
 
 fn kv_f32(v: f32) -> crate::kv3::Node {
-    crate::kv3::Node::new(crate::kv3::Value::Number { ty: 19, cell: None, type_at: None, raw: Some(v.to_le_bytes().to_vec()) })
+    crate::kv3::Node::new(crate::kv3::Value::Number { ty: 19, cell: None, type_at: None, raw: Some(v.to_le_bytes().to_vec().into()) })
 }
 
 fn kv_i64(v: i64) -> crate::kv3::Node {
-    crate::kv3::Node::new(crate::kv3::Value::Number { ty: 3, cell: None, type_at: None, raw: Some(v.to_le_bytes().to_vec()) })
+    crate::kv3::Node::new(crate::kv3::Value::Number { ty: 3, cell: None, type_at: None, raw: Some(v.to_le_bytes().to_vec().into()) })
 }
 
 /// Minimal compiled Panorama layout (`vxml_c`) whose `LaCo` block is a KV3 AST (`m_AST.m_pRoot`).

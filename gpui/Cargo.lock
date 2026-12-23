@@ -3301,6 +3301,7 @@ dependencies = [
  "ed25519-dalek",
  "flate2",
  "fs4",
+ "hashbrown 0.16.1",
  "hex",
  "icu_collator",
  "image",

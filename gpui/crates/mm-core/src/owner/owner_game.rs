@@ -807,12 +807,12 @@ pub fn pedestals(o: &Owner) -> Value {
 }
 
 pub fn slots(o: &Owner) -> Value {
-    whole_slots(o).1
+    without_effects(whole_slots(o))
 }
 
 /// The effects each of these slots offers, by slot; a slot with none is left out.
 pub fn effects(o: &Owner, wanted: &[String]) -> Value {
-    let (whole, _) = whole_slots(o);
+    let whole = whole_slots(o);
     let mut out = serde_json::Map::new();
     for slot in whole.get("slots").and_then(Value::as_array).into_iter().flatten() {
         let Some(id) = slot.get("slot").and_then(Value::as_str) else { continue };
@@ -827,31 +827,19 @@ pub fn effects(o: &Owner, wanted: &[String]) -> Value {
 }
 
 /// The answer as `slots` answers it: each slot without its effects.
-fn without_effects(whole: &Value) -> Value {
-    let mut slim = serde_json::Map::new();
-    for (k, v) in whole.as_object().into_iter().flatten() {
-        let v = match (k.as_str(), v.as_array()) {
-            ("slots", Some(list)) => Value::Array(
-                list.iter()
-                    .map(|s| match s.as_object() {
-                        Some(o) => Value::Object(
-                            o.iter().filter(|(k, _)| *k != "effects").map(|(k, v)| (k.clone(), v.clone())).collect(),
-                        ),
-                        None => s.clone(),
-                    })
-                    .collect(),
-            ),
-            _ => v.clone(),
-        };
-        slim.insert(k.clone(), v);
+fn without_effects(mut whole: Value) -> Value {
+    for slot in whole.get_mut("slots").and_then(Value::as_array_mut).into_iter().flatten() {
+        if let Some(o) = slot.as_object_mut() {
+            o.shift_remove("effects");
+        }
     }
-    Value::Object(slim)
+    whole
 }
 
-/// The whole answer and the one `slots` gives. The answer is read off the whole item table and
+/// The whole answer, effects and all. It is read off the whole item table and
 /// took two seconds; under the state's lock that held every other call of the window, the
 /// catalog's at start among them. Only what it reads is taken under the lock.
-fn whole_slots(o: &Owner) -> (std::sync::Arc<Value>, Value) {
+fn whole_slots(o: &Owner) -> Value {
     // one reading of the table at a time: the window asking while the start's warm-up reads it
     // waits for that one (most of two seconds) instead of reading it a second time beside it
     let _one = READING.lock().unwrap_or_else(|e| e.into_inner());
@@ -863,34 +851,29 @@ fn whole_slots(o: &Owner) -> (std::sync::Arc<Value>, Value) {
             c.user_data.clone(),
         )
     };
-    let bare = |v: Value| {
-        let slim = without_effects(&v);
-        (std::sync::Arc::new(v), slim)
-    };
-    let Some(game) = game else { return bare(json!({ "slots": [], "sets": [] })) };
+    let Some(game) = game else { return json!({ "slots": [], "sets": [] }) };
     let lang = crate::i18n::lang().code();
     let key = slots_key(&game, &lib, lang);
-    let keep = |k: &String, answer: Value| {
-        let (whole, slim) = bare(answer);
-        *SLOTS.lock().unwrap_or_else(|e| e.into_inner()) = Some((k.clone(), whole.clone(), slim.clone()));
-        (whole, slim)
-    };
+    let file = user_data.join(SLOTS_FILE);
+    let keep = |text: Option<Vec<u8>>| *SLOTS.lock().unwrap_or_else(|e| e.into_inner()) = text.map(std::sync::Arc::new);
     // the answer for this table, these picks and this language, kept in memory and on disk: the
     // table took most of two seconds to read on every start of the app
     if let Some(k) = &key {
-        if let Some((have, whole, slim)) = SLOTS.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
-            if k == have {
-                return (whole.clone(), slim.clone());
-            }
+        let held = SLOTS.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        if let Some(answer) = held.and_then(|text| answer_in(&text, k)) {
+            return answer;
         }
-        if let Some(answer) = slots_on_disk(&user_data, k) {
-            return keep(k, answer);
+        if let Ok(text) = std::fs::read(&file) {
+            if let Some(answer) = answer_in(&text, k) {
+                keep(Some(text));
+                return answer;
+            }
         }
     }
     let text = {
         let mut core = o.core();
         match core.schema.vanilla(&game) {
-            Err(e) => return bare(json!({ "slots": [], "sets": [], "error": e })),
+            Err(e) => return json!({ "slots": [], "sets": [], "error": e }),
             Ok(b) => b,
         }
     };
@@ -898,14 +881,15 @@ fn whole_slots(o: &Owner) -> (std::sync::Arc<Value>, Value) {
     // a failure may be the disk's for a moment: asked again, it reads again
     match key.filter(|_| answer.get("error").is_none()) {
         Some(k) => {
-            let file = user_data.join(SLOTS_FILE);
-            let _ =
-                std::fs::write(&file, serde_json::to_vec(&json!({ "key": k, "answer": answer })).unwrap_or_default());
-            keep(&k, answer)
+            let mut whole = json!({ "key": k, "answer": answer });
+            let text = serde_json::to_vec(&whole).unwrap_or_default();
+            let _ = std::fs::write(&file, &text);
+            keep(Some(text));
+            whole["answer"].take()
         }
         None => {
-            *SLOTS.lock().unwrap_or_else(|e| e.into_inner()) = None;
-            bare(answer)
+            keep(None);
+            answer
         }
     }
 }
@@ -914,13 +898,13 @@ fn whole_slots(o: &Owner) -> (std::sync::Arc<Value>, Value) {
 const SLOTS_FILE: &str = "cosmetic-slots.json";
 
 /// The kept answer when it was made for `key`.
-fn slots_on_disk(user_data: &Path, key: &str) -> Option<Value> {
-    let text = std::fs::read(user_data.join(SLOTS_FILE)).ok()?;
-    let mut kept: Value = serde_json::from_slice(&text).ok()?;
+fn answer_in(text: &[u8], key: &str) -> Option<Value> {
+    let mut kept: Value = serde_json::from_slice(text).ok()?;
     (kept.get("key")?.as_str()? == key).then(|| kept.get_mut("answer").map(Value::take)).flatten()
 }
 
-type Kept = Option<(String, std::sync::Arc<Value>, Value)>;
+/// What the file holds, as text: parsed it takes ten times the memory, and it is asked for a few times a run.
+type Kept = Option<std::sync::Arc<Vec<u8>>>;
 static SLOTS: std::sync::Mutex<Kept> = std::sync::Mutex::new(None);
 static READING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -984,7 +968,7 @@ mod slots_tests {
             "sets": [{ "id": "9" }],
             "heroAttrs": { "axe": "str" },
         });
-        let slim = without_effects(&whole);
+        let slim = without_effects(whole.clone());
         assert_eq!(slim["slots"][0], json!({ "slot": "item:axe:head", "options": [{ "id": "1" }] }));
         assert_eq!(slim["slots"][1], whole["slots"][1]);
         assert_eq!(slim["sets"], whole["sets"]);

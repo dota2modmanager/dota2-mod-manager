@@ -49,7 +49,7 @@ fn say(e: Kv3Error) -> String {
     e.to_string()
 }
 fn int32(v: i64) -> Node {
-    Node::new(Value::Number { ty: 11, cell: None, type_at: None, raw: Some((v as i32).to_le_bytes().to_vec()) })
+    Node::new(Value::Number { ty: 11, cell: None, type_at: None, raw: Some((v as i32).to_le_bytes().to_vec().into()) })
 }
 /// The strings of a list.
 fn strings(list: &[Node]) -> Vec<String> {

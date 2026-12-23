@@ -265,7 +265,7 @@ fn node(ty: &str, name: Option<&str>, children: Vec<Node>, at: Option<(u32, u32)
         let lc = if l == 0 { vec![] } else { vec![int(l as i64), int(c as i64)] };
         m.insert("sourceLineColumn".to_string(), arr(lc));
     }
-    Node::new(Value::Object(m))
+    Node::new(Value::Object(m.into()))
 }
 
 fn value(v: &str, refs: &mut Vec<String>) -> Node {
@@ -330,8 +330,8 @@ pub fn tree(root: &Element) -> Result<(Node, Vec<String>), String> {
     let mut ast = IndexMap::new();
     ast.insert("m_pRoot".to_string(), root);
     let mut top = IndexMap::new();
-    top.insert("m_AST".to_string(), Node::new(Value::Object(ast)));
-    Ok((Node::new(Value::Object(top)), refs))
+    top.insert("m_AST".to_string(), Node::new(Value::Object(ast.into())));
+    Ok((Node::new(Value::Object(top.into())), refs))
 }
 
 /// A compiled layout's tree written back as XML, for the round trip of the tests.

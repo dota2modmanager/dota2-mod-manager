@@ -37,10 +37,17 @@ const FRAME: usize = 16384;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Cell {
     pub buffer: u8,
-    pub offset: usize,
+    pub offset: u32,
     pub width: u8,
     pub signed: bool,
     pub float: bool,
+}
+
+impl Cell {
+    /// Its bytes in the buffer.
+    pub fn range(&self) -> std::ops::Range<usize> {
+        self.offset as usize..self.offset as usize + self.width as usize
+    }
 }
 
 /// A typed array's element type and the flag byte after it (0: none).
@@ -53,12 +60,13 @@ pub struct Element {
 /// A value in the tree. A number keeps where it lies (`cell`), or None when its type alone says
 /// what it is (0 and 1 as INT64_ZERO, DOUBLE_ONE...), and where its type byte is, the one place
 /// such a number can be changed. A number made rather than read has its bytes in `raw`. A blob is
-/// an index into the block's `blobs`, in the order they are stored.
+/// an index into the block's `blobs`, in the order they are stored. A shader's tables are millions
+/// of numbers, so what is large and rare is boxed: a node takes 40 bytes, not 88.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
-    Object(IndexMap<String, Node>),
+    Object(Box<IndexMap<String, Node>>),
     Array { items: Vec<Node>, element: Option<Element>, ty: u8 },
-    Number { ty: u8, cell: Option<Cell>, type_at: Option<Cell>, raw: Option<Vec<u8>> },
+    Number { ty: u8, cell: Option<Cell>, type_at: Option<Cell>, raw: Option<Box<Vec<u8>>> },
     Str(String),
     Blob(usize),
     Other { ty: u8, value: Option<u8> },
@@ -70,6 +78,8 @@ pub struct Node {
     pub value: Value,
     pub flag: u8,
 }
+
+const _: () = assert!(std::mem::size_of::<Node>() <= 40);
 
 impl Node {
     pub fn new(value: Value) -> Node {
@@ -359,7 +369,7 @@ impl Walk<'_> {
         if offset + width as usize > self.buffers[self.lanes[l].buf].len() {
             return err("a lane ran out");
         }
-        Ok(Cell { buffer: self.lanes[l].buf as u8, offset, width, signed, float })
+        Ok(Cell { buffer: self.lanes[l].buf as u8, offset: offset as u32, width, signed, float })
     }
     fn string(&mut self) -> Result<String, Kv3Error> {
         let i = self.int4(self.main[2])?;
@@ -370,7 +380,7 @@ impl Walk<'_> {
         let t_lane = self.types;
         let at = Cell {
             buffer: self.lanes[t_lane].buf as u8,
-            offset: self.lanes[t_lane].at,
+            offset: self.lanes[t_lane].at as u32,
             width: 1,
             signed: false,
             float: false,
@@ -499,7 +509,7 @@ impl Walk<'_> {
                     self.path.truncate(above);
                     members.insert(name, v);
                 }
-                Value::Object(members)
+                Value::Object(members.into())
             }
             _ => {
                 return err(format!("value type {t} at {}", if self.path.is_empty() { "the root" } else { &self.path }))
@@ -772,7 +782,7 @@ impl Block {
 
     /// A number's value.
     pub fn read_cell(&self, c: Cell) -> f64 {
-        let b = &self.buffers[c.buffer as usize][c.offset..c.offset + c.width as usize];
+        let b = &self.buffers[c.buffer as usize][c.range()];
         match (c.width, c.float, c.signed) {
             (4, true, _) => f32::from_le_bytes(b.try_into().unwrap()) as f64,
             (_, true, _) => f64::from_le_bytes(b.try_into().unwrap()),
@@ -789,7 +799,7 @@ impl Block {
 
     /// Change a number where it lies; a value its width cannot hold is refused.
     pub fn write_cell(&mut self, c: Cell, v: f64) -> Result<(), Kv3Error> {
-        let b = &mut self.buffers[c.buffer as usize][c.offset..c.offset + c.width as usize];
+        let b = &mut self.buffers[c.buffer as usize][c.range()];
         let range = |lo: f64, hi: f64| {
             if v.is_finite() && v >= lo && v <= hi {
                 Ok(v.trunc())
@@ -822,10 +832,10 @@ impl Block {
                 ty: *ty,
                 cell: None,
                 type_at: None,
-                raw: Some(self.buffers[c.buffer as usize][c.offset..c.offset + c.width as usize].to_vec()),
+                raw: Some(self.buffers[c.buffer as usize][c.range()].to_vec().into()),
             },
             Value::Number { ty, raw, .. } => Value::Number { ty: *ty, cell: None, type_at: None, raw: raw.clone() },
-            Value::Object(m) => Value::Object(m.iter().map(|(k, n)| (k.clone(), self.detached(n))).collect()),
+            Value::Object(m) => Value::Object(m.iter().map(|(k, n)| (k.clone(), self.detached(n))).collect::<IndexMap<_, _>>().into()),
             Value::Array { items, element, ty } => {
                 Value::Array { items: items.iter().map(|n| self.detached(n)).collect(), element: *element, ty: *ty }
             }
@@ -876,7 +886,7 @@ impl Block {
             17
         };
         let mask = if self.version >= 3 { 0x3f } else { 0x7f };
-        let b = &mut self.buffers[at.buffer as usize][at.offset];
+        let b = &mut self.buffers[at.buffer as usize][at.offset as usize];
         *b = (*b & !mask) | want;
         *ty = want;
         Ok(true)
@@ -992,7 +1002,7 @@ impl Block {
                 let bytes = match (raw, cell) {
                     (Some(r), _) => Some(r.clone()),
                     (None, Some(c)) => {
-                        Some(self.buffers[c.buffer as usize][c.offset..c.offset + c.width as usize].to_vec())
+                        Some(self.buffers[c.buffer as usize][c.range()].to_vec().into())
                     }
                     _ => None,
                 };
@@ -1048,7 +1058,7 @@ fn from_tree(j: &Json, blobs: &mut Vec<Vec<u8>>) -> Result<Node, Kv3Error> {
                 let k = pair.get(0).and_then(Json::as_str).ok_or_else(|| Kv3Error("a member with no name".into()))?;
                 m.insert(k.to_string(), from_tree(pair.get(1).unwrap_or(&Json::Null), blobs)?);
             }
-            Value::Object(m)
+            Value::Object(m.into())
         }
         "array" => {
             let items = j
@@ -1066,7 +1076,7 @@ fn from_tree(j: &Json, blobs: &mut Vec<Vec<u8>>) -> Result<Node, Kv3Error> {
         }
         "number" => {
             let raw = j.get("raw").and_then(Json::as_str).map(unhex).transpose()?;
-            Value::Number { ty: ty()?, cell: None, type_at: None, raw }
+            Value::Number { ty: ty()?, cell: None, type_at: None, raw: raw.map(Box::new) }
         }
         "string" => Value::Str(j.get("value").and_then(Json::as_str).unwrap_or("").to_string()),
         "blob" => {
