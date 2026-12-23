@@ -1,4 +1,4 @@
-# launch.py [flags]: start dota2.exe directly (Steam must run), detached, its pid kept for win.py. E.g.
+# launch.py [flags]: (run.py does this out of sight) start dota2.exe directly (Steam must run), detached, its pid kept for win.py. E.g.
 #   python launch.py -tools -vconsole -novid -nosound -condebug -windowed -noborder -w 960 -h 540 -insecure
 # -tools -vconsole opens VConsole2 on TCP 127.0.0.1:29000 (vc.py). -insecure turns VAC off: tests only.
 import os, subprocess, sys
