@@ -588,6 +588,16 @@ job of `.github/workflows/release.yml`, which puts a release over the last one.
 Real ones. Listed here so a review does not have to find them and so the answer is the same
 whoever asks.
 
+### Five Rust crates have no maintainer any more, and are accepted until a date
+
+`paste`, `ttf-parser`, `zvariant`, `zvariant_derive` and `zbus_names` are marked unmaintained in the RustSec
+database. No flaw is known in any of them. GPUI and its libraries depend on them: `ttf-parser` reads fonts,
+the three D-Bus crates serve the portals on Linux, `paste` is a macro crate in the AV1 encoder. Replacing
+them means a fork of GPUI. `gpui/osv-scanner.toml` accepts them until 2027-03-31, and then they come up again.
+An advisory about a real flaw in one of them has an id of its own, so this does not hide it.
+
+*Check:* `gpui/osv-scanner.toml`, and `cargo tree -i <crate>` in `gpui/`.
+
 ### One advisory in the build tools has no fix, and is accepted until a date
 
 *Since 2026-12-23 `electron-builder` is gone and `sprintf-js` with it; `osv-scanner.toml` accepts nothing today.*

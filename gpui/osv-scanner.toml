@@ -1,0 +1,29 @@
+# Notices about crates under gpui/Cargo.lock this project lives with, and until when. The file at the
+# top of the repository says who reads such a file. None of these is a flaw somebody found: each says
+# that the crate's author stopped maintaining it. GPUI and its libraries bring all five, so they leave
+# when those do. DECISIONS.md, under Known gaps, says more.
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2024-0436"
+ignoreUntil = 2027-03-31
+reason = "paste is unmaintained, with no known flaw. A macro crate of rav1e, the AV1 encoder of the image crate."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0192"
+ignoreUntil = 2027-03-31
+reason = "ttf-parser is unmaintained, with no known flaw. Reads fonts for GPUI (fontdb, gpui, gpui_renderer_wgpu). The fonts are the app's own and the system's."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0370"
+ignoreUntil = 2027-03-31
+reason = "zvariant is unmaintained, with no known flaw. D-Bus on Linux for GPUI's portals and accessibility (zbus, atspi)."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0371"
+ignoreUntil = 2027-03-31
+reason = "zbus_names is unmaintained, with no known flaw. D-Bus on Linux, with zvariant."
+
+[[IgnoredVulns]]
+id = "RUSTSEC-2026-0372"
+ignoreUntil = 2027-03-31
+reason = "zvariant_derive is unmaintained, with no known flaw. D-Bus on Linux, with zvariant."
