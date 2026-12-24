@@ -429,12 +429,14 @@ impl Shell {
             )
             .child(list);
 
+        let picked = !look["medal"].is_null() || look["every"].as_i64().is_some() || look["levels"].as_object().is_some_and(|l| !l.is_empty());
+        let ready = busy.is_none() && (installed || picked);
         let install = if busy == Some("build") {
             Shell::studio_busy_btn("rankInstallBtn", L!("Собираю…")).into_any_element()
         } else {
             btn("rankInstallBtn", Btn::Primary, Size::Md, Some("download"), if installed { L!("Обновить") } else { L!("Поставить") })
-                .when(busy.is_some(), |d| d.opacity(0.45))
-                .when(busy.is_none(), |d| d.on_click(cx.listener(|this, _, _, cx| this.studio_rank_install(cx))))
+                .when(!ready, |d| d.opacity(0.45))
+                .when(ready, |d| d.on_click(cx.listener(|this, _, _, cx| this.studio_rank_install(cx))))
                 .into_any_element()
         };
         let mut actions = Shell::studio_actions().child(install);

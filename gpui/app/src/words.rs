@@ -13,7 +13,7 @@ pub const CAT_RU: &[(&str, &str)] = &[
     ("herofx", "Эффекты героев"), ("pings", "Пинги"), ("packs", "Паки"), ("pack", "Паки"), ("optimization", "Оптимизация"),
     ("tormentor", "Торментор"), ("high-five", "High Five"), ("ancient", "Древние"), ("roshan", "Рошан"),
     ("towers", "Башни"), ("fonts", "Шрифты"), ("sites", "Сайты"), ("guides", "Гайды"), ("news", "Новости"),
-    ("tools", "Инструменты"), ("imported", "Импортированный"),
+    ("tools", "Инструменты"), ("imported", "Из файла"),
 ];
 
 pub const CAT_ICON: &[(&str, &str)] = &[

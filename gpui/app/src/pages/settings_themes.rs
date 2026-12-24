@@ -345,7 +345,7 @@ fn theme_card(id: &str, name: String, p: Palette, on: bool, cx: &mut Context<She
             .border_color(surface_solid())
             .when(!first, |d| d.ml(px(-4.)))
     };
-    let dots = div().flex().flex_none().items_center().child(dot(p.primary, true)).child(dot(p.secondary, false)).child(dot(p.surface_highest, false));
+    let dots = div().flex().flex_none().items_center().child(dot(p.primary, true)).child(dot(p.secondary, false));
 
     let id_owned = id.to_string();
     div()

@@ -935,12 +935,12 @@ impl Shell {
             .flex().flex_col().gap(px(16.))
             .child(
                 div().grid().grid_cols(stat_cols).gap(px(12.))
-                    .child(self.profile_stat("inventory_2", installed.len() as u64, L!("модов стоит"), role))
-                    .child(self.profile_stat("toggle_on", on, L!("включено"), role))
-                    .child(self.profile_stat("sports_esports", json_u64(&stats["launches"]), L!("запусков игры"), role))
-                    .child(self.profile_stat("download", json_u64(&stats["installs"]), L!("установок"), role))
-                    .child(self.profile_stat("bookmarks", json_u64(&stats["presetsApplied"]), L!("пресетов применено"), role))
-                    .child(self.profile_stat("calendar_month", days, L!("дней со статистикой"), role)),
+                    .child(self.profile_stat("inventory_2", installed.len() as u64, L!("Установлено модов"), role))
+                    .child(self.profile_stat("toggle_on", on, L!("Из них включено"), role))
+                    .child(self.profile_stat("sports_esports", json_u64(&stats["launches"]), L!("Запуски игры"), role))
+                    .child(self.profile_stat("download", json_u64(&stats["installs"]), L!("Установки"), role))
+                    .child(self.profile_stat("bookmarks", json_u64(&stats["presetsApplied"]), L!("Применено пресетов"), role))
+                    .child(self.profile_stat("calendar_month", days, L!("Дни со статистикой"), role)),
             )
             .child(
                 div().grid().grid_cols(col_cols).gap(px(12.)).items_start()
@@ -959,7 +959,7 @@ impl Shell {
             .child(
                 div().flex().items_start().gap(px(8.)).text_size(px(TEXT_SM)).text_color(faint())
                     .child(icon("lock", 16.))
-                    .child(div().flex_1().min_w_0().child(L!("Статистика считается на этом компьютере. Раз в день она отправляется на сервер, пока не выключена в Настройки → Приватность. Цифры в профиле уходят на сервер, только пока вы их показываете."))),
+                    .child(div().flex_1().min_w_0().child(L!("Статистика считается на этом компьютере. Раз в день она отправляется на сервер, пока не выключена в Настройки → Приватность. Цифры в профиле уходят на сервер, только пока ты их показываешь."))),
             )
             .into_any_element()
     }

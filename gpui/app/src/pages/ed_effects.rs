@@ -436,7 +436,8 @@ impl Shell {
 
     /// The left column: the search, or the systems of the open effect.
     fn fx_list(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let mut col = div().flex().flex_col().gap(px(8.));
+        // as tall as the longest list, so the window keeps its size from one step to the next
+        let mut col = div().min_h(px(480.)).flex().flex_col().gap(px(8.));
         if let Some(o) = &self.studio.fx.open {
             let ability = o.path.starts_with("ability:");
             let chosen = self.studio.fx.chosen.clone();

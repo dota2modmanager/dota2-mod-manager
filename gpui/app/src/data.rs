@@ -740,6 +740,8 @@ pub fn installed_from(list: &Value, catalog: &CatalogData) -> (Vec<Installed>, V
             ("cosmetic", Some(parts)) if parts.len() == 3 && parts[0] == "item" => {
                 format!("{} · {}", mm_core::hero_names::display_name(parts[1]), parts[2])
             }
+            // the file the app itself built out of the game's items
+            ("imported", _) if m["generated"].is_object() => L!("Собрано приложением"),
             _ => catalog.category(cat).map(|c| c.label.to_string()).unwrap_or_else(|| crate::words::cat_name(cat, None)),
         }
     };
@@ -759,7 +761,12 @@ pub fn installed_from(list: &Value, catalog: &CatalogData) -> (Vec<Installed>, V
                 category_id: cat.to_string(),
                 catalog_name: m["name"].as_str().unwrap_or("").to_string(),
                 style_label: m["styleLabel"].as_str().filter(|s| !s.is_empty()).map(str::to_string),
-                name: m["name"].as_str().unwrap_or("?").to_string().into(),
+                // written in the language of that day: said again in today's
+                name: match m["generated"]["picks"].as_u64() {
+                    Some(0) if m["generated"]["itemFiles"] == true => L!("Стандартная косметика у всех").into(),
+                    Some(n) if m["generated"]["itemFiles"] == true => L!("Предметы героев: {0}", n).into(),
+                    _ => m["name"].as_str().unwrap_or("?").to_string().into(),
+                },
                 sub: kind_of(cat, m).into(),
                 pak: m["files"][0]["relPath"].as_str().unwrap_or("").to_string().into(),
                 preview: m["preview"].as_str().and_then(|p| picture_rel(cat, p)),

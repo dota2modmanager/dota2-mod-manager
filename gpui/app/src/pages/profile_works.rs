@@ -257,9 +257,9 @@ impl Shell {
             .gap(px(16.))
             .child(
                 div().grid().grid_cols(stat_cols).gap(px(12.))
-                    .child(self.profile_stat("palette", own.len() as u64, L!("модов в каталоге"), role))
-                    .child(self.profile_stat("download", downloads, L!("скачиваний"), role))
-                    .child(self.profile_stat("favorite", likes, L!("лайков"), role)),
+                    .child(self.profile_stat("palette", own.len() as u64, L!("Моды в каталоге"), role))
+                    .child(self.profile_stat("download", downloads, L!("Скачивания"), role))
+                    .child(self.profile_stat("favorite", likes, L!("Лайки"), role)),
             )
             .child(self.pinned_works(&pinned, grid_cols, cx))
             .child(

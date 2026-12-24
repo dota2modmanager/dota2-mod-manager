@@ -236,6 +236,16 @@ pub fn apply_preset(
                 Err(e) => out.errors.push(format!("{}: {e}", p.get("name").map_or("undefined".into(), string))),
             }
         }
+        // the file these looks are built into may have been switched off in My mods
+        let pak = lib.list().iter().find(|r| crate::item_files_service::is_item_files_record(r)).cloned();
+        if let Some(pak) = pak.filter(|r| !list.is_empty() && r.get("enabled") == Some(&Value::Bool(false))) {
+            let r = inst
+                .set_enabled(&files_of(pak.get("files").unwrap_or(&Value::Null)), true, Some(&string(&pak["id"])))
+                .and_then(|_| lib.set_enabled(&pak["id"], true, None).map(|_| ()).map_err(io));
+            if let Err(e) = r {
+                out.errors.push(format!("{}: {e}", pak.get("name").map_or("undefined".into(), string)));
+            }
+        }
     }
     if let Some(st) = settings {
         st.set("lastPreset", preset.get("id").cloned().unwrap_or(Value::Null)).map_err(io)?;
