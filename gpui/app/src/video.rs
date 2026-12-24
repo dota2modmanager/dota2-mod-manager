@@ -251,14 +251,11 @@ pub fn libav(game: Option<&str>) -> Result<&'static Libav, String> {
 
 /// Whether either the game's libav or the platform decoder can be loaded on this machine.
 pub fn has_decoder(game: Option<&str>) -> bool {
-    if libav(game).is_ok() {
-        return true;
-    }
     #[cfg(windows)]
-    if system::available() {
-        return true;
-    }
-    false
+    let platform = system::available;
+    #[cfg(not(windows))]
+    let platform = || false;
+    libav(game).is_ok() || platform()
 }
 
 /// Decodes one still frame around `at_secs` (or the first frame of a shorter clip), scaled down to

@@ -53,6 +53,23 @@ fn placeholder() -> Node {
     Node::new(Value::Other { ty: 0, value: None })
 }
 
+/// A 0 or 1 the file keeps as a type alone has no room for another number: the mask goes with bytes
+/// of its own, in the plain type of its kind.
+fn with_bytes(held: &mut Node, mask: i128) -> bool {
+    let Value::Number { ty, cell: None, .. } = held.value else { return false };
+    let (ty, raw) = match ty {
+        15 | 16 => (3, (mask as i64).to_le_bytes().to_vec()),
+        17 | 18 => (5, (mask as f64).to_le_bytes().to_vec()),
+        26 | 27 => match u32::try_from(mask) {
+            Ok(m) => (12, m.to_le_bytes().to_vec()),
+            Err(_) => return false,
+        },
+        _ => return false,
+    };
+    held.value = Value::Number { ty, cell: None, type_at: None, raw: Some(raw.into()) };
+    true
+}
+
 /// The model with these groups set (name and choice), or None when it has none of them.
 pub fn with_bodygroups(model: &[u8], groups: &IndexMap<String, f64>) -> Result<Option<Vec<u8>>, String> {
     let e = |e: &dyn std::fmt::Display| e.to_string();
@@ -60,7 +77,7 @@ pub fn with_bodygroups(model: &[u8], groups: &IndexMap<String, f64>) -> Result<O
     let Some(mask) = mask_with(&kv, groups) else { return Ok(None) };
     let mut root = std::mem::replace(&mut kv.root, placeholder());
     let ok = match root.get_mut("m_nDefaultMeshGroupMask") {
-        Some(held) => kv.set_number(held, mask as f64).map_err(|x| e(&x))?,
+        Some(held) => kv.set_number(held, mask as f64).map_err(|x| e(&x))? || with_bytes(held, mask),
         None => false,
     };
     kv.root = root;
@@ -69,6 +86,31 @@ pub fn with_bodygroups(model: &[u8], groups: &IndexMap<String, f64>) -> Result<O
     }
     let next = kv3::write(&kv).map_err(|x| e(&x))?;
     Ok(Some(crate::resource::replace(model, "DATA", 0, &next).map_err(|x| e(&x))?))
+}
+
+/// The model showing by default the choice its "arcana" group takes at an arcana's `level` (a level
+/// past the last choice is the last), as the game sets it on every wearable of the hero. None: no
+/// such group, or it shows that choice already.
+pub fn with_arcana_level(model: &[u8], level: f64) -> Result<Option<Vec<u8>>, String> {
+    let e = |e: &dyn std::fmt::Display| e.to_string();
+    let kv = kv3::read(crate::resource::data_block(model).map_err(|x| e(&x))?).map_err(|x| e(&x))?;
+    let Some(last) = last_choice(&kv, "arcana") else { return Ok(None) };
+    let want = IndexMap::from([("arcana".to_string(), level.min(last))]);
+    if mask_with(&kv, &want) == default_mask(&kv) {
+        return Ok(None);
+    }
+    with_bodygroups(model, &want)
+}
+
+/// The number of a group's last choice; None when the model has no such group.
+fn last_choice(kv: &Block, group: &str) -> Option<f64> {
+    let Value::Array { items, .. } = &kv.root.get("m_meshGroups")?.value else { return None };
+    items
+        .iter()
+        .filter_map(|n| choice().captures(n.as_str()?))
+        .filter(|c| c[1].eq_ignore_ascii_case(group))
+        .filter_map(|c| c[2].parse::<f64>().ok())
+        .reduce(f64::max)
 }
 
 /// The model with nothing to draw: a stock item's second model comes from the table whatever goes
@@ -202,5 +244,23 @@ mod tests {
         assert!(!unset.is_empty(), "the crowns are off by default");
         let picked = super::hidden_meshes(&head, &[("arcana".to_string(), 1.0)].into_iter().collect()).unwrap();
         assert_eq!(picked.len() + 1, unset.len(), "one crown on: {unset:?} / {picked:?}");
+    }
+
+    /// On the game's own files (MM_TEST_PAK01): the same head shows the crown of the arcana's level by
+    /// default, a level past the last choice shows the last, and one shown already is left alone.
+    #[test]
+    fn an_arcanas_level_becomes_the_default_choice() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).unwrap().unwrap();
+        let head = read("models/items/monkey_king/monkey_king_arcana_head/mesh/monkey_king_arcana.vmdl_c");
+        let none = indexmap::IndexMap::new();
+        let first = super::with_arcana_level(&head, 1.0).unwrap().unwrap();
+        let want = super::hidden_meshes(&head, &[("arcana".to_string(), 1.0)].into_iter().collect()).unwrap();
+        assert_eq!(super::hidden_meshes(&first, &none).unwrap(), want);
+        assert!(super::with_arcana_level(&first, 1.0).unwrap().is_none());
+        let past = super::with_arcana_level(&head, 99.0).unwrap().unwrap();
+        assert_eq!(super::hidden_meshes(&past, &none).unwrap().len(), want.len());
+        assert!(super::with_arcana_level(&read("models/heroes/mars/mars_shield.vmdl_c"), 1.0).unwrap().is_none());
     }
 }

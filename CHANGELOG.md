@@ -23,6 +23,9 @@ What changed in each release. The app updates itself, so you get all of this wit
 
 ### Fixed
 
+- **Arcana pieces that were not drawn** with the item table off are back on nine heroes: Planetfall's bracers and totem,
+  Drow's arcana weapon, Razor's armour, pieces for Faceless Void, Windranger, Pudge, Spectre, Juggernaut and
+  Vengeful Spirit.
 - **A look the game does not show yet** is no longer marked as worn. With the item table off, Items says so and offers to
   turn it on.
 - **Match mode** shows your hero as soon as Dota reports your pick, while the others are still picking. It

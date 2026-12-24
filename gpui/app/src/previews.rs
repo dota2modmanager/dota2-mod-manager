@@ -84,6 +84,7 @@ pub fn let_go_unseen(window: &mut gpui::Window, cx: &mut gpui::App) {
 
 /// Every picture let go, for a window that went to the tray: decoded ones out of both memories, and
 /// the files read. What the window draws when it is back is read from the disk again.
+#[cfg(windows)]
 pub fn let_go_all(slots: &mut HashMap<String, Slot>, window: &mut gpui::Window, cx: &mut gpui::App) {
     let drawn = DRAWN.with_borrow_mut(|d| std::mem::take(&mut d.pictures));
     for (image, _, _) in drawn.into_values() {
