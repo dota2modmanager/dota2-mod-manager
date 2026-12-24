@@ -66,6 +66,38 @@ fn outline(mut path: PathBuilder, rows: &[[f32; 3]]) -> Option<gpui::Path> {
     path.build().ok()
 }
 
+/// The box it is drawn in, `out` of the way from `from`, a point under it, or over it when it comes
+/// `down`.
+pub fn pour(out: f32, from: (f32, f32), down: bool, fill: gpui::Rgba, rim: gpui::Rgba) -> impl Styled + IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |b: Bounds<Pixels>, _, window, _| {
+            let half = 0.5;
+            let card = [f32::from(b.left()) + half, f32::from(b.top()) + half, f32::from(b.right()) - half, f32::from(b.bottom()) - half];
+            let rows = if down {
+                // the same, seen in a mirror under it
+                let mut rows = sides(out, (from.0, -from.1), [card[0], -card[3], card[2], -card[1]]);
+                rows.iter_mut().for_each(|r| r[0] = -r[0]);
+                rows
+            } else {
+                sides(out, from, card)
+            };
+            let seen = part(out, 0., 0.08);
+            if let Some(path) = outline(PathBuilder::fill(), &rows) {
+                window.paint_path(path, alpha(fill, seen));
+            }
+            if let Some(path) = outline(PathBuilder::stroke(px(1.)), &rows) {
+                window.paint_path(path, alpha(rim, seen));
+            }
+        },
+    )
+}
+
+/// How much of the words shows: letters cannot be bent, so they come once the box has its shape.
+pub fn told(out: f32) -> f32 {
+    motion::ease_out(part(out, 0.7, 1.))
+}
+
 impl Shell {
     /// What a message says, `told` of it showing: its icon, its words, its links, and a cross on
     /// one that asks for something.
@@ -116,24 +148,9 @@ impl Shell {
         let out = at(t);
         let bell = self.bell_at.get();
         let bell = (f32::from(bell.center().x), f32::from(bell.top()) + 8.);
-        // letters cannot be bent: they come once the note has its shape
-        let told = motion::ease_out(part(out, 0.7, 1.));
+        let told = told(out);
         let (fill, rim) = (alpha(surface_solid(), 0.86), border());
-        let shape = canvas(
-            |_, _, _| {},
-            move |b: Bounds<Pixels>, _, window, _| {
-                let half = 0.5;
-                let card = [f32::from(b.left()) + half, f32::from(b.top()) + half, f32::from(b.right()) - half, f32::from(b.bottom()) - half];
-                let rows = sides(out, bell, card);
-                let seen = part(out, 0., 0.08);
-                if let Some(path) = outline(PathBuilder::fill(), &rows) {
-                    window.paint_path(path, alpha(fill, seen));
-                }
-                if let Some(path) = outline(PathBuilder::stroke(px(1.)), &rows) {
-                    window.paint_path(path, alpha(rim, seen));
-                }
-            },
-        );
+        let shape = pour(out, bell, false, fill, rim);
         div()
             .id(("toast", id))
             .named(|| Mark::new("toast").text(t.text.to_string()).over())
@@ -154,6 +171,10 @@ impl Shell {
                 } else {
                     d.child(div().absolute().top_0().left_0().size_full().rounded(px(CORNER)).border_1().border_color(rim).bg(fill))
                 }
+            })
+            .when(asks(t.kind, &t.acts), |d| {
+                let tall = self.note_tall.clone();
+                d.child(canvas(move |b, _, _| tall.set(b.size.height.into()), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
             })
             .child(self.toast_body(t, told, cx))
             // a button must not vanish under the click: it stays while the pointer is on it

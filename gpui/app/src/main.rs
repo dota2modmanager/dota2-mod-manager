@@ -18,6 +18,7 @@ mod hands;
 mod hands_steps;
 pub mod i18n;
 mod icon_names;
+mod help_menu;
 mod icons;
 mod effect_pictures;
 mod hero_paint;
@@ -233,6 +234,10 @@ pub struct Shell {
     toast_log: toast_log::Ui,
     /// where the status bar's words on Dota stand, for the line that comes out of them
     says_at: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
+    /// where the buttons of the status bar stand: a message ends before them
+    tools_at: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
+    /// how tall the note that asks for something is: another one stands over it
+    note_tall: std::rc::Rc<std::cell::Cell<f32>>,
     /// whether the messages keep to a window that covers the page (toast_tray.rs)
     toast_over: bool,
     /// how tall a plain message and an error are in there
@@ -241,6 +246,7 @@ pub struct Shell {
     bell_at: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
     toast_id: usize,
     help_open: bool,
+    help: help_menu::HelpWay,
     help_shut: Option<std::time::Instant>,
     drag_armed: Option<gpui::Point<gpui::Pixels>>,
     account: Option<Account>,
@@ -456,6 +462,8 @@ impl Shell {
             toasts: vec![],
             toast_log: toast_log::Ui::load(),
             says_at: Default::default(),
+            tools_at: Default::default(),
+            note_tall: Default::default(),
             bell_at: Default::default(),
             toast_over: false,
             tray_tall: Default::default(),
@@ -469,6 +477,7 @@ impl Shell {
             set_filters: pages::SetFilters::load(&kept),
             follow_told: false,
             help_open: false,
+            help: Default::default(),
             help_shut: None,
             drag_armed: None,
             account: None,
@@ -1057,7 +1066,6 @@ impl Render for Shell {
         hands::frame();
         feel::frame();
         theme::frame();
-        pages::forget_cards();
         self.section_shown(cx);
         pages::drop_let_go(window);
         self.motion_for_frame(window);
@@ -1134,6 +1142,8 @@ impl Render for Shell {
             .children(self.winter_snow(true, cx))
             .children(self.winter_layer(window, cx))
             .children(self.progress_bar(cx))
+            // over the page and the bars, under every window with its shade
+            .children(self.help_menu(window, cx))
             .children(self.mod_window(window, cx))
             .children(self.queue_layer(window, cx))
             .children(self.hero_window_layer(window, cx))
@@ -1199,11 +1209,29 @@ impl Render for Shell {
 
 /// A picture filling its box with the corners given, or the box's colour without one.
 pub fn cover_of(image: Option<Arc<Image>>, corners: gpui::Corners<gpui::Pixels>) -> AnyElement {
+    drawn_in(image, corners, false)
+}
+
+/// The shape of the catalog's pictures, and of the place a mod's window has for one.
+pub const PICTURE: f32 = 16. / 9.;
+
+/// A picture whole, in the middle of a box of the shape `PICTURE`.
+pub fn whole_in(image: Option<Arc<Image>>, corners: gpui::Corners<gpui::Pixels>) -> AnyElement {
+    drawn_in(image, corners, true)
+}
+
+fn drawn_in(image: Option<Arc<Image>>, corners: gpui::Corners<gpui::Pixels>, whole: bool) -> AnyElement {
     match image {
         Some(image) => {
             let shown = motion::picture_shown(image.id());
             previews::drawn(&image);
-            img(image).size_full().object_fit(ObjectFit::Cover).corners(corners).opacity(shown).into_any_element()
+            img(image)
+                .size_full()
+                // GPUI lays a picture out by its own shape unless told another, and then the box cuts it
+                .when(whole, |i| i.aspect_ratio(PICTURE))
+                .object_fit(if whole { ObjectFit::Contain } else { ObjectFit::Cover })
+                .corners(corners)
+                .opacity(shown).into_any_element()
         }
         None => {
             div().size_full().bg(bg_deep()).corners(corners).into_any_element()
@@ -1223,7 +1251,7 @@ impl<T: gpui::Styled> CornersExt for T {}
 /// GPUI has no round gradient, so it is the blur of a smaller circle.
 const BLOB: f32 = 400.;
 fn blob(colour: gpui::Rgba) -> gpui::Div {
-    div().absolute().size(px(BLOB)).rounded_full().shadow(vec![theme::shadow_of(theme::alpha(colour, 0.17), 0., 0., 230.)])
+    div().absolute().size(px(BLOB)).rounded_full().shadow(vec![theme::light_of(theme::alpha(colour, 0.17), 0., 0., 230.)])
 }
 
 /// glibc keeps what a thread freed in that thread's arena: the core's start parses the game's

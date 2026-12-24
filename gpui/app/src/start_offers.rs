@@ -305,7 +305,7 @@ impl Shell {
             .child(letter("A", 104.).left(px(26.)).top(px(14.)))
             .child(letter("Я", 88.).right(px(88.)).top(px(-12.)))
             .child(letter("文", 72.).right(px(16.)).top(px(62.)))
-            .child(tile("translate", 76., primary()).border_1().border_color(alpha(primary(), 0.45)).shadow(vec![shadow_of(alpha(primary(), 0.35), 0., 0., 36.)]))
+            .child(tile("translate", 76., primary()).border_1().border_color(alpha(primary(), 0.45)).shadow(vec![light_of(alpha(primary(), 0.35), 0., 0., 36.)]))
             .child(div().font_family(HEAD).font_weight(FontWeight::EXTRA_BOLD).text_size(px(TEXT_XL)).line_height(gpui::relative(1.25)).child("Choose your language"));
         let list = div().flex().flex_col().gap(px(14.)).px(px(28.)).pt(px(26.)).pb(px(30.)).children(LANGS.iter().map(|&(code, badge, name)| {
             div()

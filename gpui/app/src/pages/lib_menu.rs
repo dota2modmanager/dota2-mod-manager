@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 
 use super::lib_data::{BuiltBy, StaleFix};
 use super::studio::StudioTool;
+use super::widgets::hung;
 use crate::feel::Comes;
 use crate::chrome::ToastKind;
 use crate::dialog::Dialog;
@@ -347,7 +348,7 @@ impl Shell {
         let items = menu.items.clone();
         Some(
             deferred(
-                anchored().position(gpui::point(px(menu.x), px(menu.y))).snap_to_window_with_margin(px(8.)).child(
+                anchored().position(gpui::point(px(menu.x), px(menu.y))).snap_to_window_with_margin(px(8.)).child(hung(
                     div()
                         .id("libRowMenu")
                         .comes("libRowMenu")
@@ -400,7 +401,9 @@ impl Shell {
                                 })
                                 .into_any_element()
                         })),
-                ),
+                    |this, _| this.lib.menu = None,
+                    cx,
+                )),
             )
             .with_priority(1)
             .into_any_element(),

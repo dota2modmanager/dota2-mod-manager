@@ -6,8 +6,8 @@ use gpui::{AnyElement, Context, FontWeight, SharedString, Window, anchored, defe
 use serde_json::{Value, json};
 
 use super::item_slot::{columns, rows_of};
-use super::items::{GRID_GAP, Worn, held_colour, noimg, pane_title};
-use super::widgets::{Btn, Size, btn};
+use super::items::{GRID_GAP, LitRoom, Worn, held_colour, noimg, pane_title};
+use super::widgets::{Btn, Size, btn, hung};
 use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::dialog::Dialog;
@@ -231,7 +231,7 @@ impl Shell {
         }
         // the button is at the window's bottom: the menu opens upwards
         let at = anchored().anchor(gpui::Anchor::BottomLeft).snap_to_window_with_margin(px(8.));
-        deferred(at.child(list)).with_priority(2).into_any_element()
+        deferred(at.child(hung(list, |this, _| this.items_ui.random_open = false, cx))).with_priority(2).into_any_element()
     }
 
     pub(super) fn ward_looks(&mut self, hero: &str, width: f32, cx: &mut Context<Self>) -> AnyElement {
@@ -276,6 +276,7 @@ impl Shell {
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
+                .lit_room()
                 .pb_4()
                 .child(rows_of(cards, cols, GRID_GAP))
                 .into_any_element()

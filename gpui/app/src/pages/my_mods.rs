@@ -16,7 +16,7 @@ use super::lib_folder::{check_folder_lines, check_minify, check_no_matchmaking, 
 use super::lib_info::pre_patch_title;
 use super::lib_thumbs::{Pic, Want};
 use super::lib_menu::{file_label_key, order_places, rec_label_key, DragGhost, DragMod};
-use super::widgets::{btn, check_box, toggle_sw, view_title, Btn, Size};
+use super::widgets::{btn, check_box, nothing_found, toggle_sw, view_title, Btn, Size};
 use crate::feel::Lit;
 use crate::motion::{CardIn, Enters};
 use crate::chrome::ToastKind;
@@ -275,13 +275,18 @@ impl Shell {
                     Some(Item::CosHead) => this.cos_head(cx),
                     Some(Item::ExtHead) => this.ext_head(),
                     Some(Item::Ext(i)) => this.ext_row(i, window, cx),
-                    Some(Item::Empty) => div()
+                    Some(Item::Empty) if this.installed.iter().all(|m| m.category_id == "tools") => div()
+                        .w_full()
                         .py(px(48.))
                         .flex()
                         .justify_center()
                         .text_color(muted())
-                        .child(if this.installed.iter().all(|m| m.category_id == "tools") { L!("Пока ничего не установлено — загляни в Каталог") } else { L!("Ничего не найдено по запросу") })
+                        .child(L!("Пока ничего не установлено — загляни в Каталог"))
                         .into_any_element(),
+                    Some(Item::Empty) => {
+                        let clear = |this: &mut Self, cx: &mut Context<Self>| this.library_input.update(cx, |i, cx| i.set_text("", cx));
+                        nothing_found("libReset", false, clear, cx).into_any_element()
+                    }
                     Some(Item::Tail) | None => div().h(px(90. + 72.)).into_any_element(),
                 };
                 // library.css `.lib-row`'s entrance

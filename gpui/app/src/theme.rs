@@ -473,8 +473,14 @@ pub fn knob(t: f32, width: f32, size: f32, track: Rgba, colour: Rgba) -> gpui::A
         .into_any_element()
 }
 
-/// `box-shadow: x y blur colour`
+/// `box-shadow: x y blur colour`. CSS fades over `blur`, GPUI over three times its radius: the
+/// radius is half the CSS one, or the light runs into the edges of what cuts it.
 pub fn shadow_of(colour: impl Into<gpui::Hsla>, x: f32, y: f32, blur: f32) -> BoxShadow {
+    light_of(colour, x, y, blur / 2.)
+}
+
+/// The wide light of a window or of the page's back, by GPUI's own radius.
+pub fn light_of(colour: impl Into<gpui::Hsla>, x: f32, y: f32, blur: f32) -> BoxShadow {
     BoxShadow { color: colour.into(), offset: point(px(x), px(y)), blur_radius: px(blur), spread_radius: px(0.), inset: false }
 }
 
@@ -485,7 +491,7 @@ pub fn win_edge() -> Rgba {
 
 /// The dark a window casts, and the theme's light round it.
 pub fn win_light() -> Vec<BoxShadow> {
-    vec![shadow_of(gpui::rgba(0x00000099), 0., 24., 60.), shadow_of(alpha(primary(), 0.22), 0., 0., 70.)]
+    vec![light_of(gpui::rgba(0x00000099), 0., 24., 60.), light_of(alpha(primary(), 0.22), 0., 0., 70.)]
 }
 
 #[cfg(test)]

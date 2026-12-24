@@ -522,7 +522,7 @@ impl Shell {
         let cat = card.cat_id.clone();
         self.mod_info.sounds = Sounds::Wait;
         self.call("catalog:modSounds", vec![json!(cat), json!(file)], cx, move |this, r, cx| {
-            if !this.mod_info.current(&key) || this.modal.as_ref().is_none_or(|m| m.style != style_ix || m.closing.is_some()) {
+            if !this.mod_info.current(&key) || this.modal.as_ref().is_none_or(|m| m.style != style_ix) {
                 return;
             }
             match r {
@@ -567,7 +567,7 @@ impl Shell {
         }
         let of = path.clone();
         self.call("catalog:modSound", vec![json!(cat), json!(file), json!(path)], cx, move |this, r, cx| {
-            if !this.mod_info.current(&key) || this.modal.as_ref().is_none_or(|m| m.style != style_ix || m.closing.is_some()) {
+            if !this.mod_info.current(&key) || this.modal.as_ref().is_none_or(|m| m.style != style_ix) {
                 return;
             }
             let info = match r {

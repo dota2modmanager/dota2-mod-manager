@@ -164,7 +164,7 @@ impl Shell {
             loop {
                 cx.background_executor().timer(Duration::from_millis(8)).await;
                 let go = this.update(cx, |this, cx| {
-                    let open = this.modal.as_ref().is_some_and(|m| m.closing.is_none());
+                    let open = this.modal.is_some();
                     let m = &mut this.mod_info.movie;
                     if m.run != run {
                         return false;
@@ -203,7 +203,7 @@ impl Shell {
         }
         let m = &self.mod_info.movie;
         let frame = m.image.clone().filter(|_| m.on)?;
-        Some(img(frame).size_full().object_fit(ObjectFit::Cover).rounded(radius).into_any_element())
+        Some(img(frame).size_full().aspect_ratio(crate::PICTURE).object_fit(ObjectFit::Contain).rounded(radius).into_any_element())
     }
 
     /// What the pill's corner says while the clip is not on the screen yet.

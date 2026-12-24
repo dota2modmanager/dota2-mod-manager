@@ -61,7 +61,7 @@ fn preview_pill(id: &'static str, ic: &str, words: String) -> gpui::Stateful<gpu
         .text_size(px(13.))
         .font_weight(FontWeight::SEMIBOLD)
         .cursor_pointer()
-        .hover(|s| s.bg(alpha(primary(), 0.25)).shadow(vec![shadow_of(alpha(primary(), 0.30), 0., 0., 22.)]))
+        .hover(|s| s.bg(alpha(mix(primary(), 0.3, bg_deep()), 0.9)).shadow(vec![shadow_of(alpha(primary(), 0.30), 0., 0., 22.)]))
         .child(icon(ic, 17.))
         .child(words)
 }
@@ -442,22 +442,20 @@ impl Shell {
             side.children(panels)
         });
 
-        // the picture, cut to fill its place (.mod-view)
+        // the picture, whole: a HUD's mod is its edges. Its place has its shape
         let picture_rel = style.and_then(|s| s.preview.clone()).or_else(|| card.preview.clone());
         let r = px(RADIUS_MD - 1.);
-        let picture = crate::cover_of(
-            picture_rel.as_deref().and_then(|rel| self.picture_full(rel, cx)),
-            gpui::Corners { top_left: r, top_right: r, bottom_left: r, bottom_right: r },
-        );
+        let corners = gpui::Corners::all(r);
+        // the card's own small one until the large one is read
+        let whole = picture_rel.as_deref().and_then(|rel| self.picture_full(rel, cx).or_else(|| self.picture(rel, cx)));
         // a background's clip plays in the picture's place once it has a frame
         let picture = match self.movie_picture(window, r) {
             Some(clip) => clip,
-            None => picture.into_any_element(),
+            None => crate::whole_in(whole, corners),
         };
-        let pic_h = 460f32.min(vh * 0.56);
         // a hero's or a world model's mod stands there itself (stage3d.rs), once the window has
         // grown out of its card; until the record is read it may yet be a pack
-        let settled = raw.is_some() && self.modal.as_ref().is_some_and(|m| m.closing.is_none());
+        let settled = raw.is_some();
         let stage = if settled { self.mod3d_stage(card, (file, pack), picture, window, cx) } else { Err(picture) };
         // the menu's front page over the picture (MenuPanels.tsx MenuStage, menu-panels.css): shapes
         // at the game's places, a tile the pick hides keeps its place and is not drawn
@@ -548,7 +546,6 @@ impl Shell {
             );
             (art, chrome)
         });
-        let has_menu = menu_stage.is_some();
         let mut view = div()
             .relative()
             .min_w_0()
@@ -560,8 +557,10 @@ impl Shell {
             .child(div().absolute().top_0().left_0().size_full().child(match stage {
                 Ok(live) | Err(live) => live,
             }));
-        if let Some((art, chrome)) = menu_stage {
-            // the event's art covers the mod's picture, and says so
+        // the clip is watched without the menu over it
+        let playing = self.mod_info.movie.on && self.mod_info.movie.failed().is_none();
+        if let Some((art, chrome)) = menu_stage.filter(|_| !playing) {
+            // the event's art covers the mod's picture in the game, and says so; here it shows through
             if art {
                 view = view.child(
                     div()
@@ -570,10 +569,10 @@ impl Shell {
                         .flex()
                         .justify_center()
                         .pt(gpui::relative(0.26))
-                        .bg(bg_deep())
+                        .bg(alpha(bg_deep(), 0.5))
                         .text_size(px(12.))
                         .font_weight(FontWeight::BOLD)
-                        .text_color(muted())
+                        .text_color(text())
                         .child(L!("Фон ивента закрывает мод")),
                 );
             }
@@ -606,23 +605,19 @@ impl Shell {
             );
         } else if let Some(url) = card.playable.clone() {
             let name = card.name.to_string();
-            view = view.child(preview_pill("previewPlayBtn", "play_circle", L!("Смотреть превью")).on_click(cx.listener(move |this, _, window, cx| {
+            view = view.child(// at the top: the foot of a HUD's picture is the HUD
+                preview_pill("previewPlayBtn", "play_circle", L!("Смотреть превью")).bottom_auto().top(px(14.)).on_click(cx.listener(move |this, _, window, cx| {
                 this.open_clip(url.clone(), name.clone(), window, cx);
             })));
         }
-        view = if has_menu {
-            view.w_full().aspect_ratio(16. / 9.)
-        } else if !has_side {
-            view.h(px(pic_h)).w_full()
-        } else {
-            view.min_h(px(300.))
-        };
+        let view = view.w_full().aspect_ratio(crate::PICTURE);
         let main = if narrow {
-            div().flex().flex_col().gap_4().child(view.h(px(300.)).w_full()).children(side.map(|s| s.w_full()))
+            div().flex().flex_col().gap_4().child(view).children(side.map(|s| s.w_full()))
         } else if let Some(s) = side {
-            div().flex().gap_4().child(fr(if has_menu { div().flex().items_center().child(view) } else { view }, 1.7)).child(fr(s, 1.).min_w(px(280.)))
+            // a side longer than the picture does not stretch it
+            div().flex().gap_4().child(fr(div().child(view), 1.7)).child(fr(s, 1.).min_w(px(280.)))
         } else {
-            div().flex().child(view.w_full())
+            div().child(view)
         };
 
         // what is wrong with the installed copy (status.ts), the reason it would not show first

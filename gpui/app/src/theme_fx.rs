@@ -85,7 +85,7 @@ pub fn trim_line(p: Palette) -> Option<AnyElement> {
 pub fn backlight_patches(p: Palette) -> Vec<AnyElement> {
     let Some((top, bottom)) = p.bg_glow else { return vec![] };
     const SIDE: f32 = 520.;
-    let patch = |c: Rgba| div().absolute().size(px(SIDE)).rounded_full().shadow(vec![shadow_of(c, 0., 0., 300.)]);
+    let patch = |c: Rgba| div().absolute().size(px(SIDE)).rounded_full().shadow(vec![light_of(c, 0., 0., 300.)]);
     vec![
         patch(top).top(px(-SIDE / 2.)).right(px(-SIDE / 2.)).into_any_element(),
         patch(bottom).bottom(px(-SIDE / 2.)).left(px(-SIDE / 2.)).into_any_element(),
@@ -105,7 +105,7 @@ pub fn button_light(p: Palette) -> Vec<AnyElement> {
     let over = || div().absolute().top(px(-1.)).left(px(-1.)).right(px(-1.)).bottom(px(-1.));
     let mut out = vec![];
     if let Some(g) = p.glow {
-        let light = turns(g).into_iter().flat_map(|c| [shadow_of(c, 0., 0., 18.), shadow_of(c, 0., 0., 4.)]);
+        let light = turns(g).into_iter().flat_map(|c| [light_of(c, 0., 0., 18.), light_of(c, 0., 0., 4.)]);
         out.push(over().rounded_full().shadow(light.collect()).into_any_element());
     }
     if let Some(stops) = p.btn_stops {

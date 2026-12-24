@@ -27,11 +27,8 @@ thread_local! {
 }
 
 /// The dark a window stands in, with its box as the only child: messages keep to that box.
-#[track_caller]
 pub fn covering() -> Div {
-    // each window has a place of its own in the code: it fades in when it comes, and not again
-    let at = std::panic::Location::caller();
-    div().opacity(crate::feel::came(&format!("{}:{}", at.file(), at.line()))).on_children_prepainted(|boxes, window, _| {
+    div().on_children_prepainted(|boxes, window, _| {
         // with more in it, the rest is a window over this one, which has told of itself
         if let [one] = boxes[..] {
             FRONT.set(Some(one));

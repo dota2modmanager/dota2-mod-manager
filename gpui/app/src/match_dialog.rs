@@ -14,12 +14,12 @@ use gpui::{
 };
 use serde_json::{json, Value};
 
-use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::dialog::Dialog;
 use crate::icons::icon;
 use crate::match_pill::{self, Act, MAX_PLAN};
 use crate::match_state::{short, MatchState};
+use crate::pages::widgets::Part;
 use crate::theme::*;
 use crate::{kept, Page, Shell, L};
 
@@ -193,26 +193,32 @@ impl Shell {
         m.explain |= plan_new && !m.on;
         let open = self.match_ui.open;
         let face = m.hero.as_deref().and_then(|h| self.portrait(h, cx));
-        let part = |id: &'static str| {
-            div()
+        // the words, the button when there is something to press, and the switch
+        let told = m.on || !m.text.is_empty();
+        let n = 1 + usize::from(told) + usize::from(m.action.is_some());
+        let part = |id: &'static str, nth: usize| {
+            let end = Part::of(nth, n);
+            // GPUI clips the group to its box, not its round ends
+            end.round(div())
                 .id(id)
+                .relative()
                 .h_full()
                 .px_4()
                 .flex()
                 .flex_none()
                 .items_center()
                 .gap_2()
-                // GPUI clips the group to its box, not its round ends
-                .rounded_full()
                 .text_size(px(TEXT_SM))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(muted())
-                .when(!mods_off, |d| d.cursor_pointer().hover(|s| s.text_color(text())).lit(surface_hover(), None))
+                .when(!mods_off, |d| d.cursor_pointer().hover(|s| s.text_color(text())).child(end.lit()))
         };
         let line = || div().w(px(1.)).flex_none().bg(border());
-        let words = (m.on || !m.text.is_empty()).then(|| {
-            part("matchStatus")
+        let words = told.then(|| {
+            part("matchStatus", 0)
                 .max_w(px(280.))
+                .flex_shrink(1.)
+                .min_w(px(70.))
                 .when(!m.pending && !m.busy, |d| d.text_color(text()))
                 .children(face.map(|p| img(p).h(px(22.)).w(px(15.)).flex_none().rounded(px(4.)).when(m.ended, |d| d.grayscale(true).opacity(0.7))))
                 .when(m.done, |d| d.child(icon("check_circle", 16.).text_color(success())))
@@ -224,7 +230,7 @@ impl Shell {
         let busy = self.match_ui.busy;
         let action = m.action.clone().map(|(act, label, why)| {
             let (glyph, colour) = if act == Act::Force { ("cancel", warning()) } else { ("restart_alt", primary()) };
-            part("matchAction")
+            part("matchAction", n - 2)
                 .text_color(colour)
                 .font_weight(FontWeight::BOLD)
                 .gap_1()
@@ -238,7 +244,7 @@ impl Shell {
         });
         let off = busy || m.busy || mods_off;
         let on = m.on;
-        let switch = part("matchSwitch").child(L!("Матч-режим")).child(toggle(on)).when(busy || m.busy, |d| d.opacity(0.5)).when(!off, |d| {
+        let switch = part("matchSwitch", n - 1).child(L!("Матч-режим")).child(toggle(on)).when(busy || m.busy, |d| d.opacity(0.5)).when(!off, |d| {
             d.on_click(cx.listener(move |this, _, _, cx| {
                 let (turn, show) = match_pill::switch_click(&m, this.match_ui.open);
                 this.open_match_dialog(show, cx);
@@ -253,6 +259,7 @@ impl Shell {
         parts.push(switch.into_any_element());
         let mut group = div()
             .flex()
+            .min_w_0()
             .items_stretch()
             .h(px(34.))
             .rounded_full()
@@ -267,6 +274,7 @@ impl Shell {
         let at = self.match_ui.at.clone();
         div()
             .relative()
+            .min_w_0()
             .child(group)
             .child(canvas(move |b, _, _| at.set(b), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
             // shell.css .match-new-dot

@@ -236,10 +236,14 @@ impl Shell {
         let portraits_on = self.studio.portraits_state.as_ref().and_then(|v| v["own"].as_object()).map_or(0, |o| o.len());
         let hud_changed = self.studio.hud_state.as_ref().filter(|v| v["installed"].is_object()).map(|v| v["installed"]["parts"].as_array().map_or(2, Vec::len));
         let cursor_on = self.lib.extras.values().any(|e| matches!(e.built_by, Some(BuiltBy::Tool(StudioTool::Cursor))));
+        let map_on = self.lib.extras.values().any(|e| e.on && e.of_map);
+        let lighter = self.lib.extras.values().any(|e| e.on && e.built_by == Some(BuiltBy::Tool(StudioTool::Optimize)));
+        let painted = self.lib.extras.values().filter(|e| e.on && matches!(e.built_by, Some(BuiltBy::Paint(_)))).count();
+        let effects_on = self.lib.extras.values().filter(|e| e.on && e.of_effect).count();
         vec![
             (L!("Герой"), vec![
                 tile("builder", "checkroom", L!("Конструктор героев"), L!("Любой предмет из игры на любого героя: наборы, арканы, персоны, стили и эффекты."), None, Open::Items),
-                tile("paint", "format_paint", L!("Перекраска героя"), L!("Тело, оружие и эффекты в свои цвета, по частям. Открой героя в «Предметах» и нажми «Перекрасить»."), None, Open::Paint),
+                tile("paint", "format_paint", L!("Перекраска героя"), L!("Тело, оружие и эффекты в свои цвета, по частям. Открой героя в «Предметах» и нажми «Перекрасить»."), (painted > 0).then(|| L!("Героев перекрашено: {0}", painted)), Open::Paint),
                 tile("sounds", "graphic_eq", L!("Свои звуки"), L!("Способности героев, найденный матч, пинги, руны: твой файл вместо звука игры или поверх него"), (sounds_on > 0).then(|| L!("Героев со своими звуками: {0}", sounds_on)), Open::Tool(StudioTool::Sounds)),
                 tile("ability-icons", "imagesmode", L!("Иконки способностей"), L!("Любая иконка способности из предметов героя: аркана, стили, наборы."), (icons_on > 0).then(|| L!("Героев со своими иконками: {0}", icons_on)), Open::Tool(StudioTool::Icons)),
                 tile("portraits", "portrait", L!("Портреты героев"), L!("Своя картинка и свой ролик героя в выборе героя: было и стало рядом, ролик играет при наведении."), (portraits_on > 0).then(|| L!("Героев со своими портретами: {0}", portraits_on)), Open::Tool(StudioTool::Portraits)),
@@ -251,11 +255,11 @@ impl Shell {
             ]),
             (L!("Свой цвет предмета"), colors),
             (L!("Эффекты"), vec![
-                tile("effects", "auto_awesome", L!("Редактор эффектов"), L!("Размер, количество, скорость и цвет любого эффекта игры."), None, Open::Tool(StudioTool::Effects)),
+                tile("effects", "auto_awesome", L!("Редактор эффектов"), L!("Размер, количество, скорость и цвет любого эффекта игры."), (effects_on > 0).then(|| L!("Эффектов изменено: {0}", effects_on)), Open::Tool(StudioTool::Effects)),
             ]),
             (L!("Карта"), vec![
-                tile("map-make", "landscape", L!("Своя карта"), L!("Ландшафт, погода, тёмная карта, лоу-поли земля, деревья и башни для каждой стороны, в 3D до установки."), None, Open::Tool(StudioTool::Map)),
-                tile("decor", "speed", L!("Оптимизация"), L!("Декор, вода, эффекты и свет: убери лишнее с карты, которая стоит, и посмотри в 3D, что пропадёт."), None, Open::Tool(StudioTool::Optimize)),
+                tile("map-make", "landscape", L!("Своя карта"), L!("Ландшафт, погода, тёмная карта, лоу-поли земля, деревья и башни для каждой стороны, в 3D до установки."), map_on.then(|| L!("Стоит")), Open::Tool(StudioTool::Map)),
+                tile("decor", "speed", L!("Оптимизация"), L!("Декор, вода, эффекты и свет: убери лишнее с карты, которая стоит, и посмотри в 3D, что пропадёт."), lighter.then(|| L!("Стоит")), Open::Tool(StudioTool::Optimize)),
             ]),
             (L!("Интерфейс"), vec![
                 tile("background", "wallpaper", L!("Свой фон главного меню"), L!("Картинка, GIF или видео вместо фона меню."), installed(&self.studio.bg_state).then(|| L!("Стоит")), Open::Tool(StudioTool::Background)),
@@ -282,10 +286,8 @@ impl Shell {
         let cols = grid_cols_fill(content_w, 300., 12.);
         let groups = self.studio_groups();
         let mut i = 0usize;
-        // sections short enough to stand side by side share a row, each under its own title
-        let mut rows: Vec<(usize, Vec<AnyElement>)> = vec![];
+        let mut sections: Vec<AnyElement> = vec![];
         for (title, tiles) in groups.into_iter().filter(|(_, t)| !t.is_empty()) {
-            let n = tiles.len();
             let cards: Vec<AnyElement> = tiles
                 .into_iter()
                 .map(|t| {
@@ -294,25 +296,16 @@ impl Shell {
                     e
                 })
                 .collect();
-            let beside = rows.last().is_some_and(|(taken, _)| taken + n <= usize::from(cols));
-            let span = if n >= usize::from(cols) || cols == 1 { cols } else { n as u16 };
-            let section = div()
-                    .col_span(span)
+            sections.push(
+                div()
                     .flex()
                     .flex_col()
                     .gap(px(12.))
                     .child(div().font_family(HEAD).text_size(px(TEXT_MD)).font_weight(FontWeight::BOLD).child(title))
-                    .child(div().grid().grid_cols(span).gap(px(12.)).children(cards))
-                    .into_any_element();
-            match rows.last_mut() {
-                Some((taken, row)) if beside => {
-                    *taken += n;
-                    row.push(section);
-                }
-                _ => rows.push((n, vec![section])),
-            }
+                    .child(div().grid().grid_cols(cols).gap(px(12.)).children(cards))
+                    .into_any_element(),
+            );
         }
-        let sections: Vec<AnyElement> = rows.into_iter().map(|(_, row)| div().grid().grid_cols(cols).gap(px(12.)).children(row).into_any_element()).collect();
         div()
             .id("studio")
             .flex_1()
@@ -414,7 +407,7 @@ impl Shell {
         self.studio_new = self.kept.studio_dot();
         match open {
             Open::Tool(tool) => self.studio_open(tool, cx),
-            Open::Items => self.go(Page::Items, cx),
+            Open::Items => self.open_builder(cx),
             Open::Paint => self.studio_paint(cx),
             Open::Import => {
                 // views/studio.ts importVpk: the library, its import button pressed
@@ -451,6 +444,12 @@ impl Shell {
     /// A tile pressed: the window over the page. The match windows read the settings again first
     /// (studio-options.ts openMatchOptions).
     pub fn studio_open(&mut self, tool: StudioTool, cx: &mut Context<Self>) {
+        if let StudioTool::Arcana(set) = tool {
+            if !self.open_gems(set, cx) {
+                self.arcana_window(set, None, cx);
+            }
+            return;
+        }
         self.studio.tool = Some(tool);
         match tool {
             StudioTool::Grids => self.studio.grid = Default::default(),
@@ -465,7 +464,6 @@ impl Shell {
             StudioTool::Sounds => self.studio.sounds = Default::default(),
             StudioTool::Map => self.studio.map = MapUi::new(MapKind::Map),
             StudioTool::Optimize => self.studio.map = MapUi::new(MapKind::Optimize),
-            StudioTool::Arcana(set) => return self.studio_arcana_open(set, None, cx),
             _ => {}
         }
         if matches!(tool, StudioTool::MatchLooks | StudioTool::MatchWards | StudioTool::MatchPlus) {
@@ -482,8 +480,9 @@ impl Shell {
         }
         match by {
             BuiltBy::Arcana(set, colour) => {
-                self.studio.tool = Some(StudioTool::Arcana(set));
-                self.studio_arcana_open(set, colour, cx);
+                if !self.open_gems(set, cx) {
+                    self.arcana_window(set, colour, cx);
+                }
             }
             BuiltBy::Paint(hero) => {
                 // the window needs the hero's name and what is worn: read again, then it opens
@@ -502,9 +501,15 @@ impl Shell {
         }
     }
 
+    /// The colours in a window of their own, for a game whose items could not be read.
+    pub(super) fn arcana_window(&mut self, set: &'static str, colour: Option<[u8; 3]>, cx: &mut Context<Self>) {
+        self.studio.tool = Some(StudioTool::Arcana(set));
+        self.studio_arcana_open(set, colour, cx);
+    }
+
     /// views/studio.ts goPaint: the first hero's window in Items, where the recolour starts.
     fn studio_paint(&mut self, cx: &mut Context<Self>) {
-        self.go(Page::Items, cx);
+        self.open_builder(cx);
         let first = self.items.as_ref().and_then(|d| d.heroes.iter().min_by_key(|h| h.label.to_lowercase())).map(|h| h.id.to_string());
         if let Some(hero) = first {
             self.open_hero(hero, cx);
@@ -816,7 +821,7 @@ impl Shell {
             );
         }
         let body: AnyElement = if items.is_empty() {
-            div().py(px(12.)).text_size(px(TEXT_SM)).text_color(muted()).child(L!("Ничего не нашлось")).into_any_element()
+            div().w_full().py(px(28.)).flex().justify_center().text_color(muted()).child(L!("Ничего не нашлось")).into_any_element()
         } else {
             grid.into_any_element()
         };

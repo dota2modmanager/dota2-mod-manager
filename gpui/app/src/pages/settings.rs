@@ -304,7 +304,9 @@ impl Shell {
     fn active_section(&self, count: usize, first_item: usize) -> (usize, f32) {
         let scroll = &self.set_ui.scroll;
         let view = scroll.bounds();
-        let seen = -f32::from(scroll.offset().y);
+        // the wheel takes the offset past the page's edge, and GPUI brings it back only while it lays
+        // the page out, after this: the menu would jump there without the page
+        let seen = (-f32::from(scroll.offset().y)).clamp(0., f32::from(scroll.max_offset().y).max(0.));
         let tops: Vec<f32> = (0..count).map(|i| scroll.bounds_for_item(i + first_item).map_or(f32::MAX, |b| f32::from(b.top() - view.top()))).collect();
         let end = tops.last().is_some_and(|t| *t < f32::MAX) && seen > 0. && seen >= f32::from(scroll.max_offset().y) - 2.;
         let read = section_read(&tops, seen + f32::from(view.size.height) / 4., end);

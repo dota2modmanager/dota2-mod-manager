@@ -218,19 +218,13 @@ impl CatalogData {
     }
 }
 
-/// ui/theme-list.ts: the eight heroes the mascot goes round, and whose face the app's own themes borrow.
+/// ui/theme-list.ts: the eight heroes the mascot goes round.
 pub const THEME_HEROES: [&str; 8] = ["ursa", "brew", "fura", "storm", "invoker", "meepo", "bh", "axe"];
 
-pub fn mascot_hero(theme: &str) -> &'static str {
-    match theme {
-        "sunset" => "axe",
-        "abyss" => "storm",
-        "neon" => "meepo",
-        "rgb" => "invoker",
-        "plasma" => "ursa",
-        "toxic" => "fura",
-        t => THEME_HEROES.iter().find(|h| **h == t).copied().unwrap_or("ursa"),
-    }
+/// The hero whose face a theme has; the app's own themes and the user's have none, and wear a wheel
+/// of their colours (theme_menu.rs `wheel`).
+pub fn mascot_hero(theme: &str) -> Option<&'static str> {
+    THEME_HEROES.iter().find(|h| **h == theme).copied()
 }
 
 /// encodeURIComponent, which is how the picture store names a catalog picture.
