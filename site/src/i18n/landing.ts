@@ -204,7 +204,7 @@ export const landing: Record<'en' | 'ru', Landing> = {
     huntHint: 'It stays on while you look around. The switch is at the foot of every page.',
 
     filmTitle: 'One take, start to finish',
-    filmCaption: 'Find a hero, take a set, take another, install both. No cuts and no speed-up.',
+    filmCaption: 'Install a mod, dress a hero in a set, make an effect bigger, turn a mod off and on. No cuts and no speed-up.',
     filmPlay: 'Play the clip',
 
     creatorTitle: 'Someone filmed a walkthrough',
@@ -364,7 +364,7 @@ export const landing: Record<'en' | 'ru', Landing> = {
     huntHint: 'Радуга останется, пока ты ходишь по сайту. Выключатель внизу каждой страницы.',
 
     filmTitle: 'Как ставится мод на Доту 2: один дубль, от начала до конца',
-    filmCaption: 'Находим героя, берём сет, берём второй, ставим оба. Без склеек и без ускорения.',
+    filmCaption: 'Ставим мод, одеваем героя в сет, увеличиваем эффект, выключаем и включаем мод. Без склеек и без ускорения.',
     filmPlay: 'Включить ролик',
 
     creatorTitle: 'Про менеджер сняли видео',

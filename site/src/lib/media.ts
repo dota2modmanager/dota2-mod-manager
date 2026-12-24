@@ -33,11 +33,11 @@ export const srcsetFor = (url: string, fullWidth: number) =>
 export const tourUrl = (lang: Lang) => `/video/dota-2-mod-manager-tour-${lang}.webm`;
 export const tourPoster = (lang: Lang) => `/video/dota-2-mod-manager-tour-${lang}.webp`;
 
-/** tools/site-tour.mjs films both languages to about 41 seconds. */
-export const TOUR_SECONDS = 41;
-export const TOUR_ISO = 'PT41S';
-/** When the clip was first published with the site. */
-export const TOUR_UPLOADED = '2026-08-09';
+/** Both languages run a little over 49 seconds. Set this again when the film is retaken. */
+export const TOUR_SECONDS = 49;
+export const TOUR_ISO = 'PT49S';
+/** When this take went up. */
+export const TOUR_UPLOADED = '2026-12-24';
 export const TOUR_SIZE = { width: 1100, height: 696 };
 export const SHOT_SIZE = { width: 1360, height: 860 };
 
@@ -103,11 +103,11 @@ export const tourText: Record<Lang, { name: string; description: string }> = {
   en: {
     name: 'Dota 2 Mod Manager in one take',
     description:
-      'Forty seconds of Dota 2 Mod Manager: install a mod from the catalog, dress a hero in the item builder, open the Workshop, make an effect bigger, move the minimap and switch a mod off in My mods. Filmed off the app on the real game. We cut the waits for loading and sped nothing up.',
+      'Under a minute of Dota 2 Mod Manager: install a mod from the catalog, dress a hero in the item builder, open the Workshop, make an effect bigger and switch a mod off in My mods. Filmed in one take, with nothing cut or sped up. The mod was downloaded beforehand.',
   },
   ru: {
     name: 'Dota 2 Mod Manager одним дублем',
     description:
-      'Сорок секунд работы Dota 2 Mod Manager: ставим мод из каталога, одеваем героя в конструкторе, открываем Мастерскую, увеличиваем эффект, двигаем мини-карту и выключаем мод в «Моих модах». Снято с приложения на настоящей игре. Мы вырезали только ожидание загрузки, ускорения нет.',
+      'Меньше минуты работы Dota 2 Mod Manager: ставим мод из каталога, одеваем героя в конструкторе, открываем Мастерскую, увеличиваем эффект и выключаем мод в «Моих модах». Снято одним дублем, без склеек и ускорения. Архив мода скачали заранее.',
   },
 };
