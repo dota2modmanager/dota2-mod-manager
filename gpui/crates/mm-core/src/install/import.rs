@@ -96,7 +96,8 @@ fn has_ending(src: &Path, endings: &[&str]) -> bool {
 
 /// An archive unpacked whole by the system's own tool: Windows 11 ships bsdtar, which reads .7z and
 /// .rar, and Linux and macOS have the same one. It refuses paths that lead out of the folder. The
-/// files land in a folder named after the archive, so a mod built from them takes its name.
+/// one in Windows 10 reads neither, so there 7-Zip is asked where it is installed. The files land in a
+/// folder named after the archive, so a mod built from them takes its name.
 fn unpack_whole(src: &Path) -> Result<(Staged, PathBuf), String> {
     let tmp = mkdtemp("mm-arc-")?;
     let stem = src.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
@@ -120,8 +121,32 @@ fn unpack_whole(src: &Path) -> Result<(Staged, PathBuf), String> {
     let done = cmd.arg("-xf").arg(&src).arg("-C").arg(&into).stdin(std::process::Stdio::null()).output();
     match done {
         Ok(o) if o.status.success() => Ok((tmp, into)),
+        #[cfg(windows)]
+        _ if seven_zip(&src, &into) => Ok((tmp, into)),
         _ => Err(t("Не получилось распаковать архив: распакуй его сам и перетащи сюда папку", &[])),
     }
+}
+
+/// The same by the 7-Zip installed on this PC; false when there is none or it could not. It too keeps
+/// the paths inside the folder.
+#[cfg(windows)]
+fn seven_zip(src: &Path, into: &Path) -> bool {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let mut out = std::ffi::OsString::from("-o");
+    out.push(into);
+    ["ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"]
+        .iter()
+        .filter_map(std::env::var_os)
+        .map(|dir| Path::new(&dir).join("7-Zip").join("7z.exe"))
+        .find(|exe| exe.is_file())
+        .is_some_and(|exe| {
+            // -p-: an archive with a password fails instead of asking for it
+            let mut cmd = std::process::Command::new(exe);
+            cmd.arg("x").arg("-y").arg("-p-").arg(&out).arg("--").arg(src);
+            cmd.creation_flags(CREATE_NO_WINDOW).stdin(std::process::Stdio::null());
+            cmd.output().is_ok_and(|o| o.status.success())
+        })
 }
 
 /// The mods in a folder: its .vpk files, or one built out of the game's files in it.
@@ -430,8 +455,12 @@ mod tests {
         let tar = Path::new(&std::env::var_os("SystemRoot").unwrap()).join("System32").join("tar.exe");
         let zip = |name: &str, dir: &Path, what: &str| {
             let to = root.join(name);
-            let ok = std::process::Command::new(&tar).arg("-a").arg("-cf").arg(&to).arg("-C").arg(dir).arg(what).status();
-            assert!(ok.unwrap().success());
+            // an older Windows writes no .7z: a plain tar under that name, which it reads all the same
+            let made = |how: &[&str]| {
+                let mut cmd = std::process::Command::new(&tar);
+                cmd.args(how).arg("-cf").arg(&to).arg("-C").arg(dir).arg(what).status().unwrap().success()
+            };
+            assert!(made(&["-a"]) || made(&[]));
             to
         };
         let whole = zip("мой мод.7z", &root, "Моды");

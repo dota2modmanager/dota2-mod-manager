@@ -12,8 +12,8 @@ What changed in each release. The app updates itself, so you get all of this wit
   The default cosmetics for everyone are kept between changes too.
 - **Less memory and processor time.** Minimised, in the tray or behind Dota, the app rests: on the Items
   tab it gave back about 500 MB when minimised. It also starts with a third of the processor work it needed before.
-- **Mods from a link and from any archive.** "From link" in My mods installs a mod from a direct https link. Archives in
-  .7z and .rar now work like .zip, and so do archives with loose game files inside.
+- **Mods from a link and from any archive.** "From link" in My mods installs a mod from a direct https link. .7z and .rar
+  archives go in like .zip, and so do archives with loose game files inside. On Windows 10 that takes 7-Zip installed.
 
 ### New
 
