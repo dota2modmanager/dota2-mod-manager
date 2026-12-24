@@ -170,9 +170,10 @@ impl DownloadStats {
     }
 
     fn load(&self) {
-        let r = self.net.direct("GET", &format!("{}/downloads.json", self.api), &[], None, TIMEOUT_MS);
+        let url = format!("{}/downloads.json", self.api);
+        let r = self.net.shared(&url, false, || self.net.direct_answer("GET", &url, &[], None, TIMEOUT_MS));
         let (status, body) = match r {
-            Ok(a) => a,
+            Ok(a) => (a.status, a.body),
             Err(e) => return (self.log)(&format!("download counts: {}", e.message)),
         };
         if !(200..300).contains(&status) {

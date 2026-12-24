@@ -310,8 +310,8 @@ test('nightly runs snapshot after rollup and re-running rollup keeps earlier sna
   const db = d1();
   const dayMs = Date.UTC(2026, 11, 1, 12);
   const day = '2026-12-01';
-  db.raw.prepare(`INSERT INTO pings (day, id, at, version, os, lang, build, beta, discord, country, mods, own, catalog, heroes, usage, addr)
-    VALUES (?, ?, 0, '4.14.0', 'win32 x64', 'ru', 'installer', 0, 1, 'RU', 2, 0, '[]', '{}', '{}', 'h')`).run(day, 'a'.repeat(32));
+  db.raw.prepare(`INSERT INTO pings (day, id, at, version, os, lang, build, beta, discord, country, mods, own, catalog, heroes, usage)
+    VALUES (?, ?, 0, '4.14.0', 'win32 x64', 'ru', 'installer', 0, 1, 'RU', 2, 0, '[]', '{}', '{}')`).run(day, 'a'.repeat(32));
 
   const okFetch = async (url: string) => {
     if (url.includes('/api/presets')) return new Response(JSON.stringify([{ id: 1 }, { id: 2 }]));

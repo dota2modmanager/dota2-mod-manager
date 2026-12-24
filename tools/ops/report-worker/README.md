@@ -9,7 +9,8 @@ at the top of `worker.mjs`; what it means for users is in `docs/PRIVACY.md`, *Re
 | Piece | Name | Notes |
 | --- | --- | --- |
 | Worker | `d2mm-reports` | custom domain `report.dota2modmanager.com` |
-| D1 | `d2mm-reports` | `schema.sql`: one row per report |
+| D1 | `d2mm-reports-2` | `schema.sql`: one row per report, the last 7 days of pings, the daily totals |
+| D1, archive | `d2mm-reports` | raw pings of 4-24 December 2026. It reached the free plan's 500 MB on 2026-12-21 and takes no more; delete it after 2027-03-25 |
 | R2 | `d2mm-reports` | `reports/<id>.zip`, `profile-stats/<id>.json` |
 | Secrets | `ADDR_SALT`, `ADMIN_TOKEN` | random, 32 bytes each |
 | Secret, optional | `DISCORD_WEBHOOK` | a line per new report in a private channel |
@@ -66,8 +67,8 @@ From this folder, with wrangler logged in to the account that owns the domain:
 
 ```
 npx wrangler r2 bucket create d2mm-reports
-npx wrangler d1 create d2mm-reports            # put the id in wrangler.jsonc
-npx wrangler d1 execute d2mm-reports --remote --file schema.sql
+npx wrangler d1 create d2mm-reports-2          # put the id in wrangler.jsonc
+npx wrangler d1 execute d2mm-reports-2 --remote --file schema.sql
 npx wrangler secret put ADDR_SALT
 npx wrangler secret put ADMIN_TOKEN
 npx wrangler deploy

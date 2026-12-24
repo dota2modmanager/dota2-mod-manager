@@ -31,7 +31,7 @@ export function sinceDay(dir, firstDay) {
  * `query(sql)` returns rows; `estimate(since)` returns an expected row count or null when unknown.
  * Returns the number of rows read.
  */
-export async function syncPings({ dir, query, estimate, now = Date.now(), force = false, rawDays = 90, log = () => {} }) {
+export async function syncPings({ dir, query, estimate, now = Date.now(), force = false, rawDays = 7, log = () => {} }) {
   mkdirSync(dir, { recursive: true });
   const today = dayOf(now), since = sinceDay(dir, addDays(today, -rawDays));
   const est = estimate ? await estimate(since, today) : null;

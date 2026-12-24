@@ -23,6 +23,7 @@ use serde_json::{json, Value};
 /// Ours, beside the problem reports (tools/ops/report-worker/worker.mjs).
 pub const PING_API: &str = "https://report.dota2modmanager.com/ping";
 pub const DAY_MS: f64 = 86_400_000.0;
+const RETRY_MS: f64 = DAY_MS / 2.0;
 /// How long one install number lives before a new one replaces it.
 pub const ID_LIFE_MS: f64 = 365.0 * DAY_MS;
 /// Counts are kept on disk every this many calls, so a crash loses little.
@@ -40,6 +41,9 @@ struct Saved {
     born: f64,
     #[serde(default)]
     last_sent: f64,
+    /// When a ping last failed to go (ms).
+    #[serde(default)]
+    failed: f64,
     #[serde(default)]
     usage: BTreeMap<String, u64>,
 }
@@ -156,7 +160,7 @@ impl Telemetry {
     /// A new id, and the counts start again: what was sent before cannot be joined to what comes.
     pub fn new_identity(&self) -> String {
         let mut st = self.state();
-        st.0 = Saved { id: new_id(), born: 0.0, last_sent: 0.0, usage: BTreeMap::new() };
+        st.0 = Saved { id: new_id(), usage: BTreeMap::new(), ..Saved::default() };
         let s = st.0.clone();
         drop(st);
         self.save(&s);
@@ -178,7 +182,7 @@ impl Telemetry {
         if now - st.0.born < ID_LIFE_MS {
             return false;
         }
-        st.0 = Saved { id: new_id(), born: now, last_sent: st.0.last_sent, usage: BTreeMap::new() };
+        st.0 = Saved { id: new_id(), born: now, usage: BTreeMap::new(), ..st.0 };
         let s = st.0.clone();
         drop(st);
         self.save(&s);
@@ -186,7 +190,20 @@ impl Telemetry {
     }
 
     pub fn due(&self, now: f64) -> bool {
-        now - self.state().0.last_sent >= DAY_MS
+        let st = self.state();
+        // a time ahead of the clock was written by a clock that was wrong
+        let since = |at: f64| if at > now { f64::INFINITY } else { now - at };
+        since(st.0.last_sent) >= DAY_MS && since(st.0.failed) >= RETRY_MS
+    }
+
+    /// The ping did not go. The next try waits hours: every install asking a service that is down
+    /// again each hour is what kept it down (2026-12-22).
+    pub fn not_sent(&self, now: f64) {
+        let mut st = self.state();
+        st.0.failed = now;
+        let s = st.0.clone();
+        drop(st);
+        self.save(&s);
     }
 
     pub fn usage(&self) -> BTreeMap<String, u64> {
@@ -457,6 +474,12 @@ mod tests {
         t.sent(1000.0, &carried);
         assert_eq!(t.usage(), BTreeMap::from([("a:b".to_string(), 1), ("c:d".to_string(), 1)]));
         assert!(!t.due(1000.0 + DAY_MS - 1.0));
+        // one that did not go is not tried again the same hour, nor by the next start
+        let later = 1000.0 + DAY_MS;
+        assert!(t.due(later));
+        t.not_sent(later);
+        assert!(!Telemetry::new(&dir, true).due(later + 3_600_000.0));
+        assert!(t.due(later + RETRY_MS));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

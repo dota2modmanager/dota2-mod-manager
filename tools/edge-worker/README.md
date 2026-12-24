@@ -1,0 +1,22 @@
+# Edge worker
+
+Keeps the app off the free plans' daily limits and gets it past networks that block `workers.dev`.
+`worker.mjs` says how; this page is how it is set up.
+
+| What | Where | Notes |
+| --- | --- | --- |
+| Worker | `d2mm-edge` | `edge.dota2modmanager.com`, cron every 2 minutes |
+| R2 | `d2mm-mods` | writes `live/<name>.bin`, read at `cdn.dota2modmanager.com/live/` |
+| Second hand | `.github/workflows/copies.yml` | makes the same copies once an hour from GitHub |
+
+Deploy: `npx wrangler deploy` in this folder. There are no secrets.
+
+## Limits worth knowing
+
+- A free account's Workers answer 100 000 requests a day **together** (`error code: 1027` after
+  that, until 00:00 UTC). Reads of the copies are not Worker requests. Calls through
+  `/account`, `/upload`, `/event` and `/counter` are, and only copies of the app that could not
+  reach `workers.dev` make them.
+- R2 reads are free up to 10 million a month. The copies are named `.bin` because the CDN caches
+  that extension by default and does not cache `.json`.
+- A new list: a line in `COPIES` here and one in `gpui/crates/mm-core/src/catalog/edge.rs`.

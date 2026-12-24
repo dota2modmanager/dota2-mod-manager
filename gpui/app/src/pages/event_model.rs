@@ -55,13 +55,13 @@ pub enum Poll {
 }
 
 /// source.ts and views/event.ts: the Worker has a daily quota shared by every open app, so it is
-/// asked often while the screen is seen (the game every minute, the road every two) and every ten
-/// minutes otherwise. `since` is the time from the last ask, None when it was never asked.
+/// asked often while the screen is seen (the game every minute, the road every two) and every half
+/// an hour otherwise. `since` is the time from the last ask, None when it was never asked.
 pub fn poll_due(on_screen: bool, what: Poll, since: Option<std::time::Duration>) -> bool {
     let every = match (on_screen, what) {
         (true, Poll::Game) => 60,
         (true, Poll::Road) => 120,
-        (false, _) => 600,
+        (false, _) => 1800,
     };
     since.is_none_or(|s| s.as_secs() >= every)
 }
@@ -755,8 +755,8 @@ mod tests {
         assert!(poll_due(true, Poll::Game, Some(s(60))));
         assert!(!poll_due(true, Poll::Road, Some(s(119))));
         assert!(poll_due(true, Poll::Road, Some(s(120))));
-        assert!(!poll_due(false, Poll::Game, Some(s(599))));
-        assert!(poll_due(false, Poll::Road, Some(s(600))));
+        assert!(!poll_due(false, Poll::Game, Some(s(1799))));
+        assert!(poll_due(false, Poll::Road, Some(s(1800))));
     }
 
     fn hidden(id: &str, item: &str, from: &str, to: &str) -> Hidden {

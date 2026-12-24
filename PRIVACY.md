@@ -77,14 +77,15 @@ this project runs. Settings → Privacy → *What is sent* shows that JSON as it
   next to the install number does the same for the old number. The update that brings the
   statistics says so once and names the switch. The signed remote config can switch it off for
   everybody (`telemetry`).
-- **What is kept.** One row per install per day, for 90 days. Each night the Worker folds the day
+- **What is kept.** One row per install per day, for 7 days (rows from before 25 December 2026, for
+  90). Each night the Worker folds the day
   into totals (users per version, system, language and country; calls per function; installs per
   catalog mod and hero), and those totals are kept. The country is the one Cloudflare places the
   request in. The totals are public at `report.dota2modmanager.com/stats`.
 - **What the server logs.** Nothing per request: Cloudflare's invocation logs are switched off for
   this Worker ([its settings](https://github.com/dota2modmanager/dota2-mod-manager/blob/main/tools/ops/report-worker/wrangler.jsonc)), so only the Worker's own errors are kept,
-  for at most seven days. The address is seen by Cloudflare, as by any server, and kept only as the
-  keyed hash described above.
+  for at most seven days. The address is seen by Cloudflare, as by any server, and is not kept with
+  the statistics.
 
 The code: `gpui/crates/mm-core/src/app/telemetry.rs`, `gpui/crates/mm-core/src/owner/owner_telemetry.rs` and the Worker's
 [worker.mjs](https://github.com/dota2modmanager/dota2-mod-manager/blob/main/tools/ops/report-worker/worker.mjs), kept on the main branch.
@@ -99,10 +100,11 @@ the host it is sent to.
 |---|---|---|
 | `raw.githubusercontent.com` | The mod catalog (`Dota2PornFxWeb`), the fingerprint map, and the remote config that lets a broken feature be switched off without a release. While the app is open it also asks every 10 minutes whether `mods.json` changed, a conditional request (`If-None-Match`) that sends nothing about the user | `gpui/crates/mm-core/src/catalog/mod.rs`, `gpui/crates/mm-core/src/catalog/fingerprints.rs`, `gpui/crates/mm-core/src/catalog/remote_config.rs` |
 | `github.com` | Update checks and downloading a new version from Releases | `gpui/crates/mm-core/src/app/updater.rs`, `gpui/crates/mm-core/src/app/portable_update.rs` |
-| `cdn.dota2modmanager.com` | A copy of the catalog's preview pictures, the pinned toolchain, and since 2.6.5 the app's own updates, so all of that still works when GitHub is unreachable | `gpui/crates/mm-core/src/catalog/net_fetch.rs`, `gpui/crates/mm-core/src/catalog/preview_cache.rs`, `gpui/crates/mm-core/src/app/portable_update.rs` |
+| `cdn.dota2modmanager.com` | A copy of the catalog's preview pictures, the pinned toolchain, and since 2.6.5 the app's own updates, so all of that still works when GitHub is unreachable. Copies of the public lists as well: like and follower counts, community presets, download counts, the event's road | `gpui/crates/mm-core/src/catalog/net_fetch.rs`, `gpui/crates/mm-core/src/catalog/preview_cache.rs`, `gpui/crates/mm-core/src/app/portable_update.rs` |
 | `huggingface.co` | Another copy of the catalog's mod archives, kept by the catalog's author, tried after the catalog's own host. It is named in the signed remote config rather than in the app, and a download from it counts only if it matches the hash the catalog publishes | `config/app.json`, `gpui/crates/mm-core/src/catalog/remote_config.rs`, `gpui/crates/mm-core/src/catalog/net_fetch.rs` |
 | `dota2modmanager.com` | A mirror of the small catalog files, same reason, and the one copy where a file and its signature are always from the same moment | `gpui/crates/mm-core/src/catalog/net_fetch.rs`, `gpui/crates/mm-core/src/catalog/mod.rs` |
-| `cdn.jsdelivr.net`, `ghproxy.net`, `gh-proxy.com`, `ghfast.top` | Public GitHub mirrors, tried only when the ones above fail. The list itself is remote config, so a mirror that misbehaves can be dropped without a release | `gpui/crates/mm-core/src/catalog/net_fetch.rs` |
+| `edge.dota2modmanager.com` | The way round for a network that blocks `workers.dev`: a call to one of the catalog's `workers.dev` services below that could not connect goes there through this Worker of ours, with the same contents, your catalog session included. It passes the call on and keeps nothing | `gpui/crates/mm-core/src/catalog/edge.rs` |
+| `cdn.jsdelivr.net`, `ghproxy.net`, `gh-proxy.com` | Public GitHub mirrors, tried only when the ones above fail. The list itself is remote config, so a mirror that misbehaves can be dropped without a release | `gpui/crates/mm-core/src/catalog/net_fetch.rs` |
 | `dota2.fandom.com`, `liquipedia.net` | Item and hero pictures for the free-cosmetics screen, when the game's own files do not have one | `gpui/crates/mm-core/src/catalog/wiki_icons.rs` |
 | `d2pfx-counter.hrdqfck.workers.dev` | The catalog's download counter: the counts on the cards, and one hit per catalog install unless you switch counting off (see above). Through the download proxy when one is set | `gpui/crates/mm-core/src/catalog/download_stats.rs` |
 | `report.dota2modmanager.com` | The usage statistics once a day unless you switch them off; a problem report only when you press *Send*, and what became of the reports you sent; and the numbers on your profile, only while you show them | `gpui/crates/mm-core/src/owner/owner_report.rs`, `gpui/crates/mm-core/src/app/telemetry.rs`, `gpui/crates/mm-core/src/owner/owner_account.rs` |

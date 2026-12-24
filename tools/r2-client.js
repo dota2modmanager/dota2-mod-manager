@@ -84,15 +84,16 @@ function createR2({ env = process.env, bucket = env.R2_BUCKET || 'd2mm-mods' } =
     return have;
   }
 
-  /** Writes one object. `body` is a Buffer, because everything here is already in memory. */
-  async function put(objectKey, body, contentType = 'application/octet-stream') {
+  /** Writes one object. `body` is a Buffer, because everything here is already in memory.
+   * `cacheControl` is how long the cache in front of the bucket may hand it out. */
+  async function put(objectKey, body, contentType = 'application/octet-stream', cacheControl = '') {
     const full = `${bucket}/${objectKey}`;
     const payloadHash = sha(body);
     const headers = sign({
       method: 'PUT',
       path: full,
       payloadHash,
-      headers: { 'content-length': String(body.length), 'content-type': contentType },
+      headers: { 'content-length': String(body.length), 'content-type': contentType, ...(cacheControl && { 'cache-control': cacheControl }) },
     });
     const res = await fetch(url(full), { method: 'PUT', headers, body });
     if (!res.ok) throw new Error(`put ${objectKey}: HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);

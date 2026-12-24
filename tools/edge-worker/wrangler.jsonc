@@ -1,0 +1,14 @@
+{
+  // Copies of what everybody reads, and a second way in. See worker.mjs and README.md.
+  "$schema": "../../site/node_modules/wrangler/config-schema.json",
+  "name": "d2mm-edge",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-09-01",
+  "workers_dev": false,
+  "routes": [{ "pattern": "edge.dota2modmanager.com", "custom_domain": true }],
+  // the public bucket behind cdn.dota2modmanager.com: the copies are read from there, never from here
+  "r2_buckets": [{ "binding": "CDN", "bucket_name": "d2mm-mods" }],
+  "triggers": { "crons": ["*/2 * * * *"] },
+  // only the worker's own errors are logged: invocation logs would keep every request's address for days
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+}

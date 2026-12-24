@@ -225,7 +225,7 @@ impl CommunityPresets {
             return (held.list, None);
         }
         let last = failed.as_ref().filter(|(at, _)| within(*at, AGAIN_MS, now)).map(|(_, r)| r.clone());
-        let r = last.map_or_else(|| self.ask(social, api, log).inspect_err(|r| {
+        let r = last.map_or_else(|| self.ask(social, api, pressed, log).inspect_err(|r| {
             log(&format!("community presets not fetched: {}", r.message));
             // a rest has a time of its own
             *failed = (!r.resting).then(|| (now, r.clone()));
@@ -240,8 +240,14 @@ impl CommunityPresets {
     }
 
     /// The service's list now. A 200 that is not a list is refused as one.
-    fn ask(&self, social: &Social, api: &str, log: &mut dyn FnMut(&str)) -> Result<Vec<Value>, Refused> {
-        let (status, _, body) = social.send(api, "GET", "api/presets", &[], None)?;
+    fn ask(
+        &self,
+        social: &Social,
+        api: &str,
+        pressed: bool,
+        log: &mut dyn FnMut(&str),
+    ) -> Result<Vec<Value>, Refused> {
+        let (status, body) = social.shared(api, "api/presets", pressed)?;
         let bad = |message: String| Refused { status, message, ..Refused::default() };
         if status != 200 {
             return Err(bad(format!("HTTP {status}")));

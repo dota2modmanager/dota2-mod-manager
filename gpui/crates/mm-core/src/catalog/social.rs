@@ -21,7 +21,7 @@ use serde_json::{json, Value};
 
 use crate::discord_auth::{self, Endpoints};
 use crate::i18n::t;
-use crate::net_fetch::Net;
+use crate::net_fetch::{Direct, Net};
 use crate::service_kept::{self, Entry, Kept};
 use crate::service_rest::{within, Rest};
 
@@ -262,6 +262,17 @@ impl Social {
         headers: &[(&str, &str)],
         body: Option<&[u8]>,
     ) -> Result<(u16, Option<String>, Vec<u8>), Refused> {
+        self.answer(api, method, path, headers, body).map(|a| (a.status, a.kind, a.body))
+    }
+
+    fn answer(
+        &self,
+        api: &str,
+        method: &str,
+        path: &str,
+        headers: &[(&str, &str)],
+        body: Option<&[u8]>,
+    ) -> Result<Direct, Refused> {
         if let Some(r) = self.rest.refusal(api, self.now()) {
             return Err(r);
         }
@@ -274,14 +285,21 @@ impl Social {
                 (self.log)(&format!("catalog service: HTTP {}, {}", a.status, r.message));
                 Err(r)
             }
-            None => Ok((a.status, a.kind, a.body)),
+            None => Ok(a),
         }
     }
 
     /// A call that needs no session: what everybody may read.
     pub fn public(&self, api: &str, path: &str) -> Result<Value, Refused> {
-        let (status, _, body) = self.send(api, "GET", path, &[], None)?;
+        let (status, body) = self.shared(api, path, false)?;
         read(status, &body)
+    }
+
+    /// The same, as it came: from the CDN's copy when there is one, even while the service rests
+    /// (`Net::shared`). `pressed` asks the service itself first.
+    pub fn shared(&self, api: &str, path: &str, pressed: bool) -> Result<(u16, Vec<u8>), Refused> {
+        let live = || self.answer(api, "GET", path, &[], None);
+        self.net.shared(&format!("{api}/{path}"), pressed, live).map(|a| (a.status, a.body))
     }
 
     /// One call with the session. A 401 means the service ended it: the session is dropped.
@@ -490,7 +508,8 @@ impl Social {
     /// Everyone's numbers, and the last ones when the service cannot be had.
     fn counts(&self, api: &str, pressed: bool) -> Value {
         let got = self.kept_or(api, COUNTS, pressed, &|| {
-            let v = self.public(api, "api/counts")?;
+            let (status, body) = self.shared(api, "api/counts", pressed)?;
+            let v = read(status, &body)?;
             let counts =
                 json!({ "likes": clean_counts(v.get("likes")), "followers": clean_counts(v.get("followers")) });
             Ok((counts, COUNTS_TTL_MS))

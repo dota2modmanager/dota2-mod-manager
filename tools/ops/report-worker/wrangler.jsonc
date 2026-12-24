@@ -6,8 +6,12 @@
   "compatibility_date": "2026-09-01",
   "routes": [{ "pattern": "report.dota2modmanager.com", "custom_domain": true }],
   "d1_databases": [
-    { "binding": "DB", "database_name": "d2mm-reports", "database_id": "812e9d09-9448-4f3f-90a0-67c49e26bfa4" }
+    { "binding": "DB", "database_name": "d2mm-reports-2", "database_id": "5a343e8a-5640-4ee3-b75e-165eb65b4720" },
+    // full since 2026-12-21 (500 MB, the free plan's most); raw pings up to then, empty by 2027-03-25
+    { "binding": "OLD_DB", "database_name": "d2mm-reports", "database_id": "812e9d09-9448-4f3f-90a0-67c49e26bfa4" }
   ],
+  // how many pings one address may have kept in a minute; many homes share one address
+  "ratelimits": [{ "name": "PINGS", "namespace_id": "2012", "simple": { "limit": 60, "period": 60 } }],
   "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "d2mm-reports" }],
   "triggers": { "crons": ["17 0 * * *"] },
   // only the worker's own errors are logged: invocation logs would keep every request's address for days

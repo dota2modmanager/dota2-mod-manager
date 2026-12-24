@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import worker, { readMeta, isZip, newId, plainId, webhookText, readPing, nightly, PER_ADDRESS_PER_DAY, MAX_BYTES } from '../tools/ops/report-worker/worker.mjs';
+import worker, { PINGS_FULL_AT, TRIM_AT, trim, readMeta, isZip, newId, plainId, webhookText, readPing, nightly, PER_ADDRESS_PER_DAY, MAX_BYTES } from '../tools/ops/report-worker/worker.mjs';
 
 const schema = fs.readFileSync(path.join(import.meta.dirname, '../tools/ops/report-worker/schema.sql'), 'utf8');
 
@@ -167,8 +167,59 @@ test('two pings from one install on one day are one row, its calls added up', as
   assert.equal(rows.length, 1);
   assert.deepEqual(JSON.parse(rows[0].usage as string), { 'mods:list': 5, 'diag:send': 1 });
   assert.equal(rows[0].mods, 5);
-  assert.notEqual(rows[0].addr, '1.2.3.4');
+  assert.equal('addr' in rows[0], false, 'nothing about the address is kept with a ping');
   assert.equal((await sendPing(e, { junk: true })).status, 400);
+});
+
+// 2026-12-21: the database reached its 500 MB, every ping was answered 500, every install asked again
+// each hour, and the retries spent the whole account's requests for the day.
+test('a ping is answered 200 when it cannot be kept, so that no install asks again', async () => {
+  const quiet = console.error;
+  console.error = () => {};
+  try {
+    const broken = { ...env(), DB: { prepare() { throw new Error('D1_ERROR: Exceeded maximum DB size'); } } };
+    const r = await sendPing(broken as never, pingOf());
+    assert.equal(r.status, 200);
+    assert.deepEqual(await r.json(), { ok: true, kept: false });
+  } finally {
+    console.error = quiet;
+  }
+  const e = env();
+  const limited = { ...e, PINGS: { limit: async () => ({ success: false }) } };
+  assert.equal((await (await sendPing(limited as never, pingOf())).json()).kept, false);
+  const prepare = e.DB.prepare.bind(e.DB);
+  const full = { ...e, DB: { ...e.DB, prepare: (sql: string) => ({ bind: (...a: unknown[]) => ({ ...prepare(sql).bind(...a), all: async () => ({ results: [], meta: { size_after: PINGS_FULL_AT + 1 } }) }) }) } };
+  assert.equal((await (await sendPing(full as never, pingOf())).json()).kept, false);
+  assert.equal((e.DB.raw.prepare('SELECT COUNT(*) AS n FROM pings').get() as { n: number }).n, 0);
+});
+
+test('a database near its limit loses its oldest raw days, never yesterday or today', async () => {
+  const now = Date.UTC(2026, 11, 20, 1);
+  const asked: string[] = [];
+  const DB = { prepare: () => ({ bind: (day: string) => ({ run: async () => { asked.push(day); return { meta: { size_after: TRIM_AT + 1 } }; } }) }) };
+  await trim({ DB } as never, now);
+  assert.equal(asked[0], '2026-12-13');
+  assert.equal(asked[asked.length - 1], '2026-12-18');
+});
+
+test('a nightly job that goes wrong says so in the private channel and still does the rest', async () => {
+  const e = { ...env(), DISCORD_WEBHOOK: 'https://hook.test/x' };
+  const prepare = e.DB.prepare.bind(e.DB);
+  const DB = { ...e.DB, prepare: (sql: string) => { if (sql.startsWith('SELECT * FROM pings')) throw new Error('overloaded'); return prepare(sql); } };
+  e.DB.raw.prepare("INSERT INTO pings (day, id, at) VALUES ('2020-01-01', 'a', 0)").run();
+  const said: string[] = [];
+  const quiet = console.error;
+  console.error = () => {};
+  try {
+    await nightly({ ...e, DB } as never, Date.UTC(2026, 11, 2), {
+      fetch: async (url: string, init?: { body?: string }) => { if (url.includes('hook.test')) said.push(String(init?.body)); return new Response('null'); },
+    } as never);
+  } finally {
+    console.error = quiet;
+  }
+  assert.equal(said.length, 1);
+  assert.match(said[0], /rollup: overloaded/);
+  assert.equal((e.DB.raw.prepare('SELECT COUNT(*) AS n FROM pings').get() as { n: number }).n, 0);
 });
 
 test('an install that switches off takes its raw pings back by its number, and only its own', async () => {
@@ -189,8 +240,8 @@ test('the nightly job folds a day into counts, drops old pings, and /stats reads
   const e = env();
   const day = Date.UTC(2026, 11, 1, 12);
   const at = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-  const put = e.DB.raw.prepare(`INSERT INTO pings (day, id, at, version, os, lang, build, beta, discord, country, mods, own, catalog, heroes, usage, addr)
-    VALUES (?, ?, 0, ?, 'win32 x64', 'ru', 'installer', 0, ?, 'RU', 2, 0, '["heroes/A"]', '{"axe":1}', '{"mods:list":3}', 'h')`);
+  const put = e.DB.raw.prepare(`INSERT INTO pings (day, id, at, version, os, lang, build, beta, discord, country, mods, own, catalog, heroes, usage)
+    VALUES (?, ?, 0, ?, 'win32 x64', 'ru', 'installer', 0, ?, 'RU', 2, 0, '["heroes/A"]', '{"axe":1}', '{"mods:list":3}')`);
   put.run(at(day), 'a'.repeat(32), '4.9.0', 1);
   put.run(at(day), 'b'.repeat(32), '4.8.0', 0);
   put.run(at(day - 100 * 86400000), 'c'.repeat(32), '3.0.0', 0);
