@@ -21,6 +21,8 @@ What changed in each release. The app updates itself, so you get all of this wit
 
 - **"HTTP 416" on a mod** no longer comes back on every try. The app takes the file it had already downloaded.
 - **Item rarity** is shown in the app's language.
+- **Match mode** shows your hero as soon as Dota reports your pick, while the others are still picking. It
+  often waited for Strategy Time.
 
 ## 6.3.0
 

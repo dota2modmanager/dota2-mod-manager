@@ -11,6 +11,7 @@ pub mod gamelang;
 pub mod gsi;
 pub mod hero_grid;
 pub mod hero_names;
+pub mod hero_numbers;
 pub mod minify;
 pub mod particle_check;
 pub mod patch_watch;

@@ -94,17 +94,8 @@ impl RankLookService {
 
     /// The number the game gives each of these heroes, out of its hero script; a hero it lacks is left out.
     fn hero_ids(&self, heroes: &[String]) -> BTreeMap<u32, String> {
-        let re = Regex::new(&format!(r#""HeroID"{}+"([0-9]+)""#, crate::js::SPACE_CLASS)).expect("a fixed pattern");
-        let mut ids = BTreeMap::new();
-        for hero in heroes {
-            let Ok(ix) = self.pak01() else { continue };
-            let script = ix.read(&format!("scripts/npc/heroes/npc_dota_hero_{hero}.txt")).ok().flatten();
-            let text = script.map(|d| String::from_utf8_lossy(&d).into_owned()).unwrap_or_default();
-            if let Some(id) = re.captures(&text).and_then(|c| c[1].parse::<u32>().ok()) {
-                ids.insert(id, hero.clone());
-            }
-        }
-        ids
+        let Ok(ix) = self.pak01() else { return BTreeMap::new() };
+        heroes.iter().filter_map(|h| Some((crate::hero_numbers::number_of(&ix, h)?, h.clone()))).collect()
     }
 
     fn script_template(&self) -> Result<Vec<u8>, String> {

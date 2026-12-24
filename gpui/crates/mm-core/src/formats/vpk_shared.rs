@@ -26,7 +26,8 @@ fn reading() -> &'static Mutex<()> {
     S.get_or_init(|| Mutex::new(()))
 }
 
-fn key_of(p: &Path) -> std::io::Result<String> {
+/// Which file this is, as it is now: another one after Dota updates it in place.
+pub(crate) fn key_of(p: &Path) -> std::io::Result<String> {
     let m = std::fs::metadata(p)?;
     let t = crate::terrain_age::mtime_ms(p).unwrap_or(0.0);
     Ok(format!("{}|{}|{}", p.to_string_lossy(), m.len(), crate::js::number(t)))

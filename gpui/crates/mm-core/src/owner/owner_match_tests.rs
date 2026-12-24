@@ -150,6 +150,24 @@ fn report(token: &str, hero: &str, phase: &str) -> Value {
     })
 }
 
+/// A report as Dota sends it for most of hero selection: the number of the hero picked, 0 before the
+/// pick, and no name.
+fn numbered(token: &str, number: i64) -> Value {
+    let mut r = report(token, "", "DOTA_GAMERULES_STATE_HERO_SELECTION");
+    r["hero"] = json!({ "id": number, "name": "" });
+    r
+}
+
+/// The game's own scripts of three heroes, which say their numbers, in place of the fixture's empty pak.
+fn with_hero_scripts(f: &Fixture) {
+    let script = |hero: &str, number: u32| {
+        let text = format!("\"HeroID\"\t\t\"{number}\"");
+        crate::vpk::entry_at(&format!("scripts/npc/heroes/npc_dota_hero_{hero}.txt"), text.into_bytes().into())
+    };
+    let pak = crate::vpk::build(&[script("luna", 48), script("lina", 25), script("axe", 2)]);
+    std::fs::write(f.game.join("dota").join("pak01_dir.vpk"), pak).unwrap();
+}
+
 /// Wait up to five seconds for `cond`.
 fn wait_for(what: &str, cond: impl Fn() -> bool) {
     let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
@@ -312,6 +330,31 @@ fn a_report_with_the_token_names_the_hero_and_one_without_is_not_dotas() {
     // and what Dota said ends with it
     on_running(o, false);
     assert_eq!(state(o, false)["heard"], json!(false));
+}
+
+#[test]
+fn a_hero_dota_gives_only_the_number_of_is_named_while_the_others_still_pick() {
+    let f = fixture(Arc::new(AtomicBool::new(true)));
+    let o = &f.o;
+    with_hero_scripts(&f);
+    set_enabled(o, true);
+    let (p, token) = (port(o), token_of(o));
+    post(p, &numbered(&token, 0));
+    wait_for("the report", || state(o, false)["heard"] == json!(true));
+    assert_eq!(state(o, false)["heroId"], Value::Null, "nobody is picked yet");
+    post(p, &numbered(&token, 48));
+    wait_for("the pick", || state(o, false)["heroId"] == json!("luna"));
+    let s = state(o, false);
+    assert_eq!(s["heroName"], json!("Luna"));
+    assert_eq!(s["phase"], json!("DOTA_GAMERULES_STATE_HERO_SELECTION"), "strategy time has not come");
+    // Dota says the same every few seconds: no news, and the hero stays
+    let told = settled_events(&f.told, "match:changed");
+    post(p, &numbered(&token, 48));
+    assert_eq!(settled_events(&f.told, "match:changed"), told);
+    assert_eq!(state(o, false)["heroId"], json!("luna"));
+    // a number the game's files do not know is a hero without a name, as before
+    post(p, &numbered(&token, 999));
+    wait_for("the unknown number", || state(o, false)["heroId"].is_null());
 }
 
 #[test]
