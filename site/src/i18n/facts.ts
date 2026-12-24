@@ -90,7 +90,7 @@ export const facts: Record<'en' | 'ru', FactsPage> = {
           ],
           [
             'Edits the game from a Workshop of tools',
-            'Effects, HUD panels, hero colours, towers, trees, the menu background and ability sounds, all built from your own game files.',
+            'Effects, HUD panels, the map, hero portraits, the cursor, the menu background, music and sounds, all built from your own game files.',
           ],
           [
             'Unlocks cosmetics your account already owns',
@@ -279,7 +279,7 @@ export const facts: Record<'en' | 'ru', FactsPage> = {
           ],
           [
             'Правит игру инструментами Мастерской',
-            'Эффекты, панели HUD, цвета героя, башни, деревья, фон меню и звуки способностей. Всё собирается из файлов твоей игры.',
+            'Эффекты, панели HUD, карта, портреты героев, курсор, фон меню, музыка и звуки. Всё собирается из файлов твоей игры.',
           ],
           [
             'Открывает косметику, которая уже твоя',

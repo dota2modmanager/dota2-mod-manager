@@ -608,7 +608,7 @@ const en: Record<CoreSlug, Doc> = {
       },
 
       { k: 'h2', t: 'It asks for the Dota 2 Workshop Tools', id: 'workshop-tools' },
-      { k: 'p', t: 'Custom sounds and some arcanas compile files with Valve\'s compiler. It comes with the Dota 2 Workshop Tools, a free add-on to the game in Steam. You install it once.' },
+      { k: 'p', t: 'The app builds sounds, effects and the HUD with its own compiler. The low-poly ground in Own map needs Valve\'s, and so does anything you build with Settings switched to it. It comes with the Dota 2 Workshop Tools, a free add-on to the game in Steam. You install it once.' },
       {
         k: 'steps',
         items: [
@@ -1143,7 +1143,7 @@ const ru: Record<CoreSlug, Doc> = {
       },
 
       { k: 'h2', t: 'Просит Dota 2 Workshop Tools', id: 'workshop-tools' },
-      { k: 'p', t: 'Свои звуки и часть аркан собирает компилятор Valve. Он входит в Dota 2 Workshop Tools, бесплатное дополнение к игре в Steam. Ставится один раз.' },
+      { k: 'p', t: 'Звуки, эффекты и интерфейс приложение собирает своим компилятором. Лоу-поли земле в «Своей карте» нужен компилятор Valve, как и всему остальному, если выбрать его в настройках. Он входит в Dota 2 Workshop Tools, бесплатное дополнение к игре в Steam. Ставится один раз.' },
       {
         k: 'steps',
         items: [

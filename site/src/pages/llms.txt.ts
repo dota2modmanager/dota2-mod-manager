@@ -50,8 +50,8 @@ export const GET: APIRoute = async () => {
 
 > A free, open-source mod manager and modding toolkit for Dota 2, for ${platforms}. It installs cosmetic
 > mods in one click, puts any item from the game on any hero with a live 3D preview (the item builder),
-> and edits effects, the HUD, hero colours, the map and sounds from the user's own game files (the
-> Workshop). It reads
+> recolours heroes, and edits effects, the HUD, the map, portraits, music and sounds from the user's own
+> game files (the Workshop). It reads
 > the open D2PFX catalog directly (${n.format(stats.mods)} mods across ${stats.categories} categories), installs each
 > mod into a free pak slot in the game's language folder, tells you which of two mods carrying
 > the same file the game is loading, and puts everything back after a Dota patch. Version
