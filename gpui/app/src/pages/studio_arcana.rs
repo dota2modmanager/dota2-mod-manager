@@ -11,6 +11,7 @@ use gpui::{div, img, point, prelude::*, px, AnyElement, BoxShadow, Context, Enti
 use serde_json::{json, Value};
 
 use super::widgets::{btn, Btn, Size};
+use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::icons::icon;
 use crate::item_gems::{from_hex, gem_of, hsv, rgb_of, to_hex, Rgb};
@@ -382,7 +383,7 @@ impl Shell {
             .bg(bg_elev())
             .overflow_hidden()
             .child(match picture {
-                Some(p) => img(p).h(gpui::relative(0.9)).max_w_full().object_fit(ObjectFit::Contain).into_any_element(),
+                Some(p) => img(p).h(gpui::relative(0.9)).w_full().object_fit(ObjectFit::Contain).into_any_element(),
                 None => icon("palette", 40.).text_color(faint()).into_any_element(),
             })
             .into_any_element();
@@ -539,7 +540,7 @@ fn style_btn(id: SharedString, c: Option<Rgb>, label: String, on: bool) -> gpui:
         .text_color(if on { text() } else { muted() })
         .when(on, |d| d.shadow(vec![shadow_of(alpha(col, 0.32), 0., 0., 16.)]))
         .cursor_pointer()
-        .hover(move |s| s.text_color(text()).border_color(if on { col } else { alpha(col, 0.80) }))
+        .hover(|s| s.text_color(text())).lit(gpui::rgba(0), Some(if on { col } else { alpha(col, 0.80) }))
         .child(match c {
             Some(_) => div().size(px(10.)).flex_none().rounded_full().bg(col).shadow(vec![shadow_of(alpha(col, 0.70), 0., 0., 8.)]).into_any_element(),
             None => icon("colorize", 17.).into_any_element(),

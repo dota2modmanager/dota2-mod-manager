@@ -3,24 +3,67 @@
 //! that loads, saves and drops a theme of one's own. A custom theme's picture is drawn here too
 //! (ui/custom-theme.ts themeCss).
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use gpui::{anchored, deferred, div, img, prelude::*, px, AnyElement, Context, FontWeight, ObjectFit};
+use gpui::{anchored, deferred, div, img, prelude::*, px, AnyElement, Context, FontWeight, ObjectFit, RenderImage};
 
 use super::settings_themes::{load_stored_theme, theme_round, HALLOWEEN_ON};
+use crate::feel::Comes;
 use crate::icons::icon;
 use crate::motion;
 use crate::theme::*;
 use crate::{L, Shell};
 
 /// `.tb-mascot.spinning`: the turn takes --dur-medium-long, and the theme changes half way.
-pub const SPIN: Duration = motion::FADE;
+pub const SPIN: Duration = Duration::from_millis(460);
 
-/// `mascotSpin`: the face's size at `t` of the turn. GPUI cannot turn a picture, so it only shrinks
-/// to 0.4 and back, which is the keyframes' scale.
+/// `mascotSpin`: the face's size at `t` of the turn. GPUI cannot turn a picture, so the old face
+/// shrinks away, and the new one springs out past its size and settles.
 pub fn spin_scale(t: f32) -> f32 {
-    let t = motion::ease_standard(t);
-    1. - 0.6 * (1. - (2. * t - 1.).abs())
+    if t < 0.5 {
+        return 1. - 0.85 * motion::ease_in_out(t * 2.);
+    }
+    let t = t * 2. - 1.;
+    // cubic-bezier's back-out, by its formula
+    let back = 1. + 2.7 * (t - 1.).powi(3) + 1.7 * (t - 1.).powi(2);
+    0.15 + 0.85 * back
+}
+
+/// The mascot's picture taken apart: GPUI plays a moving picture by drawing the whole window at the
+/// screen's own rate, so its pictures are drawn one at a time here, on the lights' slow clock.
+pub struct Face {
+    /// the picture they are of
+    of: u64,
+    /// each with the moment it ends, ms from the first
+    frames: Vec<(Arc<RenderImage>, u32)>,
+}
+
+impl Face {
+    fn read(of: &gpui::Image) -> Face {
+        use image::AnimationDecoder;
+        let mut end = 0;
+        let decoder = image::codecs::gif::GifDecoder::new(std::io::Cursor::new(&of.bytes));
+        let frames = decoder.map(|d| d.into_frames().take_while(Result::is_ok).flatten().collect::<Vec<_>>()).unwrap_or_default();
+        let frames = frames
+            .into_iter()
+            .map(|f| {
+                let (ms, of) = f.delay().numer_denom_ms();
+                end += (ms / of.max(1)).max(20);
+                let mut buf = f.into_buffer();
+                // GPUI draws blue first
+                buf.pixels_mut().for_each(|p| p.0.swap(0, 2));
+                (Arc::new(RenderImage::new(vec![image::Frame::new(buf)])), end)
+            })
+            .collect();
+        Face { of: of.id(), frames }
+    }
+
+    fn now(&self) -> Option<Arc<RenderImage>> {
+        let whole = self.frames.last()?.1;
+        let at = (crate::theme_fx::round(whole as f32 / 1000.) * whole as f32) as u32;
+        self.frames.iter().find(|(_, end)| at < *end).or(self.frames.last()).map(|(i, _)| i.clone())
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -55,6 +98,20 @@ pub fn menu_entries(is_custom: bool, has_custom: bool) -> Vec<ThemeMenuItem> {
 }
 
 impl Shell {
+    /// The mascot's picture for this moment, `side` px: one of a moving one's, or the picture itself.
+    pub fn mascot_face(&mut self, picture: Arc<gpui::Image>, side: f32) -> AnyElement {
+        if picture.format != gpui::ImageFormat::Gif {
+            return img(picture).size(px(side)).into_any_element();
+        }
+        if self.face.as_ref().is_none_or(|f| f.of != picture.id()) {
+            self.face = Some(Face::read(&picture));
+        }
+        match self.face.as_ref().and_then(Face::now) {
+            Some(frame) => img(frame).size(px(side)).into_any_element(),
+            None => img(picture).size(px(side)).into_any_element(),
+        }
+    }
+
     /// theme.ts spin: the mascot turns and `swap` runs half way; a turn already under way swaps at once.
     pub fn spin_then(&mut self, swap: impl FnOnce(&mut Self, &mut Context<Self>) + 'static, cx: &mut Context<Self>) {
         if self.motion.spin.is_some_and(|at| at.elapsed() < SPIN) {
@@ -139,6 +196,7 @@ impl Shell {
                 anchored().position(gpui::point(px(x), px(y))).snap_to_window_with_margin(px(8.)).child(
                     div()
                         .id("mascotMenu")
+                        .comes("mascotMenu")
                         .occlude()
                         .min_w(px(232.))
                         .p_1()
@@ -199,10 +257,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_face_shrinks_to_two_fifths_half_way_and_comes_back() {
+    fn the_face_shrinks_away_half_way_and_springs_back_past_its_size() {
         assert_eq!(spin_scale(0.), 1.);
         let low = (0..=100).map(|i| spin_scale(i as f32 / 100.)).fold(1., f32::min);
-        assert!((low - 0.4).abs() < 1e-2);
+        assert!((low - 0.15).abs() < 0.05);
+        assert!((0..=100).map(|i| spin_scale(i as f32 / 100.)).fold(0., f32::max) > 1.05);
         assert!((spin_scale(1.) - 1.).abs() < 1e-3);
     }
 

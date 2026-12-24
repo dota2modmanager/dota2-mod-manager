@@ -39,7 +39,7 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             c.renderer_errors.drain(..over);
             Value::Null
         }
-        "diag:export" => export(o).unwrap_or_else(|e| json!({ "error": e })),
+        "diag:export" => export(o, &a0).unwrap_or_else(|e| json!({ "error": e })),
         "catalog:load" => {
             // the fetch held every other call of the window for a second at each start
             let (catalog, net) = {
@@ -226,8 +226,10 @@ fn inputs(o: &Owner) -> crate::diagnostics::ReportInputs {
 
 /// One button, and inside the archive two reports for two readers: SUMMARY.txt opens with whether
 /// anything is wrong at all, REPORT.md leaves nothing out, report.json keeps the raw shape.
-fn export(o: &Owner) -> Result<Value, String> {
-    let entries = report_entries(o);
+/// `written` is what stands in the window of "Report a problem", when it is saved from there.
+fn export(o: &Owner, written: &Value) -> Result<Value, String> {
+    let mut entries = crate::owner::owner_report::user_files(written);
+    entries.extend(report_entries(o));
     let stamp: String = crate::mods_listing::iso_now().replace([':', '.'], "-").chars().take(19).collect();
     // MM_DIAG_OUT writes the archive straight there: a report only a click through a save dialog
     // can produce is a report nobody checks after changing it

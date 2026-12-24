@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 use super::preset_inside::look_group;
 use super::presets::{tip, StripTile};
 use super::widgets::{btn, Btn, Choice, Size};
+use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::dialog::Dialog;
 use crate::i18n::plural;
@@ -435,7 +436,7 @@ impl Shell {
                 }
             });
         } else {
-            let input = self.prompt_input.clone();
+            let input = self.prompt_field(L!("Например: всё в аниме-стиле, без лишних эффектов"), cx);
             input.update(cx, |i, cx| i.set_text("", cx));
             let d = Dialog::prompt(L!("Пара слов о пресете для тех, кто его найдёт (можно пусто)"), input, L!("Опубликовать"), move |this, a, cx| {
                 let id = id.clone();
@@ -726,7 +727,7 @@ impl Shell {
                                     .when(loading, |d| d.opacity(0.45))
                                     .when(!loading, |d| {
                                         d.cursor_pointer()
-                                            .hover(|s| s.bg(surface()).text_color(text()))
+                                            .hover(|s| s.text_color(text())).lit(surface(), None)
                                             .on_click(cx.listener(|this, _, _, cx| this.load_community(true, cx)))
                                     })
                                     .child(icon("refresh", 16.)),
@@ -900,7 +901,7 @@ impl Shell {
                 .text_color(col)
                 .tooltip(tip(hint))
                 .when(mine, |d| d.opacity(0.6))
-                .when(!mine, |d| d.cursor_pointer().hover(|s| s.text_color(text()).border_color(border_strong())))
+                .when(!mine, |d| d.cursor_pointer().hover(|s| s.text_color(text())).lit(gpui::rgba(0), Some(border_strong())))
                 .child(icon(glyph, 15.))
                 .child(div().font_weight(FontWeight::BOLD).child(count.to_string()))
         };
@@ -956,6 +957,7 @@ impl Shell {
         // presets.css: .preset-card.community-card uses explicit child margins (4 / 6 / 12 / 10 / 10),
         // not a uniform flex gap, and active cards draw the same inset 3px bar as own presets.
         div()
+            .id(SharedString::from(format!("community-{id}")))
             .enters(crate::motion::CardIn { dur_ms: 350., most: 0, ..self.cards_in() }, 0)
             .flex()
             .flex_col()
@@ -965,7 +967,7 @@ impl Shell {
             .bg(surface())
             .border_1()
             .border_color(if on { primary() } else { border() })
-            .when(!on, |d| d.hover(|s| s.border_color(border_strong())))
+            .when(!on, |d| d.lit(gpui::rgba(0), Some(border_strong())))
             .when(on, |d| {
                 d.shadow(vec![gpui::BoxShadow { color: primary().into(), offset: gpui::point(px(3.), px(0.)), blur_radius: px(0.), spread_radius: px(0.), inset: true }])
             })

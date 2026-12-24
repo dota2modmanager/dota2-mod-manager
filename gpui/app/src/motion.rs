@@ -49,6 +49,11 @@ pub fn ease_standard(t: f32) -> f32 {
     bezier(0.2, 0., 0., 1., t)
 }
 
+/// slow at both ends, for what turns into something else
+pub fn ease_in_out(t: f32) -> f32 {
+    bezier(0.6, 0., 0.2, 1., t)
+}
+
 /// CSS `cubic-bezier`: the curve's height where its x is `t`, found by halving.
 fn bezier(x1: f32, y1: f32, x2: f32, y2: f32, t: f32) -> f32 {
     if t <= 0. || t >= 1. {
@@ -112,6 +117,11 @@ impl Screen {
     /// Nothing on show: the same screen again comes in anew.
     pub fn close(&mut self) {
         self.key.clear();
+    }
+
+    /// `viewIn`: how much of a page that has just come up shows.
+    pub fn shown(&self) -> f32 {
+        ease_out(part(self.since, MEDIUM))
     }
 
     /// `.card`
@@ -205,10 +215,10 @@ impl Motion {
             || self.pill.moving()
             || self.folds.moving()
             || fresh(self.progress)
-            || fresh(self.toast)
+            || self.toast.is_some_and(|at| at.elapsed() < crate::toast_line::OUT)
             || fresh(self.update)
             || fresh(self.hunt)
-            || fresh(self.spin)
+            || self.spin.is_some_and(|at| at.elapsed() < crate::pages::theme_menu::SPIN)
     }
 }
 

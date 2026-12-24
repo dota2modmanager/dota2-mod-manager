@@ -7,7 +7,8 @@ use crate::L;
 
 /// games.ts gamesFor: the games a side plays, its own and everybody's; without a side, only everybody's.
 pub fn games_for(side: Option<Side>) -> Vec<&'static Info> {
-    INFOS.iter().filter(|g| g.side.is_none() || g.side == side).collect()
+    // the live window shows them all, for whoever draws them
+    INFOS.iter().filter(|g| cfg!(feature = "ui-live") || g.side.is_none() || g.side == side).collect()
 }
 
 /// games.ts gameTitle

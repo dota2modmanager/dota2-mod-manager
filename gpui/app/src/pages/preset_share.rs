@@ -15,6 +15,7 @@ use super::preset_menu::PresetMenu;
 use super::preset_picture::{self, Colours, PresetPicture};
 use super::preset_table::TableAsk;
 use super::widgets::{btn, check_box, Btn, Size};
+use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::i18n::plural;
 use crate::icons::icon;
@@ -260,7 +261,7 @@ impl Shell {
         let body = if share.sheet { self.share_sheet_body(&share, cx) } else { self.share_plan_body(&share, cx) };
         let box_id = if share.sheet { "shareSheet" } else { "sharePlan" };
         Some(
-            div()
+            crate::toast_tray::covering()
                 .id("shareOverlay")
                 .absolute()
                 .inset_0()
@@ -281,9 +282,9 @@ impl Shell {
                         .pb(px(20.))
                         .bg(surface_solid())
                         .border_1()
-                        .border_color(border_strong())
+                        .border_color(win_edge())
                         .rounded(px(RADIUS_LG))
-                        .shadow(vec![shadow_of(gpui::rgba(0x00000099), 0., 24., 60.), shadow_of(alpha(primary(), 0.10), 0., 0., 50.)])
+                        .shadow(win_light())
                         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .child(div().font_family(HEAD).text_size(px(16.)).font_weight(FontWeight::BOLD).mb(px(14.)).child(title))
                         .child(body)
@@ -401,7 +402,7 @@ impl Shell {
             div()
                 .id(("shareItem", i))
                 .flex().items_center().gap(px(9.)).px(px(7.)).py(px(5.)).rounded(px(RADIUS_XS)).cursor_pointer()
-                .hover(|s| s.bg(surface_hover()))
+                .lit(surface_hover(), None)
                 .child(check_box(keep, false))
                 .child(div().flex_1().min_w_0().truncate().text_size(px(12.5)).child(e.name.clone()))
                 .child(div().text_size(px(11.5)).text_color(muted()).child(format!("{} {}", fmt_mb(e.size), L!("МБ"))))

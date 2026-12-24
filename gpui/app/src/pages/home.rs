@@ -5,6 +5,7 @@
 use gpui::{div, prelude::*, px, svg, Context, Div, FontWeight, SharedString, Window};
 use serde_json::{json, Value};
 
+use crate::feel::Lit;
 use crate::motion::Enters;
 use crate::chrome::new_dot;
 use crate::i18n::{lang, Lang};
@@ -36,7 +37,7 @@ pub fn latest_news(notices: &[Value]) -> Vec<Value> {
 }
 
 /// A changelog's line without its markdown.
-fn plain(s: &str) -> String {
+pub(super) fn plain(s: &str) -> String {
     // a link keeps its words
     let mut out = String::new();
     let mut rest = s;
@@ -119,7 +120,7 @@ pub fn ghost_button(id: impl Into<gpui::ElementId>, ic: Option<(&str, Option<gpu
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(muted())
         .cursor_pointer()
-        .hover(|s| s.bg(surface()).text_color(text()))
+        .hover(|s| s.text_color(text())).lit(surface(), None)
         .children(ic.map(|(i, c)| icon(i, 16.).when_some(c, |d, c| d.text_color(c))))
         .child(label.into())
 }
@@ -330,7 +331,7 @@ impl Shell {
                                 .rounded(px(RADIUS_MD))
                                 .bg(surface())
                                 .cursor_pointer()
-                                .hover(|s| s.bg(surface_hover()).border_color(border_strong()))
+                                .lit(surface_hover(), Some(border_strong()))
                                 .active(|s| s.bg(state_active()))
                                 .child(icon(ic, 24.).text_color(primary()))
                                 .child(
@@ -404,30 +405,11 @@ impl Shell {
                                         }
                                     })
                                     .child(ghost_button("homeNotesAll", None, L!("Все изменения")).on_click(cx.listener(|this, _, window, cx| {
-                                        let points = full_notes(&this.home.notes_raw);
-                                        if points.is_empty() {
+                                        if full_notes(&this.home.notes_raw).is_empty() {
                                             let _ = crate::backend::open_with_system("https://github.com/dota2modmanager/dota2-mod-manager/releases");
                                             return;
                                         }
-                                        let title = if this.home.version.is_empty() {
-                                            L!("Что нового")
-                                        } else {
-                                            L!("Что нового в {0}", this.home.version)
-                                        };
-                                        let body = crate::dialog::Body::Check {
-                                            icon: "new_releases",
-                                            title,
-                                            sub: String::new(),
-                                            lines: points.into_iter().map(|p| (crate::dialog::Level::Ok, p)).collect(),
-                                            advice: String::new(),
-                                        };
-                                        let dlg = crate::dialog::Dialog::check(body, L!("Закрыть")).with_extra(
-                                            "GitHub".into(),
-                                            "open_in_new",
-                                            |_, _| {
-                                                let _ = crate::backend::open_with_system("https://github.com/dota2modmanager/dota2-mod-manager/releases");
-                                            },
-                                        );
+                                        let dlg = super::notes_dialog(this.home.version.clone(), &this.home.notes_raw);
                                         this.open_dialog(dlg, window, cx);
                                     }))),
                             )

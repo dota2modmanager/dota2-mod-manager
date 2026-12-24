@@ -43,6 +43,8 @@ pub struct TextInput {
     pub focus_handle: FocusHandle,
     content: SharedString,
     placeholder: SharedString,
+    /// the Russian of it, for the language can change while the field is there
+    source: Option<String>,
     size: f32,
     selected_range: Range<usize>,
     selection_reversed: bool,
@@ -129,14 +131,17 @@ impl TextInput {
     /// The grey line shown while it is empty, again in a language just picked.
     pub fn set_placeholder(&mut self, placeholder: impl Into<SharedString>, cx: &mut Context<Self>) {
         self.placeholder = placeholder.into();
+        self.source = crate::i18n::source(&self.placeholder);
         cx.notify();
     }
 
     pub fn new(placeholder: impl Into<SharedString>, cx: &mut Context<Self>) -> Self {
+        let placeholder = placeholder.into();
         TextInput {
             focus_handle: cx.focus_handle(),
             content: "".into(),
-            placeholder: placeholder.into(),
+            source: crate::i18n::source(&placeholder),
+            placeholder,
             selected_range: 0..0,
             selection_reversed: false,
             marked_range: None,
@@ -732,7 +737,7 @@ impl Element for TextElement {
         let style = window.text_style();
 
         let (display_text, text_color) = if content.is_empty() {
-            (input.placeholder.clone(), faint().into())
+            (input.source.as_deref().map_or_else(|| input.placeholder.clone(), |ru| crate::i18n::tr(ru).into()), faint().into())
         } else {
             (content, style.color)
         };

@@ -70,12 +70,28 @@ pub fn lang() -> Lang {
 
 /// `tr(s)`: the text in the window's language, or the Russian when it has none.
 pub fn tr(ru: &str) -> String {
+    #[cfg(feature = "ui-live")]
+    if let Some(now) = crate::ui_live::word(ru) {
+        return now;
+    }
     let t = &*TABLES;
     match lang() {
         Lang::Ru => ru.to_string(),
         Lang::En => t.en.get(ru).cloned().unwrap_or_else(|| ru.to_string()),
         Lang::Zh => t.zh.get(ru).or_else(|| t.en.get(ru)).cloned().unwrap_or_else(|| ru.to_string()),
     }
+}
+
+/// The Russian a text of the window's language was made from: what is kept and drawn later, as a
+/// field's hint is, follows a change of the language by it.
+pub fn source(text: &str) -> Option<String> {
+    let t = &*TABLES;
+    let table = match lang() {
+        Lang::Ru => return Some(text.to_string()),
+        Lang::En => &t.en,
+        Lang::Zh => &t.zh,
+    };
+    table.iter().find(|(_, said)| *said == text).map(|(ru, _)| ru.to_string())
 }
 
 /// Whether the table of a language ("en", "zh") has its own text for the Russian one.

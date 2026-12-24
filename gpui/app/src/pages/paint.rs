@@ -22,6 +22,7 @@ use super::items::{close_button, ward_foot};
 use super::mod_window::{ease_in, ease_out, lerp};
 use super::pad::thumb;
 use super::widgets::{Btn, Size, btn};
+use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::hero_paint::{
     GRAD_LIGHT_DEFAULT, MATERIAL_PRESETS, Mats, PaintCell, PaintEditorModel, PaintGem, PaintModel, PaintModelEditor,
@@ -39,7 +40,7 @@ const OPEN: Duration = Duration::from_millis(250);
 const CLOSE: Duration = Duration::from_millis(180);
 const TILE_MIN: f32 = 184.;
 const TILE_GAP: f32 = 12.;
-const MODE_MIN: f32 = 165.;
+const MODE_MIN: f32 = 146.;
 const MODE_GAP: f32 = 8.;
 const SLIDER_MIN: f32 = 240.;
 const SLIDER_GAP: f32 = 12.;
@@ -791,7 +792,7 @@ impl Shell {
 
         let s = lerp(0.96, 1., p);
         let (ww, wh) = (w * s, h * s);
-        div()
+        crate::toast_tray::covering()
             .id("paint-overlay")
             .absolute()
             .size_full()
@@ -815,8 +816,8 @@ impl Shell {
                     .rounded(px(RADIUS_LG))
                     .bg(surface_solid())
                     .border_1()
-                    .border_color(border_strong())
-                    .shadow(vec![shadow_of(shadow_ink(0.6), 0., 24., 64.)])
+                    .border_color(win_edge())
+                    .shadow(win_light())
                     .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(head)
                     .child(body)
@@ -891,7 +892,7 @@ impl Shell {
             .when_some(port_cell.as_ref(), |d, c| {
                 let id = c.id.clone();
                 d.cursor_pointer()
-                    .hover(|s| s.border_color(border_strong()))
+                    .lit(gpui::rgba(0), Some(border_strong()))
                     .on_click(cx.listener(move |this, _, _, cx| this.paint_select(id.clone(), cx)))
             })
             .child(match shown_port {
@@ -1259,7 +1260,7 @@ impl Shell {
                         .text_size(px(TEXT_XS))
                         .text_color(text())
                         .cursor_pointer()
-                        .hover(|s| s.bg(surface_hover()).border_color(border_strong()))
+                        .lit(surface_hover(), Some(border_strong()))
                         .child(dot(t.accent, 10.))
                         .child(dot(t.light, 10.))
                         .child(dot(t.dark, 10.))
@@ -1328,7 +1329,7 @@ impl Shell {
                         .border_color(if active { primary() } else { border() })
                         .bg(if active { mix(primary(), 0.14, bg_deep()) } else { bg_deep() })
                         .cursor_pointer()
-                        .hover(move |s| s.border_color(if active { primary() } else { border_strong() }))
+                        .lit(gpui::rgba(0), Some(if active { primary() } else { border_strong() }))
                         .child(icon(ic, 18.).text_color(if active { primary() } else { muted() }))
                         .child(
                             div()
@@ -1529,7 +1530,7 @@ impl Shell {
                         .rounded_full()
                         .text_color(muted())
                         .cursor_pointer()
-                        .hover(|s| s.bg(surface_hover()).text_color(text()))
+                        .hover(|s| s.text_color(text())).lit(surface_hover(), None)
                         .child(icon("close", 14.))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.paint.model.editor_mat(i, None);
@@ -1597,7 +1598,7 @@ impl Shell {
             .when_some(fx_ring, |d, c| d.shadow(vec![shadow_of(alpha(c, 0.45), 0., 0., 18.)]))
             .when_some(pick_id, |d, id| {
                 d.cursor_pointer()
-                    .hover(|s| s.border_color(border_strong()))
+                    .lit(gpui::rgba(0), Some(border_strong()))
                     .on_click(cx.listener(move |this, _, _, cx| this.paint_select(id.clone(), cx)))
             })
             .child(match pic {
@@ -1649,7 +1650,7 @@ impl Shell {
             .when_some(fx_ring, |d, c| d.shadow(vec![shadow_of(alpha(c, 0.45), 0., 0., 18.)]))
             .when_some(pick_id, |d, id| {
                 d.cursor_pointer()
-                    .hover(|s| s.border_color(border_strong()))
+                    .lit(gpui::rgba(0), Some(border_strong()))
                     .on_click(cx.listener(move |this, _, _, cx| this.paint_select(id.clone(), cx)))
             })
             .child(match shown {
@@ -2608,7 +2609,7 @@ fn pill_button(id: impl Into<gpui::ElementId>, active: bool, painted: bool, h: f
         .text_size(px(TEXT_XS))
         .text_color(text())
         .cursor_pointer()
-        .hover(move |s| s.border_color(if active { primary() } else { border_strong() }))
+        .lit(gpui::rgba(0), Some(if active { primary() } else { border_strong() }))
         .when(painted, |d| {
             d.child(div().absolute().left(px(6.)).right(px(6.)).bottom_0().h(px(2.)).rounded_full().bg(primary()))
         })

@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use super::item_slot::{columns, rows_of};
 use super::items::{GRID_GAP, Worn, held_colour, noimg, pane_title};
 use super::widgets::{Btn, Size, btn};
+use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::dialog::Dialog;
 use crate::icons::icon;
@@ -89,7 +90,7 @@ impl Shell {
             return;
         }
         let name = L!("Образ {0}", self.looks_of(hero).len() + 1);
-        let input = self.prompt_input.clone();
+        let input = self.prompt_field(String::new(), cx);
         input.update(cx, |i, cx| i.set_text(&name, cx));
         let d = Dialog::prompt(L!("Как назвать образ?"), input, L!("Сохранить"), move |this, name, cx| {
             let name = cut_name(name);
@@ -102,7 +103,7 @@ impl Shell {
     }
 
     fn rename_look(&mut self, id: String, name: String, window: &mut Window, cx: &mut Context<Self>) {
-        let input = self.prompt_input.clone();
+        let input = self.prompt_field(String::new(), cx);
         input.update(cx, |i, cx| i.set_text(&name, cx));
         let d = Dialog::prompt(L!("Новое название образа"), input, L!("Сохранить"), move |this, name, cx| {
             let (id, name) = (id.clone(), cut_name(name));
@@ -117,12 +118,12 @@ impl Shell {
     }
 
     fn delete_look(&mut self, id: String, name: String, window: &mut Window, cx: &mut Context<Self>) {
-        let text = L!("Удалить образ «{0}»? Надетые предметы останутся.", name);
+        let text = L!("Удалить образ «{0}»?", name);
         let d = Dialog::confirm(text, L!("Удалить"), true, move |this, cx| {
             let id = id.clone();
             this.change_looks(None, move |l| l.retain(|look| look["id"] != id.as_str()), cx);
         });
-        self.open_dialog(d, window, cx);
+        self.open_dialog(d.under(L!("Надетые предметы останутся.")), window, cx);
     }
 
     /// `cosmetics:wearLook`: the look whole, the hero's other picks off. `done` words the answer.
@@ -216,7 +217,7 @@ impl Shell {
                 .child(icon(ic, 16.).text_color(muted()))
                 .child(label);
             list = list.child(row.when(live, |d| {
-                d.cursor_pointer().hover(|s| s.bg(state_hover())).on_click(cx.listener(move |this, _, _, cx| {
+                d.cursor_pointer().lit(state_hover(), None).on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
                     this.items_ui.random_open = false;
                     if let Some(m) = mode {
@@ -324,7 +325,7 @@ impl Shell {
                 .rounded_full()
                 .text_color(muted())
                 .cursor_pointer()
-                .hover(|s| s.bg(surface_hover()).text_color(text()))
+                .hover(|s| s.text_color(text())).lit(surface_hover(), None)
                 .child(icon(glyph, 16.))
         };
         let (of, old) = (id.clone(), name.clone());
@@ -364,7 +365,7 @@ impl Shell {
         let on_list = self.shuffle.groups.has(&hero_group_of(&self.hero_key(hero)), &id);
         let flag = self
             .shuffle_toggle(hero_group_of(&self.hero_key(hero)), id.clone(), cx)
-            .when(!on_list, |d| d.hover(|s| s.bg(surface_hover()).text_color(text())))
+            .when(!on_list, |d| d.hover(|s| s.text_color(text())).lit(surface_hover(), None))
             .child(icon("shuffle", 16.));
         let buttons = div().mt_2().flex().items_center().gap_1().child(wear).child(div().flex_1());
         div()

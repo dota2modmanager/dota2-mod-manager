@@ -11,6 +11,7 @@ use serde_json::{json, Map, Value};
 use super::pref3d::Place;
 use super::studio::StudioTool;
 use super::widgets::{btn, check_box, Btn, Size};
+use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::icons::icon;
 use crate::item_gems::{from_hex, to_hex};
@@ -407,7 +408,7 @@ impl Shell {
             .when(on, |d| d.bg(surface()))
             .text_color(if on { text() } else { muted() })
             .cursor_pointer()
-            .hover(|s| s.bg(surface()).text_color(text()))
+            .hover(|s| s.text_color(text())).lit(surface(), None)
             .when_some(lead, |d, ic| d.child(div().size(px(24.)).flex_none().rounded(px(RADIUS_XS)).flex().items_center().justify_center().child(icon(ic, 16.))))
             .child(
                 div()
@@ -708,7 +709,7 @@ impl Shell {
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .hover(|s| s.bg(state_active()))
+                .lit(state_active(), None)
                 .child(icon("replay", 18.))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.studio.fx.play += 1;

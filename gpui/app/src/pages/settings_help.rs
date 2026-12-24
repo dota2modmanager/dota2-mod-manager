@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 use super::settings::{row, row_first, section, Repair, RepairStep};
 use super::widgets::{btn, Btn, Size};
 use crate::chrome::ToastKind;
-use crate::dialog::{Body, Dialog, Level};
+use crate::dialog::{Body, Dialog};
 use crate::i18n::{lang, Lang};
 use crate::icons::icon;
 use crate::theme::*;
@@ -183,13 +183,16 @@ impl Shell {
 
     /// ui/support.ts supportDialog: GitHub star and copy-link steps, closed on button or outside click.
     pub fn support_modal(&self, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
-        let step = crate::start_offers::support_step;
         let star_btn = btn("supportStarBtn", Btn::Primary, Size::Md, Some("star"), L!("Поставить звезду")).on_click(cx.listener(|this, _, _, cx| this.open_external(REPO_URL, cx)));
         let copy_btn = btn("supportCopyBtn", Btn::Plain, Size::Md, Some("link"), L!("Скопировать ссылку")).on_click(cx.listener(|this, _, _, cx| {
             cx.write_to_clipboard(ClipboardItem::new_string(SITE_URL.into()));
             this.toast(L!("Ссылка скопирована"), ToastKind::Ok, cx);
         }));
-        div()
+        let close = btn("supportCloseBtn", Btn::Plain, Size::Md, None, L!("Закрыть")).on_click(cx.listener(|this, _, _, cx| {
+            this.set_ui.support_open = false;
+            cx.notify();
+        }));
+        crate::toast_tray::covering()
             .id("supportOverlay")
             .absolute()
             .inset_0()
@@ -201,65 +204,14 @@ impl Shell {
                 this.set_ui.support_open = false;
                 cx.notify();
             }))
-            .child(
-                div()
-                    .id("supportBox")
-                    .w(px(560.))
-                    .p(px(24.))
-                    .bg(surface_solid())
-                    .border_1()
-                    .border_color(border_strong())
-                    .rounded(px(RADIUS_LG))
-                    .shadow(vec![shadow_of(gpui::rgba(0x00000099), 0., 24., 60.)])
-                    .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .flex()
-                    .flex_col()
-                    .gap(px(14.))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(12.))
-                            .child(icon("favorite", 30.).text_color(primary()))
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(2.))
-                                    .child(div().font_family(HEAD).text_size(px(TEXT_MD)).font_weight(FontWeight::BOLD).child(L!("Нравится Mod Manager?")))
-                                    .child(div().text_size(px(TEXT_SM)).text_color(muted()).child(L!("Две просьбы. Обе бесплатные и занимают минуту."))),
-                            ),
-                    )
-                    .child(step(
-                        1,
-                        L!("Поставь звезду на GitHub"),
-                        star_btn,
-                        L!("Звёзды видят разработчики. По ним они находят проект и приходят добавлять функции, чинить ошибки и улучшать приложение."),
-                    ))
-                    .child(step(
-                        2,
-                        L!("Расскажи о нас"),
-                        copy_btn,
-                        L!("Пост на Reddit, сообщение в Discord, комментарий под видео про моды: так приложение находят новые люди."),
-                    ))
-                    .child(
-                        div()
-                            .flex()
-                            .justify_end()
-                            .child(btn("supportCloseBtn", Btn::Plain, Size::Md, None, L!("Закрыть")).on_click(cx.listener(|this, _, _, cx| {
-                                this.set_ui.support_open = false;
-                                cx.notify();
-                            }))),
-                    ),
-            )
+            .child(self.support_window("supportBox", star_btn, copy_btn, vec![close.into_any_element()]))
     }
 
     /// views/settings.ts whatsNew: opens the release notes dialog for the current version.
     fn open_whats_new(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
-        let points = super::home::full_notes(&self.home.notes_raw);
-        if !points.is_empty() {
+        if !super::home::full_notes(&self.home.notes_raw).is_empty() {
             let ver = if !self.set_ui.version.is_empty() { self.set_ui.version.clone() } else { self.home.version.clone() };
-            self.show_notes_dialog(ver, points, window, cx);
+            self.open_dialog(notes_dialog(ver, &self.home.notes_raw), window, cx);
             return;
         }
         let code = match lang() {
@@ -270,19 +222,14 @@ impl Shell {
         self.call("app:notes", vec![json!(code)], cx, move |this, r, cx| {
             let raw = r.as_ref().ok().and_then(|v| v["notes"].as_str().map(str::to_string)).unwrap_or_default();
             let ver = r.as_ref().ok().and_then(|v| v["version"].as_str().map(str::to_string)).unwrap_or_else(|| this.set_ui.version.clone());
-            let pts = super::home::full_notes(&raw);
-            if pts.is_empty() {
+            if super::home::full_notes(&raw).is_empty() {
                 this.open_external(RELEASES_URL, cx);
                 return;
             }
+            this.dialog = Some(notes_dialog(ver, &raw));
             this.home.notes_raw = raw;
-            this.dialog = Some(notes_dialog(ver, pts));
             cx.notify();
         });
-    }
-
-    fn show_notes_dialog(&mut self, ver: String, points: Vec<String>, window: &mut gpui::Window, cx: &mut Context<Self>) {
-        self.open_dialog(notes_dialog(ver, points), window, cx);
     }
 
     /// views/settings.ts repair: patch:repairApp answers with a line per step.
@@ -313,7 +260,8 @@ impl Shell {
     }
 
     pub fn export_report(&mut self, cx: &mut Context<Self>) {
-        self.call("diag:export", vec![], cx, |this, r, cx| match r {
+        let written = self.report_written(cx);
+        self.call("diag:export", written, cx, |this, r, cx| match r {
             Ok(v) if v["cancelled"].as_bool() == Some(true) => {}
             Ok(v) if v["error"].is_string() => this.toast(v["error"].as_str().unwrap_or("").to_string(), ToastKind::Error, cx),
             Ok(_) => this.toast(L!("Отчёт сохранён"), ToastKind::Ok, cx),
@@ -346,15 +294,8 @@ impl Shell {
     }
 }
 
-pub fn notes_dialog(ver: String, points: Vec<String>) -> Dialog {
-    let title = if ver.is_empty() { L!("Что нового") } else { L!("Что нового в {0}", ver) };
-    let body = Body::Check {
-        icon: "auto_awesome",
-        title,
-        sub: String::new(),
-        lines: points.into_iter().map(|p| (Level::Ok, p)).collect(),
-        advice: String::new(),
-    };
+pub fn notes_dialog(version: String, notes: &str) -> Dialog {
+    let body = Body::Notes { version, releases: super::release_notes::releases(notes) };
     Dialog::check(body, L!("Закрыть")).with_extra(SharedString::from("GitHub").to_string(), "open_in_new", |this, cx| {
         this.open_external(RELEASES_URL, cx);
     })

@@ -23,6 +23,7 @@ import { createR2 } from './r2-client.js';
 
 const require = createRequire(import.meta.url);
 const { changelogSection } = require('./release-state.js');
+const { changelogProblems } = require('./changelog-format.js');
 
 const REPO = process.env.GITHUB_REPOSITORY || 'dota2modmanager/dota2-mod-manager';
 const tag = process.env.TAG || '';
@@ -60,6 +61,11 @@ if (existing.status === 200 && existing.json && !existing.json.draft) {
 for (const file of ['CHANGELOG.md', 'CHANGELOG.ru.md']) {
   if (changelogSection(fs.readFileSync(file, 'utf8'), version)) ok(`${file} has a section for ${version}`);
   else releaseOnly(`${file} has no "## ${version}" section: the release page and the "What's new" window would be empty`);
+}
+if (changelogSection(fs.readFileSync('CHANGELOG.md', 'utf8'), version)) {
+  const wrong = changelogProblems((file) => fs.readFileSync(file, 'utf8'), version);
+  for (const w of wrong) releaseOnly(w);
+  if (!wrong.length) ok('the changelog sections have the shape the "What\'s new" window reads');
 }
 
 // The webhook the notify job posts to.

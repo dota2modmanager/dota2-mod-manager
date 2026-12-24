@@ -1,13 +1,19 @@
 //! The five mini-games of the event, as pure steps (renderer/event/games/games.ts, frame.tsx). The
-//! web window paints them on a canvas; here each game says what is where as a list of sprites, which
-//! event.rs lays out as absolute boxes in a field. The field is H units tall and `w` wide; the
+//! web window paints them on a canvas; here each game says what is where, and art.rs draws it. The field is H units tall and `w` wide; the
 //! numbers (speeds, waits, sizes, points) are games.ts's. Time comes in as `dt` seconds.
 
 use super::event_model::Side;
 
+mod art;
+
 /// frame.tsx: the field's height in logical units; its width is whatever the window gives.
 pub const H: f64 = 360.;
 const POP_SECONDS: f64 = 0.9;
+/// How long a spark flies, the field stays red after a life lost, the sack swallows, a card turns.
+const SPARK: f64 = 0.55;
+const HIT: f64 = 0.35;
+const GULP: f64 = 0.22;
+const TURN: f64 = 0.2;
 
 /// games.ts GAMES
 pub struct Info {
@@ -30,44 +36,6 @@ pub fn info(id: &str) -> Option<&'static Info> {
     INFOS.iter().find(|g| g.id == id)
 }
 
-/// What a sprite is painted with; the screen turns it into the theme's colour.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Col {
-    Hex(u32),
-    Snow,
-    Primary,
-    Deep,
-}
-
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum Shape {
-    Rect,
-    Round,
-}
-
-/// A box centred on (x, y).
-#[derive(Clone, Copy, Debug)]
-pub struct Sprite {
-    pub x: f64,
-    pub y: f64,
-    pub w: f64,
-    pub h: f64,
-    pub shape: Shape,
-    pub col: Col,
-    pub alpha: f64,
-}
-
-fn sp(x: f64, y: f64, w: f64, h: f64, shape: Shape, col: Col, alpha: f64) -> Sprite {
-    Sprite { x, y, w, h, shape, col, alpha }
-}
-
-/// games.ts giftBox: a box with a ribbon across it.
-fn gift_box(out: &mut Vec<Sprite>, x: f64, y: f64, w: f64, h: f64, wrap: (u32, u32), alpha: f64) {
-    out.push(sp(x, y, w, h, Shape::Rect, Col::Hex(wrap.0), alpha));
-    out.push(sp(x, y, w * 0.18, h, Shape::Rect, Col::Hex(wrap.1), alpha));
-    out.push(sp(x, y, w, h * 0.18, Shape::Rect, Col::Hex(wrap.1), alpha));
-}
-
 /// "+N" over the field, rising and fading.
 pub struct Pop {
     pub x: f64,
@@ -75,6 +43,16 @@ pub struct Pop {
     pub text: String,
     pub good: bool,
     pub age: f64,
+}
+
+/// A bit of light thrown off by a catch or a hit.
+struct Spark {
+    x: f64,
+    y: f64,
+    vx: f64,
+    vy: f64,
+    age: f64,
+    good: bool,
 }
 
 /// frame.tsx Play: what every game shares.
@@ -85,6 +63,9 @@ pub struct Core {
     pub lives: i64,
     pub over: bool,
     pub pops: Vec<Pop>,
+    sparks: Vec<Spark>,
+    /// what is left of the red flash of a life lost, seconds
+    hit: f64,
     rng: u64,
 }
 
@@ -106,6 +87,14 @@ impl Core {
         ((self.next() * n as f64) as usize).min(n - 1)
     }
 
+    fn burst(&mut self, x: f64, y: f64, good: bool) {
+        for i in 0..10 {
+            let (s, c) = (i as f64 * 0.628 + x).sin_cos();
+            let speed = 70. + (i % 3) as f64 * 45.;
+            self.sparks.push(Spark { x, y, vx: c * speed, vy: s * speed - 60., age: 0., good });
+        }
+    }
+
     /// frame.tsx add
     pub fn add(&mut self, n: i64, x: f64, y: f64) {
         if self.over {
@@ -113,6 +102,7 @@ impl Core {
         }
         self.score += n;
         self.pops.push(Pop { x, y, text: format!("+{n}"), good: true, age: 0. });
+        self.burst(x, y, true);
     }
 
     /// frame.tsx hurt: a life lost; the last one ends the game
@@ -122,6 +112,8 @@ impl Core {
         }
         self.lives -= 1;
         self.pops.push(Pop { x, y, text: "\u{2665}\u{2212}1".to_string(), good: false, age: 0. });
+        self.burst(x, y, false);
+        self.hit = HIT;
         if self.lives <= 0 {
             self.over = true;
         }
@@ -148,6 +140,10 @@ struct Falling {
 
 pub struct Catch {
     bag: f64,
+    /// where the sack was a step ago, how far it leans into its run, and what is left of a gulp
+    was: f64,
+    lean: f64,
+    gulp: f64,
     wait: f64,
     falling: Vec<Falling>,
 }
@@ -160,6 +156,8 @@ enum Up {
 
 pub struct Snowballs {
     mounds: [(Option<Up>, f64); 8],
+    /// how long each has been out
+    rose: [f64; 8],
     puffs: Vec<(f64, f64, f64)>,
     wait: f64,
 }
@@ -172,6 +170,8 @@ pub struct Packing {
     pub open: Vec<usize>,
     pub done: Vec<usize>,
     lock: f64,
+    /// how far each card is turned: 0 its back, 1 its gift
+    flip: [f64; 12],
 }
 
 struct Loot {
@@ -246,12 +246,12 @@ impl Arena {
     pub fn new(id: &'static str, w: f64, seed: u64) -> Option<Arena> {
         let i = info(id)?;
         let w = w.max(80.);
-        let mut core = Core { w, elapsed: 0., score: 0, lives: i.lives, over: false, pops: Vec::new(), rng: seed | 1 };
+        let mut core = Core { w, elapsed: 0., score: 0, lives: i.lives, over: false, pops: Vec::new(), sparks: Vec::new(), hit: 0., rng: seed | 1 };
         let game = match id {
-            "catch" => Game::Catch(Catch { bag: w / 2., wait: 0.3, falling: Vec::new() }),
-            "snowballs" => Game::Snowballs(Snowballs { mounds: [(None, 0.); 8], puffs: Vec::new(), wait: 0.4 }),
+            "catch" => Game::Catch(Catch { bag: w / 2., was: w / 2., lean: 0., gulp: 0., wait: 0.3, falling: Vec::new() }),
+            "snowballs" => Game::Snowballs(Snowballs { mounds: [(None, 0.); 8], rose: [0.; 8], puffs: Vec::new(), wait: 0.4 }),
             "packing" => {
-                let mut p = Packing { deck: Vec::new(), open: Vec::new(), done: Vec::new(), lock: 0. };
+                let mut p = Packing { deck: Vec::new(), open: Vec::new(), done: Vec::new(), lock: 0., flip: [0.; 12] };
                 p.deal(&mut core);
                 Game::Packing(p)
             }
@@ -262,6 +262,24 @@ impl Arena {
             }
         };
         Some(Arena { core, game, seconds: i.seconds })
+    }
+
+    /// A moment of the game to look at: its tile, and what stands behind its rules.
+    pub fn sample(id: &'static str, w: f64) -> Option<Arena> {
+        let mut a = Arena::new(id, w, 11)?;
+        a.core.lives = i64::MAX;
+        for _ in 0..if id == "garland" { 16 } else { 70 } {
+            a.step(0.05, w);
+        }
+        if let Game::Packing(g) = &mut a.game {
+            for i in [1, 6, 7] {
+                g.flip[i] = 1.;
+            }
+        }
+        a.core.pops.clear();
+        a.core.sparks.clear();
+        a.core.hit = 0.;
+        Some(a)
     }
 
     /// Seconds left, as the bar shows them.
@@ -289,6 +307,14 @@ impl Arena {
             p.age += dt;
             p.age < POP_SECONDS
         });
+        c.sparks.retain_mut(|s| {
+            s.age += dt;
+            s.vy += 260. * dt;
+            s.x += s.vx * dt;
+            s.y += s.vy * dt;
+            s.age < SPARK
+        });
+        c.hit = (c.hit - dt).max(0.);
         if c.elapsed >= self.seconds {
             c.over = true;
         }
@@ -313,113 +339,15 @@ impl Arena {
             g.bag = x.clamp(34., self.core.w.max(80.) - 34.);
         }
     }
-
-    /// What is where, back to front.
-    pub fn sprites(&self) -> Vec<Sprite> {
-        let w = self.core.w;
-        let mut out = Vec::new();
-        match &self.game {
-            Game::Catch(g) => {
-                // the snow floor
-                out.push(sp(w / 2., H - 7., w, 14., Shape::Rect, Col::Snow, 1.));
-                for f in &g.falling {
-                    match f.kind {
-                        Fall::Flake => out.push(sp(f.x, f.y, 14., 14., Shape::Round, Col::Snow, 1.)),
-                        Fall::Candy => {
-                            out.push(sp(f.x, f.y, 16., 16., Shape::Round, Col::Hex(f.hue), 1.));
-                            out.push(sp(f.x - 11.5, f.y, 7., 8., Shape::Rect, Col::Hex(f.hue), 1.));
-                            out.push(sp(f.x + 11.5, f.y, 7., 8., Shape::Rect, Col::Hex(f.hue), 1.));
-                        }
-                        Fall::Coal => out.push(sp(f.x, f.y, 19., 19., Shape::Round, Col::Hex(0x1d1b20), 1.)),
-                    }
-                }
-                out.push(sp(g.bag, H - 35., 64., 42., Shape::Rect, Col::Hex(0xa5784a), 1.));
-                out.push(sp(g.bag, H - 54., 40., 4., Shape::Rect, Col::Hex(0xd8283c), 1.));
-            }
-            Game::Snowballs(g) => {
-                for (i, (up, _)) in g.mounds.iter().enumerate() {
-                    let (x, y) = mound_at(w, i);
-                    match up {
-                        Some(Up::Imp) => {
-                            out.push(sp(x, y - 26., 44., 44., Shape::Round, Col::Hex(0x8e5bd8), 1.));
-                            out.push(sp(x - 8., y - 30., 10., 10., Shape::Round, Col::Hex(0xffffff), 1.));
-                            out.push(sp(x + 8., y - 30., 10., 10., Shape::Round, Col::Hex(0xffffff), 1.));
-                            out.push(sp(x - 8., y - 30., 4., 4., Shape::Round, Col::Hex(0x1e1230), 1.));
-                            out.push(sp(x + 8., y - 30., 4., 4., Shape::Round, Col::Hex(0x1e1230), 1.));
-                            for s in 0..4 {
-                                out.push(sp(x - 22. + s as f64 * 11. + 5.5, y - 8.5, 11., 7., Shape::Rect, Col::Hex(if s % 2 == 1 { 0xffffff } else { 0xd8283c }), 1.));
-                            }
-                        }
-                        Some(Up::Gift) => gift_box(&mut out, x, y - 28., 38., 34., (0x2e9d63, 0xffd34d), 1.),
-                        None => {}
-                    }
-                    // the mound hides the lower half of whatever is up
-                    out.push(sp(x, y + 6., 112., 52., Shape::Round, Col::Snow, 1.));
-                }
-                for (x, y, age) in &g.puffs {
-                    let r = 12. + age * 60.;
-                    out.push(sp(*x, *y, r * 2., r * 2., Shape::Round, Col::Snow, (1. - age / 0.35).max(0.)));
-                }
-            }
-            Game::Packing(g) => {
-                for (i, d) in g.deck.iter().enumerate() {
-                    let (x, y) = card_at(w, i);
-                    let (cx, cy) = (x + CARD.0 / 2., y + CARD.1 / 2.);
-                    if g.done.contains(&i) {
-                        gift_box(&mut out, cx, cy + 4., 60., 48., WRAPS[*d], 0.35);
-                    } else if g.open.contains(&i) {
-                        out.push(sp(cx, cy, CARD.0, CARD.1, Shape::Rect, Col::Snow, 1.));
-                        gift_box(&mut out, cx, cy + 4., 60., 48., WRAPS[*d], 1.);
-                    } else {
-                        out.push(sp(cx, cy, CARD.0, CARD.1, Shape::Rect, Col::Primary, 0.35));
-                        out.push(sp(cx, cy, 28., 4., Shape::Rect, Col::Primary, 0.6));
-                        out.push(sp(cx, cy, 4., 28., Shape::Rect, Col::Primary, 0.6));
-                    }
-                }
-            }
-            Game::Steal(g) => {
-                for (lane, y) in LANES.iter().enumerate() {
-                    out.push(sp(w / 2., y + 8., w, 16., Shape::Rect, Col::Deep, 1.));
-                    let off = if lane == 0 { g.belt } else { 24. - g.belt };
-                    let mut x = -24. + off;
-                    while x < w {
-                        out.push(sp(x + 6., y + 8., 12., 6., Shape::Rect, Col::Primary, 0.3));
-                        x += 24.;
-                    }
-                }
-                for l in &g.loot {
-                    let s = l.size();
-                    let y = LANES[l.lane] - s / 2.;
-                    gift_box(&mut out, l.x, y, s, s * 0.8, WRAPS[l.hue], 1.);
-                    if l.kind == LootKind::Bell {
-                        out.push(sp(l.x, y - s * 0.62, 16., 16., Shape::Round, Col::Hex(0xffd34d), 1.));
-                    }
-                }
-            }
-            Game::Garland(g) => {
-                for (i, &bulb) in BULBS.iter().enumerate() {
-                    let (x, y) = bulb_at(w, i);
-                    let on = g.lit == Some(i);
-                    if on {
-                        out.push(sp(x, y, 124., 124., Shape::Round, Col::Hex(bulb), 0.25));
-                    }
-                    out.push(sp(x, y - 29., 14., 10., Shape::Rect, Col::Deep, 1.));
-                    out.push(sp(x, y, 40., 52., Shape::Round, Col::Hex(bulb), if on { 1. } else { 0.3 }));
-                }
-                let n = g.seq.len();
-                for i in 0..n {
-                    let got = g.phase == Phase::Input && i < g.pos;
-                    out.push(sp(w / 2. - (n as f64 - 1.) * 9. + i as f64 * 18., H - 40., 10., 10., Shape::Round, if got { Col::Hex(0x8fe36a) } else { Col::Primary }, if got { 1. } else { 0.4 }));
-                }
-            }
-        }
-        out
-    }
 }
 
 impl Catch {
     /// games.ts catching
     fn update(&mut self, dt: f64, c: &mut Core) {
+        let run = (self.bag - self.was) / dt.max(0.001);
+        self.was = self.bag;
+        self.lean += ((run / 2600.).clamp(-0.3, 0.3) - self.lean) * (dt * 14.).min(1.);
+        self.gulp = (self.gulp - dt).max(0.);
         self.wait -= dt;
         if self.wait <= 0. {
             // the sky fills up and falls faster as the half minute goes
@@ -444,6 +372,7 @@ impl Catch {
                     Fall::Candy => c.add(3, x, y),
                     Fall::Coal => c.hurt(x, y),
                 }
+                self.gulp = GULP;
                 self.falling.remove(i);
             } else if y > H + 14. {
                 self.falling.remove(i);
@@ -463,10 +392,12 @@ impl Snowballs {
                 let i = free[c.pick(free.len())];
                 let imp = c.next() < 0.72;
                 self.mounds[i] = (Some(if imp { Up::Imp } else { Up::Gift }), (1.5 - c.elapsed * 0.02).max(0.7));
+                self.rose[i] = 0.;
             }
         }
-        for m in self.mounds.iter_mut() {
+        for (m, rose) in self.mounds.iter_mut().zip(&mut self.rose) {
             if m.0.is_some() {
+                *rose += dt;
                 m.1 -= dt;
                 if m.1 <= 0. {
                     m.0 = None;
@@ -509,6 +440,10 @@ impl Packing {
     }
 
     fn update(&mut self, dt: f64, c: &mut Core) {
+        for (i, f) in self.flip.iter_mut().enumerate() {
+            let up = self.open.contains(&i) || self.done.contains(&i);
+            *f = (*f + if up { dt / TURN } else { -dt / TURN }).clamp(0., 1.);
+        }
         if self.lock <= 0. {
             return;
         }

@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 
-use gpui::{div, point, prelude::*, px, AnyElement, Context, Div, Entity, FontWeight, ScrollHandle, SharedString, Window};
+use gpui::{div, prelude::*, px, AnyElement, Context, Div, Entity, FontWeight, ScrollHandle, SharedString, Window};
 use serde_json::{json, Value};
 
 use super::settings_look::clamp_scale;
@@ -56,7 +56,7 @@ pub struct Repair {
 /// Everything the Settings screen remembers between draws, in one place (one field in Shell).
 pub struct SettingsUi {
     loaded: bool,
-    scroll: ScrollHandle,
+    pub scroll: ScrollHandle,
     /// the long explanations unfolded (parts.tsx "Подробнее")
     more_open: HashSet<&'static str>,
     /// interface scale in percent (70..=250, step 5; settings.json `uiScale`)
@@ -288,7 +288,7 @@ impl Shell {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(primary())
                     .child(L!("Подробнее"))
-                    .child(icon(if open { "expand_less" } else { "expand_more" }, 16.).text_color(primary()))
+                    .child(super::widgets::chevron(open, 0., 2., 16., primary()))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if !this.set_ui.more_open.remove(id) {
                             this.set_ui.more_open.insert(id);
@@ -296,7 +296,7 @@ impl Shell {
                         cx.notify();
                     })),
             )
-            .when(open, |d| d.child(hint_line(text.into()).w_full()))
+            .when(open, |d| d.child(crate::feel::Comes::comes(hint_line(text.into()).w_full().relative(), id)))
             .into_any_element()
     }
 
@@ -325,15 +325,17 @@ impl Shell {
             .text_size(px(TEXT_SM))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(if on { text() } else { muted() })
-            .when(on, |d| d.bg(primary_dim()))
-            .when(!on, |d| d.hover(|st| st.bg(surface_hover()).text_color(text())))
+            .relative()
+            .child(crate::feel::slid("lit", f32::from(u8::from(on)), |t| div().absolute().size_full().top_0().left_0().rounded(px(RADIUS_SM)).bg(alpha(primary_dim(), t)).into_any_element()))
+            .when(on, |d| d.children(palette().glow.map(crate::theme_fx::nav_light)))
+            .when(!on, |d| d.hover(|st| st.text_color(text())).child(crate::feel::veil(surface_hover(), None, Some(RADIUS_SM))))
             .child(icon(ic, 16.).text_color(if on { primary() } else { faint() }))
             .child(title)
             .on_click(cx.listener(move |this, _, _, cx| {
                 let scroll = &this.set_ui.scroll;
                 if let Some(b) = scroll.bounds_for_item(i + first_item) {
                     let to = (b.top() - scroll.bounds().top() - px(16.)).min(scroll.max_offset().y).max(px(0.));
-                    scroll.set_offset(point(px(0.), -to));
+                    crate::feel::scroll_to(scroll, -f32::from(to));
                 }
                 cx.notify();
             }))

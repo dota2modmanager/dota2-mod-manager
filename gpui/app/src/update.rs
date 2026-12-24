@@ -21,8 +21,7 @@ use serde_json::{json, Value};
 
 use crate::backend::Event;
 use crate::chrome::ToastKind;
-use crate::icons::icon;
-use crate::pages::widgets::{btn, Btn, Size};
+use crate::pages::widgets::{btn, Btn, Size, framed_bar};
 use crate::theme::*;
 use crate::{motion, tray, Shell, L};
 
@@ -353,44 +352,32 @@ impl Shell {
         let (ic, before, bold, after, yes, no) = look(self.update.bar.as_ref()?);
         let shown = self.motion.update.map_or(1., |at| motion::ease_out(motion::part(at, motion::FADE)));
         let pressed = self.update.pressed;
+        let words = div()
+            .text_size(px(TEXT_BASE))
+            .flex()
+            .whitespace_nowrap()
+            .child(before)
+            .child(div().font_weight(FontWeight::BOLD).child(bold))
+            .child(after);
+        let buttons = vec![
+            btn("updateYes", Btn::Primary, Size::Sm, None, yes)
+                        .when(pressed, |d| d.opacity(0.5).cursor_default())
+                        .when(!pressed, |d| d.on_click(cx.listener(|this, _, _, cx| this.update_pressed(cx))))
+            .into_any_element(),
+            btn("updateNo", Btn::Ghost, Size::Sm, None, no).on_click(cx.listener(|this, _, _, cx| {
+                    this.update.bar = None;
+                    cx.notify();
+                }))
+            .into_any_element(),
+        ];
         Some(
-            div()
+            framed_bar(ic, primary(), words, buttons)
                 .id("updateBar")
                 .absolute()
                 .right(px(18. - 40. * (1. - shown)))
                 .bottom(px(60.))
                 .opacity(shown)
                 .occlude()
-                .flex()
-                .items_center()
-                .gap(px(12.))
-                .px(px(18.))
-                .py(px(13.))
-                .rounded(px(RADIUS_LG))
-                .border_1()
-                .border_color(alpha(primary(), 0.3))
-                .bg(gpui::rgba(0x16131ff0))
-                .shadow(vec![shadow_of(shadow_ink(0.55), 0., 10., 34.), shadow_of(alpha(primary(), 0.2), 0., 0., 40.)])
-                .text_size(px(13.5))
-                .text_color(text())
-                .child(icon(ic, 22.).text_color(primary()))
-                .child(
-                    div()
-                        .flex()
-                        .whitespace_nowrap()
-                        .child(before)
-                        .child(div().font_weight(FontWeight::BOLD).child(bold))
-                        .child(after),
-                )
-                .child(
-                    btn("updateYes", Btn::Primary, Size::Sm, None, yes)
-                        .when(pressed, |d| d.opacity(0.5).cursor_default())
-                        .when(!pressed, |d| d.on_click(cx.listener(|this, _, _, cx| this.update_pressed(cx)))),
-                )
-                .child(btn("updateNo", Btn::Ghost, Size::Sm, None, no).on_click(cx.listener(|this, _, _, cx| {
-                    this.update.bar = None;
-                    cx.notify();
-                })))
                 .into_any_element(),
         )
     }

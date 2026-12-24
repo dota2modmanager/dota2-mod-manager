@@ -7,7 +7,7 @@ use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, Window};
 use crate::chrome::ToastKind;
 use crate::i18n::Lang;
 use crate::theme::*;
-use crate::{Shell, Toast, L};
+use crate::{Shell, L};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Act {
@@ -69,17 +69,16 @@ pub fn for_error(message: &str, ms: u64) -> (Vec<Act>, u64) {
 }
 
 impl Shell {
-    /// feedback.css `.toast-help`: each on its own line under the message.
-    pub fn toast_acts(&self, t: &Toast, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let id = t.id;
-        t.acts
+    /// feedback.css `.toast-help`: the links under a message.
+    pub fn act_links(&self, id: usize, acts: &[Act], cx: &mut Context<Self>) -> Vec<AnyElement> {
+        acts
             .iter()
             .enumerate()
             .map(|(i, act)| {
                 let act = act.clone();
                 div()
                     .id(("toastAct", id * 8 + i))
-                    .mt(px(6.))
+                    .mt(px(4.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(primary())
                     .hover(|s| s.underline())

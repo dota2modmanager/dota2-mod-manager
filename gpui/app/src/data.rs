@@ -489,14 +489,17 @@ pub fn parse_catalog(v: &Value) -> CatalogData {
         .flat_map(|c| c.mods.iter().map(|m| m.name.to_lowercase()))
         .collect::<std::collections::HashSet<_>>()
         .len();
-    // views/catalog/screens.ts recentMods: the catalog's own list of what was added, by name
+    // views/catalog/screens.ts recentMods: the catalog's own list of what was added, by name. A mod
+    // put in twice is named twice there, and is one card here
+    let mut named = std::collections::HashSet::new();
     let mut recent: Vec<ModCard> = v["mods"]["recentlyAddedMods"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|r| r["name"].as_str())
+        .map(str::to_lowercase)
+        .filter(|name| named.insert(name.clone()))
         .filter_map(|name| {
-            let name = name.to_lowercase();
             categories.iter().flat_map(|c| c.mods.iter()).find(|m| m.name.to_lowercase() == name).cloned()
         })
         .collect();
@@ -559,6 +562,10 @@ pub struct Installed {
     pub packable: bool,
     /// recognised as a catalog mod by its files (rec.match)
     pub matched: bool,
+    /// the app built it here (record.generated)
+    pub made: bool,
+    /// the one file with every look of the item builder (generated.itemFiles)
+    pub looks_pak: bool,
     /// event:<id> for an event reward
     pub source: Option<String>,
     pub tags: Vec<Tag>,
@@ -788,6 +795,8 @@ pub fn installed_from(list: &Value, catalog: &CatalogData) -> (Vec<Installed>, V
                 cursor: roots.contains(&"cursor"),
                 packable: !pack && !["fonts", "cursors"].contains(&cat) && pak.is_some(),
                 matched: m["match"].as_array().is_some_and(|a| !a.is_empty()),
+                made: m["generated"].is_object(),
+                looks_pak: m["generated"]["itemFiles"] == true,
                 source: m["source"].as_str().map(str::to_string),
                 tags: record_tags(m, enabled),
                 zone_priority: m["zone"] == "priority",

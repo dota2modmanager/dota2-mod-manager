@@ -14,7 +14,7 @@ use mm_core::uninstall::UNINSTALL_CANCELLED;
 use serde_json::{json, Value};
 
 use crate::backend::Backend;
-use crate::chrome::TB_H;
+const TB_H: f32 = 48.;
 use crate::hands::{self, Mark, Named};
 use crate::pages::widgets::{btn, check_box, Btn, Size};
 use crate::theme::*;

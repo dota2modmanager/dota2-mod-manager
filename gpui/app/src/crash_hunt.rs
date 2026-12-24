@@ -5,12 +5,11 @@
 
 use std::time::Instant;
 
-use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, HighlightStyle, StyledText, Window};
+use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, Window};
 use serde_json::{json, Value};
 
 use crate::chrome::ToastKind;
-use crate::icons::icon;
-use crate::pages::widgets::{btn, Btn, Size};
+use crate::pages::widgets::{btn, Btn, Size, framed_bar};
 use crate::theme::*;
 use crate::{motion, Shell, L};
 
@@ -18,8 +17,6 @@ use crate::{motion, Shell, L};
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hunt {
     step: u64,
-    on: u64,
-    total: u64,
     pool: u64,
     /// the culprit's name, once there is one
     found: Option<String>,
@@ -31,7 +28,7 @@ impl Hunt {
             // the core may write a count the way JavaScript does: 2.0
             let n = |k: &str| v[k].as_f64().unwrap_or(0.) as u64;
             let found = v["found"].is_object().then(|| v["found"]["name"].as_str().unwrap_or("").to_string());
-            Hunt { step: n("step"), on: n("on"), total: n("total"), pool: n("pool"), found }
+            Hunt { step: n("step"), pool: n("pool"), found }
         })
     }
 }
@@ -95,6 +92,8 @@ enum Act {
     /// begin the hunt
     Half,
     Report,
+    /// start Dota, which is what the hunt waits for
+    Play,
     /// every mod the hunt began with back on
     Back,
     /// a found culprit is acknowledged: the hunt is over, the culprit stays off
@@ -114,6 +113,11 @@ impl Ui {
     /// A hunt that has not named the culprit yet.
     fn hunting(&self) -> bool {
         self.hunt.as_ref().is_some_and(|h| h.found.is_none())
+    }
+
+    #[cfg(feature = "ui-live")]
+    pub fn shown(&self) -> bool {
+        self.bar.is_some()
     }
 
     fn show(&mut self, bar: Option<Bar>) {
@@ -149,7 +153,7 @@ fn look(bar: &Bar) -> (&'static str, String, String) {
         Bar::Hunt(h) => (
             "report",
             L!("Поиск виновника: шаг {0}", h.step),
-            L!(". Включено {0} из {1}, под подозрением {2}. Запусти Dota кнопкой «Играть» и поиграй хотя бы минуту: приложение сузит поиск.", h.on, h.total, h.pool),
+            L!(". Осталось проверить {0}. Запусти Dota и поиграй хотя бы минуту: приложение сузит поиск.", crate::start_offers::mods_word(h.pool as usize)),
         ),
         Bar::Exit(e) if e.said.is_some() => {
             let said = e.said.as_deref().unwrap_or("");
@@ -165,7 +169,9 @@ fn look(bar: &Bar) -> (&'static str, String, String) {
             ("report", L!("Dota закрылась с ошибкой"), why)
         }
         Bar::Exit(e) => {
-            let why = if !e.suspects.is_empty() {
+            let why = if let [(_, name)] = &e.suspects[..] {
+                L!(". После последней нормальной игры поставлен «{0}»: начни с него.", name)
+            } else if !e.suspects.is_empty() {
                 L!(". После последней нормальной игры поставлены {0}: начни с них.", quoted(e.suspects.iter().map(|(_, n)| n.as_str()), 3))
             } else if e.hunting {
                 L!(". Поиск продолжается: приложение переключит следующую половину модов, это займёт минуту.")
@@ -183,19 +189,21 @@ fn look(bar: &Bar) -> (&'static str, String, String) {
 fn acts(bar: &Bar) -> Vec<Act> {
     match bar {
         Bar::Hunt(h) if h.found.is_some() => vec![Act::Done],
-        Bar::Hunt(_) => vec![Act::Back, Act::Hide],
+        Bar::Hunt(_) => vec![Act::Play, Act::Back, Act::Hide],
         Bar::Exit(e) if !e.suspects.is_empty() => vec![Act::Off, Act::Report, Act::Hide],
         Bar::Exit(e) if e.hunting || e.broken.is_some() => vec![Act::Report, Act::Hide],
         Bar::Exit(_) => vec![Act::Half, Act::Report, Act::Hide],
     }
 }
 
-fn label(act: Act) -> String {
+fn label(act: Act, one: bool) -> String {
     match act {
+        Act::Off if one => L!("Выключить его"),
         Act::Off => L!("Выключить их"),
         Act::Half => L!("Выключить половину модов"),
         Act::Report => L!("Сообщить"),
-        Act::Back => L!("Вернуть все моды"),
+        Act::Play => L!("Играть"),
+        Act::Back => L!("Остановить и вернуть моды"),
         Act::Done | Act::Hide => L!("Понятно"),
     }
 }
@@ -233,6 +241,7 @@ impl Shell {
     fn hunt_pressed(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
         match act {
             Act::Hide => self.hunt.show(None),
+            Act::Play => self.launch_game(cx),
             Act::Report => {
                 if let Some(Bar::Exit(e)) = &self.hunt.bar {
                     let note = e.note();
@@ -293,44 +302,38 @@ impl Shell {
         let bar = self.hunt.bar.as_ref()?;
         let (ic, bold, rest) = look(bar);
         let shown = self.motion.hunt.map_or(1., |at| motion::ease_out(motion::part(at, motion::FADE)));
+        // a game that crashed is a trouble, not news: not in the colour of the update's bar
+        let colour = match bar {
+            Bar::Exit(_) => warning(),
+            Bar::Hunt(h) if h.found.is_some() => success(),
+            Bar::Hunt(_) => primary(),
+        };
+        let one = matches!(bar, Bar::Exit(e) if e.suspects.len() == 1);
         let pressed = self.hunt.pressed;
         let short = matches!(bar, Bar::Hunt(h) if h.found.is_some());
-        let words = StyledText::new(format!("{bold}{rest}"))
-            .with_highlights([(0..bold.len(), HighlightStyle { font_weight: Some(FontWeight::BOLD), ..Default::default() })]);
+        let words = div()
+            .child(div().font_family(HEAD).text_size(px(TEXT_BASE)).font_weight(FontWeight::BOLD).child(bold))
+            .child(div().text_size(px(TEXT_SM)).text_color(muted()).child(rest.trim_start_matches(['.', '。', ' ']).to_string()));
         let buttons = acts(bar).into_iter().enumerate().map(|(i, act)| {
-            let kind = if matches!(act, Act::Off | Act::Half | Act::Back) { Btn::Primary } else { Btn::Ghost };
+            let kind = if matches!(act, Act::Off | Act::Half | Act::Play) { Btn::Primary } else { Btn::Ghost };
             // a press under way holds what switches mods; the bar can still be put away
             let held = pressed && !matches!(act, Act::Hide | Act::Report);
-            btn(("huntAct", i), kind, Size::Sm, None, label(act))
+            let button = btn(("huntAct", i), kind, Size::Sm, None, label(act, one))
                 .when(held, |d| d.opacity(0.5).cursor_default())
-                .when(!held, |d| d.on_click(cx.listener(move |this, _, window, cx| this.hunt_pressed(act, window, cx))))
+                .when(!held, |d| d.on_click(cx.listener(move |this, _, window, cx| this.hunt_pressed(act, window, cx))));
+            button.into_any_element()
         });
         let buttons: Vec<_> = buttons.collect();
         Some(
-            div()
+            framed_bar(ic, colour, words.when(!short, |d| d.flex_1().min_w_0()), buttons)
                 .id("huntBar")
                 .absolute()
                 .right(px(18. - 40. * (1. - shown)))
-                .bottom(px(if self.update_shown() { 60. + 64. } else { 60. }))
+                .bottom(px(if self.update_shown() { 60. + 80. } else { 60. }))
                 // the words are a sentence or three: they wrap rather than run off the window
-                .when(!short, |d| d.w(px((f32::from(window.viewport_size().width) - 36.).min(900.))))
+                .when(!short, |d| d.w(px((f32::from(window.viewport_size().width) - 36.).min(960.))))
                 .opacity(shown)
                 .occlude()
-                .flex()
-                .items_center()
-                .gap(px(12.))
-                .px(px(18.))
-                .py(px(13.))
-                .rounded(px(RADIUS_LG))
-                .border_1()
-                .border_color(alpha(primary(), 0.3))
-                .bg(gpui::rgba(0x16131ff0))
-                .shadow(vec![shadow_of(shadow_ink(0.55), 0., 10., 34.), shadow_of(alpha(primary(), 0.2), 0., 0., 40.)])
-                .text_size(px(13.5))
-                .text_color(text())
-                .child(icon(ic, 22.).text_color(primary()).flex_none())
-                .child(div().when(!short, |d| d.flex_1().min_w_0()).child(words))
-                .children(buttons)
                 .into_any_element(),
         )
     }
@@ -340,8 +343,8 @@ impl Shell {
 mod tests {
     use super::*;
 
-    fn hunt(step: u64, on: u64, pool: u64) -> Value {
-        json!({ "step": step, "on": on, "pool": pool, "total": 8, "found": null })
+    fn hunt(step: u64, pool: u64) -> Value {
+        json!({ "step": step, "pool": pool, "found": null })
     }
 
     fn exit(suspects: Value, foreign: Value) -> Value {
@@ -353,9 +356,9 @@ mod tests {
         let of = |v: Value| Bar::Exit(Exit::from(&v, false));
         let new = of(exit(json!([{ "id": "a", "name": "Alpha" }]), json!(["pak10_dir.vpk"])));
         assert_eq!(acts(&new), [Act::Off, Act::Report, Act::Hide]);
-        assert!(look(&new).2.contains("«Alpha»") && !look(&new).2.contains("pak10"));
+        assert!(look(&new).2.contains("Alpha") && !look(&new).2.contains("pak10"));
         let foreign = of(exit(json!([]), json!(["pak10_dir.vpk"])));
-        assert!(look(&foreign).2.contains("«pak10_dir.vpk»"));
+        assert!(look(&foreign).2.contains("pak10_dir.vpk"));
         assert_eq!(acts(&foreign), [Act::Half, Act::Report, Act::Hide]);
         let none = of(json!({ "seconds": 12, "suspects": [] }));
         assert_eq!(acts(&none), [Act::Half, Act::Report, Act::Hide]);
@@ -370,7 +373,7 @@ mod tests {
             Bar::Exit(Exit::from(&v, false))
         };
         let mine = of(json!({ "text": "FATAL ERROR: x", "broken": null }), json!([{ "id": "a", "name": "Alpha" }]), json!([]));
-        assert!(look(&mine).2.contains("«Alpha»"));
+        assert!(look(&mine).2.contains("Alpha"));
         assert_eq!(acts(&mine), [Act::Off, Act::Report, Act::Hide]);
         let game = of(json!({ "text": "FATAL ERROR: x", "broken": "rendersystemdx11.dll" }), json!([]), json!([]));
         assert!(look(&game).2.contains("rendersystemdx11.dll"));
@@ -394,15 +397,15 @@ mod tests {
         let mut ui = Ui::default();
         ui.exited(&exit(json!([]), json!([])));
         ui.pressed = true;
-        ui.stepped(&hunt(1, 4, 8));
+        ui.stepped(&hunt(1, 8));
         assert!(ui.hunting() && !ui.pressed);
-        assert_eq!(acts(ui.bar.as_ref().unwrap()), [Act::Back, Act::Hide]);
+        assert_eq!(acts(ui.bar.as_ref().unwrap()), [Act::Play, Act::Back, Act::Hide]);
         // closed early again: no second hunt is offered over the one under way
         ui.exited(&exit(json!([]), json!([])));
         assert_eq!(acts(ui.bar.as_ref().unwrap()), [Act::Report, Act::Hide]);
-        ui.stepped(&hunt(2, 2, 4));
+        ui.stepped(&hunt(2, 4));
         let (_, bold, rest) = look(ui.bar.as_ref().unwrap());
-        assert!(bold.contains('2') && rest.contains('8') && rest.contains('4'));
+        assert!(bold.contains('2') && rest.contains('4'));
         ui.stepped(&json!({ "step": 4, "on": 0, "pool": 1, "total": 8, "found": { "id": "x", "name": "Bad" } }));
         assert!(!ui.hunting());
         assert_eq!(acts(ui.bar.as_ref().unwrap()), [Act::Done]);
@@ -414,7 +417,7 @@ mod tests {
     #[test]
     fn a_hidden_hunt_is_still_a_hunt() {
         let mut ui = Ui::default();
-        ui.stepped(&hunt(1, 4, 8));
+        ui.stepped(&hunt(1, 8));
         ui.show(None);
         assert!(ui.bar.is_none() && ui.hunting());
     }

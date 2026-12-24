@@ -5,6 +5,7 @@
 use gpui::{anchored, deferred, div, prelude::*, px, AnyElement, Context, FontWeight};
 
 use super::preset_community::CommunityShare;
+use crate::feel::Comes;
 use crate::icons::icon;
 use crate::theme::*;
 use crate::{L, Shell};
@@ -75,6 +76,7 @@ impl Shell {
                 anchored().position(gpui::point(px(menu.x), px(menu.y))).snap_to_window_with_margin(px(8.)).child(
                     div()
                         .id("presetMenu")
+                        .comes("presetMenu")
                         .occlude()
                         .min_w(px(232.))
                         .p_1()

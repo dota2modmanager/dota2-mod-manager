@@ -9,7 +9,6 @@ use super::settings::{fmt_mb, hint_line, row, row_first, row_wide, section};
 use super::widgets::{btn, toggle_sw, Btn, Size};
 use crate::chrome::ToastKind;
 use crate::i18n::plural;
-use crate::icons::icon;
 use crate::text_input::TextInput;
 use crate::theme::*;
 use crate::{L, Shell};
@@ -50,7 +49,7 @@ impl Shell {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(muted())
                     .hover(|st| st.text_color(primary()))
-                    .child(icon(if open { "expand_less" } else { "expand_more" }, 18.))
+                    .child(super::widgets::chevron(open, 0., 2., 18., muted()))
                     .child(format!("{} ({})", L!("Архивы по одному"), files.len()))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.set_ui.cache_open = !this.set_ui.cache_open;

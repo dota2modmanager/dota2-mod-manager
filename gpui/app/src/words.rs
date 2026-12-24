@@ -10,7 +10,7 @@ pub const CAT_RU: &[(&str, &str)] = &[
     ("other", "Разное"), ("ranks", "Ранги"), ("item-icons", "Иконки предметов"), ("hero-icons", "Иконки героев"),
     ("neutral-creeps", "Нейтральные крипы"), ("versus-screens", "Экраны Versus"),
     ("announcers", "Анонсеры"), ("wards", "Варды"), ("pedestal", "Пьедесталы"), ("huds", "HUD"), ("parts", "Части"),
-    ("herofx", "Эффекты героев"), ("pings", "Пинги"), ("packs", "Паки"), ("optimization", "Оптимизация"),
+    ("herofx", "Эффекты героев"), ("pings", "Пинги"), ("packs", "Паки"), ("pack", "Паки"), ("optimization", "Оптимизация"),
     ("tormentor", "Торментор"), ("high-five", "High Five"), ("ancient", "Древние"), ("roshan", "Рошан"),
     ("towers", "Башни"), ("fonts", "Шрифты"), ("sites", "Сайты"), ("guides", "Гайды"), ("news", "Новости"),
     ("tools", "Инструменты"), ("imported", "Импортированный"),
@@ -27,7 +27,7 @@ pub const CAT_ICON: &[(&str, &str)] = &[
     ("versus-screens", "compare_arrows"), ("item-icons", "category"), ("hero-icons", "account_box"),
     ("ranks", "workspace_premium"), ("pings", "notifications_active"), ("cursors", "arrow_selector_tool"),
     ("fonts", "text_fields"), ("announcers", "mic"), ("mega-kill", "campaign"), ("music", "music_note"),
-    ("sounds", "volume_up"), ("packs", "inventory_2"), ("optimization", "speed"), ("other", "widgets"),
+    ("sounds", "volume_up"), ("packs", "inventory_2"), ("pack", "inventory_2"), ("optimization", "speed"), ("other", "widgets"),
     ("guides", "menu_book"), ("sites", "language"), ("tools", "build"), ("news", "newspaper"),
 ];
 

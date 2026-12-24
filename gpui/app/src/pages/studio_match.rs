@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 use super::settings::{row, row_first, row_wide};
 use super::studio::StudioTool;
 use super::widgets::{btn, toggle_sw, Btn, Size};
+use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::icons::icon;
 use crate::text_input::{self, TextInput};
@@ -220,7 +221,7 @@ impl Shell {
                     .gap(px(8.))
                     .text_size(px(TEXT_SM))
                     .cursor_pointer()
-                    .hover(|s| s.bg(state_hover()))
+                    .lit(state_hover(), None)
                     .child(icon("add", 15.).text_color(faint()))
                     .child(name)
                     .on_click(cx.listener(move |this, _, _, cx| this.studio_match_hero(key, pick_id.clone(), cx))),

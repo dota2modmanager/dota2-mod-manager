@@ -10,6 +10,7 @@ use serde_json::json;
 
 use super::lib_data::{LibOverlay, PickDialog};
 use super::widgets::{btn, check_box, Btn, Size};
+use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::theme::*;
 use crate::{Shell, L};
@@ -106,7 +107,7 @@ impl Shell {
                 div()
                     .id(SharedString::from(format!("pick-{id}")))
                     .flex().items_center().gap(px(11.)).px(px(10.)).py(px(8.)).rounded(px(RADIUS_XS)).cursor_pointer()
-                    .hover(|s| s.bg(surface()))
+                    .lit(surface(), None)
                     .child(check_box(checked, false))
                     .child(div().flex_1().min_w_0().text_size(px(13.)).text_color(text()).truncate().child(name.clone()))
                     .child(div().flex_none().text_size(px(11.)).text_color(muted()).child(sub.clone()))
@@ -122,7 +123,7 @@ impl Shell {
             })
             .collect();
         Some(
-            div()
+            crate::toast_tray::covering()
                 .id("pickOverlay").absolute().inset_0().flex().items_center().justify_center()
                 .bg(gpui::rgba(0x030306db)).occlude()
                 .on_click(cx.listener(|this, _, _, cx| this.lib_close_overlay(cx)))
@@ -130,8 +131,8 @@ impl Shell {
                     div()
                         .id("pickBox").w(px(520.)).max_h(px(760.)).flex().flex_col()
                         .pt(px(24.)).px(px(26.)).pb(px(20.))
-                        .bg(surface_solid()).border_1().border_color(border_strong()).rounded(px(RADIUS_LG))
-                        .shadow(vec![shadow_of(gpui::rgba(0x00000099), 0., 24., 60.)])
+                        .bg(surface_solid()).border_1().border_color(win_edge()).rounded(px(RADIUS_LG))
+                        .shadow(win_light())
                         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child(title))
                         .child(

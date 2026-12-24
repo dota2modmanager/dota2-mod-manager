@@ -7,6 +7,7 @@ use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight};
 use serde_json::{json, Value};
 
 use super::creator::input_box;
+use crate::feel::Lit;
 use crate::i18n::Lang;
 use crate::icons::icon;
 use crate::item_gems::from_hex;
@@ -110,7 +111,7 @@ impl Shell {
             .border_1()
             .border_color(border())
             .cursor_pointer()
-            .hover(|s| s.bg(surface_hover()).border_color(alpha(primary(), 0.5)))
+            .lit(surface_hover(), Some(alpha(primary(), 0.5)))
             .on_click(cx.listener(|this, _, _, cx| this.open_creator(None, cx)))
             .child(
                 div()
@@ -132,7 +133,7 @@ impl Shell {
                     .px(px(14.))
                     .pb(px(13.))
                     .child(div().font_weight(FontWeight::BOLD).text_size(px(14.5)).line_height(px(19.)).child(L!("Кабинет автора")))
-                    .child(div().text_size(px(11.5)).text_color(faint()).line_clamp(2).child(L!("Свой мод или фон в каталог: черновик и модерация"))),
+                    .child(div().text_size(px(11.5)).text_color(faint()).line_clamp(2).text_ellipsis().child(L!("Свой мод или фон в каталог: черновик и модерация"))),
             )
             .into_any_element()
     }

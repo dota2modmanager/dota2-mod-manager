@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{canvas, div, prelude::*, px, AnyElement, Bounds, Context, Pixels, Window};
 
+use crate::feel::Lit;
 use crate::data::{self, ModCard};
 use crate::hands::{Mark, Named};
 use crate::theme::*;
@@ -158,7 +159,7 @@ impl Shell {
         let closing = self.modal.as_ref().is_some_and(|m| m.closing.is_some());
 
         Some(
-            div()
+            crate::toast_tray::covering()
                 .id("modal-overlay")
                 .named(|| Mark::new("mod-window").text(card.name.to_string()).over())
                 .absolute()
@@ -181,8 +182,8 @@ impl Shell {
                         .opacity(opacity)
                         .bg(surface_solid())
                         .border_1()
-                        .border_color(border_strong())
-                        .shadow_lg()
+                        .border_color(win_edge())
+                        .shadow(win_light())
                         // a click inside is not a click on the dark around it
                         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .child(
@@ -226,7 +227,7 @@ impl Shell {
                                 .border_color(border())
                                 .cursor_pointer()
                                 .opacity(body_opacity)
-                                .hover(|s| s.bg(gpui::rgba(0xe81123d9)).text_color(gpui::white()))
+                                .hover(|s| s.text_color(gpui::white())).lit(gpui::rgba(0xe81123d9), None)
                                 .text_color(muted())
                                 .child(crate::icons::icon("close", 20.))
                                 .on_click(cx.listener(|this, _, _, cx| {

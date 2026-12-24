@@ -9,6 +9,7 @@ use gpui::{div, prelude::*, px, rgba, Context, Div, FontWeight, SharedString, St
 use super::mod_window_info::{fav_key, target_of};
 use super::person::{is_my_author, lookup_key, same_name};
 use super::queue::{can_queue, queue_entry};
+use crate::feel::Lit;
 use crate::data::{format_count, ModCard, Style};
 use crate::hands::{Mark, Named};
 use crate::icons::{icon, icon_filled};
@@ -211,9 +212,13 @@ impl Shell {
         let tags = card_media_tags(m, self.catalog.tag_labels.get(&m.cat_id));
         let hover_glow = alpha(primary(), 0.18);
         let el_id: gpui::ElementId = key.into();
-        let group: SharedString = format!("card-{fk}").into();
         let fav_click = fk.clone();
-        let hot_glow = palette().glow.filter(|_| self.glow_hot.as_deref() == Some(fk.as_str()));
+        // how lit it is by the pointer, by where it stands: the same mod may be on the page twice
+        let hot_key = format!("{el_id:?}");
+        let hot = crate::feel::hot(&hot_key);
+        let hot_glow = palette().glow.filter(|_| hot > 0.);
+        let fav_pop = crate::feel::popped(&format!("fav:{fk}"));
+        let add_pop = q_entry.as_ref().map_or(1., |e| crate::feel::popped(&format!("queue:{}", e.key)));
         let dots: Vec<_> = m
             .styles
             .iter()
@@ -330,7 +335,7 @@ impl Shell {
                         if clickable_author {
                             chip = chip
                                 .cursor_pointer()
-                                .hover(|s| s.border_color(primary()).text_color(primary()))
+                                .hover(|s| s.text_color(primary())).lit(gpui::rgba(0), Some(primary()))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     cx.stop_propagation();
                                     let has_profile = is_my_author(&this.profile.settings_raw["account"], &author_name)
@@ -356,38 +361,33 @@ impl Shell {
         div()
             .id(el_id)
             .named(|| Mark::new(format!("card:{fk}")).on(is_in))
-            .group(group.clone())
             .flex()
             .flex_col()
             .overflow_hidden()
             .rounded(px(RADIUS_LG))
-            .bg(surface())
             .border_1()
-            .border_color(if is_in { installed() } else { border() })
+            .border_color(if is_in { installed() } else { mix(alpha(primary(), 0.5), hot, border()) })
             .cursor_pointer()
-            // themes.css: RGB, Plasma and Toxic light the card under the pointer; only that card is
-            // told apart, so only it animates
-            .when(palette().glow.is_some(), |d| {
-                let key = fk.clone();
-                d.on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
-                    let here = this.glow_hot.as_deref() == Some(key.as_str());
-                    if *hovered && !here {
-                        this.glow_hot = Some(key.clone());
-                        cx.notify();
-                    } else if !*hovered && here {
-                        this.glow_hot = None;
-                        cx.notify();
+            .on_hover(cx.listener(move |_, on: &bool, _, cx| {
+                crate::feel::over(&hot_key, *on);
+                cx.notify();
+            }))
+            // a shadow lies under the whole box, so the lit card has no holes for it to show through
+            .bg(if hot > 0. { laid(mix(surface_hover(), hot, surface()), bg_base()) } else { surface() })
+            .shadow({
+                let mut under = vec![];
+                if is_in {
+                    under.push(shadow_of(alpha(installed(), 0.30), 0., 0., 20.));
+                }
+                if hot > 0. {
+                    under.push(shadow_of(shadow_ink(0.55 * hot), 0., 14., 40.));
+                    match hot_glow {
+                        // themes.css: RGB, Plasma and Toxic light the card under the pointer in turns
+                        Some(g) => under.extend(crate::theme_fx::turns(g).map(|c| shadow_of(alpha(c, 0.55 * hot), 0., 0., 26.))),
+                        None => under.push(shadow_of(alpha(hover_glow, hot), 0., 0., 32.)),
                     }
-                }))
-            })
-            .when(is_in, |d| d.shadow(vec![shadow_of(alpha(installed(), 0.30), 0., 0., 20.)]))
-            .hover(move |s| {
-                s.bg(surface_hover())
-                    .border_color(if is_in { installed() } else { alpha(primary(), 0.5) })
-                    .shadow(vec![
-                        shadow_of(shadow_ink(0.55), 0., 14., 40.),
-                        shadow_of(hover_glow, 0., 0., 32.),
-                    ])
+                }
+                under
             })
             .on_click({
                 let card = m.clone();
@@ -423,12 +423,13 @@ impl Shell {
                             .rounded_full()
                             .bg(rgba(0x0e0c14db))
                             .border_1()
-                            .border_color(if fav { rgba(0xfb718573) } else { alpha(primary(), 0.28) })
-                            .text_color(if fav { accent() } else { muted() })
+                            .border_color(alpha(primary(), 0.28))
+                            .text_color(if fav { heart() } else { muted() })
                             .cursor_pointer()
-                            .when(!fav, |d| d.invisible().group_hover(group.clone(), |s| s.visible()))
-                            .hover(|s| s.text_color(accent()).bg(rgba(0xfb718538)).border_color(rgba(0xfb718573)))
-                            .child(if fav { icon_filled("favorite", 17.) } else { icon("favorite_border", 17.) })
+                            .opacity(if fav { 1. } else { hot })
+                            .when(!fav, |d| d.hover(|s| s.text_color(text())))
+                            .child(crate::feel::veil(alpha(white(), 0.10), Some(alpha(primary(), 0.5)), None))
+                            .child(if fav { icon_filled("favorite", 17. * fav_pop) } else { icon("favorite", 17. * fav_pop) })
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
                                 this.toggle_fav_key(fav_click.clone(), cx);
@@ -441,7 +442,7 @@ impl Shell {
                                 .id(add_id)
                                 .absolute()
                                 .top(px(8.))
-                                .right(px(if fav { 44. } else { 8. }))
+                                .right(px(8. + 36. * if fav { 1. } else { hot }))
                                 .size(px(30.))
                                 .flex()
                                 .items_center()
@@ -454,11 +455,10 @@ impl Shell {
                                     b.bg(rgba(0x0e0c14db))
                                         .border_color(alpha(primary(), 0.28))
                                         .text_color(primary())
-                                        .invisible()
-                                        .hover(|s| s.border_color(primary()).bg(primary_dim()))
+                                        .opacity(hot)
+                                        .child(crate::feel::veil(primary_dim(), Some(primary()), None))
                                 })
-                                .group_hover(group.clone(), |s| s.visible().right(px(44.)))
-                                .child(icon(if queued { "check" } else { "add" }, 18.))
+                                .child(icon(if queued { "check" } else { "add" }, 18. * add_pop))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     cx.stop_propagation();
                                     this.queue_toggle(entry.clone(), cx);
@@ -491,7 +491,7 @@ impl Shell {
                                 .line_height(px(14.))
                                 .font_weight(FontWeight::BOLD)
                                 .cursor_pointer()
-                                .hover(|s| s.bg(alpha(primary(), 0.35)).text_color(rgba(0xffffffff)))
+                                .hover(|s| s.text_color(rgba(0xffffffff))).lit(alpha(primary(), 0.35), None)
                                 .child(icon("play_arrow", 14.))
                                 .child(L!("Превью").to_uppercase())
                                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -531,12 +531,12 @@ impl Shell {
                             .font_weight(FontWeight::BOLD)
                             .text_size(px(14.5))
                             .line_height(px(19.))
-                            .line_clamp(2)
+                            .line_clamp(2).text_ellipsis()
                             .child(m.name.clone()),
                     )
                     .children(meta_row),
             )
-            .children(hot_glow.map(|g| crate::theme_fx::card_rings(g, RADIUS_LG - 1.)))
+            .children(hot_glow.map(|g| crate::theme_fx::card_light(g, RADIUS_LG - 1., hot)))
     }
 }
 

@@ -9,9 +9,12 @@ use base64::Engine;
 use gpui::{div, img, prelude::*, px, AnyElement, ClipboardEntry, ClipboardItem, Context, Entity, FontWeight, Image, ImageFormat, ObjectFit, Window};
 use serde_json::{json, Value};
 
-use super::widgets::{btn, check_box, Btn, Size};
+use super::widgets::{btn, check_box, Btn, Size, headed};
+use crate::feel::Lit;
 use crate::chrome::ToastKind;
+use crate::hands::{Mark, Named};
 use crate::icons::icon;
+use crate::toast_help::Act;
 use crate::text_input::{Changed, Paste, TextInput};
 use crate::theme::*;
 use crate::{L, Shell};
@@ -20,6 +23,9 @@ const MAX_SHOTS: usize = 3;
 /// a screenshot wider than this is scaled down: text stays readable, the upload stays small
 const SHOT_MAX_SIDE: u32 = 1920;
 const SHOT_QUALITY: u8 = 86;
+/// Three pictures side by side fill the row under the field.
+const SHOT_W: f32 = 192.;
+const SHOT_H: f32 = 112.;
 const MIN_NOTE: usize = 3;
 
 /// One picture of the report: what is sent, and the same for the window.
@@ -41,7 +47,9 @@ pub struct ReportUi {
     sent_open: bool,
     /// the report being taken back
     forgetting: Option<String>,
-    /// bumped by every open, so a late picture cannot land in a newer window
+    /// the words the window was opened with, not the user's own
+    given: String,
+    /// bumped by every new report, so a late picture cannot land in the next one
     turn: u64,
 }
 
@@ -68,6 +76,18 @@ fn status_text(r: &Value) -> String {
         "wontfix" => L!("менять не будем"),
         "dup" => L!("уже известно"),
         _ => L!("получен"),
+    }
+}
+
+/// What stands in the field when the window opens with `note`: the user's own unsent words stay,
+/// `given` ones of an earlier error give way.
+fn draft(kept: &str, given: &str, note: &str) -> String {
+    let own = kept.trim() != given.trim() && !kept.trim().is_empty();
+    match (own, note.is_empty()) {
+        (false, false) => note.to_string(),
+        (true, false) if !kept.contains(note.trim()) => format!("{}\n\n{note}", kept.trim_end()),
+        (true, _) => kept.to_string(),
+        (false, true) => String::new(),
     }
 }
 
@@ -102,11 +122,23 @@ impl Shell {
                 input
             }
         };
-        input.update(cx, |i, cx| i.set_text(note, cx));
+        // what was typed and not sent is still there, with its pictures
+        let fresh = self.report.number.is_some() || self.report.note.is_none();
+        let kept = if fresh { String::new() } else { input.read(cx).text().to_string() };
+        let words = draft(&kept, &self.report.given, note);
+        if words != input.read(cx).text() {
+            input.update(cx, |i, cx| i.set_text(&words, cx));
+        }
         let focus = input.read(cx).focus_handle.clone();
         focus.focus(window, cx);
-        let turn = self.report.turn.wrapping_add(1);
-        self.report = ReportUi { open: true, note: Some(input), discord: true, turn, ..Default::default() };
+        if fresh {
+            let turn = self.report.turn.wrapping_add(1);
+            self.report = ReportUi { note: Some(input), discord: true, turn, ..Default::default() };
+        }
+        if !note.is_empty() {
+            self.report.given = note.to_string();
+        }
+        self.report.open = true;
         self.report_sent(cx);
         cx.notify();
     }
@@ -118,7 +150,6 @@ impl Shell {
         }
         if !self.report.busy {
             self.report.open = false;
-            self.report.shots.clear();
             cx.notify();
         }
         true
@@ -134,7 +165,7 @@ impl Shell {
     }
 
     fn report_add(&mut self, from: Vec<Source>, cx: &mut Context<Self>) {
-        let turn = self.report.turn;
+        let (turn, more) = (self.report.turn, from.len() > MAX_SHOTS);
         cx.spawn(async move |this, cx| {
             let made = cx
                 .background_executor()
@@ -147,15 +178,19 @@ impl Shell {
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
-                if !this.report.open || this.report.turn != turn {
+                if this.report.number.is_some() || this.report.turn != turn {
                     return;
                 }
+                let mut over = more;
                 for jpeg in made {
                     match jpeg {
                         None => this.toast(L!("Не получилось прочитать картинку"), ToastKind::Error, cx),
-                        Some(_) if this.report.shots.len() >= MAX_SHOTS => break,
+                        Some(_) if this.report.shots.len() >= MAX_SHOTS => over = true,
                         Some(j) => this.report.shots.push(Shot { view: Arc::new(Image::from_bytes(ImageFormat::Jpeg, j.clone())), jpeg: Arc::new(j) }),
                     }
+                }
+                if over {
+                    this.toast(L!("К отчёту можно приложить не больше трёх скриншотов"), ToastKind::Info, cx);
                 }
                 cx.notify();
             });
@@ -179,14 +214,36 @@ impl Shell {
         }
     }
 
+    pub fn report_files(&mut self, files: Vec<std::path::PathBuf>, cx: &mut Context<Self>) {
+        self.report_add(files.into_iter().map(Source::File).collect(), cx);
+    }
+
     fn report_pick(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
             let pick = async { rfd::FileDialog::new().add_filter("PNG, JPG", &["png", "jpg", "jpeg"]).pick_files() };
             if let Some(files) = cx.background_executor().spawn(pick).await {
-                let _ = this.update(cx, |this, cx| this.report_add(files.into_iter().map(Source::File).collect(), cx));
+                let _ = this.update(cx, |this, cx| this.report_files(files, cx));
             }
         })
         .detach();
+    }
+
+    /// Told without the usual "send a report" under it: that is what did not work.
+    fn report_failed(&mut self, code: &str, cx: &mut Context<Self>) {
+        self.toast_with(send_error(code), ToastKind::Error, 7000, vec![Act::Discord], cx);
+    }
+
+    fn report_shots(&self) -> Vec<String> {
+        self.report.shots.iter().map(|s| base64::engine::general_purpose::STANDARD.encode(&*s.jpeg)).collect()
+    }
+
+    /// What is written and attached here goes into the saved file as well.
+    pub fn report_written(&self, cx: &gpui::App) -> Vec<Value> {
+        if !self.report.open || self.report.number.is_some() {
+            return vec![];
+        }
+        let note = self.report.note.as_ref().map(|i| i.read(cx).text().to_string()).unwrap_or_default();
+        vec![json!({ "note": note, "shots": self.report_shots() })]
     }
 
     fn report_send(&mut self, cx: &mut Context<Self>) {
@@ -196,7 +253,7 @@ impl Shell {
         }
         self.report.busy = true;
         cx.notify();
-        let shots: Vec<String> = self.report.shots.iter().map(|s| base64::engine::general_purpose::STANDARD.encode(&*s.jpeg)).collect();
+        let shots = self.report_shots();
         let discord = self.report.discord && self.account.as_ref().is_some_and(|a| a.name.is_some());
         self.call("diag:send", vec![json!({ "note": note, "shots": shots, "discord": discord })], cx, |this, r, cx| {
             this.report.busy = false;
@@ -205,8 +262,8 @@ impl Shell {
                     this.report.number = Some(id);
                     this.report_sent(cx);
                 }
-                Ok(None) => this.toast(send_error(""), ToastKind::Error, cx),
-                Err(e) => this.toast(send_error(&e), ToastKind::Error, cx),
+                Ok(None) => this.report_failed("", cx),
+                Err(e) => this.report_failed(&e, cx),
             }
         });
     }
@@ -224,7 +281,7 @@ impl Shell {
                     this.report.sent.retain(|x| x["id"] != id.as_str());
                     this.toast(L!("Отчёт #{0} удалён", id), ToastKind::Ok, cx);
                 }
-                Err(e) => this.toast(send_error(&e), ToastKind::Error, cx),
+                Err(e) => this.report_failed(&e, cx),
             }
         });
     }
@@ -235,19 +292,6 @@ impl Shell {
         }
         let (busy, number) = (self.report.busy, self.report.number.clone());
         let ready = !busy && self.report.note.as_ref().is_some_and(|i| i.read(cx).text().trim().chars().count() >= MIN_NOTE);
-        let head = div()
-            .flex()
-            .items_center()
-            .gap(px(12.))
-            .mb(px(14.))
-            .child(icon("bug_report", 28.).text_color(primary()))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .child(div().font_family(HEAD).text_size(px(16.)).font_weight(FontWeight::BOLD).child(L!("Сообщить о проблеме")))
-                    .child(div().text_size(px(TEXT_SM)).text_color(muted()).child(L!("Опиши, что случилось. Отчёт о приложении приложится сам."))),
-            );
         let body = match &number {
             Some(n) => self.report_done(n.clone(), cx),
             None => self.report_form(cx),
@@ -259,14 +303,25 @@ impl Shell {
                 .when(!ready, |b| b.opacity(0.45))
                 .when(ready, |b| b.on_click(cx.listener(|this, _, _, cx| this.report_send(cx))))
         };
-        let close = btn("reportClose", Btn::Plain, Size::Md, None, if number.is_some() { L!("Готово") } else { L!("Отмена") })
+        let close = btn("reportClose", Btn::Plain, Size::Md, None, if number.is_some() { L!("Готово") } else { L!("Закрыть") })
             .when(busy, |b| b.opacity(0.45))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.report_close(cx);
             }));
-        let buttons = div().mt(px(16.)).flex().justify_end().gap(px(10.)).child(close).when(number.is_none(), |d| d.child(send));
+        let mut buttons = vec![close.into_any_element()];
+        if number.is_none() {
+            let save = btn("reportSave", Btn::Ghost, Size::Md, Some("save"), L!("Сохранить файлом")).on_click(cx.listener(|this, _, _, cx| this.export_report(cx)));
+            buttons.insert(0, div().mr_auto().child(save).into_any_element());
+            buttons.push(send.into_any_element());
+        }
+        let mut parts = vec![body];
+        parts.extend(self.report_list(cx));
+        let (title, sub) = match number {
+            Some(_) => (L!("Отчёт отправлен"), L!("Спасибо, что рассказал")),
+            None => (L!("Сообщить о проблеме"), L!("Опиши, что случилось")),
+        };
         Some(
-            div()
+            crate::toast_tray::covering()
                 .id("reportOverlay")
                 .absolute()
                 .inset_0()
@@ -279,26 +334,7 @@ impl Shell {
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.report_close(cx);
                 }))
-                .child(
-                    div()
-                        .id("reportBox")
-                        .w(px(560.))
-                        .max_h(gpui::relative(0.92))
-                        .overflow_y_scroll()
-                        .pt(px(24.))
-                        .px(px(26.))
-                        .pb(px(20.))
-                        .bg(surface_solid())
-                        .border_1()
-                        .border_color(border_strong())
-                        .rounded(px(RADIUS_LG))
-                        .shadow(vec![shadow_of(gpui::rgba(0x00000099), 0., 24., 60.), shadow_of(alpha(primary(), 0.10), 0., 0., 50.)])
-                        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .child(head)
-                        .child(body)
-                        .children(self.report_list(cx))
-                        .child(buttons),
-                )
+                .child(headed("reportBox", 660., "bug_report", title, sub, parts, buttons))
                 .into_any_element(),
         )
     }
@@ -313,16 +349,16 @@ impl Shell {
                 let drop = div()
                     .id(("reportThumbX", i))
                     .absolute()
-                    .top(px(4.))
-                    .right(px(4.))
-                    .size(px(20.))
+                    .top(px(6.))
+                    .right(px(6.))
+                    .size(px(24.))
                     .flex()
                     .items_center()
                     .justify_center()
                     .rounded_full()
                     .bg(gpui::rgba(0x000000b3))
                     .cursor_pointer()
-                    .child(icon("close", 14.).text_color(white()))
+                    .child(icon("close", 16.).text_color(white()))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if !this.report.busy && i < this.report.shots.len() {
                             this.report.shots.remove(i);
@@ -331,9 +367,10 @@ impl Shell {
                     }));
                 div()
                     .relative()
-                    .w(px(120.))
-                    .h(px(72.))
-                    .rounded(px(RADIUS_XS))
+                    .w(px(SHOT_W))
+                    .h(px(SHOT_H))
+                    .flex_none()
+                    .rounded(px(RADIUS_SM))
                     .overflow_hidden()
                     .border_1()
                     .border_color(border())
@@ -341,7 +378,28 @@ impl Shell {
                     .child(drop)
             })
             .collect();
-        let room = self.report.shots.len() < MAX_SHOTS;
+        // the place of the next picture: the whole row while there is none
+        let first = self.report.shots.is_empty();
+        let add = (self.report.shots.len() < MAX_SHOTS).then(|| {
+            div()
+                .id("reportPaste")
+                .named(|| Mark::new("button").text(L!("Добавить скриншот")))
+                .map(|d| if first { d.flex_1().h(px(52.)).gap(px(9.)) } else { d.w(px(SHOT_W)).flex_none().h(px(SHOT_H)).flex_col().gap(px(6.)) })
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(RADIUS_SM))
+                .border_1()
+                .border_dashed()
+                .border_color(border_strong())
+                .cursor_pointer()
+                .lit(surface_hover(), None)
+                .text_size(px(TEXT_SM))
+                .child(icon("add_photo_alternate", if first { 19. } else { 24. }).text_color(primary()))
+                .child(div().font_weight(FontWeight::BOLD).child(if first { L!("Добавить скриншот") } else { L!("Ещё скриншот") }))
+                .when(first, |d| d.child(div().text_color(muted()).child(L!("или вставь через Ctrl+V"))))
+                .on_click(cx.listener(|this, _, _, cx| this.report_pick(cx)))
+        });
         let name = self.account.as_ref().and_then(|a| a.name.clone());
         let on = self.report.discord;
         let field = div().p(px(10.)).flex().rounded(px(RADIUS_SM)).bg(surface()).border_1().border_color(border_strong()).children(self.report.note.clone());
@@ -350,13 +408,7 @@ impl Shell {
             .flex_col()
             .gap(px(12.))
             .child(field)
-            .when(!thumbs.is_empty(), |d| d.child(div().flex().flex_wrap().gap(px(8.)).children(thumbs)))
-            .when(room, |d| {
-                d.child(
-                    btn("reportPaste", Btn::Plain, Size::Md, Some("add_photo_alternate"), L!("Вставь скриншот (Ctrl+V) или выбери файл"))
-                        .on_click(cx.listener(|this, _, _, cx| this.report_pick(cx))),
-                )
-            })
+            .child(div().flex().gap(px(10.)).children(thumbs).children(add))
             .when_some(name, |d, name| {
                 d.child(
                     div()
@@ -376,12 +428,16 @@ impl Shell {
             })
             .child(
                 div()
-                    .text_size(px(11.5))
+                    .id("reportWhat")
+                    .flex()
+                    .items_center()
+                    .gap(px(7.))
+                    .text_size(px(TEXT_SM))
                     .text_color(muted())
-                    .line_height(gpui::relative(1.5))
-                    .child(L!("Вместе с описанием уйдут: путь к игре, список модов, настройки и конец журнала приложения. Имя пользователя Windows из путей убирается.")),
+                    .tooltip(super::tip(L!("Вместе с описанием уйдут: путь к игре, список модов, настройки, журналы приложения и Доты, файлы настроек игры и списки файлов в папках игры и приложения. Имя пользователя Windows из путей убирается.")))
+                    .child(icon("info", 16.).flex_none())
+                    .child(L!("Приложим список модов, настройки и журналы. Имя пользователя Windows уберём.")),
             )
-            .child(div().flex().child(btn("reportSave", Btn::Ghost, Size::Sm, Some("save"), L!("Сохранить файлом вместо отправки")).on_click(cx.listener(|this, _, _, cx| this.export_report(cx)))))
             .into_any_element()
     }
 
@@ -401,7 +457,7 @@ impl Shell {
                     .text_size(px(TEXT_SM))
                     .text_color(muted())
                     .line_height(gpui::relative(1.5))
-                    .child(L!("Отчёт отправлен. Если захочешь что-то добавить, напиши этот номер в Discord: по нему найдут всё, что ты прислал.")),
+                    .child(L!("Это номер отчёта. Если захочешь что-то добавить, напиши его в Discord: по нему найдут всё, что ты прислал.")),
             )
             .child(btn("reportCopy", Btn::Plain, Size::Sm, Some("content_copy"), L!("Скопировать номер")).on_click(cx.listener(move |this, _, _, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
@@ -427,15 +483,24 @@ impl Shell {
                 let number = format!("#{id}");
                 let forget = div()
                     .id(("reportForget", i))
+                    .size(px(28.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .text_color(faint())
                     .cursor_pointer()
+                    .hover(|s| s.text_color(danger())).lit(surface_hover(), None)
+                    .tooltip(super::tip(L!("Удалить отчёт")))
                     .when(going, |d| d.opacity(0.45))
-                    .child(icon("delete", 17.).text_color(faint()))
+                    .child(icon("delete", 17.))
                     .on_click(cx.listener(move |this, _, _, cx| this.report_forget(id.clone(), cx)));
                 div()
                     .flex()
                     .items_center()
                     .gap(px(10.))
-                    .py(px(5.))
+                    .py(px(1.))
                     .text_size(px(TEXT_SM))
                     .child(div().font_weight(FontWeight::BOLD).child(number))
                     .child(div().flex_1().min_w_0().truncate().text_color(muted()).child(r["note"].as_str().unwrap_or("").to_string()))
@@ -451,7 +516,7 @@ impl Shell {
             .cursor_pointer()
             .text_size(px(TEXT_SM))
             .font_weight(FontWeight::SEMIBOLD)
-            .child(icon(if open { "expand_less" } else { "expand_more" }, 18.))
+            .child(super::widgets::chevron(open, 0., 2., 18., text()))
             .child(L!("Мои отчёты"))
             .child(div().text_color(faint()).child(self.report.sent.len().to_string()))
             .on_click(cx.listener(|this, _, _, cx| {
@@ -486,5 +551,21 @@ mod tests {
         let back = image::load_from_memory(&jpeg).unwrap();
         assert_eq!((back.width(), back.height()), (1920, 540));
         assert!(shrink(b"not a picture").is_none());
+    }
+}
+
+#[cfg(test)]
+mod draft_tests {
+    use super::draft;
+
+    #[test]
+    fn unsent_words_stay_and_a_new_error_is_added_to_them() {
+        assert_eq!(draft("", "", "no network"), "no network");
+        assert_eq!(draft("my words", "", ""), "my words");
+        assert_eq!(draft("my words", "", "no network"), "my words\n\nno network");
+        // the words of an error nobody touched are not the user's
+        assert_eq!(draft("no network", "no network", "no room"), "no room");
+        assert_eq!(draft("no network", "no network", ""), "");
+        assert_eq!(draft("no network, twice", "no network", "no network"), "no network, twice");
     }
 }

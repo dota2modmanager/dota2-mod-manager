@@ -3,25 +3,25 @@
 //! window has no frame of the system's, as the Electron one has none: the bar moves it, its edges
 //! resize it.
 
-use gpui::{
+use gpui::{canvas, 
     div, img, linear_color_stop, linear_gradient, prelude::*, px, relative, svg, AnyElement,
     Context, CursorStyle, Decorations, Div, FontWeight, MouseButton, Pixels, Point, ResizeEdge, SharedString, Window,
 };
 use serde_json::json;
 
+use crate::feel::Lit;
 use crate::motion;
 use crate::hands::{Mark, Named};
 use crate::icons::icon;
+use crate::feel::Comes;
+use crate::pages::widgets::Part;
 use crate::theme::*;
 use crate::pages::widgets::{btn, Btn, Size};
 use crate::toast_help::{self, Act};
 use crate::{Page, Shell, Toast, L};
 
-/// tokens.css `--tb-h`, `--status-h`
-pub const TB_H: f32 = 48.;
 /// How far a press on the bar has to go to move the window.
 const DRAG_FROM: f64 = 4.;
-pub const STATUS_H: f32 = 50.;
 /// how far in from the window's edge a press resizes it
 const EDGE: f32 = 6.;
 
@@ -40,19 +40,21 @@ fn tab_look(active: bool) -> Div {
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(if active { text() } else { muted() })
         .hover(|s| s.text_color(text()))
-        .when(active, |d| {
-            d.child(
-                div()
-                    .absolute()
-                    .left(px(10.))
-                    .right(px(10.))
-                    .bottom_0()
-                    .h(px(2.))
-                    .rounded_t(px(2.))
-                    .bg(linear_gradient(90., linear_color_stop(primary(), 0.), linear_color_stop(accent(), 1.)))
-                    .shadow(vec![shadow_of(primary_glow(), 0., -2., 12.)]),
-            )
-        })
+        // the line grows from the middle, and stands clear of the theme's own along the bar's foot
+        .child(crate::feel::slid("line", f32::from(u8::from(active)), |t| {
+            let foot = if palette().trim_stops.is_some() { 6. } else { 0. };
+            let line = div().absolute().left(px(10.)).right(px(10.)).bottom(px(foot)).h(px(2.)).flex().justify_center();
+            if t == 0. {
+                return line.into_any_element();
+            }
+            let bar = div()
+                .h_full()
+                .w(relative(t))
+                .rounded(px(2.))
+                .bg(linear_gradient(90., linear_color_stop(primary(), 0.), linear_color_stop(accent(), 1.)))
+                .shadow(vec![shadow_of(alpha(primary_glow(), t), 0., -2., 12.)]);
+            line.child(bar).into_any_element()
+        }))
 }
 
 /// `.tb-badge`
@@ -109,7 +111,7 @@ pub fn edge_cursor(edge: ResizeEdge) -> CursorStyle {
 impl Shell {
     pub fn titlebar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let width = window.viewport_size().width.to_f64() as f32;
-        let (show_sub, search_w, show_title) = self.titlebar_fit(width, window);
+        let (show_sub, search_w, show_title, open_w) = self.titlebar_fit(width, window);
 
         let tab = |id: &'static str, label: String, page: Page, extra: Option<AnyElement>, this: &Self, cx: &mut Context<Self>| {
             tab_look(this.page == page)
@@ -129,7 +131,7 @@ impl Shell {
 
         div()
             .id("titlebar")
-            .h(px(TB_H))
+            .h(px(crate::panels::top_h()))
             .flex_none()
             .flex()
             .items_center()
@@ -138,7 +140,7 @@ impl Shell {
             .bg(alpha(bg_base(), 0.78))
             .border_b_1()
             .border_color(border())
-            .children(crate::theme_fx::trim_line(palette()))
+            .relative()
             .children(palette().glow.map(crate::theme_fx::titlebar_glow))
             // the bar moves the window: armed by a press, started once the pointer has gone a few
             // pixels, so a click on a tab stays a click though the hand trembles
@@ -178,7 +180,7 @@ impl Shell {
                             .gap_2()
                             .rounded(px(RADIUS_SM))
                             .cursor_pointer()
-                            .hover(|s| s.bg(surface_hover()))
+                            .lit(surface_hover(), None)
                             .child(svg().path("logo.svg").size(px(20.)).text_color(primary()))
                             .when(show_title, |d| {
                                 d.child(
@@ -213,8 +215,9 @@ impl Shell {
             .child(
                 // ui/tab-strip.ts: out of room, the strip scrolls sideways (the wheel too) rather
                 // than running under the buttons after it
-                div()
+                div().relative().h_full().min_w_0().flex_shrink(1.).flex().child(div()
                     .id("tbNav")
+                    .track_scroll(&self.tab_strip)
                     .h_full()
                     .flex()
                     .gap(px(2.))
@@ -248,7 +251,8 @@ impl Shell {
                                 .child(L!("Ивент"))
                                 .on_click(cx.listener(|this, _, _, cx| this.go(Page::Event, cx))),
                         )
-                    }),
+                    }))
+                    .children(self.tab_strip_ends(cx)),
             )
             .child(
                 div()
@@ -267,7 +271,7 @@ impl Shell {
                             .cursor_pointer()
                             .text_color(if self.help_open { text() } else { faint() })
                             .when(self.help_open, |d| d.bg(state_active()))
-                            .hover(|s| s.text_color(text()).bg(state_hover()))
+                            .hover(|s| s.text_color(text())).lit(state_hover(), None)
                             .child(icon("help", 20.))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 let just_shut = this.help_shut.is_some_and(|t| t.elapsed().as_millis() < 250);
@@ -286,15 +290,31 @@ impl Shell {
             .child(div().flex_1().h_full())
             .child({
                 let focused = self.search_input.read(cx).is_focused(window);
+                // open while it is written in, and while there is something in it
+                let wide = focused || !self.query.is_empty();
+                let input = self.search_input.clone();
                 div()
-                    .w(px(if focused { 300. } else { search_w }))
+                    .id("tbSearch")
+                    .w(px(crate::feel::glide("search", if wide { open_w } else { search_w })))
                     .min_w(px(42.))
                     .overflow_hidden()
                     .h(px(32.))
                     .px(px(12.))
                     .flex()
+                    .cursor_text()
                     // out of room, the tabs come first: the search gives its width up before they do
-                    .flex_shrink(if focused { 1. } else { 1000. })
+                    .flex_shrink(1000.)
+                    .on_click(cx.listener(move |_, _, window, cx| {
+                        let focus = input.read(cx).focus_handle.clone();
+                        focus.focus(window, cx);
+                    }))
+                    .when(focused, |d| {
+                        d.on_mouse_down_out(cx.listener(|_, _, window, cx| {
+                            window.blur(cx);
+                            cx.notify();
+                        }))
+                    })
+                    .child(crate::feel::veil(surface(), Some(border_strong()), None))
                     .items_center()
                     .gap(px(7.))
                     .rounded_full()
@@ -340,21 +360,23 @@ impl Shell {
                             .text_color(primary())
                             .shadow(vec![shadow_of(alpha(primary(), 0.22), 0., 0., 16.)])
                             .cursor_pointer()
-                            .hover(|s| s.border_color(primary()))
+                            .lit(gpui::rgba(0), Some(primary()))
                             .on_click(cx.listener(|this, _, _, cx| this.open_queue(cx)))
                     })
                     .when(!has, |d| d.border_color(border()).bg(surface()).text_color(faint()))
-                    .child(icon("playlist_add_check", 18.))
+                    .child(icon("playlist_add_check", 18. * crate::feel::popped("queueBtn")))
                     .when(has, |d| d.child(n.to_string()))
             })
             .children(account)
             .when(decorated, |d| d.child(self.window_controls(cx)))
             .when(!decorated, |d| d.child(div().w(px(4.))))
+            // over everything on the bar: nothing on it crosses the line
+            .children(crate::theme_fx::trim_line(palette()))
     }
 
     /// tab-strip.ts: when the tabs run out of room the bar gives up the "Dota 2" pill, then the
     /// search's width, then the name, in that order. Measured as it is there, from the words.
-    fn titlebar_fit(&self, width: f32, window: &Window) -> (bool, f32, bool) {
+    fn titlebar_fit(&self, width: f32, window: &Window) -> (bool, f32, bool, f32) {
         let ts = window.text_system();
         let w = |s: &str, family: &'static str, size: f32, weight: FontWeight| -> f32 {
             let mut f = gpui::font(family);
@@ -391,7 +413,7 @@ impl Shell {
         let fits = |title_on: bool, sub_on: bool, search: f32| {
             fixed + tabs + search + if title_on { title } else { 0. } + if sub_on { sub } else { 0. } <= width
         };
-        if fits(true, true, 210.) {
+        let (sub_on, search, title_on) = if fits(true, true, 210.) {
             (true, 210., true)
         } else if fits(true, false, 210.) {
             (false, 210., true)
@@ -399,7 +421,47 @@ impl Shell {
             (false, 140., true)
         } else {
             (false, 140., false)
+        };
+        // written in, it takes the room there is left, and none of the tabs'
+        let left = width - fixed - tabs - if title_on { title } else { 0. } - if sub_on { sub } else { 0. };
+        (sub_on, search, title_on, left.clamp(search, 300.))
+    }
+
+    /// The tabs run on past the strip's end: that end fades, and an arrow on it goes there.
+    fn tab_strip_ends(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let (at, most) = (-f32::from(self.tab_strip.offset().x), f32::from(self.tab_strip.max_offset().x));
+        let end = |id: &'static str, ic: &'static str, right: bool, cx: &mut Context<Self>| {
+            let (clear, full) = (alpha(bg_base(), 0.), bg_base());
+            div()
+                .id(id)
+                .absolute()
+                .top_0()
+                .bottom(px(2.))
+                .w(px(44.))
+                .map(|d| if right { d.right_0().justify_end() } else { d.left_0() })
+                .flex()
+                .items_center()
+                .cursor_pointer()
+                // the wheel over it still turns the strip
+                .block_mouse_except_scroll()
+                .text_color(primary())
+                .bg(linear_gradient(if right { 90. } else { 270. }, linear_color_stop(clear, 0.), linear_color_stop(full, 0.6)))
+                .child(icon(ic, 20.))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let to = if right { -f32::from(this.tab_strip.max_offset().x) } else { 0. };
+                    this.tab_strip.set_offset(gpui::point(px(to), px(0.)));
+                    cx.notify();
+                }))
+                .into_any_element()
+        };
+        let mut out = vec![];
+        if most > 1. && at > 1. {
+            out.push(end("tabsLeft", "chevron_left", false, cx));
         }
+        if most > 1. && at < most - 1. {
+            out.push(end("tabsRight", "chevron_right", true, cx));
+        }
+        out
     }
 
     /// `.tb-controls`: minimize, maximize and close in a capsule of their own.
@@ -415,7 +477,7 @@ impl Shell {
                 .rounded_full()
                 .cursor_pointer()
                 .text_color(muted())
-                .hover(|s| s.bg(surface_hover()).text_color(text()))
+                .hover(|s| s.text_color(text())).lit(surface_hover(), None)
                 .child(svg().path(path).size(px(12.)).text_color(gpui::Hsla::from(muted())))
         };
         let close_tint = mix(danger(), 0.7, muted());
@@ -446,7 +508,7 @@ impl Shell {
                     .rounded_full()
                     .cursor_pointer()
                     .group("close")
-                    .hover(|s| s.bg(danger()))
+                    .lit(danger(), None)
                     .child(
                         svg()
                             .path("win-close.svg")
@@ -462,17 +524,18 @@ impl Shell {
             )
     }
 
-    /// `.tb-mascot`: the face of the hero whose colours the window wears (or the snowman in winter, ui/theme.ts).
+    /// `.tb-mascot`: the face of the hero whose colours the window wears (or a snowflake in winter).
     fn mascot(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let look = if self.settings.theme == "secret" { secret_look() } else { self.settings.theme.as_str() };
-        let side = 22. * self.mascot_scale();
+        // the box keeps its place while the face grows out of it
+        let side = 24. * self.mascot_scale();
         let content = if look == "winter" {
-            svg().path("snowman-mascot.svg").size(px(side)).into_any_element()
+            icon("ac_unit", side * 0.9).text_color(primary()).into_any_element()
         } else {
             let hero = if look == "rainbow" { crate::data::THEME_HEROES[hue()] } else { crate::data::mascot_hero(look) };
             let rel = self.catalog.mascot(hero);
             let pic = self.picture_full(&rel, cx)?;
-            img(pic).size(px(side)).into_any_element()
+            self.mascot_face(pic, side)
         };
         Some(
             div()
@@ -552,9 +615,10 @@ impl Shell {
                 .child(icon(ic, 20.).text_color(primary()))
                 .child(label)
         };
-        let live = |d: gpui::Stateful<Div>| d.cursor_pointer().hover(|s| s.bg(state_hover()).text_color(text()));
+        let live = |d: gpui::Stateful<Div>| d.cursor_pointer().hover(|s| s.text_color(text())).lit(state_hover(), None);
         let panel = div()
             .id("accountMenu")
+            .comes("accountMenu")
             .occlude()
             .mt_1()
             .min_w(px(190.))
@@ -609,7 +673,7 @@ impl Shell {
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(muted())
                 .cursor_pointer()
-                .hover(|s| s.bg(state_hover()).text_color(text()))
+                .hover(|s| s.text_color(text())).lit(state_hover(), None)
                 .child(icon(ic, 20.).text_color(primary()))
                 .child(label)
                 .when(out, |d| d.child(div().ml_auto().child(icon("open_in_new", 16.).text_color(faint()))))
@@ -629,6 +693,7 @@ impl Shell {
         let site = if ru { "https://dota2modmanager.com/ru/" } else { "https://dota2modmanager.com/" };
         let panel = div()
             .id("helpMenu")
+                        .comes("helpMenu")
             .occlude()
             .mt_1()
             .min_w(px(176.))
@@ -661,20 +726,20 @@ impl Shell {
             None => p.label.clone(),
         };
         let shown = self.motion.progress.map_or(1., |at| motion::ease_out(motion::part(at, motion::MEDIUM)));
-        let left = if self.page_has_rail() { crate::pages::RAIL_W + 27. } else { 27. };
+        let left = if self.page_has_rail() { crate::panels::rail_w() + 27. } else { 27. };
         Some(
             div()
                 .absolute()
                 .left(px(left))
                 .right(px(22.))
-                .bottom(px(STATUS_H + 12. - 14. * (1. - shown)))
+                .bottom(px(crate::panels::bottom_h() + 12. - 14. * (1. - shown)))
                 .opacity(shown)
                 .px(px(16.))
                 .py(px(10.))
                 .rounded(px(RADIUS_SM))
                 .border_1()
                 .border_color(border_strong())
-                .bg(gpui::rgba(0x101018e6))
+                .bg(alpha(surface_solid(), 0.95))
                 .shadow(vec![shadow_of(shadow_ink(0.55), 0., 10., 34.)])
                 .child(
                     div()
@@ -705,79 +770,54 @@ impl Shell {
         )
     }
 
-    /// `#toasts`: the last words of the core, top right under the title bar.
-    pub fn toasts(&self, cx: &mut Context<Self>) -> Option<Div> {
-        if self.toasts.is_empty() {
+    /// `#toasts`: the last words of the core.
+    /// A word that something is done stands in the empty part of the status bar, over nothing. What
+    /// asks for something (an error, a message with buttons) is a small note above it. One of each
+    /// at most (`put_toast`): a run of installs changes the words and piles nothing up.
+    /// While a window covers the page they keep to it (toast_tray.rs).
+    pub fn toasts(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<Div> {
+        let front = crate::toast_tray::front();
+        // the list itself shows what comes
+        if self.toasts.is_empty() || self.toast_log.open {
+            self.toast_over = front.is_some();
             return None;
         }
-        Some(
-            div()
-                .absolute()
-                .right(px(18.))
-                .top(px(TB_H + 8.))
-                .flex()
-                .flex_col()
-                .gap_2()
-                .children(self.toasts.iter().map(|t| {
-                    let id = t.id;
-                    // `slideIn`
-                    let shown = motion::ease_out(motion::part(t.since, motion::FADE));
-                    div()
-                        .id(("toast", id))
-                        .named(|| Mark::new("toast").text(t.text.to_string()).over())
-                        .opacity(shown)
-                        .left(px(40. * (1. - shown)))
-                        .max_w(px(380.))
-                        .px(px(16.))
-                        .py(px(12.))
-                        .rounded(px(RADIUS_XS))
-                        .border_1()
-                        .border_color(border_strong())
-                        .bg(gpui::rgba(0x101018eb))
-                        .text_size(px(TEXT_SM))
-                        .text_color(text())
-                        .relative()
-                        .overflow_hidden()
-                        .child(div().absolute().left_0().top_0().bottom_0().w(px(3.)).bg(match t.kind {
-                            ToastKind::Ok => success(),
-                            ToastKind::Info => warning(),
-                            ToastKind::Error => danger(),
-                        }))
-                        .cursor_pointer()
-                        .group("toast")
-                        // the whole message closes on a click; the cross says so
-                        .child(
-                            div()
-                                .flex()
-                                .items_start()
-                                .gap_3()
-                                .child(div().flex_1().min_w_0().child(t.text.clone()))
-                                .child(
-                                    div()
-                                        .flex_none()
-                                        .mt(px(2.))
-                                        .text_color(faint())
-                                        .group_hover("toast", |s| s.text_color(text()))
-                                        .child(icon("close", 16.)),
-                                ),
-                        )
-                        .children(self.toast_acts(t, cx))
-                        // a button must not vanish under the click: it stays while the pointer is on it
-                        .on_hover(cx.listener(move |this, on: &bool, _, cx| this.toast_held(id, *on, cx)))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.toasts.retain(|t| t.id != id);
-                            cx.notify();
-                        }))
-                })),
-        )
+        if self.toast_over != front.is_some() {
+            // they come anew where they belong now
+            self.toast_over = front.is_some();
+            let now = std::time::Instant::now();
+            self.toasts.retain_mut(|t| {
+                t.since = now;
+                t.leaving.is_none()
+            });
+            self.motion.toast = Some(now);
+            window.request_animation_frame();
+        }
+        if let Some(front) = front {
+            return Some(self.toast_tray(front, window, cx));
+        }
+        // the buttons on the right of the status bar
+        let free = (f32::from(window.viewport_size().width) - 610.).max(330.);
+        let above = crate::panels::bottom_h() + 8. + if self.progress.is_some() { 64. } else { 0. };
+        Some(div().absolute().left_0().bottom_0().children(self.toasts.iter().map(|t| {
+            if asks(t.kind, &t.acts) { self.toast_note(t, above, cx) } else { self.toast_line(t, free, cx) }
+        })))
     }
 
-    pub fn statusbar(&mut self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (dot, label) = match (&self.dota_path, self.dota_running) {
+    /// The status bar's words on Dota, and the colour of the dot before them.
+    pub fn dota_says(&self) -> (gpui::Rgba, String) {
+        match (&self.dota_path, self.dota_running) {
             (Some(_), true) => (warning(), L!("Dota 2 открыта: закрой её, чтобы ставить моды")),
             (Some(_), false) => (success(), L!("Dota 2 найдена")),
             (None, _) => (danger(), L!("Dota 2 не найдена — укажи путь в настройках")),
-        };
+        }
+    }
+
+    pub fn statusbar(&mut self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (dot, label) = self.dota_says();
+        let says_at = self.says_at.clone();
+        // a plain message takes the place of these words
+        let words = self.toasts.iter().find(|t| !self.toast_over && !asks(t.kind, &t.acts)).map_or(1., crate::toast_line::says);
         let mods_on = !self.master_off;
         let reshuffle = self.reshuffle_button(f32::from(window.viewport_size().width), cx);
         let match_pill = self.match_pill(cx);
@@ -800,35 +840,37 @@ impl Shell {
                 .flex()
                 .items_center()
                 .gap_2()
-                // GPUI clips the group to its box, not its round ends
-                .rounded_full()
                 .text_size(px(TEXT_SM))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(muted())
                 .cursor_pointer()
-                .hover(|s| s.bg(surface_hover()).text_color(text()))
+                .hover(|s| s.text_color(text()))
         };
+        // GPUI clips a box to its edges, not to its round ends: each part's light has its own
+        let lit = |part: Part| crate::feel::felt("over", move |t| part.round(div().absolute().size_full().top_0().left_0()).bg(alpha(surface_hover(), t)).into_any_element());
         div()
-            .h(px(STATUS_H))
+            .h(px(crate::panels::bottom_h()))
             .flex_none()
             .flex()
             .items_center()
             .gap(px(10.))
-            .pl_4()
+            .pl_3()
             .pr_3()
             .border_t_1()
             .border_color(border())
             .bg(alpha(bg_base(), 0.68))
             .text_size(px(TEXT_SM))
             .text_color(muted())
-            .child(div().size(px(7.)).flex_none().rounded_full().bg(dot).when(dot == success(), |d| {
+            .child(self.toast_bell(cx))
+            .child(div().relative().flex().items_center().gap(px(10.)).min_w_0().child(canvas(move |b, _, _| says_at.set(b), |_, _, _, _| {}).absolute().size_full())
+            .child(div().size(px(7.)).flex_none().rounded_full().opacity(words).bg(dot).when(dot == success(), |d| {
                 d.shadow(vec![shadow_of(gpui::rgba(0x34d39980), 0., 0., 8.)])
             }))
-            .child(div().id("statusWords").min_w_0().truncate().child(label).when(self.dota_running, |d| {
+            .child(div().id("statusWords").min_w_0().opacity(words).truncate().child(label).when(self.dota_running, |d| {
                 d.tooltip(crate::pages::tip(L!("Пока игра открыта, она держит свои файлы, и моды не ставятся и не переключаются. Каталог, избранное и пресеты работают.")))
                     .cursor_pointer()
                     .on_click(cx.listener(|this, _, _, cx| this.ask_left_over(true, cx)))
-            }))
+            })))
             .child(
                 div()
                     .ml_auto()
@@ -842,7 +884,7 @@ impl Shell {
                     .child(match_pill)
                     .child(
                         group()
-                            .child(part("openModsFolderBtn").child(icon("folder_open", 17.)).child(L!("Папка модов")).on_click(
+                            .child(part("openModsFolderBtn").child(lit(Part::First)).child(icon("folder_open", 17.)).child(L!("Папка модов")).on_click(
                                 // the core knows the folder the mods are written into, and says why there is none
                                 cx.listener(|this, _, _, cx| {
                                     this.call("misc:openLangFolder", vec![], cx, |this, r, cx| {
@@ -855,6 +897,7 @@ impl Shell {
                             .child(div().w(px(1.)).bg(border()))
                             .child(
                                 part("modsMasterBtn")
+                                    .child(lit(Part::Last))
                                     .child(L!("Моды:"))
                                     .child(
                                         div()
@@ -897,7 +940,10 @@ impl Shell {
                             .font_weight(FontWeight::BOLD)
                             .cursor_pointer()
                             .shadow(vec![shadow_of(primary_glow(), 0., 6., 22.)])
-                            .hover(|s| s.bg(mix(primary(), 0.88, white())))
+                            .relative()
+                            .active(|s| s.opacity(0.82))
+                            .children(crate::theme_fx::button_light(palette()))
+                            .child(crate::feel::veil(alpha(white(), 0.22), None, None))
                             .child(icon("play_arrow", 18.))
                             .child(L!("Играть"))
                             // the core's launch: Steam, with the launch options and the checks before it
@@ -907,7 +953,30 @@ impl Shell {
     }
 }
 
-#[derive(Clone, Copy, PartialEq)]
+/// A message to act on, not just a word that something is done.
+pub fn asks(kind: ToastKind, acts: &[Act]) -> bool {
+    kind == ToastKind::Error || !acts.is_empty()
+}
+
+/// A plain message replaced sooner than this was not read.
+const READ: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// The new message in the place of the one of its sort on show, which is counted if it was not read.
+fn put_toast(on_show: &mut Vec<Toast>, mut new: Toast) {
+    let sort = asks(new.kind, &new.acts);
+    if let Some(i) = on_show.iter().position(|t| asks(t.kind, &t.acts) == sort) {
+        let old = on_show.remove(i);
+        // the box stays and the words in it change; one on its way back turns round
+        new.since = if old.leaving.is_none() { old.since } else { crate::toast_line::began(crate::toast_line::at(&old)) };
+        let unread = if sort { new.kind == ToastKind::Error && old.kind == ToastKind::Error } else { old.said.elapsed() < READ };
+        if unread {
+            new.more = old.more + usize::from(old.text != new.text);
+        }
+    }
+    on_show.push(new);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ToastKind {
     Ok,
     Info,
@@ -972,14 +1041,12 @@ impl Shell {
     pub fn toast_with(&mut self, text: impl Into<SharedString>, kind: ToastKind, ms: u64, acts: Vec<Act>, cx: &mut Context<Self>) {
         let text = text.into();
         let (acts, ms) = if kind == ToastKind::Error && acts.is_empty() { toast_help::for_error(&text, ms) } else { (acts, ms) };
+        self.toast_kept(kind, &text, cx);
         self.toast_id += 1;
         let id = self.toast_id;
         let since = std::time::Instant::now();
         self.motion.toast = Some(since);
-        self.toasts.push(Toast { id, text, kind, since, acts, ms, wait: 0 });
-        if self.toasts.len() > 4 {
-            self.toasts.remove(0);
-        }
+        put_toast(&mut self.toasts, Toast { id, text, kind, since, said: since, acts, ms, wait: 0, more: 0, leaving: None });
         self.toast_wait(id, cx);
         cx.notify();
     }
@@ -992,19 +1059,65 @@ impl Shell {
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(std::time::Duration::from_millis(ms)).await;
             let _ = this.update(cx, |this, cx| {
-                this.toasts.retain(|t| t.id != id || t.wait != wait);
-                cx.notify();
+                if this.toasts.iter().any(|t| t.id == id && t.wait == wait) {
+                    this.toast_leave(id, cx);
+                }
             });
         })
         .detach();
     }
 
     /// ui/toast.ts hold and release: under the pointer it waits, and its time starts over after.
-    fn toast_held(&mut self, id: usize, on: bool, cx: &mut Context<Self>) {
+    pub fn toast_held(&mut self, id: usize, on: bool, cx: &mut Context<Self>) {
         if !on {
             self.toast_wait(id, cx);
         } else if let Some(t) = self.toasts.iter_mut().find(|t| t.id == id) {
             t.wait += 1;
+            if t.leaving.is_some() {
+                t.since = crate::toast_line::began(crate::toast_line::at(t));
+            }
+            t.leaving = None;
+            self.motion.toast = Some(std::time::Instant::now());
         }
+    }
+
+    /// On its way out, and gone once it is there.
+    pub fn toast_leave(&mut self, id: usize, cx: &mut Context<Self>) {
+        let Some(t) = self.toasts.iter_mut().find(|t| t.id == id && t.leaving.is_none()) else { return };
+        let at = std::time::Instant::now();
+        t.leaving = Some(at);
+        self.motion.toast = Some(at);
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(crate::toast_line::BACK).await;
+            let _ = this.update(cx, |this, cx| {
+                this.toasts.retain(|t| t.id != id || t.leaving != Some(at));
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod toast_tests {
+    use super::*;
+
+    #[test]
+    fn a_run_of_messages_leaves_the_last_word_and_the_last_error() {
+        let mut on_show = Vec::new();
+        let mut say = |id: usize, text: &str, kind: ToastKind| {
+            let acts = if kind == ToastKind::Error { vec![Act::Report] } else { vec![] };
+            put_toast(&mut on_show, Toast { id, text: text.to_string().into(), kind, since: std::time::Instant::now(), said: std::time::Instant::now(), acts, ms: 1, wait: 0, more: 0, leaving: None });
+            on_show.iter().map(|t| (t.text.to_string(), t.more)).collect::<Vec<_>>()
+        };
+        for id in 0..20 {
+            assert_eq!(say(id, &format!("mod {id}"), ToastKind::Ok).len(), 1);
+        }
+        say(20, "no room", ToastKind::Error);
+        say(21, "no room", ToastKind::Error);
+        say(22, "no network", ToastKind::Error);
+        let left = say(23, "done", ToastKind::Info);
+        assert_eq!(left, [("no network".to_string(), 1), ("done".to_string(), 20)]);
     }
 }

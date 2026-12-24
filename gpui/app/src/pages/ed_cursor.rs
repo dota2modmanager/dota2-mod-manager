@@ -16,6 +16,7 @@ use serde_json::{json, Map, Value};
 use super::profile::grid_cols_fill;
 use super::studio::StudioTool;
 use super::widgets::{btn, Btn, Size};
+use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::icons::icon;
 use crate::theme::*;
@@ -596,7 +597,7 @@ impl Shell {
                 .bg(surface())
                 .text_color(if on { text() } else { muted() })
                 .cursor_pointer()
-                .hover(|s| s.bg(surface_hover()).text_color(text()))
+                .hover(|s| s.text_color(text())).lit(surface_hover(), None)
                 .child(div().size(px(40.)).rounded(px(RADIUS_SM)).bg(checker).flex().items_center().justify_center().child(pic_view(pic, 32.)))
                 .child(div().w_full().text_center().truncate().text_size(px(TEXT_XS)).child(name))
         };
@@ -668,7 +669,7 @@ impl Shell {
                         .border_color(if on { primary() } else { border() })
                         .bg(surface())
                         .cursor_pointer()
-                        .hover(|s| s.bg(surface_hover()))
+                        .lit(surface_hover(), None)
                         .child(div().size(px(56.)).rounded(px(RADIUS_SM)).bg(checker).flex().items_center().justify_center().child(pic_view(shown, 44.)))
                         .child(div().w_full().text_center().truncate().text_size(px(TEXT_XS)).line_height(gpui::relative(1.25)).child(k.label.clone()))
                         .child(div().w_full().text_center().truncate().text_size(px(10.)).text_color(chip_color).child(source_label(&s)))
@@ -752,7 +753,7 @@ impl Shell {
                 .border_1()
                 .border_color(if on { primary() } else { border() })
                 .cursor_pointer()
-                .hover(|s| s.border_color(if on { primary() } else { border_strong() }))
+                .lit(gpui::rgba(0), Some(if on { primary() } else { border_strong() }))
                 .child(pic_view(pic, 30.))
         };
         let n = name.clone();

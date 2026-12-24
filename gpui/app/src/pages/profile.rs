@@ -14,6 +14,7 @@ use super::profile_badges::{all_badges, featured_items, remember, risen, toggle_
 use super::profile_privacy::{read_links, read_privacy, same_choice, to_choice};
 use super::profile_works::{now_ms, read_pins};
 use super::widgets::{btn, Btn, Size};
+use crate::feel::Lit;
 use crate::data::ModCard;
 use crate::dialog::Dialog;
 use crate::i18n::number;
@@ -922,7 +923,7 @@ impl Shell {
                 div()
                     .flex().items_center().gap(px(12.))
                     .child(icon(cat_icon(c), 16.).text_color(muted()))
-                    .child(div().w(px(120.)).flex_none().truncate().child(label))
+                    .child(div().w(px(150.)).flex_none().truncate().child(label))
                     .child(div().flex_1().h(px(6.)).rounded(px(3.)).bg(surface_hover()).overflow_hidden().child(div().h_full().rounded(px(3.)).bg(role).w(gpui::relative(*count as f32 / max as f32))))
                     .child(div().min_w(px(48.)).flex_none().text_right().text_size(px(TEXT_SM)).text_color(muted()).child(n))
                     .into_any_element()
@@ -997,7 +998,7 @@ impl Shell {
                 .rounded(px(RADIUS_MD))
                 .bg(surface()).border_1().border_color(border())
                 .cursor_pointer()
-                .hover(|s| s.bg(surface_hover()).border_color(border_strong()))
+                .lit(surface_hover(), Some(border_strong()))
                 .child(icon("person", 24.).text_color(primary()))
                 .child(
                     div().flex_1().min_w_0().flex().flex_col().gap(px(4.))
@@ -1091,7 +1092,7 @@ impl Shell {
                     .child(L!("Автор в каталоге: {0}", name))
                     .child(
                         div().id(SharedString::from(format!("unclaim-{name}"))).size(px(22.)).flex().items_center().justify_center().rounded_full().cursor_pointer()
-                            .hover(|s| s.bg(alpha(success(), 0.18)))
+                            .lit(alpha(success(), 0.18), None)
                             .child(icon("link_off", 14.))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 let n = n.clone();
@@ -1182,7 +1183,7 @@ impl Shell {
                 div()
                     .id(SharedString::from(format!("claimPick-{name}")))
                     .w_full().flex().items_center().gap(px(8.)).py(px(6.)).px(px(8.))
-                    .rounded(px(RADIUS_SM)).cursor_pointer().hover(|s| s.bg(surface_hover()))
+                    .rounded(px(RADIUS_SM)).cursor_pointer().lit(surface_hover(), None)
                     .child(icon("person", 16.).text_color(muted()))
                     .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).child(name))
                     .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(L!("Модов: {0}", count)))
@@ -1200,7 +1201,7 @@ impl Shell {
                     .child(div().flex_1().h(px(32.)).px_3().flex().items_center().rounded(px(RADIUS_XS)).bg(bg_elev()).border_1().border_color(border()).child(input))
                     .child(
                         div().id("claimClose").size(px(24.)).flex().items_center().justify_center().rounded_full().cursor_pointer()
-                            .text_color(muted()).hover(|s| s.bg(surface_hover()).text_color(text()))
+                            .text_color(muted()).hover(|s| s.text_color(text())).lit(surface_hover(), None)
                             .child(icon("close", 14.))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.profile.claim_open = false;

@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 use super::profile::{grid_cols_fit, head_wash, json_u64, role_pill};
 use super::profile_badges::{badge, featured_row, tier_title};
 use super::widgets::{btn, toggle_sw, Btn, Size};
+use crate::feel::Lit;
 use crate::icons::icon;
 use crate::text_input::TextInput;
 use crate::theme::*;
@@ -308,7 +309,7 @@ impl Shell {
             .border_color(if on { role } else { border() })
             .bg(if on { alpha(role, 0.12) } else { gpui::rgba(0x00000000) })
             .cursor_pointer()
-            .hover(|s| s.border_color(border_strong()))
+            .lit(gpui::rgba(0), Some(border_strong()))
             .child(icon(ic, 24.).text_color(role))
             .child(
                 div().flex().flex_col().gap(px(2.)).min_w_0()
@@ -370,14 +371,14 @@ impl Shell {
                     .when(up, |d| {
                         d.child(
                             div().id(SharedString::from(format!("linkUp-{i}"))).size(px(24.)).flex().items_center().justify_center().rounded_full().cursor_pointer()
-                                .text_color(muted()).hover(|s| s.bg(surface_hover()).text_color(text()))
+                                .text_color(muted()).hover(|s| s.text_color(text())).lit(surface_hover(), None)
                                 .child(icon("arrow_upward", 14.))
                                 .on_click(cx.listener(move |this, _, _, cx| this.profile_move_link(mv, -1, cx))),
                         )
                     })
                     .child(
                         div().id(SharedString::from(format!("linkRm-{i}"))).size(px(24.)).flex().items_center().justify_center().rounded_full().cursor_pointer()
-                            .text_color(muted()).hover(|s| s.bg(surface_hover()).text_color(text()))
+                            .text_color(muted()).hover(|s| s.text_color(text())).lit(surface_hover(), None)
                             .child(icon("close", 14.))
                             .on_click(cx.listener(move |this, _, _, cx| this.profile_remove_link(rm, cx))),
                     )
@@ -618,7 +619,7 @@ impl Shell {
                     .child(kind_label(k));
                 if let Some(prefix) = live {
                     d.id(SharedString::from(format!("lnk-{prefix}-{url}"))).cursor_pointer()
-                        .hover(|s| s.border_color(role))
+                        .lit(gpui::rgba(0), Some(role))
                         .on_click(cx.listener(move |_, _, _, _| {
                             if url.starts_with("https://") {
                                 let _ = crate::backend::open_with_system(&url);

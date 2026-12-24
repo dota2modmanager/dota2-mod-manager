@@ -20,6 +20,7 @@ use super::catalog::HeroTile;
 use super::item_slot::SlotTab;
 use super::mod_window::{ease_in, ease_out, lerp};
 use super::widgets::{btn, fchip, sep, toolbar, view_title, Btn, Size};
+use crate::feel::Lit;
 use crate::motion::{CardIn, Enters};
 use crate::data::matches;
 use crate::dialog::Dialog;
@@ -558,7 +559,7 @@ impl Shell {
             .flex()
             .min_w_0()
             .child(self.items_rail(cx))
-            .child(div().id("gripRail").w(px(6.)).h_full().flex_none().hover(|s| s.bg(primary_dim())))
+            .child(self.panel_grip(crate::panels::Bar::Rail, cx))
             .child(main)
             .into_any_element()
     }
@@ -604,7 +605,7 @@ impl Shell {
                 .cursor_pointer()
                 // the highlight is one for the whole rail and travels (catalog.rs rail)
                 .when(on, |d| d.text_color(primary()))
-                .when(!on, |d| d.text_color(muted()).hover(|s| s.bg(surface()).text_color(text())))
+                .when(!on, |d| d.text_color(muted()).hover(|s| s.text_color(text())).lit(surface(), None))
                 .child(icon(&ic, 17.).text_color(if on { primary() } else { faint() }))
                 .child(div().flex_1().min_w_0().truncate().child(label))
                 .when(dot, |d| d.child(div().size(px(7.)).flex_none().rounded_full().bg(installed())))
@@ -617,7 +618,7 @@ impl Shell {
         };
         let rail = div()
             .id("itemRail")
-            .w(px(super::RAIL_W))
+            .w(px(crate::panels::rail_w()))
             .flex_none()
             .h_full()
             .overflow_y_scroll()
@@ -800,7 +801,7 @@ impl Shell {
         let name = slot.slot.clone();
         let table = !mm_core::schema::goes_as_files(&name);
         let every: Vec<String> = slot.options.iter().map(|o| o.id.clone()).collect();
-        let avail = f32::from(window.viewport_size().width) - super::RAIL_W - 6. - 52. - 9.;
+        let avail = f32::from(window.viewport_size().width) - crate::panels::rail_w() - 6. - 52. - 9.;
         let mut options = self.slot_options(slot_ix, &self.items_query);
         let group = group_of(&name);
         let shuffles = can_shuffle(&name);
@@ -1071,7 +1072,7 @@ impl Shell {
         // modal.css: the dark fades in and the window rises out of a little smaller
         let s = lerp(0.96, 1., p);
         let (ww, wh) = (w * s, h * s);
-        div()
+        crate::toast_tray::covering()
             .id("ward-overlay")
             .absolute()
             .size_full()
@@ -1095,8 +1096,8 @@ impl Shell {
                     .rounded(px(RADIUS_LG))
                     .bg(surface_solid())
                     .border_1()
-                    .border_color(border_strong())
-                    .shadow(vec![shadow_of(shadow_ink(0.6), 0., 24., 64.)])
+                    .border_color(win_edge())
+                    .shadow(win_light())
                     .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(head)
                     .child(body),
@@ -1547,7 +1548,7 @@ pub(super) fn item_card(
                 .px_3()
                 .pb_3()
                 .when(on, |d| d.bg(alpha(installed(), 0.07)).rounded_b(r))
-                .child(div().text_size(px(TEXT_SM)).line_height(px(17.)).font_weight(FontWeight::BOLD).line_clamp(2).child(o.name.clone()))
+                .child(div().text_size(px(TEXT_SM)).line_height(px(17.)).font_weight(FontWeight::BOLD).line_clamp(2).text_ellipsis().child(o.name.clone()))
                 .child(
                     div()
                         .flex()
@@ -1655,7 +1656,7 @@ fn rail_tab(
         .rounded(px(RADIUS_SM))
         .cursor_pointer()
         .when(active, |d| d.bg(state_active()))
-        .when(!active, |d| d.hover(|s| s.bg(state_hover())))
+        .when(!active, |d| d.lit(state_hover(), None))
         .when(active, |d| d.child(div().absolute().left_0().top(px(6.)).bottom(px(6.)).w(px(3.)).rounded_full().bg(primary())))
         .child(div().relative().child(thumb).when(mark != Mark::Stock, |d| {
             let line = match mark {
@@ -1735,7 +1736,7 @@ fn rail_off(id: SharedString, glyph: &str) -> gpui::Stateful<gpui::Div> {
         .text_color(muted())
         .cursor_pointer()
         .opacity(0.55)
-        .hover(|s| s.text_color(danger()).border_color(mix(danger(), 0.5, border())))
+        .hover(|s| s.text_color(danger())).lit(gpui::rgba(0), Some(mix(danger(), 0.5, border())))
         .child(icon(glyph, 16.))
 }
 
@@ -1765,7 +1766,7 @@ pub(super) fn close_button(id: &'static str) -> gpui::Stateful<gpui::Div> {
         .border_1()
         .border_color(border())
         .cursor_pointer()
-        .hover(|s| s.bg(gpui::rgba(0xe81123d9)).text_color(white()))
+        .hover(|s| s.text_color(white())).lit(gpui::rgba(0xe81123d9), None)
         .child(icon("close", 20.))
 }
 

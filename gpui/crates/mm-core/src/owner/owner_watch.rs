@@ -33,6 +33,21 @@ pub fn turn(o: &Owner, open: bool) -> u64 {
         let mut last_good = before;
         let mut told =
             tell(&mut c.watches.game, &mut c.watches.crash, open, now, &mut last_good, &mods, &mut |l| lines.push(l));
+        // a look at a hero and out again is over within the minute too: only a run that left a dump
+        // or Dota's own message is told of, and a hunt learns nothing from any other. The dumps
+        // are known on Windows; elsewhere the time is all there is
+        if cfg!(windows) && c.watches.said.is_none() {
+            let game = c.game();
+            told.retain(|(ch, exit)| {
+                // the seconds are rounded
+                let since = now - exit["seconds"].as_f64().unwrap_or(0.) * 1000. - 1000.;
+                let fell = *ch != "game:quickExit" || game.as_deref().is_some_and(|g| crate::game_watch::left_a_dump(g, since));
+                if !fell {
+                    lines.push("no crash dump: the player closed it".into());
+                }
+                fell
+            });
+        }
         // the verdict for a hunt in flight: a quick exit blames the half that stayed on, a run of
         // a minute or more clears it (owner_bisect.rs)
         let mut hunt = if told.iter().any(|(ch, _)| *ch == "game:quickExit") {
@@ -224,7 +239,17 @@ mod tests {
     fn the_window_hears_of_dota_once_per_change_and_of_a_crash_after_play() {
         let ud = std::env::temp_dir().join(format!("mm-owner-watch-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&ud).unwrap();
-        std::fs::write(ud.join("settings.json"), "{}").unwrap();
+        let game = ud.join("game");
+        let bin = game.join("bin").join("win64");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::create_dir_all(game.join("dota")).unwrap();
+        std::fs::write(game.join("dota").join("pak01_dir.vpk"), b"").unwrap();
+        std::fs::write(ud.join("settings.json"), json!({ "dotaGamePath": game.to_string_lossy() }).to_string()).unwrap();
+        // a dump Dota writes at the clock's now
+        let dump = |name: &str| {
+            let f = std::fs::File::create(bin.join(name)).unwrap();
+            f.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_millis(NOW.load(Ordering::SeqCst))).unwrap();
+        };
         let told = Arc::new(Told::default());
         let o = Owner::start(
             Options {
@@ -249,9 +274,21 @@ mod tests {
         page_loaded(&o);
         turn(&o, false);
         assert_eq!(take().len(), 1, "a fresh page is told again");
+        // looked at a hero and closed by hand: no dump but an earlier crash's, nothing to tell of
+        #[cfg(windows)]
+        {
+            dump("dota2_2026_1210_103141_0_accessviolation.mdmp");
+            NOW.fetch_add(60_000, Ordering::SeqCst);
+            launched(&o);
+            turn(&o, true);
+            NOW.fetch_add(20_000, Ordering::SeqCst);
+            turn(&o, false);
+            assert!(take().iter().all(|(ch, _)| ch == "game:running"), "closing Dota is not a crash");
+        }
         launched(&o);
         assert_eq!(turn(&o, true), 1000);
         NOW.fetch_add(5_000, Ordering::SeqCst);
+        dump("dota2_2026_1211_134624_0_accessviolation.mdmp");
         turn(&o, false);
         let got = take();
         assert_eq!(got[0], ("game:running".to_string(), json!(true)));

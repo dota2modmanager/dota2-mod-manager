@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use super::profile::{grid_cols_fill, grid_cols_fit, head_wash, json_u64, role_pill};
 use super::profile_badges::{all_badges, award_title, badge, event_badge, featured_items, featured_row, split_awards, with_levels, BadgeMetrics, FeaturedItem};
 use super::widgets::{btn, Btn, Size};
+use crate::feel::Lit;
 use crate::data::{format_count, ModCard};
 use crate::icons::{icon, icon_filled};
 use crate::theme::*;
@@ -363,11 +364,11 @@ impl Shell {
                 .whitespace_nowrap().cursor_pointer()
                 .when(follows, |d| {
                     d.bg(primary_dim()).border_color(alpha(primary(), 0.45)).text_color(primary())
-                        .hover(|s| s.bg(alpha(primary(), 0.22)))
+                        .lit(alpha(primary(), 0.22), None)
                 })
                 .when(!follows, |d| {
                     d.bg(surface()).border_color(border()).text_color(text())
-                        .hover(|s| s.bg(surface_hover()).border_color(border_strong()))
+                        .lit(surface_hover(), Some(border_strong()))
                 })
                 .child(if follows { icon_filled("notifications_active", 16.) } else { icon("notifications", 16.) })
                 .child(if follows { L!("Ты подписан") } else { L!("Подписаться") })
