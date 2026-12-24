@@ -112,7 +112,6 @@ pub fn default_mirrors() -> Vec<Mirror> {
         jsd,
         Mirror::new("ghproxy.net", Map::Proxy),
         Mirror::new("gh-proxy.com", Map::Proxy),
-        Mirror::new("ghfast.top", Map::Proxy),
     ]
 }
 

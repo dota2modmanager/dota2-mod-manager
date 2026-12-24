@@ -90,8 +90,14 @@ pub fn send_if_due(o: &Owner) {
         TIMEOUT_MS,
     ) {
         Ok((status, _)) if (200..300).contains(&status) => o.telemetry.sent(now, &usage),
-        Ok((status, _)) => o.diag(&format!("stats: HTTP {status}")),
-        Err(e) => o.diag(&format!("stats: {}", e.message)),
+        Ok((status, _)) => {
+            o.telemetry.not_sent(now);
+            o.diag(&format!("stats: HTTP {status}"));
+        }
+        Err(e) => {
+            o.telemetry.not_sent(now);
+            o.diag(&format!("stats: {}", e.message));
+        }
     }
 }
 

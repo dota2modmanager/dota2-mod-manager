@@ -81,14 +81,15 @@ Cloudflare Worker проекта. Настройки → Приватность 
   «Сменить» рядом с номером установки делает то же для старого номера. Обновление, которое приносит
   статистику, один раз говорит об этом и называет, где выключатель. Подписанный удалённый конфиг
   может выключить её у всех (`telemetry`).
-- **Что хранится.** Одна строка на установку в день, 90 дней. Каждую ночь Worker сворачивает день
+- **Что хранится.** Одна строка на установку в день, 7 дней (строки до 25 декабря 2026 года, 90
+  дней). Каждую ночь Worker сворачивает день
   в итоги (люди по версиям, системам, языкам и странам; вызовы по функциям; установки по модам
   каталога и героям), и итоги хранятся. Страну определяет Cloudflare по запросу. Итоги открыты:
   `report.dota2modmanager.com/stats`.
 - **Что пишет сервер в журнал.** Ничего о запросах: журналы вызовов Cloudflare для этого Worker
   выключены ([его настройки](https://github.com/dota2modmanager/dota2-mod-manager/blob/main/tools/ops/report-worker/wrangler.jsonc)), хранятся только собственные ошибки Worker,
-  не дольше семи дней. Адрес видит Cloudflare, как любой сервер, а хранится он только как хеш с
-  ключом, описанный выше.
+  не дольше семи дней. Адрес видит Cloudflare, как любой сервер, а вместе со
+  статистикой он не хранится.
 
 Код: `gpui/crates/mm-core/src/app/telemetry.rs`, `gpui/crates/mm-core/src/owner/owner_telemetry.rs` и [worker.mjs](https://github.com/dota2modmanager/dota2-mod-manager/blob/main/tools/ops/report-worker/worker.mjs) самого Worker,
 он лежит в ветке main.
@@ -102,10 +103,11 @@ Cloudflare Worker проекта. Настройки → Приватность 
 |---|---|---|
 | `raw.githubusercontent.com` | Каталог модов (`Dota2PornFxWeb`), карта отпечатков и удалённый конфиг, которым сломанную функцию можно выключить без релиза. Пока приложение открыто, оно раз в 10 минут спрашивает, изменился ли `mods.json`: условный запрос (`If-None-Match`), который ничего не сообщает о пользователе | `gpui/crates/mm-core/src/catalog/mod.rs`, `gpui/crates/mm-core/src/catalog/fingerprints.rs`, `gpui/crates/mm-core/src/catalog/remote_config.rs` |
 | `github.com` | Проверка обновлений и скачивание новой версии из Releases | `gpui/crates/mm-core/src/app/updater.rs`, `gpui/crates/mm-core/src/app/portable_update.rs` |
-| `cdn.dota2modmanager.com` | Копия превью модов из каталога, закреплённый тулчейн, а с 2.6.5 и обновления самого приложения, чтобы всё это работало, когда GitHub недоступен | `gpui/crates/mm-core/src/catalog/net_fetch.rs`, `gpui/crates/mm-core/src/catalog/preview_cache.rs`, `gpui/crates/mm-core/src/app/portable_update.rs` |
+| `cdn.dota2modmanager.com` | Копия превью модов из каталога, закреплённый тулчейн, а с 2.6.5 и обновления самого приложения, чтобы всё это работало, когда GitHub недоступен. Там же копии публичных списков: числа лайков и подписчиков, пресеты сообщества, счётчики скачиваний, дорога ивента | `gpui/crates/mm-core/src/catalog/net_fetch.rs`, `gpui/crates/mm-core/src/catalog/preview_cache.rs`, `gpui/crates/mm-core/src/app/portable_update.rs` |
 | `huggingface.co` | Ещё одна копия архивов модов из каталога, её держит автор каталога. К ней приложение идёт после основного хоста каталога. Она указана в подписанном удалённом конфиге, а не в самом приложении, и скачанный с неё файл засчитывается, только если совпал с хэшем, который публикует каталог | `config/app.json`, `gpui/crates/mm-core/src/catalog/remote_config.rs`, `gpui/crates/mm-core/src/catalog/net_fetch.rs` |
 | `dota2modmanager.com` | Зеркало небольших файлов каталога, по той же причине, и единственная копия, где файл и его подпись всегда из одного момента | `gpui/crates/mm-core/src/catalog/net_fetch.rs`, `gpui/crates/mm-core/src/catalog/mod.rs` |
-| `cdn.jsdelivr.net`, `ghproxy.net`, `gh-proxy.com`, `ghfast.top` | Публичные зеркала GitHub, к ним приложение идёт, только если не ответили адреса выше. Сам список лежит в удалённом конфиге, так что зеркало, которое начнёт чудить, можно убрать без релиза | `gpui/crates/mm-core/src/catalog/net_fetch.rs` |
+| `edge.dota2modmanager.com` | Обход для сетей, где закрыт `workers.dev`: запрос к одному из сервисов каталога на `workers.dev` (они ниже), который не смог подключиться, идёт туда через этот наш Worker с тем же содержимым, включая твою сессию каталога. Он передаёт запрос и ничего не хранит | `gpui/crates/mm-core/src/catalog/edge.rs` |
+| `cdn.jsdelivr.net`, `ghproxy.net`, `gh-proxy.com` | Публичные зеркала GitHub, к ним приложение идёт, только если не ответили адреса выше. Сам список лежит в удалённом конфиге, так что зеркало, которое начнёт чудить, можно убрать без релиза | `gpui/crates/mm-core/src/catalog/net_fetch.rs` |
 | `dota2.fandom.com`, `liquipedia.net` | Картинки предметов и героев для экрана бесплатной косметики, когда в файлах самой игры их нет | `gpui/crates/mm-core/src/catalog/wiki_icons.rs` |
 | `d2pfx-counter.hrdqfck.workers.dev` | Счётчик скачиваний каталога: цифры на карточках и одна отметка на каждую установку из каталога, если счёт не выключен (см. выше). Идёт через прокси для загрузок, если он указан | `gpui/crates/mm-core/src/catalog/download_stats.rs` |
 | `report.dota2modmanager.com` | Анонимная статистика раз в день, если ты её не выключил; отчёт о проблеме, только когда ты нажмёшь «Отправить», и что стало с отправленными отчётами; и цифры твоего профиля, только пока ты их показываешь | `gpui/crates/mm-core/src/owner/owner_report.rs`, `gpui/crates/mm-core/src/app/telemetry.rs`, `gpui/crates/mm-core/src/owner/owner_account.rs` |

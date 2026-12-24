@@ -2,6 +2,26 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 6.3.1
+
+### Highlights
+
+- **Like counts and community presets load again.** Since 21 December the free servers ran out of their daily
+  limits. The app now reads like counts, presets, mod authors and download numbers from a file on our CDN, which has
+  no such limit. Signing in, pressing a like and your own profile still need the server itself.
+- **Mod downloads change servers on the way.** If one breaks off or slows to a crawl, the next one carries on from
+  the same place.
+
+### New
+
+- **A way round a blocked address.** Some providers block the address our servers live at. The app then goes
+  through our own domain. Signing in with Discord still needs the first address.
+
+### Fixed
+
+- **"HTTP 416" on a mod** no longer comes back on every try. The app takes the file it had already downloaded.
+- **Item rarity** is shown in the app's language.
+
 ## 6.3.0
 
 ### Highlights

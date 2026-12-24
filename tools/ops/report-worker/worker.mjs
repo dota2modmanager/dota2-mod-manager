@@ -223,9 +223,15 @@ export async function mark(env, req, id) {
 
 /* ---------- usage statistics ---------- */
 
-export const RAW_DAYS = 90;
+export const RAW_DAYS = 7;
 const MAX_PING = 32 * 1024;
-const PINGS_PER_ADDRESS = 50;
+/** A free D1 database stops taking writes at 500 MB. Pings stop short of it, so that a report still
+ * fits, and the nightly job drops the oldest days until the raw rows are under TRIM_AT. */
+export const PINGS_FULL_AT = 440_000_000;
+export const TRIM_AT = 380_000_000;
+/** Raw pings up to 2026-12-24 are in the first database (OLD_DB), which filled up; it goes once
+ * its last day is this old. */
+const OLD_RAW_DAYS = 90;
 const TOP = 25;
 
 const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
@@ -268,39 +274,56 @@ const parse = (t, empty) => { try { return JSON.parse(t) ?? empty; } catch { ret
 
 /** An install's raw pings, gone: the app asks when its statistics are switched off or its number is
  * changed. The number is the only key, and only the install knows it. The daily totals already made
- * from them name no install and stay. */
-export async function forgetPing(env, id) {
+ * from them name no install and stay. The days are named, because the key is (day, id): by the
+ * number alone every row would be read, and the reads of a day are limited too. */
+export async function forgetPing(env, id, now = Date.now()) {
   if (!/^[0-9a-f]{32}$/.test(String(id || ''))) return json(400, { error: 'id' });
-  const r = await env.DB.prepare('DELETE FROM pings WHERE id = ?').bind(id).run();
-  return json(200, { ok: true, removed: r.meta?.changes ?? 0 });
+  const drop = async (db, days) => {
+    const list = Array.from({ length: days + 2 }, (_, i) => dayOf(now - i * DAY_MS));
+    const r = await db.prepare(`DELETE FROM pings WHERE id = ? AND day IN (${list.map(() => '?').join(',')})`).bind(id, ...list).run();
+    return r.meta?.changes ?? 0;
+  };
+  let removed = await drop(env.DB, RAW_DAYS);
+  if (env.OLD_DB) removed += await drop(env.OLD_DB, OLD_RAW_DAYS);
+  return json(200, { ok: true, removed });
 }
 
+/** A ping that reads is always answered 200, kept or not. Every copy of the app asks again an hour
+ * after any other answer: when the database filled up on 2026-12-21, twenty thousand installs
+ * retrying turned 20 000 requests a day into 124 000, past the account's 100 000, and took the
+ * reports and every other worker here down with them. A day of statistics is worth less. */
 export async function ping(env, req, now) {
   const text = await req.text();
   if (text.length > MAX_PING) return json(413, { error: 'big' });
   const p = readPing(parse(text, null));
   if (!p) return json(400, { error: 'ping' });
-  const day = dayOf(now);
-  const addr = await addressOf(env, req);
-  const old = await env.DB.prepare('SELECT usage FROM pings WHERE day = ? AND id = ?').bind(day, p.id).first();
-  if (!old) {
-    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM pings WHERE addr = ? AND day = ?').bind(addr, day).first();
-    if ((n?.n ?? 0) >= PINGS_PER_ADDRESS) return json(429, { error: 'enough' });
+  let kept = false;
+  try {
+    kept = await keepPing(env, req, p, now);
+  } catch (err) {
+    console.error('ping not kept:', String(err?.message ?? err));
   }
+  return json(200, { ok: true, kept });
+}
+
+async function keepPing(env, req, p, now) {
+  if (env.PINGS && !(await env.PINGS.limit({ key: await addressOf(env, req) })).success) return false;
+  const day = dayOf(now);
+  const old = await env.DB.prepare('SELECT usage FROM pings WHERE day = ? AND id = ?').bind(day, p.id).all();
+  if ((old.meta?.size_after ?? 0) > PINGS_FULL_AT) return false;
   // a second ping the same day adds its calls to the first and brings the state up to date
-  const usage = parse(old?.usage, {});
+  const usage = parse(old.results?.[0]?.usage, {});
   for (const [k, c] of Object.entries(p.usage)) usage[k] = (usage[k] || 0) + c;
   await env.DB.prepare(`INSERT OR REPLACE INTO pings
-    (day, id, at, version, os, lang, build, beta, discord, country, mods, own, catalog, heroes, usage, addr)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    (day, id, at, version, os, lang, build, beta, discord, country, mods, own, catalog, heroes, usage)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .bind(day, p.id, now, p.version, p.os, p.lang, p.build, p.beta, p.discord, clip(req.cf?.country, 2),
-      p.mods, p.own, JSON.stringify(p.catalog), JSON.stringify(p.heroes), JSON.stringify(usage), addr).run();
-  return json(200, { ok: true });
+      p.mods, p.own, JSON.stringify(p.catalog), JSON.stringify(p.heroes), JSON.stringify(usage)).run();
+  return true;
 }
 
 /** One day's pings as counts per metric and key: what `daily` keeps once the pings are gone. */
-export function fold(rows) {
-  const out = {};
+export function fold(rows, out = {}) {
   const add = (metric, key, n = 1) => {
     if (key == null || key === '') return;
     const m = (out[metric] ||= {});
@@ -324,9 +347,20 @@ export function fold(rows) {
   return out;
 }
 
+const ROLLUP_PAGE = 4000;
+
 export async function rollup(env, day) {
-  const { results = [] } = await env.DB.prepare('SELECT * FROM pings WHERE day = ?').bind(day).all();
-  const folded = fold(results);
+  // in pages: a whole day is tens of megabytes, and it grows with the number of people
+  const folded = {};
+  let count = 0;
+  for (let after = ''; ;) {
+    const { results = [] } = await env.DB.prepare('SELECT * FROM pings WHERE day = ? AND id > ? ORDER BY id LIMIT ?')
+      .bind(day, after, ROLLUP_PAGE).all();
+    fold(results, folded);
+    count += results.length;
+    if (results.length < ROLLUP_PAGE) break;
+    after = results[results.length - 1].id;
+  }
   // keep external snapshot metrics (all namespaced with ':') if rollup is re-run for a day
   const stmts = [env.DB.prepare("DELETE FROM daily WHERE day = ? AND metric NOT LIKE '%:%'").bind(day)];
   for (const [metric, keys] of Object.entries(folded)) {
@@ -335,7 +369,19 @@ export async function rollup(env, day) {
     }
   }
   await env.DB.batch(stmts);
-  return results.length;
+  return count;
+}
+
+/** Raw days past RAW_DAYS go, then the oldest ones while the database is still too big. Yesterday
+ * and today always stay. */
+export async function trim(env, now) {
+  let size = 0;
+  for (let keep = RAW_DAYS; keep >= 2; keep--) {
+    const r = await env.DB.prepare('DELETE FROM pings WHERE day < ?').bind(dayOf(now - keep * DAY_MS)).run();
+    size = r.meta?.size_after ?? 0;
+    if (size <= TRIM_AT) break;
+  }
+  return size;
 }
 
 const SNAPSHOT_TIMEOUT_MS = 8000;
@@ -554,9 +600,43 @@ export async function snapshot(env, day, { fetch: fetchFn = globalThis.fetch, ti
 
 export async function nightly(env, now, opts) {
   const day = dayOf(now - DAY_MS);
-  await rollup(env, day);
-  await env.DB.prepare('DELETE FROM pings WHERE day < ?').bind(dayOf(now - RAW_DAYS * DAY_MS)).run();
+  // each on its own: a day that cannot be folded must not keep the old rows, or the database fills
+  const wrong = [];
+  const step = async (name, run) => {
+    try {
+      await run();
+    } catch (err) {
+      console.error(`nightly ${name}:`, String(err?.message ?? err));
+      wrong.push(`${name}: ${String(err?.message ?? err).slice(0, 200)}`);
+    }
+  };
+  await step('rollup', () => rollup(env, day));
+  await step('trim', async () => {
+    const size = await trim(env, now);
+    if (size > TRIM_AT) wrong.push(`the database is ${Math.round(size / 1e6)} MB of 500 with two days of pings in it`);
+  });
+  if (env.OLD_DB) {
+    await step('old', () => env.OLD_DB.prepare('DELETE FROM pings WHERE day < ?').bind(dayOf(now - OLD_RAW_DAYS * DAY_MS)).run());
+  }
   await snapshot(env, day, opts);
+  await step('stats', () => keepStats(env, now));
+  // the database filled up on 2026-12-21 and nobody knew for three days
+  if (wrong.length && env.DISCORD_WEBHOOK) {
+    await (opts?.fetch ?? fetch)(env.DISCORD_WEBHOOK, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content: `report worker, nightly job:\n${wrong.join('\n')}`.slice(0, 1900), allowed_mentions: { parse: [] } }),
+    }).catch(() => {});
+  }
+}
+
+const STATS_FILE = 'stats.json';
+
+/** The public totals as a file: working them out reads a month of `daily`, sixty thousand rows. */
+async function keepStats(env, now) {
+  const text = JSON.stringify(await stats(env, now));
+  await env.BUCKET.put(STATS_FILE, text, { httpMetadata: { contentType: 'application/json' } });
+  return text;
 }
 
 const top = (m, n = TOP) => Object.entries(m || {}).sort((a, b) => b[1] - a[1]).slice(0, n);
@@ -675,15 +755,16 @@ export default {
     try {
       if (req.method === 'POST' && url.pathname === '/report') return await submit(env, req, now, ctx);
       if (req.method === 'POST' && url.pathname === '/ping') return await ping(env, req, now);
-      if (req.method === 'DELETE' && a === 'ping' && b && !c) return await forgetPing(env, b);
+      if (req.method === 'DELETE' && a === 'ping' && b && !c) return await forgetPing(env, b, now);
       if (a === 'profile-stats' && !c) {
         if (req.method === 'PUT' && !b) return await putStats(env, req, now);
         if (req.method === 'DELETE' && !b) return await forgetStats(env, req);
         if (req.method === 'GET' && b) return await readStatsPublic(env, b);
       }
       if (req.method === 'GET' && url.pathname === '/stats') {
-        const body = await stats(env, now);
-        return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600', 'Access-Control-Allow-Origin': '*' } });
+        const made = await env.BUCKET.get(STATS_FILE);
+        const text = made ? await made.text() : await keepStats(env, now);
+        return new Response(text, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600', 'Access-Control-Allow-Origin': '*' } });
       }
       if (req.method === 'GET' && url.pathname === '/admin/stats') {
         if (!admin(env, req)) return json(401, { error: 'who' });

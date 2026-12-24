@@ -93,7 +93,7 @@ const RERR = () => `select day, key, value from daily where day >= '${day(-400)}
 function d1(sql) {
   for (let t = 0; t < 6; t++) {
     try {
-      const raw = wrangler(["d1", "execute", "d2mm-reports", "--remote", "--json", "--command", sql]);
+      const raw = wrangler(["d1", "execute", "d2mm-reports-2", "--remote", "--json", "--command", sql]);
       const out = JSON.parse(raw.slice(raw.indexOf("[")))[0].results;
       sleep(4000);
       return out;

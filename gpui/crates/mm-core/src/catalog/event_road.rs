@@ -17,9 +17,10 @@ const MAX_KEY: usize = 400;
 
 /// The road as the window draws it, or `{error}`: the count, the last downloads and the dates.
 pub fn road(net: &Net, api: &str) -> Value {
-    let res = net.direct("GET", &format!("{api}/event/downloads"), &[], None, TIMEOUT_MS);
+    let url = format!("{api}/event/downloads");
+    let res = net.shared(&url, false, || net.direct_answer("GET", &url, &[], None, TIMEOUT_MS));
     let (status, bytes) = match res {
-        Ok(a) => a,
+        Ok(a) => (a.status, a.body),
         Err(e) => return json!({ "error": "offline", "detail": e.message }),
     };
     if status != 200 {

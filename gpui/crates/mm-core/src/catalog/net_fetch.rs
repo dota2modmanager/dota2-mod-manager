@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
+use crate::catalog::edge::{age_ms, gate_failed, Edge};
 use crate::net_mirrors::{host_of, Chain, Entry};
 
 const ATTEMPTS_PER_MIRROR: usize = 2;
@@ -23,11 +24,14 @@ const ATTEMPTS_PER_MIRROR: usize = 2;
 pub struct Timing {
     pub head_ms: u64,
     pub idle_ms: u64,
+    /// a download that brings less than `slow_bytes` in this long goes on from another mirror
+    pub slow_ms: u64,
+    pub slow_bytes: u64,
 }
 
 impl Default for Timing {
     fn default() -> Self {
-        Timing { head_ms: 10000, idle_ms: 30000 }
+        Timing { head_ms: 10000, idle_ms: 30000, slow_ms: 15000, slow_bytes: 600_000 }
     }
 }
 
@@ -86,6 +90,8 @@ pub struct Direct {
     pub kind: Option<String>,
     /// Retry-After, as the service wrote it
     pub retry_after: Option<String>,
+    /// how long ago the file was written, when the answer says
+    pub age_ms: Option<f64>,
     pub body: Vec<u8>,
 }
 
@@ -107,6 +113,7 @@ pub struct Net {
     chain: Mutex<Chain>,
     agent: RwLock<(Option<String>, ureq::Agent)>,
     timing: RwLock<Timing>,
+    edge: Mutex<Edge>,
     now: fn() -> f64,
 }
 
@@ -199,7 +206,10 @@ impl Default for Net {
 }
 
 /// How many times a download that broke off after making progress is picked up on its own.
-const RESUME_TRIES: u32 = 5;
+const RESUME_TRIES: u32 = 8;
+/// How long a host is given to answer at all, once a call to it has failed.
+const PROBE_MS: u64 = 5000;
+const COPY_MS: u64 = 8000;
 
 impl Net {
     pub fn new(now: fn() -> f64) -> Net {
@@ -207,6 +217,7 @@ impl Net {
             chain: Mutex::new(Chain::default()),
             agent: RwLock::new((None, agent(None, Timing::default()))),
             timing: RwLock::new(Timing::default()),
+            edge: Mutex::new(Edge::default()),
             now,
         }
     }
@@ -256,8 +267,74 @@ impl Net {
         self.direct_answer(method, url, headers, body, timeout_ms).map(|a| (a.status, a.kind, a.body))
     }
 
-    /// `direct`, with all an answer says that a caller here reads.
+    pub fn edge(&self) -> std::sync::MutexGuard<'_, Edge> {
+        self.edge.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// `direct`, with all an answer says that a caller here reads. A service whose host this
+    /// network does not let through is asked by way of our own domain (catalog/edge.rs).
     pub fn direct_answer(
+        &self,
+        method: &str,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: Option<&[u8]>,
+        timeout_ms: u64,
+    ) -> Result<Direct, NetError> {
+        let gate = self.edge().gate_of(url);
+        let Some((host, round)) = gate else { return self.ask(method, url, headers, body, timeout_ms) };
+        let was_blocked = self.edge().is_blocked(&host, (self.now)());
+        if !was_blocked {
+            match self.ask(method, url, headers, body, timeout_ms) {
+                Ok(a) => return Ok(a),
+                // the host answers, so this call may have reached it: sent again, an upload would
+                // be there twice
+                Err(e) if self.ask("GET", &host, &[], None, PROBE_MS).is_ok() => return Err(e),
+                Err(e) => match self.ask(method, &round, headers, body, timeout_ms) {
+                    Ok(a) if !gate_failed(a.status, &a.body) => {
+                        self.edge().set_blocked(&host, true, (self.now)());
+                        return Ok(a);
+                    }
+                    _ => return Err(e),
+                },
+            }
+        }
+        match self.ask(method, &round, headers, body, timeout_ms) {
+            Ok(a) if !gate_failed(a.status, &a.body) => Ok(a),
+            _ => {
+                self.edge().set_blocked(&host, false, (self.now)());
+                self.ask(method, url, headers, body, timeout_ms)
+            }
+        }
+    }
+
+    /// The CDN's copy of a public list, and whether it is recent; None when there is no copy.
+    fn copy(&self, url: &str) -> Option<(Direct, bool)> {
+        let c = self.edge().copy_of(url)?;
+        let a = self.ask("GET", &c.copy, &[], None, COPY_MS).ok().filter(|a| a.status == 200 && !a.body.is_empty())?;
+        let recent = a.age_ms.is_some_and(|age| age <= c.max_age_ms);
+        Some((a, recent))
+    }
+
+    /// What everybody may read: the CDN's copy while it is recent, else the service through `live`,
+    /// else the copy however old. `now` asks the service first: a refresh button after a change.
+    pub fn shared<E>(
+        &self,
+        url: &str,
+        now: bool,
+        live: impl FnOnce() -> Result<Direct, E>,
+    ) -> Result<Direct, E> {
+        let copy = if now { None } else { self.copy(url) };
+        if let Some((a, true)) = copy {
+            return Ok(a);
+        }
+        match live() {
+            Ok(a) if (200..300).contains(&a.status) => Ok(a),
+            other => copy.or_else(|| if now { self.copy(url) } else { None }).map_or(other, |(a, _)| Ok(a)),
+        }
+    }
+
+    fn ask(
         &self,
         method: &str,
         url: &str,
@@ -300,9 +377,10 @@ impl Net {
         let status = res.status().as_u16();
         let header = |name: &str| res.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
         let (kind, retry_after) = (header("content-type"), header("retry-after"));
+        let age_ms = age_ms(header("date").as_deref(), header("last-modified").as_deref());
         let mut buf = Vec::new();
         res.into_body().into_reader().read_to_end(&mut buf).map_err(io_error)?;
-        Ok(Direct { status, kind, retry_after, body: buf })
+        Ok(Direct { status, kind, retry_after, age_ms, body: buf })
     }
 
     fn get(&self, url: &str, headers: &[(String, String)]) -> Result<Answer, NetError> {
@@ -359,6 +437,7 @@ impl Net {
                 l(m)
             }
         };
+        let ranged = o.headers.iter().any(|(k, _)| k == "Range");
         let mut last: Option<NetError> = None;
         let mut missing: Option<Answer> = None;
         let mut lacking: Vec<String> = Vec::new();
@@ -369,7 +448,8 @@ impl Net {
                 }
                 let r = self.get(&c.url, &o.headers).and_then(|mut a| {
                     a.from = c.clone();
-                    if a.ok() || a.status == 404 {
+                    // 416: the part on disk is already as long as the file, which no other host changes
+                    if a.ok() || a.status == 404 || (a.status == 416 && ranged) {
                         Ok(a)
                     } else {
                         Err(NetError::new(format!("HTTP {}", a.status)))
@@ -443,18 +523,51 @@ impl Net {
         let mut have_origin_copy = false;
         let mut attempt = 0;
         let mut picked_up = 0;
+        // hosts that broke off or crawled in this download: the others go on from where they stopped
+        let mut tired: Vec<String> = Vec::new();
+        let mut every_host_had_a_turn = false;
+        let timing = *self.timing.read().unwrap_or_else(|e| e.into_inner());
         loop {
+            if !tired.is_empty() && tired.len() + refused.len() >= mirror_count {
+                tired.clear();
+                every_host_had_a_turn = true;
+            }
             let mut have = std::fs::metadata(&part).map_or(0, |m| m.len());
             let headers = if have > 0 { vec![("Range".to_string(), format!("bytes={have}-"))] } else { vec![] };
-            let a = self.fetch_mirrored(
+            let exclude = refused.iter().chain(&tired).cloned().collect();
+            let a = match self.fetch_mirrored(
                 url,
-                FetchOptions { headers, exclude: refused.clone(), log: Some(&mut *log), ..Default::default() },
-            )?;
+                FetchOptions { headers, exclude, log: Some(&mut *log), ..Default::default() },
+            ) {
+                Ok(a) => a,
+                // the hosts not tried yet are all down: back to the ones that did send something
+                Err(_) if !tired.is_empty() => {
+                    tired.clear();
+                    every_host_had_a_turn = true;
+                    continue;
+                }
+                Err(e) => return Err(e),
+            };
+            if a.status == 416 {
+                log(&format!("{} has all of the file or more in its part, starting over", dest.display()));
+                std::fs::remove_file(&part).map_err(io)?;
+                continue;
+            }
+            if a.status == 404 && !tired.is_empty() {
+                tired.push(a.from.host.clone());
+                continue;
+            }
             if !a.ok() {
                 return Err(NetError::new(format!("HTTP {}", a.status)));
             }
             let host = a.from.host.clone();
             let resuming = a.status == 206 && have > 0;
+            if !resuming && have > 0 && !tired.is_empty() && !every_host_had_a_turn {
+                // no resume here, and what is on disk is worth more than this host
+                log(&format!("resume refused by {host}, asking another"));
+                tired.push(host);
+                continue;
+            }
             if !resuming && have > 0 {
                 log(&format!("resume refused by {host}, starting over"));
                 have = 0;
@@ -482,6 +595,8 @@ impl Net {
                 let mut body = a.body;
                 let mut loaded = have;
                 let mut buf = vec![0u8; 64 * 1024];
+                let others = !every_host_had_a_turn && mirror_count > refused.len() + tired.len() + 1;
+                let mut window = (std::time::Instant::now(), loaded);
                 let broke = loop {
                     let n = match body.read(&mut buf) {
                         Ok(n) => n,
@@ -493,13 +608,22 @@ impl Net {
                     loaded += n as u64;
                     on_progress(loaded, total);
                     out.write_all(&buf[..n]).map_err(io)?;
+                    if others && window.0.elapsed().as_millis() as u64 >= timing.slow_ms {
+                        let left = total.saturating_sub(loaded);
+                        if loaded - window.1 < timing.slow_bytes && left > timing.slow_bytes {
+                            break Some(NetError::new("too slow"));
+                        }
+                        window = (std::time::Instant::now(), loaded);
+                    }
                 };
                 if let Some(e) = broke {
                     // A line that drops a few megabytes in left the person pressing Install again
                     // to resume it by hand (2026-11-16): a connection that was moving is picked
                     // up where it stopped, a few times, before the error goes to the window.
-                    if loaded > have && picked_up < RESUME_TRIES {
+                    // Another mirror goes on with it when there is one: the bytes are the same.
+                    if (loaded > have || others) && picked_up < RESUME_TRIES {
                         picked_up += 1;
+                        tired.push(host.clone());
                         log(&format!("{host} broke off at {loaded} bytes ({}), picking it up", e.message));
                         continue;
                     }
@@ -765,6 +889,121 @@ Connection: close
         assert_eq!(bytes.as_deref(), Some(&file[..]));
     }
 
+    /// How a test's mirror treats the file: sends all that is asked, breaks off after so many bytes,
+    /// or sends that many and then crawls.
+    #[derive(Clone, Copy)]
+    enum Host {
+        Good,
+        Breaks(usize),
+        Crawls(usize),
+    }
+
+    /// Which mirror was asked, and the byte it was asked to start from.
+    type Asked = std::sync::Arc<std::sync::Mutex<Vec<(usize, usize)>>>;
+
+    /// The file on several mirrors, each on a port of its own; what each was asked to start from.
+    fn mirrors(file: &[u8], hosts: &[Host]) -> (super::Net, Asked) {
+        use std::io::{Read, Write};
+        let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut list = Vec::new();
+        for (i, how) in hosts.iter().copied().enumerate() {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let base = format!("http://{}/", listener.local_addr().unwrap());
+            list.push(crate::net_mirrors::Mirror {
+                host: format!("mirror-{i}"),
+                map: crate::net_mirrors::Map::Prefix(base),
+                origin: i == 0,
+                small_only: false,
+                pictures: None,
+            });
+            let (file, asked) = (file.to_vec(), asked.clone());
+            std::thread::spawn(move || {
+                for sock in listener.incoming() {
+                    let Ok(mut sock) = sock else { break };
+                    let mut buf = [0u8; 8192];
+                    let n = sock.read(&mut buf).unwrap_or(0);
+                    let head = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
+                    let from = head
+                        .lines()
+                        .find_map(|l| l.strip_prefix("range: bytes="))
+                        .and_then(|r| r.trim_end_matches('-').parse::<usize>().ok())
+                        .unwrap_or(0);
+                    asked.lock().unwrap().push((i, from));
+                    if from >= file.len() {
+                        let _ = sock.write_all(b"HTTP/1.1 416 Range\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                        continue;
+                    }
+                    let rest = &file[from..];
+                    let status = if from > 0 { "206 Partial Content" } else { "200 OK" };
+                    let h = format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", rest.len());
+                    let _ = sock.write_all(h.as_bytes());
+                    match how {
+                        Host::Good => drop(sock.write_all(rest)),
+                        Host::Breaks(n) => drop(sock.write_all(&rest[..n.min(rest.len())])),
+                        Host::Crawls(n) => {
+                            let _ = sock.write_all(&rest[..n.min(rest.len())]);
+                            for b in rest[n.min(rest.len())..].chunks(100) {
+                                std::thread::sleep(std::time::Duration::from_millis(20));
+                                if sock.write_all(b).is_err() {
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        let net = super::Net::new(|| 0.0);
+        net.set_timing(Some(super::Timing { slow_ms: 200, slow_bytes: 50_000, ..Default::default() }));
+        net.chain().set_mirrors(Some(list));
+        (net, asked)
+    }
+
+    fn fetched(net: &super::Net, file: &[u8], part: Option<&[u8]>) {
+        let dir = std::env::temp_dir().join(format!("mm-mirrors-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let dest = dir.join("mod.zip");
+        if let Some(p) = part {
+            std::fs::write(dir.join("mod.zip.part"), p).unwrap();
+        }
+        let url = format!("{}h6rd/x/main/mod.zip", crate::net_mirrors::RAW_HOST);
+        let got = net.download_file(&url, &dest, Default::default());
+        let bytes = std::fs::read(&dest).ok();
+        let _ = std::fs::remove_dir_all(&dir);
+        got.unwrap();
+        assert!(bytes.as_deref() == Some(file), "the file came whole");
+    }
+
+    /// Providers that cut a connection a few megabytes in cut it again at the same host: the next
+    /// mirror goes on from the same byte.
+    #[test]
+    fn a_host_that_breaks_off_or_crawls_hands_the_download_to_the_next_mirror() {
+        let file: Vec<u8> = (0..400_000u32).map(|i| (i % 251) as u8).collect();
+        let (net, asked) = mirrors(&file, &[Host::Breaks(120_000), Host::Crawls(64_000), Host::Good]);
+        fetched(&net, &file, None);
+        let asked = asked.lock().unwrap().clone();
+        assert_eq!(asked.iter().map(|a| a.0).collect::<Vec<_>>(), [0, 1, 2]);
+        assert_eq!(asked[1].1, 120_000);
+        assert!(asked[2].1 > 120_000, "{asked:?}");
+    }
+
+    #[test]
+    fn when_every_host_breaks_off_they_are_asked_again_in_turn() {
+        let file: Vec<u8> = (0..400_000u32).map(|i| (i % 251) as u8).collect();
+        let (net, _) = mirrors(&file, &[Host::Breaks(100_000), Host::Breaks(100_000)]);
+        fetched(&net, &file, None);
+    }
+
+    /// A download that finished and could not be renamed left a whole `.part`, and every later try
+    /// asked for the bytes after its end: "HTTP 416" for good.
+    #[test]
+    fn a_part_as_long_as_the_file_is_fetched_anew() {
+        let file: Vec<u8> = (0..100_000u32).map(|i| (i % 251) as u8).collect();
+        let (net, asked) = mirrors(&file, &[Host::Good, Host::Good]);
+        fetched(&net, &file, Some(&file));
+        assert_eq!(*asked.lock().unwrap(), [(0, 100_000), (0, 0)]);
+    }
+
     /// The server answers 304 to a request that holds its validator, and 200 with the validator otherwise.
     #[test]
     fn a_probe_reports_the_status_and_the_header_and_takes_304_as_an_answer() {
@@ -809,7 +1048,7 @@ Connection: close
             sock.write_all(reply.as_bytes()).unwrap();
         });
         let net = super::Net::new(|| 0.0);
-        net.set_timing(Some(super::Timing { head_ms: 200, idle_ms: 30000 }));
+        net.set_timing(Some(super::Timing { head_ms: 200, ..Default::default() }));
         let got = net.direct("POST", &url, &[], Some(b"form"), 5000);
         server.join().unwrap();
         assert_eq!(got.unwrap(), (200, b"{}".to_vec()));

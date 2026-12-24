@@ -1,5 +1,5 @@
 -- Problem reports (worker.mjs). Applied with:
---   npx wrangler d1 execute d2mm-reports --remote --file schema.sql
+--   npx wrangler d1 execute d2mm-reports-2 --remote --file schema.sql
 
 CREATE TABLE IF NOT EXISTS reports (
   id TEXT PRIMARY KEY,           -- six characters, shown to the sender as #K7Q2MX
@@ -23,6 +23,8 @@ CREATE INDEX IF NOT EXISTS reports_sig ON reports (signature);
 
 -- Usage statistics (POST /ping): one row per install per day, merged when it pings twice.
 -- Kept RAW_DAYS (worker.mjs); the nightly job folds each finished day into `daily` first.
+-- WITHOUT ROWID and no second index: a free plan writes 100 000 rows a day and an index entry
+-- counts as one, so a ping costs one write, not three.
 CREATE TABLE IF NOT EXISTS pings (
   day TEXT NOT NULL,             -- YYYY-MM-DD, UTC
   id TEXT NOT NULL,              -- the install's random id; never joined to a report or a person
@@ -33,10 +35,8 @@ CREATE TABLE IF NOT EXISTS pings (
   catalog TEXT,                  -- JSON array of public catalog keys switched on
   heroes TEXT,                   -- JSON {hero: picks in the item builder}
   usage TEXT,                    -- JSON {channel: calls}
-  addr TEXT NOT NULL,
   PRIMARY KEY (day, id)
-);
-CREATE INDEX IF NOT EXISTS pings_addr ON pings (addr, day);
+) WITHOUT ROWID;
 
 -- What is kept for good: per day, a count per metric and key (users by version, calls per channel...).
 CREATE TABLE IF NOT EXISTS daily (
@@ -45,4 +45,4 @@ CREATE TABLE IF NOT EXISTS daily (
   key TEXT NOT NULL,
   value INTEGER NOT NULL,
   PRIMARY KEY (day, metric, key)
-);
+) WITHOUT ROWID;
