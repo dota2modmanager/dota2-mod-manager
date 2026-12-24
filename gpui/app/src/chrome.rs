@@ -365,7 +365,12 @@ impl Shell {
                             .lit(gpui::rgba(0), Some(primary()))
                             .on_click(cx.listener(|this, _, _, cx| this.open_queue(cx)))
                     })
-                    .when(!has, |d| d.border_color(border()).bg(surface()).text_color(faint()))
+                    // empty, it says what it is for: a grey button that answers nothing looks broken
+                    .when(!has, |d| {
+                        d.border_color(border()).bg(surface()).text_color(faint()).cursor_pointer().lit(gpui::rgba(0), None).on_click(cx.listener(|this, _, _, cx| {
+                            this.toast(L!("Список пуст. Добавляй моды плюсом на карточке"), ToastKind::Info, cx);
+                        }))
+                    })
                     .child(icon("playlist_add_check", 18. * crate::feel::popped("queueBtn")))
                     .when(has, |d| d.child(n.to_string()))
             })
@@ -759,19 +764,19 @@ impl Shell {
         // up to the buttons on the right of the status bar: match mode and a shuffle add to them
         let free = f32::from(self.tools_at.get().left()) - 4.;
         let above = crate::panels::bottom_h() + 8. + if self.progress.is_some() { 64. } else { 0. };
-        let tight = self.line_is_tight();
         let over = if self.toasts.iter().any(|t| asks(t.kind, &t.acts)) { self.note_tall.get() + 8. } else { 0. };
         Some(div().absolute().left_0().bottom_0().children(self.toasts.iter().map(|t| match asks(t.kind, &t.acts) {
             true => self.toast_note(t, above, cx),
-            false if tight => self.toast_note(t, above + over, cx),
+            false if self.line_is_tight(t) => self.toast_note(t, above + over, cx),
             false => self.toast_line(t, free, cx),
         })))
     }
 
-    /// Whether the buttons of the status bar leave no room for a message beside them: in a narrow
-    /// window it is a note over the bar.
-    fn line_is_tight(&self) -> bool {
-        self.tools_at.get().left() - self.says_at.get().left() < px(320.)
+    /// Whether the buttons of the status bar leave no room for the message beside them: in a narrow
+    /// window, or when it is long, it is a note over the bar.
+    fn line_is_tight(&self, t: &Toast) -> bool {
+        let room = f32::from(self.tools_at.get().left() - self.says_at.get().left());
+        room < 320_f32.max(line_w(&t.text) + if t.more > 0 { 130. } else { 60. })
     }
 
     /// The status bar's words on Dota, and the colour of the dot before them.
@@ -788,7 +793,7 @@ impl Shell {
         let says_at = self.says_at.clone();
         let tools_at = self.tools_at.clone();
         // a plain message takes the place of these words
-        let words = self.toasts.iter().find(|t| !self.toast_over && !self.line_is_tight() && !asks(t.kind, &t.acts)).map_or(1., crate::toast_line::says);
+        let words = self.toasts.iter().find(|t| !self.toast_over && !self.line_is_tight(t) && !asks(t.kind, &t.acts)).map_or(1., crate::toast_line::says);
         let mods_on = !self.master_off;
         let reshuffle = self.reshuffle_button(f32::from(window.viewport_size().width), cx);
         let match_pill = self.match_pill(cx);
@@ -930,6 +935,11 @@ impl Shell {
 
 /// The mods folder's button has its words in a window this wide, px, and its icon alone in a narrower one.
 const FOLDER_WORD_FROM: f32 = 1100.;
+
+/// About how wide the status bar's words are, px: enough to tell what fits from what does not.
+fn line_w(text: &str) -> f32 {
+    text.chars().map(|c| if c >= '\u{2e80}' { 13. } else { 7.4 }).sum()
+}
 
 /// A message to act on, not just a word that something is done.
 pub fn asks(kind: ToastKind, acts: &[Act]) -> bool {

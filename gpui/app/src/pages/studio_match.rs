@@ -16,7 +16,7 @@ use crate::chrome::ToastKind;
 use crate::icons::icon;
 use crate::text_input::{self, TextInput};
 use crate::theme::*;
-use crate::{L, Page, Shell};
+use crate::{L, Shell};
 
 #[derive(Default)]
 pub struct MatchUi {
@@ -290,9 +290,9 @@ impl Shell {
         let mut body = div().flex().flex_col();
         if needs_table && !table_on {
             let note = if tool == StudioTool::MatchLooks {
-                L!("«Мой вид на всех» работает только с таблицей предметов: включи её в Настройках")
+                L!("«Мой вид на всех» работает только с таблицей предметов")
             } else {
-                L!("Нужна таблица предметов: включи её в Настройках")
+                L!("Стандартным вардам и курьеру нужна таблица предметов")
             };
             body = body.child(
                 div()
@@ -310,10 +310,12 @@ impl Shell {
                     .text_size(px(TEXT_SM))
                     .child(div().flex_1().min_w_0().child(note))
                     .child(
-                        btn("openItemTableSettingsBtn", Btn::Primary, Size::Sm, None, L!("Открыть настройки"))
+                        btn("openItemTableSettingsBtn", Btn::Primary, Size::Sm, None, L!("Включить"))
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.studio_close(cx);
-                                this.go(Page::Settings, cx);
+                                this.allow_item_table(cx, |this, _, cx| {
+                                    this.studio.match_ui.refresh = true;
+                                    cx.notify();
+                                });
                             })),
                     ),
             );

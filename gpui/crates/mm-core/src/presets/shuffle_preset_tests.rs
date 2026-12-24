@@ -208,3 +208,28 @@ fn a_saved_look_deleted_since_drops_out_and_the_preset_is_still_the_one_you_are_
     s.pick("item:axe:head", "3");
     assert_eq!(s.state(&preset), json!("changed"));
 }
+
+/// The file the app builds out of the looks is no mod of a preset: each build names it anew, so a
+/// preset that kept it was "1 not installed" from the next change on, for its owner and everyone else.
+#[test]
+fn the_file_built_out_of_the_looks_is_not_one_of_a_presets_mods() {
+    let mut s = Stand::new();
+    s.pick("item:axe:head", "1");
+    let pak = s
+        .library
+        .add(&json!({ "name": "Предметы героев: 1", "categoryId": "imported", "files": [] }), None)
+        .unwrap();
+    s.library.update(&pak["id"], &json!({ "generated": { "itemFiles": true, "picks": 1 } }), None).unwrap();
+    let mut preset = s.save("Looks");
+    assert_eq!(preset["mods"], json!([]));
+    assert_eq!(s.state(&preset), "active");
+    // one saved by an older version still names it
+    preset["mods"] = json!([{ "categoryId": "imported", "name": "Hero items: 5", "styleLabel": null, "fp": null },
+        { "categoryId": "imported", "name": "Hero items: gold", "styleLabel": null, "fp": null }]);
+    let members = s.library.preset_members(Some(&preset)).unwrap();
+    assert_eq!(members.len(), 1, "and a mod of the user's own stays");
+    // switched off in My mods, it comes back with the looks
+    s.library.set_enabled(&pak["id"], false, None).unwrap();
+    s.apply(&preset, true);
+    assert_eq!(s.library.find(&pak["id"]).unwrap()["enabled"], true);
+}

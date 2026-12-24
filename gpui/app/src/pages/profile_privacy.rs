@@ -578,9 +578,9 @@ impl Shell {
                 let stats = self.profile.stats.clone().unwrap_or(Value::Null);
                 let installed = self.profile_installed_count();
                 div().grid().grid_cols(3).gap(px(8.)).children([
-                    (installed, L!("модов стоит")),
-                    (json_u64(&stats["launches"]), L!("запусков игры")),
-                    (stats["playedHours"].as_f64().unwrap_or(0.).round() as u64, L!("часов в Dota")),
+                    (installed, L!("Установлено модов")),
+                    (json_u64(&stats["launches"]), L!("Запуски игры")),
+                    (stats["playedHours"].as_f64().unwrap_or(0.).round() as u64, L!("Часы в Dota")),
                 ].map(|(n, label)| {
                     div().flex().flex_col().gap(px(2.)).py(px(8.)).px(px(12.)).rounded(px(RADIUS_SM)).bg(surface_hover())
                         .child(div().text_size(px(TEXT_LG)).font_weight(FontWeight::BOLD).child(n.to_string()))

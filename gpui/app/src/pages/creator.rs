@@ -1062,11 +1062,11 @@ impl Shell {
         };
         let stats = if self.creator.tab == Tab::Mods {
             let (mods, moderation, rejected) = published_stats(self.creator_published().len(), &self.creator.history);
-            div().flex().gap(px(14.)).child(stat(mods, L!("модов в каталоге"), text())).child(stat(moderation, L!("обновлений на модерации"), warning())).child(stat(rejected, L!("отклонено"), danger()))
+            div().flex().gap(px(14.)).child(stat(mods, L!("Моды в каталоге"), text())).child(stat(moderation, L!("Обновления на модерации"), warning())).child(stat(rejected, L!("Отклонены"), danger()))
         } else {
             let ready = self.creator.drafts.iter().filter(|d| d.ready()).count();
             let updates = self.creator.drafts.iter().filter(|d| d.replaces.is_some()).count();
-            div().flex().gap(px(14.)).child(stat(self.creator.drafts.len(), L!("черновиков"), text())).child(stat(ready, L!("готово к отправке"), installed())).child(stat(updates, L!("из них обновлений"), text()))
+            div().flex().gap(px(14.)).child(stat(self.creator.drafts.len(), L!("Черновики"), text())).child(stat(ready, L!("Готовы к отправке"), installed())).child(stat(updates, L!("Из них обновления"), text()))
         };
         div()
             .flex()

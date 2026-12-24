@@ -315,6 +315,10 @@ impl Shell {
             // a question of the start is answered by its buttons, and nothing under it closes either
         } else if self.toast_log.open {
             self.close_toast_log(cx);
+        } else if self.report_close(cx) {
+            // both stand over any window (main.rs), so they close before it
+        } else if self.preset_ui.table_ask.is_some() {
+            self.answer_table(false, cx);
         } else if self.event_escape() {
             // the gift on show closes (event_reveal.rs)
         } else if self.lib.menu.is_some() {

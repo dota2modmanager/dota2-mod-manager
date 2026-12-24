@@ -98,6 +98,8 @@ pub struct ItemsUi {
     pub gems: super::item_gems_pane::GemsUi,
     /// a gem set asked for before the items were read: its colours open once they are
     pub gems_wanted: Option<&'static str>,
+    /// where a hero opened from another page goes back to when its window shuts
+    back: Option<crate::Page>,
 }
 
 impl Default for ItemsUi {
@@ -123,6 +125,7 @@ impl Default for ItemsUi {
             pedestal_busy: false,
             lift: None,
             gems_wanted: None,
+            back: None,
             gems: Default::default(),
         }
     }
@@ -267,11 +270,13 @@ impl Shell {
     /// The colours of an item with a gem, in the changing room of the hero who wears it: the item on
     /// the 3D figure beside them. False when the game has no such item to show.
     pub fn open_gems(&mut self, set: &'static str, cx: &mut Context<Self>) -> bool {
+        let back = if self.page == crate::Page::Items { self.items_ui.back } else { Some(self.page) };
         let Some(d) = self.items.as_ref() else {
             if self.dota_path.is_none() {
                 return false;
             }
             self.items_ui.gems_wanted = Some(set);
+            self.items_ui.back = back;
             self.open_builder(cx);
             if !self.items_loading {
                 self.load_items(cx);
@@ -287,6 +292,7 @@ impl Shell {
         let Some((hero, ix, item)) = at else { return false };
         self.open_builder(cx);
         self.open_hero(hero, cx);
+        self.items_ui.back = back;
         self.tab(ItemView::Slot(ix), cx);
         if let Some(slot) = self.items.as_ref().and_then(|d| d.slots.get(ix))
             && self.items_ui.drafts.of(slot).item != item
@@ -306,6 +312,7 @@ impl Shell {
         // views/item-hero.ts: the sets first when the hero has any
         self.items_view = if has_sets { ItemView::Sets } else { first.map_or(ItemView::Sets, ItemView::Slot) };
         self.items_hero = Some(hero);
+        self.items_ui.back = None;
         self.items_ui.staged_set = None;
         self.items_ui.slot_tab = SlotTab::Items;
         self.items_ui.random_open = false;
@@ -316,6 +323,9 @@ impl Shell {
 
     pub fn close_hero(&mut self, cx: &mut Context<Self>) {
         self.items_hero = None;
+        if let Some(page) = self.items_ui.back.take() {
+            self.go(page, cx);
+        }
         cx.notify();
     }
 
@@ -458,7 +468,9 @@ impl Shell {
             if let Ok(v) = r {
                 let applied = v["applied"].as_u64().unwrap_or(0);
                 this.items_ui.staged_set = None;
-                this.toast(format!("{}: {applied} / {}", set.name, set.pieces), crate::chrome::ToastKind::Info, cx);
+                // a part another mod holds, or one the game took back, stays off
+                let kind = if applied >= set.pieces as u64 { crate::chrome::ToastKind::Ok } else { crate::chrome::ToastKind::Info };
+                this.toast(L!("Надето: {0}, предметов {1} из {2}", set.name, applied, set.pieces), kind, cx);
             }
             this.load_items(cx);
             this.load_library(cx);

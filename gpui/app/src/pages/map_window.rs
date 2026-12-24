@@ -758,7 +758,7 @@ impl Shell {
                             .border_2()
                             .border_color(if on { primary() } else { gpui::transparent_black().into() })
                             .child(face)
-                            .when(on, |d| d.child(div().absolute().top(px(3.)).right(px(3.)).size(px(16.)).rounded_full().bg(primary()).flex().items_center().justify_center().text_color(white()).child(icon("check", 12.)))),
+                            .when(on, |d| d.child(div().absolute().top(px(3.)).right(px(3.)).size(px(16.)).rounded_full().bg(primary()).flex().items_center().justify_center().text_color(on_primary()).child(icon("check", 12.)))),
                     )
                     .child(div().text_size(px(11.)).line_height(gpui::relative(1.2)).text_color(if on { text() } else { muted() }).truncate().child(t.name))
                     .when_some(t.note, |d, n| d.child(div().text_size(px(10.)).text_color(faint()).truncate().child(n)))

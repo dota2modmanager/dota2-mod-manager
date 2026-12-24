@@ -387,7 +387,7 @@ impl Shell {
                         .justify_between()
                         .gap_2()
                         .px_1()
-                        .child(div().font_weight(FontWeight::BOLD).child(L!("Выберите стиль")))
+                        .child(div().font_weight(FontWeight::BOLD).child(L!("Выбери стиль")))
                         .child(div().text_size(px(TEXT_XS)).text_color(muted()).child(L!("Стилей: {0}", card.styles.len()))),
                 );
                 let mut list = div().id("style-list").flex().flex_col().gap_2().p(px(2.)).max_h(px(420f32.min(vh * 0.52))).overflow_y_scroll();

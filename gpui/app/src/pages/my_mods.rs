@@ -83,6 +83,8 @@ pub struct Rewards {
     pub asked: bool,
     pub road: Option<u64>,
     pub mods: Vec<serde_json::Value>,
+    /// the manifest has answered
+    pub read: bool,
     pub offline: bool,
     pub busy: HashSet<String>,
     pub gift_open: bool,
@@ -177,6 +179,7 @@ impl Shell {
             cx.notify();
         });
         self.call("event:rewardsManifest", vec![], cx, |this, r, cx| {
+            this.lib.rewards.read = true;
             match r {
                 Ok(v) if v["mods"].is_array() => this.lib.rewards.mods = v["mods"].as_array().cloned().unwrap_or_default(),
                 _ => this.lib.rewards.offline = true,
@@ -325,7 +328,7 @@ impl Shell {
             "{all} {} · {on} {} · {slots}/{ceil} {}",
             plural(all as i64, "мод", "мода", "модов"),
             L!("вкл"),
-            plural(slots as i64, "слот", "слота", "слотов")
+            plural(ceil as i64, "слота", "слотов", "слотов")
         );
         let has_query = !self.library_query.is_empty();
         let toolbar = div()
@@ -362,7 +365,7 @@ impl Shell {
                     }),
             )
             .child(div().mr_auto().text_size(px(13.)).text_color(muted()).child(stats))
-            .child(btn("installCheckBtn", Btn::Plain, Size::Sm, Some("fact_check"), L!("Проверить")).on_click(cx.listener(|this, _, window, cx| this.install_check(window, cx))))
+            .child(btn("installCheckBtn", Btn::Plain, Size::Sm, Some("fact_check"), L!("Проверить установку")).on_click(cx.listener(|this, _, window, cx| this.install_check(window, cx))))
             .child(btn("importVpkBtn", Btn::Plain, Size::Sm, Some("upload_file"), L!("Импорт VPK")).on_click(cx.listener(|this, _, _, cx| this.import("mods:importDialog", cx))))
             .child(btn("importFolderBtn", Btn::Plain, Size::Sm, Some("drive_folder_upload"), L!("Импорт папки")).on_click(cx.listener(|this, _, _, cx| this.import("mods:importFolderDialog", cx))));
 
@@ -548,7 +551,7 @@ impl Shell {
             if !open && !secret {
                 card = card.child(div().text_size(px(TEXT_XS)).text_color(muted()).text_center().child(L!("Откроется на {0} скачиваний", fmt(at))));
             } else if open && id.is_none() {
-                card = card.child(div().text_size(px(TEXT_XS)).text_color(muted()).child(L!("Готовится")));
+                card = card.child(div().text_size(px(TEXT_XS)).text_color(muted()).child(if self.lib.rewards.read { L!("Готовится") } else { L!("Проверяю…") }));
             } else if let (true, Some(rid)) = (open, rec) {
                 card = card
                     .child(div().flex().items_center().gap_1().text_size(px(TEXT_XS)).text_color(success()).child(icon("check_circle", 14.)).child(L!("Установлено")))
@@ -1458,6 +1461,8 @@ impl Shell {
             lines.extend(check_folder_lines(&b.folder, &self.settings.game_lang));
             if b.patch.table_off > 0 {
                 lines.push((Level::Bad, L!("Ждут таблицу предметов: {0}. Без неё эффекты и предметы из конструктора не видны", b.patch.table_off)));
+            } else if !self.settings.schema_patch {
+                lines.push((Level::Ok, L!("Таблица предметов выключена, и ни один мод её не ждёт")));
             } else {
                 lines.push((Level::Ok, L!("Таблица предметов на месте")));
             }

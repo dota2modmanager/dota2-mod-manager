@@ -576,20 +576,18 @@ impl Shell {
             }),
         );
         // tokens.css: --accent is --md-error (danger()), --primary is --md-primary
-        let glow_top_right = div()
-            .absolute()
-            .right(px(-40.))
-            .top(px(-140.))
-            .size(px(260.))
-            .rounded_full()
-            .shadow(vec![light_of(alpha(danger(), 0.35), 0., 0., 95.)]);
-        let glow_bottom_left = div()
-            .absolute()
-            .left(px(-30.))
-            .bottom(px(-150.))
-            .size(px(260.))
-            .rounded_full()
-            .shadow(vec![light_of(alpha(primary(), 0.40), 0., 0., 95.)]);
+        // as gradients, not as blurred circles: only a background keeps to the card's round corners
+        let lit = |angle: f32, col: gpui::Rgba, a: f32| {
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .rounded(px(RADIUS_LG - 1.))
+                .bg(linear_gradient(angle, linear_color_stop(alpha(col, a), 0.), linear_color_stop(alpha(col, 0.), 0.45)))
+        };
+        let glow_top_right = lit(250., danger(), 0.32);
+        let glow_bottom_left = lit(70., primary(), 0.26);
         let wear_btn = btn(
             "ev-wear",
             Btn::Plain,
@@ -866,6 +864,9 @@ impl Shell {
                 .text_size(px(TEXT_SM))
                 .child(icon("lock", 18.))
                 .child(div().flex_1().min_w_0().child(blocked))
+                .when(v.join == Join::No(JoinWhy::SignIn, 0), |d| {
+                    d.child(btn("ev-signin", Btn::Primary, Size::Sm, Some("login"), L!("Войти через Discord")).on_click(cx.listener(|this, _, _, cx| this.profile_sign_in(cx))))
+                })
                 .into_any_element();
         }
         let may = v.join == Join::Ok;
@@ -1016,6 +1017,8 @@ impl Shell {
             .collect();
         let panel = match &v.panel {
             Some(p) => Self::event_panel(p, cx).into_any_element(),
+            // the line over the tabs already says what stands in the way
+            None if !why_blocked(&v.join).is_empty() => div().into_any_element(),
             None => div().text_color(muted()).child(L!("Выбери сторону, чтобы участвовать")).into_any_element(),
         };
         let top = div()

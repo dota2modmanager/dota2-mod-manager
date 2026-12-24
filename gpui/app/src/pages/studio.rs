@@ -244,7 +244,7 @@ impl Shell {
             (L!("Герой"), vec![
                 tile("builder", "checkroom", L!("Конструктор героев"), L!("Любой предмет из игры на любого героя: наборы, арканы, персоны, стили и эффекты."), None, Open::Items),
                 tile("paint", "format_paint", L!("Перекраска героя"), L!("Тело, оружие и эффекты в свои цвета, по частям. Открой героя в «Предметах» и нажми «Перекрасить»."), (painted > 0).then(|| L!("Героев перекрашено: {0}", painted)), Open::Paint),
-                tile("sounds", "graphic_eq", L!("Свои звуки"), L!("Способности героев, найденный матч, пинги, руны: твой файл вместо звука игры или поверх него"), (sounds_on > 0).then(|| L!("Героев со своими звуками: {0}", sounds_on)), Open::Tool(StudioTool::Sounds)),
+                tile("sounds", "graphic_eq", L!("Свои звуки"), L!("Способности героев, найденный матч, пинги, руны: твой файл вместо звука игры или поверх него."), (sounds_on > 0).then(|| L!("Героев со своими звуками: {0}", sounds_on)), Open::Tool(StudioTool::Sounds)),
                 tile("ability-icons", "imagesmode", L!("Иконки способностей"), L!("Любая иконка способности из предметов героя: аркана, стили, наборы."), (icons_on > 0).then(|| L!("Героев со своими иконками: {0}", icons_on)), Open::Tool(StudioTool::Icons)),
                 tile("portraits", "portrait", L!("Портреты героев"), L!("Своя картинка и свой ролик героя в выборе героя: было и стало рядом, ролик играет при наведении."), (portraits_on > 0).then(|| L!("Героев со своими портретами: {0}", portraits_on)), Open::Tool(StudioTool::Portraits)),
             ]),
@@ -646,7 +646,7 @@ impl Shell {
             StudioTool::Icons => (L!("Иконки способностей"), L!("Любая иконка способности из предметов этого героя"), None, self.studio_icons_body(inner_w, cx)),
             StudioTool::Cursor => (L!("Свой курсор"), L!("Каждый курсор Доты — как в игре, из любого набора курсоров игры или своей картинкой."), None, self.studio_cursor_body(inner_w, cx)),
             StudioTool::Portraits => (L!("Портреты героев"), L!("Своя картинка и свой ролик героя в выборе героя. Наведи на героя, чтобы увидеть ролик из игры."), None, self.studio_portraits_body(inner_w, window, cx)),
-            StudioTool::Sounds => (L!("Свои звуки"), L!("Способности героев, найденный матч, пинги, руны: твой файл вместо звука игры или поверх него"), None, self.studio_sounds_body(inner_w, cx)),
+            StudioTool::Sounds => (L!("Свои звуки"), L!("Способности героев, найденный матч, пинги, руны: твой файл вместо звука игры или поверх него."), None, self.studio_sounds_body(inner_w, cx)),
             StudioTool::Map | StudioTool::Optimize => {
                         let (title, body) = self.studio_map_body(inner_w, (max_h - HEAD_H - 40.).max(220.), window, cx);
                 (title, L!("Видно это только тебе"), None, body)

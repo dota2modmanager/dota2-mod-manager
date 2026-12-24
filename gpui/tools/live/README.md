@@ -86,6 +86,10 @@ open window, on the same page (5-8 s after a small change). No release has the f
   sheet(ims, 3)
   STEPS
   ```
+- In `steps`, `right(x, y)` opens a menu, `typed("text")` types into the field in focus and `key("esc")`
+  presses a key. `size(940, 600)` is the smallest window the app allows: look at every page in it too.
+- `ui.py lang en` opens the window in another language, `ui.py lang ru` brings it back.
+- `ui.py words` adds texts the code has gained: a line of Russian, English and Chinese with tabs between.
 - `ui.py load` says what the window costs: the processor, frames a second and milliseconds a frame.
   A page at rest draws 12-15 frames a second for the mascot and the theme's lights, and none when the
   window is not the active one.

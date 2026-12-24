@@ -491,6 +491,14 @@ impl Shell {
         }
         if rows.is_empty() && valid {
             rows.push(("check_circle", L!("Всё работает: Dota найдена, моды на месте"), true, None));
+            let mods = self.installed.iter().filter(|m| m.category_id != "tools");
+            let (on, all) = mods.fold((0, 0), |(on, all), m| (on + usize::from(m.enabled), all + 1));
+            if all > 0 {
+                rows.push(("inventory_2", L!("Модов включено: {0} из {1}", on, all), true, None));
+            }
+            if self.match_now.on {
+                rows.push(("swords", L!("Матч-режим включён: твои образы только на твоём герое"), true, None));
+            }
         }
         div().flex().flex_col().gap_2().w_full().text_size(px(TEXT_SM)).children(rows.into_iter().map(|(ic, t, ok, act)| {
             div()

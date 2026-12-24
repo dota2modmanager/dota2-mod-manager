@@ -189,6 +189,15 @@ impl Prefs3d {
     pub fn set(&mut self, place: Place, open: Open) {
         self.open[place.index()] = open;
     }
+
+    /// The main switch on, and this place no longer off: the others go by their own choice.
+    fn turned_on(&self, place: Place) -> Prefs3d {
+        let mut p = Prefs3d { on: true, ..self.clone() };
+        if p.chosen(place) == Open::Off {
+            p.set(place, Open::Auto);
+        }
+        p
+    }
 }
 
 /// The presses made in the views themselves.
@@ -241,16 +250,19 @@ impl Shell {
             self.once3d.on_stage = Some((place, subject.to_string()));
             return stage(self, picture, window, cx);
         }
-        if self.settings.preview3d.open(place) == Open::Off {
-            return picture;
-        }
         let subject = subject.to_string();
-        let show = btn(open_id(place), Btn::Primary, Size::Sm, Some("view_in_ar"), L!("Показать в 3D")).on_click(cx.listener(
-            move |this, _, _, cx| {
+        // turned off, the view says so: a player who forgot the switch takes the 3D for broken
+        let show = if self.settings.preview3d.open(place) == Open::Off {
+            btn(open_id(place), Btn::Plain, Size::Sm, Some("view_in_ar"), L!("3D выключено. Включить")).on_click(cx.listener(move |this, _, _, cx| {
+                this.once3d.set(place, &subject, true);
+                this.set_prefs3d(this.settings.preview3d.turned_on(place), cx);
+            }))
+        } else {
+            btn(open_id(place), Btn::Primary, Size::Sm, Some("view_in_ar"), L!("Показать в 3D")).on_click(cx.listener(move |this, _, _, cx| {
                 this.once3d.set(place, &subject, true);
                 cx.notify();
-            },
-        ));
+            }))
+        };
         div()
             .size_full()
             .relative()

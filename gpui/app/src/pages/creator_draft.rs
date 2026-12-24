@@ -567,7 +567,7 @@ impl Shell {
                 .flex()
                 .items_center()
                 .gap(px(10.))
-                .child(div().size(px(26.)).flex().items_center().justify_center().rounded_full().bg(if done { installed() } else { primary_dim() }).child(if done { icon("check", 15.).text_color(white()).into_any_element() } else { div().font_weight(FontWeight::BOLD).child(n.to_string()).into_any_element() }))
+                .child(div().size(px(26.)).flex().items_center().justify_center().rounded_full().bg(if done { installed() } else { primary_dim() }).child(if done { icon("check", 15.).text_color(bg_deep()).into_any_element() } else { div().font_weight(FontWeight::BOLD).child(n.to_string()).into_any_element() }))
                 .child(div().font_family(HEAD).font_weight(FontWeight::BOLD).child(title))
         };
         let drop = |id: &'static str, picture: bool, done: bool, ic: &'static str, title: String, sub: String, cx: &mut Context<Self>| {

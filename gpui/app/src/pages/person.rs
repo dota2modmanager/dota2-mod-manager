@@ -314,10 +314,10 @@ impl Shell {
                     .when(moderator && has_profile && giving, |d| d.child(self.give_badge_box(p["handle"].as_str().unwrap_or(""), cx)))
                     .child(
                         div().grid().grid_cols(stat_cols).gap(px(12.))
-                            .child(self.profile_stat("palette", mods.len() as u64, L!("модов в каталоге"), role))
-                            .child(self.profile_stat("download", downloads, L!("скачиваний"), role))
-                            .child(self.profile_stat("favorite", likes, L!("лайков"), role))
-                            .child(self.profile_stat("group", followers, L!("подписчиков"), role)),
+                            .child(self.profile_stat("palette", mods.len() as u64, L!("Моды в каталоге"), role))
+                            .child(self.profile_stat("download", downloads, L!("Скачивания"), role))
+                            .child(self.profile_stat("favorite", likes, L!("Лайки"), role))
+                            .child(self.profile_stat("group", followers, L!("Подписчики"), role)),
                     )
                     .child(div().flex().flex_wrap().gap(px(4.)).border_b_1().border_color(border()).children(tab_rows))
                     .child(body)

@@ -1151,12 +1151,12 @@ impl Render for Shell {
             .children(self.preset_menu_layer(cx))
             .children(self.mascot_menu_layer(cx))
             .children(self.preset_share_layer(cx))
-            .children(self.preset_table_layer(cx))
             // over the windows: a look is named in a prompt over the hero's
             .children(self.lib_overlay_layer(cx))
             .children(self.studio_layer(window, cx))
             .children(self.creator_layer(cx))
             .children(self.clip_layer(window, cx))
+            .children(self.preset_table_layer(cx))
             // feedback.css z-index 250: over the windows, under the questions
             .children(self.update_layer(cx))
             .children(self.hunt_layer(window, cx))

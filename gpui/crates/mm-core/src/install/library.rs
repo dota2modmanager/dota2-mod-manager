@@ -303,9 +303,26 @@ impl Library {
         self.presets()
     }
 
-    /// A preset's mods; a free cosmetic is not one of them.
+    /// A preset's mods; a free cosmetic is not one of them, nor is the file the app builds out of
+    /// the cosmetics: a preset keeps those as its looks, and they build the file again.
     pub fn in_preset(rec: Option<&Value>) -> bool {
-        rec.is_some_and(|r| js::truthy(r) && !same(get(r, "categoryId"), Some(&json!("cosmetic"))))
+        rec.is_some_and(|r| {
+            js::truthy(r)
+                && !same(get(r, "categoryId"), Some(&json!("cosmetic")))
+                && !crate::item_files_service::is_item_files_record(r)
+        })
+    }
+
+    /// A line of a preset saved while that file was still taken for a mod: its name says how many
+    /// looks it held, so another library never has it.
+    fn names_item_files(identity: &Value) -> bool {
+        same(get(identity, "categoryId"), Some(&json!("imported")))
+            && get(identity, "name").and_then(Value::as_str).is_some_and(|name| {
+                ["Предметы героев: ", "Hero items: ", "英雄饰品："]
+                    .iter()
+                    .filter_map(|p| name.strip_prefix(p))
+                    .any(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+            })
     }
 
     /// A look on the library's books: a cosmetic record with a slot and an item.
@@ -502,7 +519,7 @@ impl Library {
                 if identity.is_null() {
                     return Err("Cannot read properties of null (reading 'categoryId')".into());
                 }
-                if same(get(identity, "categoryId"), Some(&json!("cosmetic"))) {
+                if same(get(identity, "categoryId"), Some(&json!("cosmetic"))) || Self::names_item_files(identity) {
                     continue;
                 }
                 push(identity.clone(), self.installed().iter().find(|r| Self::same_mod(Some(identity), Some(r))));
