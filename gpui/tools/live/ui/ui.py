@@ -9,6 +9,7 @@
 #   ui.py steps < steps   Python steps: click(x, y), move(x, y), hold(True) for Ctrl, wheel(x, y, n), snap(name)
 #                         size(w, h), sheet([grab(), ...], cols, name) for one picture of many, load(secs)
 #                         right(x, y), key("esc"), typed("text")
+#                         sheet(film(x, y, box, [0, .1, .2]), cols, name): a press at x, y by its moments
 #   ui.py lang ru|en|zh-CN    the window in another language (closes and opens it)
 #   ui.py words < lines   new texts of the code into i18n-own.json: "Russian<tab>English<tab>Chinese"
 #   ui.py load [secs]     what the window costs now: processor, frames a second, milliseconds a frame
@@ -132,6 +133,15 @@ def post(m, w, l): u.PostMessageW(ours()[1], m, W.WPARAM(w), l)
 def hold(on): (DIR / "hold").touch() if on else (DIR / "hold").unlink(missing_ok=True); time.sleep(.15)    # Ctrl, which cannot be posted
 def move(x, y): post(0x200, 0, lp(x, y)); time.sleep(.1)
 def click(x, y): move(x, y); post(0x201, 1, lp(x, y)); time.sleep(.05); post(0x202, 0, lp(x, y)); time.sleep(.1)
+def film(x, y, box, moments):
+    # the pointer is put back on the control all along: a release tells the window where the real mouse is
+    move(x, y); time.sleep(.5); p = lp(x, y); shots = []; t0 = time.time(); down = up = False
+    while (now := time.time() - t0) < max(moments) + .1:
+        if not down: post(0x201, 1, p); down = True
+        elif not up and now > .05: post(0x202, 0, p); up = True
+        elif up: post(0x200, 0, p)
+        shots.append((now, grab().convert("RGB").crop(box)))
+    return [min(shots, key=lambda s: abs(s[0] - m))[1] for m in moments]
 def right(x, y): move(x, y); post(0x204, 2, lp(x, y)); time.sleep(.05); post(0x205, 0, lp(x, y)); time.sleep(.4)
 KEYS = dict(esc=0x1b, enter=0x0d, tab=9, back=8, up=0x26, down=0x28, left=0x25, right=0x27)
 def key(name): post(0x100, KEYS[name], 0); post(0x101, KEYS[name], 0); time.sleep(.4)

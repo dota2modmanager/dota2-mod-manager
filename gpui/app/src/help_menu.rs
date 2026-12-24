@@ -4,14 +4,14 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Instant;
 
-use gpui::{anchored, div, point, prelude::*, px, AnyElement, Bounds, Context, FontWeight, Pixels, Window};
+use gpui::{anchored, div, point, prelude::*, px, AnyElement, Bounds, Context, Pixels, Window};
 
 use crate::feel::Lit;
 use crate::icons::icon;
 use crate::pages::widgets::shuts_on_scroll;
 use crate::theme::*;
 use crate::toast_line::{began, BACK, OUT};
-use crate::toast_note::{pour, told};
+use crate::toast_note::{note_look, pour, told};
 use crate::{motion, Shell, L};
 
 /// Where the menu is on its way out of its button or back into it.
@@ -68,14 +68,13 @@ impl Shell {
                 .items_center()
                 .gap_2()
                 .rounded(px(RADIUS_XS))
-                .text_size(px(TEXT_SM))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(muted())
+                .text_size(px(13.))
+                .text_color(text())
                 .cursor_pointer()
-                .hover(|s| s.text_color(text())).lit(state_hover(), None)
-                .child(icon(ic, 20.).text_color(primary()))
+                .lit(state_hover(), None)
+                .child(icon(ic, 17.).text_color(primary()))
                 .child(label)
-                .when(out, |d| d.child(div().ml_auto().child(icon("open_in_new", 16.).text_color(faint()))))
+                .when(out, |d| d.child(div().ml_auto().child(icon("open_in_new", 14.).text_color(faint()))))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     // on its way back into the button it is not a menu any more
                     if !std::mem::take(&mut this.help_open) {
@@ -95,8 +94,7 @@ impl Shell {
         let site = if ru { "https://dota2modmanager.com/ru/" } else { "https://dota2modmanager.com/" };
         let at = self.help.at.get();
         let from = (f32::from(at.center().x), f32::from(at.bottom()) - 8.);
-        let (fill, rim) = (surface_solid(), border());
-        let shade = shadow_of(shadow_ink(0.55 * told), 0., 10., 34.);
+        let (fill, rim) = note_look();
         let panel = div()
             .id("helpMenu")
             .relative()
@@ -104,7 +102,6 @@ impl Shell {
             // as wide as its border would make it
             .p(px(5.))
             .rounded(px(RADIUS_SM))
-            .shadow(vec![shade])
             .map(|d| {
                 if out < 1. {
                     d.child(pour(out, from, true, fill, rim).absolute().top_0().left_0().size_full())

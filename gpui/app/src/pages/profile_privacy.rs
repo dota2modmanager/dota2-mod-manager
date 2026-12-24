@@ -3,7 +3,7 @@
 //! as other people would see it. Saved at once into the app's settings; the choice goes to the
 //! account service as views/profile.ts syncChoice does.
 
-use gpui::{div, img, prelude::*, px, AnyElement, Context, Entity, FontWeight, SharedString};
+use gpui::{div, prelude::*, px, AnyElement, Context, Entity, FontWeight, SharedString};
 use serde_json::{json, Value};
 
 use super::profile::{grid_cols_fit, head_wash, json_u64, role_pill};
@@ -474,7 +474,7 @@ impl Shell {
                                     .flex().items_center().justify_center()
                                     .shadow(vec![shadow_of(alpha(role, 0.5), 0., 0., 14.)])
                                     .border(px(3.)).border_color(role)
-                                    .children(avatar.clone().map(|a| img(a).size_full().object_fit(gpui::ObjectFit::Cover)))
+                                    .children(avatar.clone().map(|a| crate::cover_of(Some(a), gpui::Corners::all(px(25.)))))
                                     .when(avatar.is_none(), |d| d.child(icon("person", 30.).text_color(muted()))),
                             )
                             .child(

@@ -102,7 +102,7 @@ impl Shell {
         });
     }
 
-    fn studio_rank_pictures(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn studio_rank_pictures(&mut self, cx: &mut Context<Self>) {
         if self.studio.rank.pics_loading {
             return;
         }
@@ -119,7 +119,9 @@ impl Shell {
                         .collect();
                     this.studio.rank.badges = v["badges"].as_array().into_iter().flatten().filter_map(|uri| uri.as_str().and_then(crate::previews::from_data_uri)).collect();
                 }
-                Err(e) => this.toast(e, ToastKind::Error, cx),
+                // the Workshop's tile asks for them too, and has a drawing without them
+                Err(e) if this.studio.tool == Some(super::studio::StudioTool::Rank) => this.toast(e, ToastKind::Error, cx),
+                Err(_) => {}
             }
         });
     }

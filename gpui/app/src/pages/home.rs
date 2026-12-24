@@ -125,6 +125,79 @@ pub fn ghost_button(id: impl Into<gpui::ElementId>, ic: Option<(&str, Option<gpu
         .child(label.into())
 }
 
+/// A way out of the app, in the colour of where it leads: rimmed and lit from the left, and glowing
+/// under the pointer.
+fn way_out(id: &'static str, ic: &'static str, colour: gpui::Rgba, label: String) -> gpui::Stateful<Div> {
+    let hot = crate::feel::hot(id);
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .h(px(34.))
+        .pl(px(5.))
+        .pr(px(15.))
+        .rounded_full()
+        .border_1()
+        .border_color(alpha(colour, 0.42 + 0.5 * hot))
+        .bg(gpui::linear_gradient(100., gpui::linear_color_stop(alpha(colour, 0.24 + 0.14 * hot), 0.), gpui::linear_color_stop(alpha(colour, 0.05 + 0.1 * hot), 1.)))
+        .when(hot > 0., |d| d.shadow(vec![shadow_of(alpha(colour, 0.4 * hot), 0., 0., 16.)]))
+        .text_size(px(TEXT_SM))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(text())
+        .cursor_pointer()
+        .child(
+            div()
+                .size(px(24.))
+                .flex_none()
+                .rounded_full()
+                .bg(colour)
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(crate::icons::icon_filled(ic, 16.).text_color(if luma(colour) > 0.5 { gpui::rgb(0x17181d) } else { gpui::rgb(0xffffff) })),
+        )
+        .child(label)
+}
+
+fn luma(c: gpui::Rgba) -> f32 {
+    0.299 * c.r + 0.587 * c.g + 0.114 * c.b
+}
+
+/// How the page shares out the window: it never scrolls, so what is under has what is left.
+struct Fit {
+    /// a low or a narrow window: the ways in lose their second line
+    tight: bool,
+    gap: f32,
+    head: f32,
+    dest: f32,
+    /// the two panels at the foot; None when not even their titles would fit
+    panels: Option<f32>,
+}
+
+impl Fit {
+    /// `room` and `content` are the page's height and the width inside its margins; `cards`, whether
+    /// the catalog's newest are there.
+    fn of(room: f32, content: f32, cards: bool) -> Fit {
+        let tight = room < 740. || content < 1240.;
+        let (gap, head, dest) = if tight { (14., 100., 50.) } else { (20., 126., 100.) };
+        // a mod's card is its picture, sixteen by ten, and its words: a narrow one's name takes two lines
+        let card = (content - 5. * CARD_GAP) / 6. * 0.625 + if tight { 92. } else { 68. };
+        let newest = if cards { HEADING + card + gap } else { 0. };
+        let left = room - 2. * gap - head - gap - dest - gap - newest;
+        Fit { tight, gap, head, dest, panels: (left >= 90.).then(|| left.min(250.)) }
+    }
+
+    /// How many lines of the changes stand in a panel.
+    fn notes(&self) -> usize {
+        self.panels.map_or(0, |h| ((h - 66.) / 27.).max(0.) as usize)
+    }
+}
+
+/// Between two cards, and the heading over them with what is under it.
+const CARD_GAP: f32 = 14.;
+const HEADING: f32 = 48.;
+
 /// `.home-panel`
 fn panel() -> Div {
     div()
@@ -132,6 +205,9 @@ fn panel() -> Div {
         .flex_col()
         .items_start()
         .gap_3()
+        .h_full()
+        .min_h_0()
+        .overflow_hidden()
         .py_4()
         .px(px(24.))
         .border_1()
@@ -141,7 +217,7 @@ fn panel() -> Div {
 }
 
 fn panel_title(t: String) -> Div {
-    div().font_family(HEAD).text_size(px(TEXT_MD)).font_weight(FontWeight::BOLD).child(t)
+    div().flex_none().h(px(28.)).flex().items_center().font_family(HEAD).text_size(px(TEXT_MD)).font_weight(FontWeight::BOLD).child(t)
 }
 
 /// `.section-h`: an icon, the heading, a hairline, and a way into the rest after it
@@ -246,86 +322,130 @@ impl Shell {
                 Page::Profile,
             ),
         ];
-        // the ways in: one row while the window has room, two rows of three under it
         let content_w = width - 52.;
-        let dest_cols = ((content_w + 12.) / (190. + 12.)).floor().clamp(1., 6.) as u16;
-        let recent_cols: u16 = if width < 1180. { 3 } else { 6 };
         let adult = self.settings.show_adult;
         let recent: Vec<_> = self.catalog.recent.iter().filter(|m| adult || !m.adult()).take(RECENT_SHOWN).cloned().collect();
-        let cards: Vec<_> = recent.iter().enumerate().map(|(i, m)| self.mod_card(("home-recent", i), m, true, cx).enters(self.cards_in(), i)).collect();
-        let status = self.home_status(cx);
+        let mut cards: Vec<_> = recent.iter().enumerate().map(|(i, m)| self.mod_card(("home-recent", i), m, true, cx).enters(self.cards_in(), i)).collect();
+        let (status, trouble) = self.home_status(cx);
         let version = self.home.version.clone();
+        let room = window.viewport_size().height.to_f64() as f32 - crate::panels::top_h() - crate::panels::bottom_h();
+        let mut fit = Fit::of(room, content_w, !cards.is_empty());
+        // a window too low for both keeps the newest mods, unless something needs the user
+        let trouble = trouble || self.home.notices.iter().any(|n| n["level"].as_str() == Some("warn"));
+        if fit.panels.is_none() && trouble {
+            cards.clear();
+            fit = Fit::of(room, content_w, false);
+        }
+        let felt = |key: &'static str| {
+            cx.listener(move |_: &mut Self, over: &bool, _: &mut Window, cx: &mut Context<Self>| {
+                crate::feel::over(key, *over);
+                cx.notify();
+            })
+        };
 
         div()
             .id("home")
             .flex_1()
             .min_w_0()
-            .overflow_y_scroll()
+            .overflow_hidden()
             .child(
                 div()
-                    .pt(px(22.))
+                    .pt(px(fit.gap))
                     .px(px(26.))
-                    .pb(px(90.))
                     .flex()
                     .flex_col()
-                    .gap(px(24.))
-                    // the name, the version, the links
+                    .gap(px(fit.gap))
+                    // the name and the links, the version large behind them (release_notes.rs `head`)
                     .child(
                         div()
-                            .flex()
-                            .items_center()
-                            .gap_3()
-                            .child(svg().path("logo.svg").size(px(28.)).text_color(primary()))
+                            .relative()
+                            .flex_none()
+                            .h(px(fit.head))
+                            .overflow_hidden()
+                            .rounded(px(RADIUS_MD))
+                            .border_1()
+                            .border_color(alpha(primary(), 0.22))
+                            .bg(gpui::linear_gradient(100., gpui::linear_color_stop(alpha(primary(), 0.24), 0.), gpui::linear_color_stop(alpha(accent(), 0.04), 1.)))
+                            .when(!version.is_empty(), |d| {
+                                d.child(
+                                    div()
+                                        .id("homeVersion")
+                                        .absolute()
+                                        .right(px(22.))
+                                        .top(px(fit.head * -0.3))
+                                        .font_family(HEAD)
+                                        .font_weight(FontWeight::EXTRA_BOLD)
+                                        .text_size(px(fit.head * 1.4))
+                                        .line_height(gpui::relative(1.2))
+                                        .text_color(alpha(primary(), 0.13 + 0.12 * crate::feel::hot("homeVersion")))
+                                        .cursor_pointer()
+                                        .on_hover(felt("homeVersion"))
+                                        .on_click(cx.listener(|this, _, window, cx| this.home_notes(window, cx)))
+                                        .child(version.clone()),
+                                )
+                            })
                             .child(
                                 div()
+                                    .absolute()
+                                    .left(px(if fit.tight { 20. } else { 26. }))
+                                    .top_0()
+                                    .h_full()
                                     .flex()
-                                    .items_baseline()
-                                    .gap_3()
+                                    .flex_col()
+                                    .justify_center()
+                                    .items_start()
+                                    .gap(px(if fit.tight { 8. } else { 12. }))
                                     .child(
                                         div()
-                                            .font_family(HEAD)
-                                            .text_size(px(TEXT_XL))
-                                            .font_weight(FontWeight::BOLD)
-                                            .child("Dota 2 Mod Manager"),
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(12.))
+                                            .child(svg().path("logo.svg").size(px(if fit.tight { 28. } else { 34. })).text_color(primary()))
+                                            .child(
+                                                div()
+                                                    .font_family(HEAD)
+                                                    .text_size(px(if fit.tight { TEXT_XL } else { 34. }))
+                                                    .line_height(gpui::relative(1.2))
+                                                    .font_weight(FontWeight::EXTRA_BOLD)
+                                                    .child("Dota 2 Mod Manager"),
+                                            ),
                                     )
-                                    .when(!version.is_empty(), |d| {
-                                        d.child(div().text_size(px(TEXT_SM)).text_color(faint()).child(L!("Версия {0}", version)))
-                                    }),
-                            )
-                            .child(
-                                div()
-                                    .ml_auto()
-                                    .flex()
-                                    .gap_1()
                                     .child(
-                                        ghost_button(
-                                            "homeStars",
-                                            Some(("star", Some(warning()))),
-                                            self.home.stars.map_or("GitHub".to_string(), |n| L!("{0} на GitHub", short_count(n))),
-                                        )
-                                        .on_click(|_, _, _| {
-                                            let _ = crate::backend::open_with_system("https://github.com/dota2modmanager/dota2-mod-manager");
-                                        }),
-                                    )
-                                    .child(ghost_button("homeDiscord", Some(("forum", None)), "Discord").on_click(cx.listener(|this, _, _, _| {
-                                        let url = this.catalog.news_url("discord.").unwrap_or_else(|| "https://discord.gg/PBvG8D9MxT".into());
-                                        let _ = crate::backend::open_with_system(&url);
-                                    })))
-                                    .child(ghost_button("homeSite", Some(("language", None)), L!("Сайт")).on_click(|_, _, _| {
-                                        let ru = lang() == Lang::Ru;
-                                        let _ = crate::backend::open_with_system(if ru { "https://dota2modmanager.com/ru/" } else { "https://dota2modmanager.com/" });
-                                    })),
+                                        div()
+                                            .flex()
+                                            .gap(px(10.))
+                                            .child(
+                                                way_out(
+                                                    "homeStars",
+                                                    "star",
+                                                    gpui::rgb(0xffc64a),
+                                                    self.home.stars.map_or("GitHub".to_string(), |n| L!("{0} на GitHub", short_count(n))),
+                                                )
+                                                .on_hover(felt("homeStars"))
+                                                .on_click(|_, _, _| {
+                                                    let _ = crate::backend::open_with_system("https://github.com/dota2modmanager/dota2-mod-manager");
+                                                }),
+                                            )
+                                            .child(way_out("homeDiscord", "forum", gpui::rgb(0x5865f2), "Discord".into()).on_hover(felt("homeDiscord")).on_click(cx.listener(|this, _, _, _| {
+                                                let url = this.catalog.news_url("discord.").unwrap_or_else(|| "https://discord.gg/PBvG8D9MxT".into());
+                                                let _ = crate::backend::open_with_system(&url);
+                                            })))
+                                            .child(way_out("homeSite", "language", gpui::rgb(0x1fa98a), L!("Сайт")).on_hover(felt("homeSite")).on_click(|_, _, _| {
+                                                let ru = lang() == Lang::Ru;
+                                                let _ = crate::backend::open_with_system(if ru { "https://dota2modmanager.com/ru/" } else { "https://dota2modmanager.com/" });
+                                            })),
+                                    ),
                             ),
                     )
                     // the ways into the sections
-                    .child(div().grid().grid_cols(dest_cols).gap_3().children(dests.into_iter().map(
+                    .child(div().flex_none().h(px(fit.dest)).grid().grid_cols(6).gap(px(if fit.tight { 8. } else { 12. })).children(dests.into_iter().map(
                         |(id, ic, title, line, fresh, page)| {
                             div()
                                 .id(id)
                                 .flex()
-                                .items_start()
-                                .gap_3()
-                                .p_4()
+                                .h(px(fit.dest))
+                                .overflow_hidden()
+                                .map(|d| if fit.tight { d.items_center().gap_2().px(px(12.)) } else { d.items_start().gap_3().p_4() })
                                 .border_1()
                                 .border_color(border())
                                 .rounded(px(RADIUS_MD))
@@ -333,7 +453,7 @@ impl Shell {
                                 .cursor_pointer()
                                 .lit(surface_hover(), Some(border_strong()))
                                 .active(|s| s.bg(state_active()))
-                                .child(icon(ic, 24.).text_color(primary()))
+                                .child(icon(ic, if fit.tight { 20. } else { 24. }).flex_none().text_color(primary()))
                                 .child(
                                     div()
                                         .flex()
@@ -346,12 +466,13 @@ impl Shell {
                                                 .items_center()
                                                 .gap_2()
                                                 .font_family(HEAD)
-                                                .text_size(px(TEXT_MD))
+                                                .text_size(px(if fit.tight { TEXT_BASE } else { TEXT_MD }))
+                                                .whitespace_nowrap()
                                                 .font_weight(FontWeight::BOLD)
                                                 .child(title)
                                                 .when(fresh, |d| d.child(new_dot())),
                                         )
-                                        .child(div().text_size(px(TEXT_SM)).line_height(px(19.5)).text_color(muted()).child(line)),
+                                        .when(!fit.tight, |d| d.child(div().text_size(px(TEXT_SM)).line_height(px(19.5)).text_color(muted()).child(line))),
                                 )
                                 .on_click(cx.listener(move |this, _, _, cx| this.go(page, cx)))
                         },
@@ -360,6 +481,7 @@ impl Shell {
                     .when(!cards.is_empty(), |d| {
                         d.child(
                             div()
+                                .flex_none()
                                 .flex()
                                 .flex_col()
                                 .child(
@@ -371,19 +493,30 @@ impl Shell {
                                         })),
                                     ),
                                 )
-                                .child(div().grid().grid_cols(recent_cols).gap(px(14.)).children(cards)),
+                                .child(div().grid().grid_cols(6).gap(px(CARD_GAP)).children(cards)),
                         )
                     })
                     // what this version changed, and the state of things
-                    .child(
+                    .when_some(fit.panels, |d, tall| d.child(
                         div()
+                            .flex_none()
+                            .h(px(tall))
                             .grid()
-                            .grid_cols(if content_w >= 2. * 340. + 12. { 2 } else { 1 })
+                            .grid_cols(2)
                             .gap_3()
-                            .items_start()
                             .child(
                                 panel()
-                                    .child(panel_title(if version.is_empty() { L!("Что нового") } else { L!("Что нового в {0}", version) }))
+                                    .child(
+                                        div()
+                                            .flex_none()
+                                            .h(px(28.))
+                                            .w_full()
+                                            .flex()
+                                            .items_center()
+                                            .justify_between()
+                                            .child(panel_title(if version.is_empty() { L!("Что нового") } else { L!("Что нового в {0}", version) }))
+                                            .child(ghost_button("homeNotesAll", None, L!("Все изменения")).mr(px(-12.)).on_click(cx.listener(|this, _, window, cx| this.home_notes(window, cx)))),
+                                    )
                                     .map(|d| {
                                         if self.home.notes.is_empty() {
                                             d.child(
@@ -394,24 +527,16 @@ impl Shell {
                                             )
                                         } else {
                                             d.child(div().flex().flex_col().gap_2().w_full().text_size(px(TEXT_SM)).children(
-                                                self.home.notes.iter().map(|n| {
+                                                self.home.notes.iter().take(fit.notes()).map(|n| {
                                                     div()
                                                         .flex()
                                                         .gap_2()
                                                         .child(div().mt(px(8.)).ml_1().size(px(5.)).flex_none().rounded_full().bg(primary()))
-                                                        .child(div().flex_1().min_w_0().child(n.clone()))
+                                                        .child(div().flex_1().min_w_0().truncate().child(n.clone()))
                                                 }),
                                             ))
                                         }
                                     })
-                                    .child(ghost_button("homeNotesAll", None, L!("Все изменения")).on_click(cx.listener(|this, _, window, cx| {
-                                        if full_notes(&this.home.notes_raw).is_empty() {
-                                            let _ = crate::backend::open_with_system("https://github.com/dota2modmanager/dota2-mod-manager/releases");
-                                            return;
-                                        }
-                                        let dlg = super::notes_dialog(this.home.version.clone(), &this.home.notes_raw);
-                                        this.open_dialog(dlg, window, cx);
-                                    }))),
                             )
                             .child(
                                 panel()
@@ -448,12 +573,22 @@ impl Shell {
                                             .child(div().flex().flex_col().gap_2().w_full().children(rows))
                                     }),
                             ),
-                    ),
+                    )),
             )
     }
 
+    /// Every change of this version, or the releases' page when the notes are not there.
+    fn home_notes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if full_notes(&self.home.notes_raw).is_empty() {
+            let _ = crate::backend::open_with_system("https://github.com/dota2modmanager/dota2-mod-manager/releases");
+            return;
+        }
+        let dlg = super::notes_dialog(self.home.version.clone(), &self.home.notes_raw);
+        self.open_dialog(dlg, window, cx);
+    }
+
     /// views/home.ts status: what about the game needs the user now, or one line that all works.
-    fn home_status(&self, cx: &mut Context<Self>) -> Div {
+    fn home_status(&self, cx: &mut Context<Self>) -> (Div, bool) {
         let mut rows: Vec<(&str, String, bool, Option<gpui::AnyElement>)> = vec![];
         let valid = self.dota_path.is_some();
         if !valid {
@@ -500,7 +635,8 @@ impl Shell {
                 rows.push(("swords", L!("Матч-режим включён: твои образы только на твоём герое"), true, None));
             }
         }
-        div().flex().flex_col().gap_2().w_full().text_size(px(TEXT_SM)).children(rows.into_iter().map(|(ic, t, ok, act)| {
+        let trouble = rows.iter().any(|r| !r.2);
+        let list = div().flex().flex_col().gap_2().w_full().text_size(px(TEXT_SM)).children(rows.into_iter().map(|(ic, t, ok, act)| {
             div()
                 .flex()
                 .items_center()
@@ -508,7 +644,8 @@ impl Shell {
                 .child(icon(ic, 20.).text_color(if ok { installed() } else { warning() }))
                 .child(div().flex_1().min_w_0().child(t))
                 .children(act)
-        }))
+        }));
+        (list, trouble)
     }
 }
 

@@ -2,6 +2,28 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 6.3.0
+
+### Highlights
+
+- **The Workshop shows what it does.** Each tool has a picture of its result: maps, medals, icons and cursors in
+  place of lines of text. All of it fits one screen with no scrolling, and a card moves when you point at it.
+- **Home fits one screen.** The version stands large at the top, and a click on it opens the list of changes. The
+  GitHub, Discord and website buttons have colours of their own.
+
+### New
+
+- **"What you see in a match" is one card.** Hero looks, wards and couriers, Dota Plus and emoticons share a window.
+- **The hero builder and repainting live in Items.** They left the Workshop, and the catalog search still finds them.
+
+### Fixed
+
+- **The plus and the heart** on a mod's card no longer shake when you press them. They fade into the new colour.
+- **The hero grid** comes in evenly. Strength used to appear in order while the other heroes jumped in at once.
+- **Profile awards.** The light on the steel shield stays inside its edges, and Practitioner lost its odd outline.
+- **The profile picture** is round, like its frame.
+- **The help menu** looks like the notifications.
+
 ## 6.2.1
 
 ### Fixed

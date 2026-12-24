@@ -4,8 +4,8 @@
 //! gradients, strokes and event art keep their colours (`svg()` in GPUI paints a monochrome mask).
 //! The motion of badges.css is `badge_moving`: the glow breathes, a steel shield's sheen, a gold
 //! one's embers, a legend's sparks and the icon's own move (hover in the shelf, always when won).
-//! Only badges in the shelf and the won card move; the rest are still, as in the web. The rune ring
-//! and the flame are one-colour svg files (badge-ring, badge-flame) that GPUI turns as an `svg()`;
+//! Only badges in the shelf and the won card move; the rest are still, as in the web. The flame
+//! is a one-colour svg file (badge-flame) that GPUI turns as an `svg()`;
 //! text cannot be rotated, so the sway, flip and swirl of the icons are shown as a swing, a dip
 //! and a swell. The crown of the fourth tier is the icon font over the shield, as Badge.tsx draws it.
 
@@ -553,8 +553,8 @@ pub fn badge_moving(icon_name: &str, tier: usize, size: f32, crown: bool, live: 
                 None => d.child(halo),
             }
         })
-        // badges.css .bdg-ring: a ring of runes round the radiance shield, turning every 14 s
-        .when(tier > 0 && t == 2, |d| d.child(turning("badge-ring.svg", size, 0.09, alpha(gpui::rgb(0x9fe0ff), 0.75), 14., live.as_ref())))
+        // the radiance leaves its shield as a wave of the shield's own shape
+        .when_some(live.as_ref().filter(|_| t == 2), |d, l| d.child(wave(size, l)))
         // badges.css .bdg-back of the legend: the violet flame (and a pink tongue) turning every 5 s
         .when(tier > 0 && t == 4, |d| {
             d.child(turning("badge-flame.svg", size, 0.25, alpha(gpui::rgb(0xa64dff), 0.8), 5., live.as_ref()))
@@ -612,26 +612,100 @@ fn glyph(icon_name: &str, size: f32, tier: usize, live: Option<&Live>) -> AnyEle
         .into_any_element()
 }
 
-/// badges.css .bdg-sheen: a pale band across the steel shield every 4.5 s, resting for the first 62%.
+/// The outline of the shield files (badge-t1.svg to badge-t4.svg), in shares of the size.
+fn shield() -> Vec<(f32, f32)> {
+    let mut out = vec![(0.5, 0.04), (0.88, 0.18)];
+    let mut bend = |p: [(f32, f32); 4]| {
+        out.extend((0..=12).map(|i| {
+            let t = i as f32 / 12.;
+            let u = 1. - t;
+            let at = |f: fn((f32, f32)) -> f32| u * u * u * f(p[0]) + 3. * u * u * t * f(p[1]) + 3. * u * t * t * f(p[2]) + t * t * t * f(p[3]);
+            (at(|p| p.0), at(|p| p.1))
+        }))
+    };
+    bend([(0.88, 0.52), (0.88, 0.74), (0.70, 0.90), (0.50, 0.97)]);
+    bend([(0.50, 0.97), (0.30, 0.90), (0.12, 0.74), (0.12, 0.52)]);
+    out.push((0.12, 0.18));
+    out
+}
+
+/// The part of `shape`, which has no hollows, between two upright lines.
+fn between(shape: &[(f32, f32)], from: f32, to: f32) -> Vec<(f32, f32)> {
+    let cut = |shape: &[(f32, f32)], x: f32, keep: fn(f32, f32) -> bool| {
+        let mut out = vec![];
+        for (i, &a) in shape.iter().enumerate() {
+            let b = shape[(i + 1) % shape.len()];
+            if keep(a.0, x) {
+                out.push(a);
+            }
+            if keep(a.0, x) != keep(b.0, x) {
+                out.push((x, a.1 + (b.1 - a.1) * (x - a.0) / (b.0 - a.0)));
+            }
+        }
+        out
+    };
+    cut(&cut(shape, from, |x, at| x >= at), to, |x, at| x <= at)
+}
+
+/// A pale band across the steel shield every 4.5 s, resting for the first 62%. GPUI cuts what
+/// overflows to a rectangle, which let the band out past the shield's corners, so it is cut to the
+/// shield here: two halves, each with the light it has at its own edges.
 fn sheen(size: f32, l: &Live) -> AnyElement {
-    let (w, h) = (size * 0.72, size * 0.84);
-    let band = w * 0.35;
+    const HALF: f32 = 0.16;
     div()
         .absolute()
-        .top(px(size * 0.08))
-        .left(px(size * 0.14))
-        .w(px(w))
-        .h(px(h))
-        .overflow_hidden()
-        .child(
-            div().absolute().top(px(-h * 0.2)).h(px(h * 1.4)).w(px(band)).left(px(-band * 1.75)).flex()
-                .child(div().h_full().w_1_2().bg(linear_gradient(90., linear_color_stop(alpha(white(), 0.), 0.), linear_color_stop(alpha(white(), 0.55), 1.))))
-                .child(div().h_full().w_1_2().bg(linear_gradient(90., linear_color_stop(alpha(white(), 0.55), 0.), linear_color_stop(alpha(white(), 0.), 1.))))
-                .with_animation(child_id(l, "sheen"), looping(4.5), move |b, k| {
-                    let p = ((k - 0.62) / 0.38).clamp(0., 1.);
-                    b.left(px(band * (-1.75 + 5.5 * p)))
-                }),
-        )
+        .inset_0()
+        .with_animation(child_id(l, "sheen"), looping(4.5), move |d, k| {
+            let p = crate::motion::ease_in_out(((k - 0.62) / 0.38).clamp(0., 1.));
+            let mid = 0.12 - HALF + (0.76 + 2. * HALF) * p;
+            d.when(p > 0. && p < 1., |d| {
+                d.child(
+                    gpui::canvas(
+                        |_, _, _| {},
+                        move |b, _, window, _| {
+                            let shape = shield();
+                            for (from, to) in [(mid - HALF, mid), (mid, mid + HALF)] {
+                                let part = between(&shape, from, to);
+                                let (Some(x0), Some(x1)) = (part.iter().map(|p| p.0).reduce(f32::min), part.iter().map(|p| p.0).reduce(f32::max)) else { continue };
+                                let light = |x: f32| alpha(white(), 0.55 * (1. - (x - mid).abs() / HALF).clamp(0., 1.));
+                                let mut path = gpui::PathBuilder::fill();
+                                path.add_polygon(&part.iter().map(|p| b.origin + gpui::point(px(size * p.0), px(size * p.1))).collect::<Vec<_>>(), true);
+                                if let Ok(path) = path.build() {
+                                    window.paint_path(path, linear_gradient(90., linear_color_stop(light(x0), 0.), linear_color_stop(light(x1), 1.)));
+                                }
+                            }
+                        },
+                    )
+                    .size_full(),
+                )
+            })
+        })
+        .into_any_element()
+}
+
+/// The radiance of the second tier: its own outline goes out from the shield and fades, every 3 s.
+fn wave(size: f32, l: &Live) -> AnyElement {
+    div()
+        .absolute()
+        .inset_0()
+        .with_animation(child_id(l, "wave"), looping(3.), move |d, k| {
+            let far = 1. + 0.26 * crate::motion::ease_out(k);
+            let seen = 0.6 * (k / 0.12).min(1.) * (1. - k) * (1. - k);
+            d.child(
+                gpui::canvas(
+                    |_, _, _| {},
+                    move |b, _, window, _| {
+                        let at = |p: &(f32, f32)| b.origin + gpui::point(px(size * (0.5 + (p.0 - 0.5) * far)), px(size * (0.5 + (p.1 - 0.5) * far)));
+                        let mut path = gpui::PathBuilder::stroke(px(1.5));
+                        path.add_polygon(&shield().iter().map(at).collect::<Vec<_>>(), true);
+                        if let Ok(path) = path.build() {
+                            window.paint_path(path, alpha(gpui::rgb(0x9fe0ff), seen));
+                        }
+                    },
+                )
+                .size_full(),
+            )
+        })
         .into_any_element()
 }
 
@@ -1142,6 +1216,16 @@ mod tests {
     }
 
     #[test]
+    fn the_light_on_a_steel_shield_stays_inside_its_outline() {
+        let part = between(&shield(), 0.12, 0.3);
+        assert!(part.iter().all(|p| p.0 >= 0.12 - 1e-4 && p.0 <= 0.3 + 1e-4));
+        // the corner of the box over the shield's slope has none of it
+        let top = part.iter().map(|p| p.1).fold(1., f32::min);
+        assert!((top - 0.106).abs() < 0.01, "{top}");
+        assert!(between(&shield(), 0.9, 1.2).is_empty());
+    }
+
+    #[test]
     fn every_badge_svg_rasterizes_in_colour() {
         use gpui::AssetSource;
         let assets = std::sync::Arc::new(crate::assets::Assets);
@@ -1149,7 +1233,7 @@ mod tests {
         for file in [
             "badge-t1.svg", "badge-t2.svg", "badge-t3.svg", "badge-t4.svg", "badge-locked.svg",
             "evb-event.svg", "evb-award.svg", "evb-verified.svg", "evb-fame.svg", "evb-season.svg", "evb-season2.svg",
-            "badge-ring.svg", "badge-flame.svg", "badge-flame2.svg",
+            "badge-flame.svg", "badge-flame2.svg",
         ] {
             let bytes = assets.load(file).unwrap().expect(file);
             let img = renderer.render_single_frame(&bytes, 1.0).expect(file);

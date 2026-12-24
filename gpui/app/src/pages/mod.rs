@@ -100,6 +100,7 @@ mod studio_media;
 mod studio_match;
 mod studio_music;
 mod studio_rank;
+mod studio_scene;
 pub use settings::SettingsUi;
 pub mod widgets;
 

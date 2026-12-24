@@ -4,7 +4,7 @@
 //! name for a picture and nothing after Works. The page is drawn at once with what the name alone
 //! gives and again when the service has answered.
 
-use gpui::{div, img, prelude::*, px, AnyElement, Context, FontWeight, Rgba, SharedString, Window};
+use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, Rgba, SharedString, Window};
 use serde_json::{json, Value};
 
 use super::profile::{grid_cols_fill, grid_cols_fit, head_wash, json_u64, role_pill};
@@ -405,7 +405,7 @@ impl Shell {
                     .flex().items_center().justify_center()
                     .border(px(3.)).border_color(role)
                     .shadow(vec![shadow_of(alpha(role, 0.55), 0., 0., 18.)])
-                    .children(avatar.clone().map(|a| img(a).size_full().object_fit(gpui::ObjectFit::Cover)))
+                    .children(avatar.clone().map(|a| crate::cover_of(Some(a), gpui::Corners::all(px(33.)))))
                     .when(avatar.is_none(), |d| d.child(div().font_family(HEAD).font_weight(FontWeight::EXTRA_BOLD).text_size(px(32.)).child(letter))),
             )
             .child(

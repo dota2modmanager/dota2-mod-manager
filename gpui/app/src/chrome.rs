@@ -360,7 +360,7 @@ impl Shell {
                         d.border_color(alpha(primary(), 0.45))
                             .bg(primary_dim())
                             .text_color(primary())
-                            .shadow(vec![shadow_of(alpha(primary(), 0.22), 0., 0., 16.)])
+                            .shadow(vec![shadow_of(alpha(primary(), 0.22 + 0.5 * (1. - crate::feel::popped("queueBtn"))), 0., 0., 16.)])
                             .cursor_pointer()
                             .lit(gpui::rgba(0), Some(primary()))
                             .on_click(cx.listener(|this, _, _, cx| this.open_queue(cx)))
@@ -371,7 +371,7 @@ impl Shell {
                             this.toast(L!("Список пуст. Добавляй моды плюсом на карточке"), ToastKind::Info, cx);
                         }))
                     })
-                    .child(icon("playlist_add_check", 18. * crate::feel::popped("queueBtn")))
+                    .child(icon("playlist_add_check", 18.))
                     .when(has, |d| d.child(n.to_string()))
             })
             .children(account)

@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use gpui::{div, img, linear_color_stop, linear_gradient, prelude::*, px, AnyElement, Context, Entity, FontWeight, Rgba, SharedString, Window};
+use gpui::{div, linear_color_stop, linear_gradient, prelude::*, px, AnyElement, Context, Entity, FontWeight, Rgba, SharedString, Window};
 use serde_json::{json, Value};
 
 use super::person::{my_authors, PersonState};
@@ -826,7 +826,7 @@ impl Shell {
                                     .border(px(3.))
                                     .border_color(role)
                                     .shadow(vec![shadow_of(alpha(role, 0.55), 0., 0., 18.)])
-                                    .children(avatar.clone().map(|a| img(a).size_full().object_fit(gpui::ObjectFit::Cover)))
+                                    .children(avatar.clone().map(|a| crate::cover_of(Some(a), gpui::Corners::all(px(33.)))))
                                     .when(avatar.is_none(), |d| d.child(icon("person", 40.).text_color(muted()))),
                             )
                             .child(

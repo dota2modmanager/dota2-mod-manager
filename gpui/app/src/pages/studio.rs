@@ -21,13 +21,13 @@ use super::ed_sounds::SoundsUi;
 use super::lib_data::BuiltBy;
 use super::map_window::{MapKind, MapUi};
 use super::profile::grid_cols_fill;
-use super::studio_arcana::{set_static, ArcanaUi};
+use super::studio_arcana::ArcanaUi;
 use super::studio_background::BackgroundUi;
 use super::studio_grids::GridUi;
 use super::studio_match::{looks_on, plus_on, wards_on, MatchUi};
 use super::studio_music::MusicUi;
 use super::studio_rank::RankUi;
-use super::widgets::{btn, framed, view_title, Btn, Size};
+use super::widgets::{btn, framed, Btn, Size};
 use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::i18n;
@@ -40,9 +40,7 @@ use crate::{L, Page, Shell};
 /// A window the Workshop opens. One variant here, one line in `studio_body`.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum StudioTool {
-    MatchLooks,
-    MatchWards,
-    MatchPlus,
+    Match,
     Grids,
     Rank,
     Background,
@@ -68,9 +66,7 @@ impl StudioTool {
     /// The icon the tool wears on its card, on the head of its window too.
     fn icon(self) -> &'static str {
         match self {
-            StudioTool::MatchLooks => "groups",
-            StudioTool::MatchWards => "visibility",
-            StudioTool::MatchPlus => "workspace_premium",
+            StudioTool::Match => "groups",
             StudioTool::Grids => "grid_view",
             StudioTool::Rank => "military_tech",
             StudioTool::Background => "wallpaper",
@@ -119,6 +115,15 @@ pub struct StudioState {
     pub arcanas: Vec<Value>,
 }
 
+/// Between the tiles.
+const GAP: f32 = 12.;
+/// Round them, over and under.
+const EDGE: f32 = 20.;
+/// How much taller the first row is.
+const FIRST: f32 = 1.35;
+/// The tiles two columns wide.
+const WIDE: [&str; 2] = ["map-make", "match"];
+
 /// What a tile does when pressed (views/studio.ts open).
 #[derive(Clone, Copy, PartialEq)]
 enum Open {
@@ -133,8 +138,6 @@ enum Open {
     Ai,
     /// Кабинет автора: the author's desk
     Creator,
-    /// no window: an item colour the app does not know
-    None,
 }
 
 struct Tile {
@@ -144,7 +147,10 @@ struct Tile {
     text: String,
     status: Option<String>,
     open: Open,
-    picture: Option<String>,
+}
+
+fn tile(id: &'static str, ic: &'static str, title: String, text: String, status: Option<String>, open: Open) -> Tile {
+    Tile { id, ic, title, text, status, open }
 }
 
 /// views/studio.ts aiGuide: the guide in the window's language.
@@ -187,6 +193,7 @@ impl Shell {
             Ok(v) => this.studio.rank_state = Some(v),
             Err(e) => this.toast(e, ToastKind::Error, cx),
         });
+        self.studio_rank_pictures(cx);
         self.call("hud:state", vec![], cx, |this, r, _| {
             if let Ok(v) = r {
                 this.studio.hud_state = Some(v);
@@ -205,31 +212,10 @@ impl Shell {
         });
     }
 
-    /// The groups and their tiles, as views/studio.ts groups() lists them.
-    fn studio_groups(&self) -> Vec<(String, Vec<Tile>)> {
+    /// The tiles in their order: four columns, and the two of [`WIDE`] take two each, so every row is full.
+    fn studio_tiles(&self) -> Vec<Tile> {
         let s = &self.studio.settings;
-        let installed = |v: &Option<Value>| v.as_ref().is_some_and(|v| !v["installed"].is_null());
-        let tile = |id: &'static str, ic: &'static str, title: String, text: String, status: Option<String>, open: Open| Tile {
-            id,
-            ic,
-            title,
-            text,
-            status,
-            open,
-            picture: None,
-        };
-        let mut colors: Vec<Tile> = vec![];
-        for a in &self.studio.arcanas {
-            colors.push(Tile {
-                id: "arcana",
-                ic: "palette",
-                title: a["name"].as_str().unwrap_or("").to_string(),
-                text: L!("Любой из призматических гемов игры или свой цвет, на модели и на эффектах."),
-                status: (!a["installed"]["color"].is_null()).then(|| L!("Свой цвет стоит")),
-                open: a["set"].as_str().and_then(set_static).map_or(Open::None, |s| Open::Tool(StudioTool::Arcana(s))),
-                picture: a["picture"].as_str().map(str::to_string),
-            });
-        }
+        let there = |v: &Option<Value>| v.as_ref().is_some_and(|v| !v["installed"].is_null());
         let songs = self.studio.music_state.as_ref().filter(|v| v["installed"] == true).map(|v| v["songs"].as_array().map_or(0, Vec::len)).unwrap_or(0);
         let sounds_on = self.lib.extras.values().filter(|e| matches!(e.built_by, Some(BuiltBy::Sounds(_)))).count();
         let icons_on = self.lib.extras.values().filter(|e| matches!(e.built_by, Some(BuiltBy::Icons(_)))).count();
@@ -238,42 +224,35 @@ impl Shell {
         let cursor_on = self.lib.extras.values().any(|e| matches!(e.built_by, Some(BuiltBy::Tool(StudioTool::Cursor))));
         let map_on = self.lib.extras.values().any(|e| e.on && e.of_map);
         let lighter = self.lib.extras.values().any(|e| e.on && e.built_by == Some(BuiltBy::Tool(StudioTool::Optimize)));
-        let painted = self.lib.extras.values().filter(|e| e.on && matches!(e.built_by, Some(BuiltBy::Paint(_)))).count();
         let effects_on = self.lib.extras.values().filter(|e| e.on && e.of_effect).count();
+        let grids_on = self.studio.grid_state.as_ref().is_some_and(|v| v["kinds"].as_array().is_some_and(|k| !k.is_empty()));
         vec![
-            (L!("Герой"), vec![
-                tile("builder", "checkroom", L!("Конструктор героев"), L!("Любой предмет из игры на любого героя: наборы, арканы, персоны, стили и эффекты."), None, Open::Items),
-                tile("paint", "format_paint", L!("Перекраска героя"), L!("Тело, оружие и эффекты в свои цвета, по частям. Открой героя в «Предметах» и нажми «Перекрасить»."), (painted > 0).then(|| L!("Героев перекрашено: {0}", painted)), Open::Paint),
-                tile("sounds", "graphic_eq", L!("Свои звуки"), L!("Способности героев, найденный матч, пинги, руны: твой файл вместо звука игры или поверх него."), (sounds_on > 0).then(|| L!("Героев со своими звуками: {0}", sounds_on)), Open::Tool(StudioTool::Sounds)),
-                tile("ability-icons", "imagesmode", L!("Иконки способностей"), L!("Любая иконка способности из предметов героя: аркана, стили, наборы."), (icons_on > 0).then(|| L!("Героев со своими иконками: {0}", icons_on)), Open::Tool(StudioTool::Icons)),
-                tile("portraits", "portrait", L!("Портреты героев"), L!("Своя картинка и свой ролик героя в выборе героя: было и стало рядом, ролик играет при наведении."), (portraits_on > 0).then(|| L!("Героев со своими портретами: {0}", portraits_on)), Open::Tool(StudioTool::Portraits)),
-            ]),
-            (L!("Матч"), vec![
-                tile("match-looks", "groups", L!("Вид героев у всех"), L!("Твой вид на всех, кто играет твоим героем, стандартная косметика у всех и обычные портреты."), looks_on(s).then(|| L!("Включено")), Open::Tool(StudioTool::MatchLooks)),
-                tile("match-wards", "visibility", L!("Варды и курьеры"), L!("Обычные варды и курьер у всех, кольца обзора вардов."), wards_on(s).then(|| L!("Включено")), Open::Tool(StudioTool::MatchWards)),
-                tile("match-plus", "workspace_premium", L!("Dota Plus и чат"), L!("Всё из Dota Plus без подписки и любые смайлики в чате."), plus_on(s).then(|| L!("Включено")), Open::Tool(StudioTool::MatchPlus)),
-            ]),
-            (L!("Свой цвет предмета"), colors),
-            (L!("Эффекты"), vec![
-                tile("effects", "auto_awesome", L!("Редактор эффектов"), L!("Размер, количество, скорость и цвет любого эффекта игры."), (effects_on > 0).then(|| L!("Эффектов изменено: {0}", effects_on)), Open::Tool(StudioTool::Effects)),
-            ]),
-            (L!("Карта"), vec![
-                tile("map-make", "landscape", L!("Своя карта"), L!("Ландшафт, погода, тёмная карта, лоу-поли земля, деревья и башни для каждой стороны, в 3D до установки."), map_on.then(|| L!("Стоит")), Open::Tool(StudioTool::Map)),
-                tile("decor", "speed", L!("Оптимизация"), L!("Декор, вода, эффекты и свет: убери лишнее с карты, которая стоит, и посмотри в 3D, что пропадёт."), lighter.then(|| L!("Стоит")), Open::Tool(StudioTool::Optimize)),
-            ]),
-            (L!("Интерфейс"), vec![
-                tile("background", "wallpaper", L!("Свой фон главного меню"), L!("Картинка, GIF или видео вместо фона меню."), installed(&self.studio.bg_state).then(|| L!("Стоит")), Open::Tool(StudioTool::Background)),
-                tile("music", "library_music", L!("Своя музыка"), L!("Твои песни вместо музыки игры: в меню, в матче и отдельные для драк."), (songs > 0).then(|| L!("Песен: {0}", songs)), Open::Tool(StudioTool::Music)),
-                tile("hud", "dashboard_customize", L!("Редактор интерфейса"), L!("Двигай панели HUD, меняй их размер и оттенок, убирай лишнее."), hud_changed.map(|n| L!("Панелей изменено: {0}", n)), Open::Tool(StudioTool::Hud)),
-                tile("rank", "military_tech", L!("Ранг и уровни героев"), L!("Своя медаль и уровни героев на твоём экране. Видишь только ты."), installed(&self.studio.rank_state).then(|| L!("Стоит")), Open::Tool(StudioTool::Rank)),
-                tile("cursor", "arrow_selector_tool", L!("Свой курсор"), L!("Одна картинка — и все курсоры игры дорисуются сами: на враге, атака, прицел, магазин. Любой можно заменить."), cursor_on.then(|| L!("Стоит")), Open::Tool(StudioTool::Cursor)),
-                tile("grids", "grid_view", L!("Сетки героев"), L!("Герои по проценту побед, по атрибутам и по частоте пиков этого патча, прямо в выборе героя."), self.studio.grid_state.as_ref().is_some_and(|v| v["kinds"].as_array().is_some_and(|k| !k.is_empty())).then(|| L!("Включено")), Open::Tool(StudioTool::Grids)),
-            ]),
-            (L!("Своё"), vec![
-                tile("creator", "edit_note", L!("Кабинет автора"), L!("Собери свой мод в архив по правилам каталога: стили, обложка, описание."), None, Open::Creator),
-                tile("import", "upload_file", L!("Поставить свой VPK"), L!("Мод из файла, архива или папки: приложение само узнает героя и предметы."), None, Open::Import),
-                tile("ai", "auto_awesome", L!("Мод с помощью ИИ"), L!("Опиши мод словами, ИИ-ассистент соберёт его из файлов игры. Пошаговый гайд на сайте."), None, Open::Ai),
-            ]),
+            tile("map-make", "landscape", L!("Своя карта"), L!("Ландшафт, погода, деревья и башни"), map_on.then(|| L!("Стоит")), Open::Tool(StudioTool::Map)),
+            tile("decor", "speed", L!("Оптимизация карты"), L!("Убери с карты лишнее ради FPS"), lighter.then(|| L!("Стоит")), Open::Tool(StudioTool::Optimize)),
+            tile("portraits", "portrait", L!("Портреты героев"), L!("Своя картинка или ролик в выборе героя"), (portraits_on > 0).then(|| L!("Героев со своими портретами: {0}", portraits_on)), Open::Tool(StudioTool::Portraits)),
+            tile("ability-icons", "imagesmode", L!("Иконки способностей"), L!("Возьми иконки от арканы, стиля или набора"), (icons_on > 0).then(|| L!("Героев со своими иконками: {0}", icons_on)), Open::Tool(StudioTool::Icons)),
+            tile("sounds", "graphic_eq", L!("Свои звуки"), L!("Способности, пинги, руны, найденный матч"), (sounds_on > 0).then(|| L!("Героев со своими звуками: {0}", sounds_on)), Open::Tool(StudioTool::Sounds)),
+            tile("music", "library_music", L!("Своя музыка"), L!("Твои песни в меню, в матче и в драках"), (songs > 0).then(|| L!("Песен: {0}", songs)), Open::Tool(StudioTool::Music)),
+            tile("background", "wallpaper", L!("Фон главного меню"), L!("Картинка, GIF или видео"), there(&self.studio.bg_state).then(|| L!("Стоит")), Open::Tool(StudioTool::Background)),
+            tile("hud", "dashboard_customize", L!("Редактор интерфейса"), L!("Двигай, крась и убирай панели в матче"), hud_changed.map(|n| L!("Панелей изменено: {0}", n)), Open::Tool(StudioTool::Hud)),
+            tile("cursor", "arrow_selector_tool", L!("Свой курсор"), L!("Из игры или своей картинкой"), cursor_on.then(|| L!("Стоит")), Open::Tool(StudioTool::Cursor)),
+            tile("rank", "military_tech", L!("Ранг и уровни героев"), L!("Любая медаль, видишь только ты"), there(&self.studio.rank_state).then(|| L!("Стоит")), Open::Tool(StudioTool::Rank)),
+            tile("grids", "grid_view", L!("Сетки героев"), L!("Герои по проценту побед и частоте пиков"), grids_on.then(|| L!("Включено")), Open::Tool(StudioTool::Grids)),
+            tile("match", "groups", L!("Что видно в матче"), L!("Вид героев, варды, Dota Plus и смайлики"), (looks_on(s) || wards_on(s) || plus_on(s)).then(|| L!("Включено")), Open::Tool(StudioTool::Match)),
+            tile("effects", "auto_awesome", L!("Редактор эффектов"), L!("Цвет, размер и скорость любого эффекта"), (effects_on > 0).then(|| L!("Эффектов изменено: {0}", effects_on)), Open::Tool(StudioTool::Effects)),
+            tile("creator", "edit_note", L!("Кабинет автора"), L!("Собери мод и отправь его в каталог"), None, Open::Creator),
+        ]
+    }
+
+    /// What stands elsewhere and has no tile here (Items, My mods, the site): a search in the catalog
+    /// still leads to it.
+    fn studio_elsewhere(&self) -> Vec<Tile> {
+        let painted = self.lib.extras.values().filter(|e| e.on && matches!(e.built_by, Some(BuiltBy::Paint(_)))).count();
+        vec![
+            tile("builder", "checkroom", L!("Конструктор героев"), L!("Любой предмет из игры на любого героя: наборы, арканы, персоны, стили и эффекты."), None, Open::Items),
+            tile("paint", "format_paint", L!("Перекраска героя"), L!("Тело, оружие и эффекты в свои цвета, по частям. Открой героя в «Предметах» и нажми «Перекрасить»."), (painted > 0).then(|| L!("Героев перекрашено: {0}", painted)), Open::Paint),
+            tile("import", "upload_file", L!("Поставить свой VPK"), L!("Из файла, архива или папки"), None, Open::Import),
+            tile("ai", "auto_awesome", L!("Мод с помощью ИИ"), L!("Опиши словами. Пошаговый гайд на сайте"), None, Open::Ai),
         ]
     }
 
@@ -281,124 +260,108 @@ impl Shell {
         if !self.studio.loaded {
             self.studio_load(cx);
         }
-        // base.css #view-root padding (26px left/right) and studio.css .studio-grid minmax(300px, 1fr)
-        let content_w = (f32::from(window.viewport_size().width) - 52.).max(300.);
-        let cols = grid_cols_fill(content_w, 300., 12.);
-        let groups = self.studio_groups();
-        let mut i = 0usize;
-        let mut sections: Vec<AnyElement> = vec![];
-        for (title, tiles) in groups.into_iter().filter(|(_, t)| !t.is_empty()) {
-            let cards: Vec<AnyElement> = tiles
-                .into_iter()
-                .map(|t| {
-                    let e = self.studio_tile(t, i, cx);
-                    i += 1;
-                    e
-                })
-                .collect();
-            sections.push(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(12.))
-                    .child(div().font_family(HEAD).text_size(px(TEXT_MD)).font_weight(FontWeight::BOLD).child(title))
-                    .child(div().grid().grid_cols(cols).gap(px(12.)).children(cards))
-                    .into_any_element(),
-            );
+        let seen = window.viewport_size();
+        let content_w = (f32::from(seen.width) - 52.).max(300.);
+        // the whole Workshop on one screen, whatever the window: it never scrolls
+        let room = f32::from(seen.height) - crate::panels::top_h() - crate::panels::bottom_h() - 2. * EDGE - 3. * GAP;
+        let unit = (room / (3. + FIRST)).max(60.);
+        let mut rows: Vec<Vec<AnyElement>> = vec![vec![]];
+        let mut taken = 0;
+        for (i, t) in self.studio_tiles().into_iter().enumerate() {
+            let span = if WIDE.contains(&t.id) { 2 } else { 1 };
+            if taken + span > 4 {
+                rows.push(vec![]);
+                taken = 0;
+            }
+            taken += span;
+            let w = (content_w - 3. * GAP) / 4. * span as f32 + GAP * (span - 1) as f32;
+            let h = if rows.len() == 1 { unit * FIRST } else { unit };
+            let tile = self.studio_tile(t, i, w.floor(), h.floor(), cx);
+            rows.last_mut().expect("begun above").push(tile);
         }
         div()
             .id("studio")
             .flex_1()
             .min_w_0()
-            .overflow_y_scroll()
-            .child(
-                div()
-                    .pt(px(22.))
-                    .pb(px(90.))
-                    .px(px(26.))
-                    .flex()
-                    .flex_col()
-                    .gap(px(32.))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .items_start()
-                            .gap(px(4.))
-                            .child(view_title(L!("Мастерская")))
-                            .child(
-                                div()
-                                    .max_w(px(900.))
-                                    .text_size(px(TEXT_SM))
-                                    .text_color(muted())
-                                    .child(L!("Всё, что приложение собирает из файлов твоей игры: никаких скачиваний, только твоя Dota в другом виде.")),
-                            ),
-                    )
-                    .children(sections),
-            )
+            .overflow_hidden()
+            .px(px(26.))
+            .pt(px(EDGE))
+            .flex()
+            .flex_col()
+            .gap(px(GAP))
+            .children(rows.into_iter().map(|r| div().flex_none().flex().gap(px(GAP)).children(r)))
     }
 
-    /// `.studio-tile`: the glyph, the name, one line, the green status. Dimmed when it opens nothing.
-    fn studio_tile(&mut self, t: Tile, i: usize, cx: &mut Context<Self>) -> AnyElement {
-        let dim = t.open == Open::None;
-        let is_on = t.status.is_some();
-        let glyph: AnyElement = match &t.picture {
-            Some(pic) if pic.starts_with("data:") => match crate::previews::from_data_uri(pic) {
-                Some(img) => crate::cover_of(Some(img), gpui::Corners::all(px(RADIUS_SM))),
-                None => icon(t.ic, 24.).text_color(primary()).into_any_element(),
-            },
-            Some(pic) => self.cover_in(Some(pic), RADIUS_SM, cx),
-            None => icon(t.ic, 24.).text_color(primary()).into_any_element(),
-        };
-        let external = t.open == Open::Ai;
-        let open = t.open;
-        let tile = t.id;
+    /// A tile is its picture with the name on it; under the pointer it says in a line what it does.
+    fn studio_tile(&mut self, t: Tile, i: usize, w: f32, h: f32, cx: &mut Context<Self>) -> AnyElement {
+        let (tile, open) = (t.id, t.open);
+        let on = t.status.is_some();
         let fresh = self.kept.studio_is_new(tile);
+        let key = format!("studio-{tile}");
+        let hot = crate::feel::hot(&key);
+        let scene = self.studio_scene(tile, w - 2., h - 2., hot, cx);
+        let dark = gpui::rgb(0x050609);
         div()
-            .id(SharedString::from(format!("studio-{}-{i}", t.id)))
-            .enters(CardIn { dur_ms: 350., most: 12, ..self.cards_in() }, i)
-            .min_w_0()
-            .flex()
-            .items_start()
-            .gap(px(12.))
-            .p(px(16.))
+            .id(SharedString::from(key.clone()))
+            .enters(CardIn { dur_ms: 350., most: 14, ..self.cards_in() }, i)
+            .relative()
+            .flex_none()
+            .w(px(w))
+            .h(px(h))
             .rounded(px(RADIUS_MD))
             .border_1()
-            .border_color(if is_on { alpha(installed(), 0.30) } else { border() })
-            .bg(surface())
-            .when(dim, |d| d.opacity(0.45))
-            .when(!dim, |d| {
-                d.cursor_pointer()
-                    .lit(surface_hover(), Some(border_strong()))
-                    .active(|s| s.bg(state_active()))
-                    .on_click(cx.listener(move |this, _, _, cx| this.studio_press(tile, open, cx)))
-            })
-            .relative()
-            .when(fresh, |d| d.child(super::widgets::new_tag().absolute().top(px(12.)).right(px(12.))))
-            .child(div().size(px(44.)).flex_none().rounded(px(RADIUS_SM)).bg(primary_dim()).flex().items_center().justify_center().overflow_hidden().child(glyph))
+            .border_color(mix(alpha(white(), 0.75), hot, if on { alpha(installed(), 0.45) } else { border() }))
+            .cursor_pointer()
+            .on_hover(cx.listener(move |_, over: &bool, _, cx| {
+                crate::feel::over(&key, *over);
+                cx.notify();
+            }))
+            .on_click(cx.listener(move |this, _, _, cx| this.studio_press(tile, open, cx)))
+            .child(scene)
+            .child(
+                div().absolute().left_0().right_0().bottom_0().h(px(super::studio_scene::foot(h) + 8. + 40. * hot)).rounded_b(px(RADIUS_MD - 1.)).bg(gpui::linear_gradient(
+                    180.,
+                    gpui::linear_color_stop(alpha(dark, 0.), 0.),
+                    gpui::linear_color_stop(alpha(dark, 0.94), 0.6),
+                )),
+            )
             .child(
                 div()
-                    .flex_1()
-                    .min_w_0()
+                    .absolute()
+                    .left(px(14.))
+                    .right(px(14.))
+                    .bottom(px((super::studio_scene::foot(h) - 20.) / 2.))
                     .flex()
                     .flex_col()
-                    .gap(px(4.))
+                    .text_color(white())
+                    .child(div().font_family(HEAD).font_weight(FontWeight::BOLD).text_size(px(if w < 260. { TEXT_BASE } else { TEXT_MD })).line_height(gpui::relative(1.2)).child(t.title))
                     .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .flex_wrap()
-                            .gap(px(8.))
-                            .text_size(px(TEXT_BASE))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .line_height(gpui::relative(1.25))
-                            .child(t.title)
-                            .when(external, |d| d.child(icon("open_in_new", 16.).text_color(faint()))),
-                    )
-                    .child(div().text_size(px(TEXT_SM)).text_color(muted()).line_height(gpui::relative(1.5)).child(t.text))
-                    .when(dim, |d| d.child(div().mt(px(4.)).text_size(px(TEXT_XS)).font_weight(FontWeight::SEMIBOLD).child(L!("Пока только в обычном менеджере"))))
-                    .when_some(t.status, |d, s| d.child(div().mt(px(4.)).text_size(px(TEXT_XS)).font_weight(FontWeight::SEMIBOLD).text_color(installed()).child(s))),
+                        div().h(px(20. * hot)).overflow_hidden().opacity(hot).child(
+                            div().pt(px(3.)).text_size(px(TEXT_SM)).line_height(px(17.)).text_color(alpha(white(), 0.78)).whitespace_nowrap().text_ellipsis().overflow_hidden().child(t.text),
+                        ),
+                    ),
             )
+            .when(fresh, |d| d.child(super::widgets::new_tag().absolute().top(px(10.)).left(px(10.))))
+            .when_some(t.status, |d, s| {
+                d.child(
+                    div()
+                        .absolute()
+                        .top(px(10.))
+                        .right(px(10.))
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .px(px(9.))
+                        .h(px(22.))
+                        .rounded_full()
+                        .bg(alpha(dark, 0.78))
+                        .text_size(px(TEXT_XS))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(white())
+                        .child(div().size(px(6.)).flex_none().rounded_full().bg(installed()))
+                        .child(s),
+                )
+            })
             .into_any_element()
     }
 
@@ -416,7 +379,6 @@ impl Shell {
             }
             Open::Ai => self.open_external(ai_guide(), cx),
             Open::Creator => self.open_creator(None, cx),
-            Open::None => {}
         }
     }
 
@@ -426,7 +388,7 @@ impl Shell {
         if ids.is_empty() {
             return vec![];
         }
-        let tiles = self.studio_groups().into_iter().flat_map(|(_, tiles)| tiles);
+        let tiles = self.studio_tiles().into_iter().chain(self.studio_elsewhere());
         tiles
             .filter(|t| ids.contains(&t.id))
             .map(|t| LeadCard::Studio { id: t.id, ic: t.ic, title: t.title, installed: t.status.is_some(), text: t.status.unwrap_or(t.text) })
@@ -435,7 +397,7 @@ impl Shell {
 
     /// A lead card out of [`Self::studio_leads`] pressed: what its tile does.
     pub(super) fn studio_press_lead(&mut self, id: &'static str, cx: &mut Context<Self>) {
-        let open = self.studio_groups().into_iter().flat_map(|(_, tiles)| tiles).find(|t| t.id == id).map(|t| t.open);
+        let open = self.studio_tiles().into_iter().chain(self.studio_elsewhere()).find(|t| t.id == id).map(|t| t.open);
         if let Some(open) = open {
             self.studio_press(id, open, cx);
         }
@@ -466,7 +428,7 @@ impl Shell {
             StudioTool::Optimize => self.studio.map = MapUi::new(MapKind::Optimize),
             _ => {}
         }
-        if matches!(tool, StudioTool::MatchLooks | StudioTool::MatchWards | StudioTool::MatchPlus) {
+        if tool == StudioTool::Match {
             self.studio.match_ui.refresh = true;
         }
         cx.notify();
@@ -631,9 +593,7 @@ impl Shell {
     fn studio_body(&mut self, tool: StudioTool, modal_w: f32, max_h: f32, window: &mut Window, cx: &mut Context<Self>) -> (String, String, Option<AnyElement>, AnyElement) {
         let inner_w = (modal_w - 44.).max(260.);
         match tool {
-            StudioTool::MatchLooks => (L!("Вид героев у всех"), L!("Твой вид на всех, кто играет твоим героем, стандартная косметика у всех и обычные портреты."), None, self.studio_match_body(StudioTool::MatchLooks, cx)),
-            StudioTool::MatchWards => (L!("Варды и курьеры"), L!("Обычные варды и курьер у всех, кольца обзора вардов."), None, self.studio_match_body(StudioTool::MatchWards, cx)),
-            StudioTool::MatchPlus => (L!("Dota Plus и чат"), L!("Всё из Dota Plus без подписки и любые смайлики в чате."), None, self.studio_match_body(StudioTool::MatchPlus, cx)),
+            StudioTool::Match => (L!("Что видно в матче"), L!("Меняется только на твоём экране"), None, self.studio_match_body(cx)),
             StudioTool::Grids => (L!("Сетки героев"), L!("Герои по проценту побед, по атрибутам и по частоте пиков этого патча, прямо в выборе героя."), None, self.studio_grids_body(cx)),
             StudioTool::Rank => (L!("Свой ранг и уровни героев"), L!("Медаль и уровни Dota Plus, которые видишь только ты"), None, self.studio_rank_body(inner_w, cx)),
             StudioTool::Background => (L!("Свой фон меню"), L!("Твоя картинка или ролик за главным меню Доты"), None, self.studio_bg_body(cx)),

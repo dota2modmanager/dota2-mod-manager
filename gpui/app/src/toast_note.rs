@@ -98,6 +98,11 @@ pub fn told(out: f32) -> f32 {
     motion::ease_out(part(out, 0.7, 1.))
 }
 
+/// The fill and the rim of a note, and of the help menu, which comes out the same way.
+pub fn note_look() -> (gpui::Rgba, gpui::Rgba) {
+    (alpha(surface_solid(), 0.86), border())
+}
+
 impl Shell {
     /// What a message says, `told` of it showing: its icon, its words, its links, and a cross on
     /// one that asks for something.
@@ -149,7 +154,7 @@ impl Shell {
         let bell = self.bell_at.get();
         let bell = (f32::from(bell.center().x), f32::from(bell.top()) + 8.);
         let told = told(out);
-        let (fill, rim) = (alpha(surface_solid(), 0.86), border());
+        let (fill, rim) = note_look();
         let shape = pour(out, bell, false, fill, rim);
         div()
             .id(("toast", id))

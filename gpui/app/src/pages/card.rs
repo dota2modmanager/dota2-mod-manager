@@ -219,6 +219,7 @@ impl Shell {
         let hot_glow = palette().glow.filter(|_| hot > 0.);
         let fav_pop = crate::feel::popped(&format!("fav:{fk}"));
         let add_pop = q_entry.as_ref().map_or(1., |e| crate::feel::popped(&format!("queue:{}", e.key)));
+        let filled = if queued { add_pop } else { 1. - add_pop };
         let dots: Vec<_> = m
             .styles
             .iter()
@@ -424,7 +425,8 @@ impl Shell {
                             .opacity(if fav { 1. } else { hot })
                             .when(!fav, |d| d.hover(|s| s.text_color(text())))
                             .child(crate::feel::veil(alpha(white(), 0.10), Some(alpha(primary(), 0.5)), None))
-                            .child(if fav { icon_filled("favorite", 17. * fav_pop) } else { icon("favorite", 17. * fav_pop) })
+                            .when(fav && fav_pop < 1., |d| d.shadow(vec![shadow_of(alpha(heart(), 0.6 * (1. - fav_pop)), 0., 0., 14.)]))
+                            .child(if fav { icon_filled("favorite", 17.) } else { icon("favorite", 17.) }.opacity(fav_pop))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 cx.stop_propagation();
                                 this.toggle_fav_key(fav_click.clone(), cx);
@@ -445,15 +447,13 @@ impl Shell {
                                 .rounded_full()
                                 .border_1()
                                 .cursor_pointer()
-                                .when(queued, |b| b.bg(primary()).border_color(rgba(0x00000000)).text_color(on_primary()))
-                                .when(!queued, |b| {
-                                    b.bg(rgba(0x0e0c14db))
-                                        .border_color(alpha(primary(), 0.28))
-                                        .text_color(primary())
-                                        .opacity(hot)
-                                        .child(crate::feel::veil(primary_dim(), Some(primary()), None))
-                                })
-                                .child(icon(if queued { "check" } else { "add" }, 18. * add_pop))
+                                .bg(rgba(0x0e0c14db))
+                                .border_color(alpha(primary(), 0.28))
+                                .text_color(if queued { on_primary() } else { primary() })
+                                .when(!queued, |b| b.opacity(hot).child(crate::feel::veil(primary_dim(), Some(primary()), None)))
+                                // the white of a mod in the list comes and goes
+                                .when(filled > 0., |b| b.child(div().absolute().top(px(-1.)).left(px(-1.)).size(px(30.)).rounded_full().bg(alpha(primary(), filled))))
+                                .child(icon(if queued { "check" } else { "add" }, 18.).opacity(add_pop))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     cx.stop_propagation();
                                     this.queue_toggle(entry.clone(), cx);

@@ -20,9 +20,9 @@ const STUDIO_SEEN: &str = "studioSeen";
 
 /// views/studio-seen.ts ALL: the tiles the tab's dot counts.
 const STUDIO_TILES: &[&str] =
-    &["music", "portraits", "paint", "sounds", "decor", "background", "hud", "cursor", "rank", "grids", "creator", "ai"];
-/// What the app could do before the Workshop existed is no news; an arcana's tile never says so.
-const STUDIO_OLD: &[&str] = &["builder", "import", "arcana"];
+    &["music", "portraits", "sounds", "decor", "background", "hud", "cursor", "rank", "grids", "creator"];
+/// What the app could do before the Workshop existed is no news, nor what stands in Items.
+const STUDIO_OLD: &[&str] = &["builder", "import", "paint", "ai"];
 
 #[derive(Default)]
 pub struct Kept {
@@ -116,7 +116,7 @@ mod tests {
     #[test]
     fn the_workshop_dot_goes_with_the_last_new_tile() {
         let mut k = Kept::default();
-        assert!(k.studio_dot() && !k.studio_is_new("builder") && !k.studio_is_new("arcana"));
+        assert!(k.studio_dot() && !k.studio_is_new("builder") && !k.studio_is_new("paint"));
         STUDIO_TILES.iter().for_each(|t| k.studio_mark(t));
         assert!(!k.studio_dot());
     }

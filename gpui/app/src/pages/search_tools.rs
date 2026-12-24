@@ -3,7 +3,7 @@
 //! Players asked on Discord for weather about fourteen times while the app had it in "Своя карта":
 //! they searched for the word, found no mod by that name and decided it did not exist.
 
-/// A tile of the Workshop (studio.rs `studio_groups`) and what finds it: beginnings of words, lower
+/// A tile of the Workshop (studio.rs `studio_tiles`) and what finds it: beginnings of words, lower
 /// case, "ё" as "е". A word ending in "." has to be the whole word: "ward." is not in "Arc Warden".
 /// The menu background and the author's desk have lead cards of their own.
 const WORDS: &[(&str, &[&str])] = &[
@@ -14,9 +14,7 @@ const WORDS: &[(&str, &[&str])] = &[
     ("sounds", &["звук", "пинги.", "пинга.", "sound", "ping.", "pings."]),
     ("ability-icons", &["иконк", "icon.", "icons."]),
     ("portraits", &["портрет", "portrait"]),
-    ("match-looks", &["стандартная космет", "у всех", "default cosmetic", "for everyone"]),
-    ("match-wards", &["вард.", "варды.", "вардов.", "обзор вард", "ward.", "wards."]),
-    ("match-plus", &["дота плюс", "дота+", "dota plus", "dota+", "смайл", "эмодзи", "emoticon", "emoji"]),
+    ("match", &["стандартная космет", "у всех", "default cosmetic", "for everyone", "вард.", "варды.", "вардов.", "обзор вард", "ward.", "wards.", "дота плюс", "дота+", "dota plus", "dota+", "смайл", "эмодзи", "emoticon", "emoji"]),
     ("effects", &["редактор эффект", "размер эффект", "цвет эффект", "свои эффект", "effect editor", "effects editor"]),
     ("music", &["своя музык", "свою музык", "музык", "music", "песн", "песни.", "song"]),
     ("hud", &["редактор интерф", "свой интерф", "свой худ", "двигать", "hud editor", "миникарт", "minimap"]),
@@ -65,8 +63,8 @@ mod tests {
             ("свой звук", "sounds"),
             ("иконки способностей", "ability-icons"),
             ("портреты", "portraits"),
-            ("варды", "match-wards"),
-            ("Dota  Plus", "match-plus"),
+            ("варды", "match"),
+            ("Dota  Plus", "match"),
             ("музыка", "music"),
             ("миникарта", "hud"),
             ("ранг", "rank"),
