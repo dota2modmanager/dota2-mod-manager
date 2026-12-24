@@ -8,6 +8,10 @@
  *                       from a bucket are not Worker requests, so any number of people may read them.
  *   /<service>/<path>   passes a call on to that service. Some providers cut connections to
  *                       workers.dev; the app comes here only after it could not connect there.
+ *   api.dota2modmanager.com   the account service for copies of the app before 6.3.1, which know one
+ *                       address for all of it (`cloud.api` in config/app.json). There the counts and
+ *                       the authors are files of the bucket, with no Worker in front of them
+ *                       (`routes` in wrangler.jsonc), and the rest is passed on.
  *
  * A list that cannot be had, or does not look like itself, leaves the last good copy in place.
  */
@@ -32,6 +36,11 @@ export const COPIES = [
   { name: 'downloads', url: `${COUNTER}/downloads.json`, every: 10, ok: some },
   { name: 'road', url: `${EVENT}/event/downloads`, every: 2, ok: (v) => Number.isFinite(v.downloads) },
 ];
+/** The copies that lie under the service's own path as well, for api.dota2modmanager.com. */
+const PLAIN = { counts: 'api/counts', authors: 'api/authors' };
+/** Read there through this worker: the same path also takes a POST or a PUT. */
+const READ = { '/api/presets': 'presets', '/api/badges/events': 'badge-events' };
+const API_HOST = 'api.dota2modmanager.com';
 const STEP_MIN = 2;
 const COPY_TIMEOUT_MS = 15_000;
 const MAX_COPY = 8 * 1024 * 1024;
@@ -49,9 +58,9 @@ async function copy(env, c, fetchFn) {
   if (text.length > MAX_COPY) throw new Error('too big');
   const v = JSON.parse(text);
   if (!obj(v) || 'error' in v || !c.ok(v)) throw new Error('not the list it should be');
-  await env.CDN.put(`live/${c.name}.bin`, text, {
-    httpMetadata: { contentType: 'application/json; charset=utf-8', cacheControl: `public, max-age=${c.every * 30}` },
-  });
+  const httpMetadata = { contentType: 'application/json; charset=utf-8', cacheControl: `public, max-age=${c.every * 30}` };
+  await env.CDN.put(`live/${c.name}.bin`, text, { httpMetadata });
+  if (PLAIN[c.name]) await env.CDN.put(PLAIN[c.name], text, { httpMetadata });
 }
 
 /** One run of the cron: every copy that is due, each on its own. The names that were written. */
@@ -112,8 +121,23 @@ export async function pass(req, fetchFn = fetch) {
   }
 }
 
+/** A call of a copy before 6.3.1 to the account service. */
+export async function account(req, env, fetchFn = fetch) {
+  const url = new URL(req.url);
+  if (req.method === 'GET') {
+    // the browser goes on to the service itself: Discord sends it back there, with the cookie set there
+    if (url.pathname === '/auth/login') return Response.redirect(`${ACCOUNT}/auth/login${url.search}`, 302);
+    const kept = Object.hasOwn(READ, url.pathname) ? await env.CDN.get(`live/${READ[url.pathname]}.bin`) : null;
+    if (kept) {
+      return new Response(kept.body, { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
+    }
+  }
+  url.pathname = `/account${url.pathname}`;
+  return pass(new Request(url, req), fetchFn);
+}
+
 export default {
-  fetch: (req) => pass(req),
+  fetch: (req, env) => (new URL(req.url).hostname === API_HOST ? account(req, env) : pass(req)),
   async scheduled(event, env) {
     await refresh(env, event.scheduledTime || Date.now());
   },
