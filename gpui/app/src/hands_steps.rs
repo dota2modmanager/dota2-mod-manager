@@ -541,6 +541,17 @@ impl Run {
             return Aim::Turn(point(at.x.clamp(px(1.), w - px(1.)), h / 2.), notches);
         }
         if let Some(cover) = over(marks, i, at) {
+            // the arrow on the tabs' end covers the last tab in sight: the strip is turned on under it
+            // (a Mac's runner, where the window's own buttons take some of the bar)
+            let on = match cover.name.as_str() {
+                "tabsRight" => 1.,
+                "tabsLeft" => -1.,
+                _ => 0.,
+            };
+            if on != 0. {
+                self.stood = None;
+                return Aim::Turn(at, on);
+            }
             return Aim::No(format!("{} is under {}, which would get the click", m.name, cover.said()));
         }
         if !screen.hover(i, at) {
@@ -579,6 +590,8 @@ mod tests {
         list: bool,
         /// how much of Install its strip cuts off at the right
         cut: f32,
+        /// how much of Install the strip's arrow lies over
+        arrow: f32,
         pressed: Option<Point<Pixels>>,
         clicks: usize,
         /// how often it was looked at since a dead click: its toast goes away
@@ -597,6 +610,9 @@ mod tests {
             let mut out = if self.list && !b.intersects(&window) { vec![] } else { vec![button] };
             if self.cut > 0. {
                 out.push(mark("beside", at(290., 300., 100., 40.)));
+            }
+            if self.arrow > 0. {
+                out.push(mark("tabsRight", at(500. - self.arrow, 300., self.arrow, 40.)).over());
             }
             if self.dead && self.clicks > 0 {
                 self.looks.set(self.looks.get() + 1);
@@ -620,6 +636,10 @@ mod tests {
             self.pressed = Some(at);
         }
         fn wheel(&mut self, at: Point<Pixels>, notches: f32) {
+            if self.arrow > 0. {
+                self.arrow -= notches * 100.;
+                return;
+            }
             if self.cut > 0. {
                 assert!(self.marks().iter().any(|m| m.shown.contains(&at)), "the wheel is turned over the strip");
                 self.cut -= notches * 100.;
@@ -740,6 +760,9 @@ mod tests {
         let mut f = Fake { cut: 250., ..Default::default() };
         assert!(go(install(), &mut f).passed(), "and when none of it shows");
         assert_eq!(f.scrolled, 0.);
+        let mut f = Fake { arrow: 70., ..Default::default() };
+        assert!(go(install(), &mut f).passed(), "and from under the arrow of its strip");
+        assert_eq!((f.scrolled, f.clicks), (0., 1));
     }
 
     #[test]

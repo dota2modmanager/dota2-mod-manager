@@ -441,6 +441,7 @@ impl Shell {
             let (clear, full) = (alpha(bg_base(), 0.), bg_base());
             div()
                 .id(id)
+                .named(|| Mark::new(id).over())
                 .absolute()
                 .top_0()
                 .bottom(px(2.))
