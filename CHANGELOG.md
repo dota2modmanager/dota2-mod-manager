@@ -2,6 +2,43 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 6.2.0
+
+### Highlights
+
+- **The window moves again.** Buttons, cards, menus and windows answer the mouse and fade in, as they did in
+  4.x. The app takes under a fifth of one core while it does nothing.
+- **Winter games have been drawn anew.** A night sky, presents, imps and garlands in place of plain boxes.
+- **Windows look alike.** "What's new", match mode, deleting, settings of the map and the rest share one look and
+  say less. "What's new" shows the main things first.
+- **Messages keep out of the way.** They come up in the bar at the bottom, and the bell keeps a log of them.
+  Errors get a small window of their own.
+- **Deleting says what you lose.** The window tells which mods you can install again and which you cannot.
+
+### New
+
+- **A clear button for an empty search.** When the catalog, Items or My mods find nothing, one press clears the
+  search and the filters.
+- **Home says more.** How many mods are on, and whether match mode is.
+- **3D back on from the preview.** If you switched 3D off, the preview says so and has a button for it.
+- **The item table on the spot.** A Workshop tool that needs it turns it on there, with no trip to Settings.
+- **Panels you can resize.** Drag the edge of the left menu, the top bar or the bottom one. A double click puts it back.
+- **The install list explains itself.** Press it while it is empty, and it says how to add mods.
+
+### Fixed
+
+- **Presets with cosmetics** no longer say "1 not installed". They took the app's own file for a mod.
+  Presets you saved before are fine now too.
+- **The heart on a mod** answers at once.
+- **A fast scroll** stays in the list you were scrolling.
+- **Open menus** close when the page under them moves.
+- **The question about the item table** opened under the Workshop window.
+- **Back to the Workshop.** After you close a hero opened from a Workshop tile, you return to the Workshop.
+- **Theme lights.** RGB, Neon, Plasma, Abyss, Toxic, Sunset and Winter have them back.
+- **The check mark on a landscape** was white on white in some themes.
+- **A narrow window** keeps the Play button and all the tabs within reach.
+- **The 3D map** says that it does not draw landscapes and trees from the catalog. You see those in Dota.
+
 ## 6.1.0
 
 ### Highlights
