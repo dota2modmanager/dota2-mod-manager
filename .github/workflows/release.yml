@@ -813,7 +813,8 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          last=$(gh release list --repo "$REPO" --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName')
+          # the Mac files have a release of their own, mac-vX.Y.Z, with no Windows installer in it
+          last=$(gh release list --repo "$REPO" --exclude-drafts --exclude-pre-releases --limit 20 --json tagName --jq '[.[].tagName | select(startswith("v"))][0] // ""')
           [ -n "$last" ] || { echo "::error::no published release to update from"; exit 1; }
           echo "updating from $last"
           gh release download "$last" --repo "$REPO" --pattern Dota-2-Mod-Manager-Setup.exe --output previous.exe

@@ -916,3 +916,13 @@ test('the fingerprint job writes to the branch the app reads, and to nothing els
   assert.match(codeCheckout, /persist-credentials: false/, 'the code checkout keeps credentials a push to main could use');
   assert.doesNotMatch(codeCheckout, /ssh-key/, 'the code checkout carries the deploy key');
 });
+
+// 2026-12-24: mac-v6.3.0 was the newest release, and the update rehearsal looked in it for a Windows installer
+test('the release to update from is never the one that holds only the Mac files', () => {
+  for (const f of ['gpui.yml', 'release.yml']) {
+    const text = read(f);
+    const picks = text.split('\n').filter((l) => l.includes('last=$(gh release list'));
+    assert.equal(picks.length, 1, f);
+    assert.ok(picks[0].includes('startswith("v")'), f);
+  }
+});
