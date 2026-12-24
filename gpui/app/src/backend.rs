@@ -49,20 +49,26 @@ pub fn open_with_system(target: &str) -> Result<Value, String> {
         log::info!("nothing opens steam:// links here: starting {} itself", steam.display());
         return spawn_launcher(std::process::Command::new(steam).args(["--", target]));
     }
-    let mut cmd = if cfg!(windows) {
-        let mut c = std::process::Command::new("explorer");
-        c.arg(target);
-        c
-    } else if cfg!(target_os = "macos") {
-        let mut c = std::process::Command::new("open");
-        c.arg(target);
-        c
-    } else {
-        let mut c = std::process::Command::new("xdg-open");
+    #[cfg(windows)]
+    let mut cmd = explorer(target);
+    #[cfg(not(windows))]
+    let mut cmd = {
+        let mut c = std::process::Command::new(if cfg!(target_os = "macos") { "open" } else { "xdg-open" });
         c.arg(target);
         c
     };
     spawn_launcher(&mut cmd)
+}
+
+/// Explorer takes its command line apart at `=` and `,`, and what it cannot make out opens the
+/// Documents folder: Discord's sign-in address did. In quotes the target is one word. Command
+/// itself quotes only what has a space.
+#[cfg(windows)]
+fn explorer(target: &str) -> std::process::Command {
+    use std::os::windows::process::CommandExt;
+    let mut c = std::process::Command::new("explorer");
+    c.raw_arg(format!("\"{}\"", target.replace('"', "%22")));
+    c
 }
 
 /// Opens the folder containing `target` (selecting the file in Finder on macOS).
@@ -306,6 +312,16 @@ fn unpack_large(v: Value, slice: &mut impl FnMut(u64, usize) -> Option<Vec<u8>>)
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
+    #[test]
+    fn an_address_reaches_explorer_as_one_word() {
+        let said = |target: &str| super::explorer(target).get_args().map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>();
+        let login = "https://a.example/auth/login?return=http%3A%2F%2F127.0.0.1%3A53174%2Fcallback%3Fstate%3Dab12";
+        assert_eq!(said(login), [format!("\"{login}\"")]);
+        assert_eq!(said(r"C:\Games\a,b=c"), [r#""C:\Games\a,b=c""#]);
+        assert_eq!(said("https://a.example/\" /root"), ["\"https://a.example/%22 /root\""]);
+    }
+
     use super::*;
 
     #[test]

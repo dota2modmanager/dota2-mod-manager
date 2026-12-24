@@ -2,6 +2,12 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 6.2.1
+
+### Fixed
+
+- **Sign in with Discord** opens the browser again. On Windows the button opened the Documents folder.
+
 ## 6.2.0
 
 ### Highlights
