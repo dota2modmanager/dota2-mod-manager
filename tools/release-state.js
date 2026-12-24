@@ -17,18 +17,23 @@ const FEEDS = ['latest.yml', 'latest-linux.yml', 'portable.yml', 'beta.yml', 'be
 const BINARIES = ['Dota-2-Mod-Manager-Setup.exe', 'Dota-2-Mod-Manager-Portable.exe', 'Dota-2-Mod-Manager.AppImage'];
 /** The Linux system packages, under the names the Rust build's had, so a package manager replaces it. */
 const PACKAGES = ['Dota-2-Mod-Manager-amd64.deb', 'Dota-2-Mod-Manager-x86_64.rpm'];
-/** The Apple Silicon and the Intel image (release.yml, the macos job). No feed points at it: a Mac copy is sent
- *  to the release page (gpui/app/src/update.rs), so it stays off the mirror and only the release holds it. */
+/** The Apple Silicon and the Intel image. They go out as a release of their own, `mac-v6.4.0`, once a Mac has
+ *  built them (release.yml, macos-release), and a Mac copy is sent to its page (gpui/app/src/update.rs). */
 const MAC = ['Dota-2-Mod-Manager-macOS-arm64.dmg', 'Dota-2-Mod-Manager-macOS-x64.dmg'];
 /** What the Rust copies (4.0 to 4.15) read to come over to this build: their feeds, and each file
  *  they install signed with the project's Tauri key (tools/tauri-release.mjs). */
 const RUST_FEEDS = ['latest.json', 'beta.json', 'Dota-2-Mod-Manager-Setup.exe.sig', 'Dota-2-Mod-Manager.AppImage.sig',
   'Dota-2-Mod-Manager-amd64.deb.sig', 'Dota-2-Mod-Manager-x86_64.rpm.sig'];
+/** The line of the release page that says where the Mac images are. */
+const MAC_BUILDS = '[Builds for macOS](https://github.com/dota2modmanager/dota2-mod-manager/releases?q=mac-v&expanded=true) come out on a page of their own, a little later.';
+/** Whether the Mac images of this release have yet to come out. The ones before this carry them themselves. */
+const macOwed = (release, releases) => !releases.some((r) => !r.draft && [release.tag_name, `mac-${release.tag_name}`].includes(r.tag_name)
+  && MAC.every((n) => (r.assets || []).some((a) => a.name === n)));
 /** What somebody checking a download reads: checksums, their signed bundle, the SBOM. */
 const PROOF = ['SHA256SUMS', 'SHA256SUMS.intoto.jsonl', 'dota2-mod-manager.cdx.json'];
 /** Every file a published release carries, a beta included: a beta carries latest.yml too,
  *  because the packing scripts name their feeds that whatever the version says. */
-const REQUIRED_ASSETS = [...FEEDS, ...BINARIES, ...PACKAGES, ...MAC, ...RUST_FEEDS, ...PROOF];
+const REQUIRED_ASSETS = [...FEEDS, ...BINARIES, ...PACKAGES, ...RUST_FEEDS, ...PROOF];
 
 /** Which required files are not among `names`. */
 function missingAssets(names) {
@@ -144,7 +149,7 @@ const SIGNING_POLICY = '[Code signing policy](https://dota2modmanager.com/code-s
  * middle of a letter, and the post would carry half of it.
  */
 function discordPayload({ name, url, notes }) {
-  const chars = [...String(notes || '').replace(/\r\n/g, '\n').replace(ANNOUNCED, '').replace(SIGNING_POLICY, '').trim()];
+  const chars = [...String(notes || '').replace(/\r\n/g, '\n').replace(ANNOUNCED, '').replace(SIGNING_POLICY, '').replace(MAC_BUILDS, '').trim()];
   let text = chars.join('');
   if (chars.length > NOTES_LIMIT) text = `${chars.slice(0, NOTES_LIMIT).join('').replace(/\s+\S*$/, '')}…`;
   if (!text) text = 'A new release has been published!';
@@ -185,9 +190,9 @@ const VIRUSTOTAL_MARK = '<!-- virustotal -->';
 const scanned = (release) => String((release && release.body) || '').includes(VIRUSTOTAL_MARK);
 
 module.exports = {
-  FEEDS, BINARIES, MAC, PROOF, REQUIRED_ASSETS, NOTES_LIMIT, ANNOUNCED, SIGNING_POLICY, WATCH_FROM,
+  FEEDS, BINARIES, MAC, MAC_BUILDS, PROOF, REQUIRED_ASSETS, NOTES_LIMIT, ANNOUNCED, SIGNING_POLICY, WATCH_FROM,
   missingAssets, parseVersion, compareVersions, isBetaVersion, channelHeads, feedVersion,
-  mirrorExpectation, mirrorDrift, discordPayload, changelogSection, watched, announced, scanned,
+  mirrorExpectation, mirrorDrift, discordPayload, changelogSection, watched, announced, scanned, macOwed,
 };
 
 /* From a workflow:

@@ -27,7 +27,7 @@ use crate::{motion, tray, Shell, L};
 
 /// An install the person asked for failed: `{ message, gone }`.
 pub const FAILED: &str = "update:failed";
-const LATEST: &str = "https://github.com/dota2modmanager/dota2-mod-manager/releases/latest";
+const MAC_PAGE: &str = "https://github.com/dota2modmanager/dota2-mod-manager/releases/tag/mac-v";
 
 struct Running {
     owner: Arc<Owner>,
@@ -338,7 +338,7 @@ impl Shell {
                     this.toast(e, ToastKind::Error, cx);
                 }
             }),
-            Bar::Page(_) => self.open_external(LATEST, cx),
+            Bar::Page(version) => self.open_external(&format!("{MAC_PAGE}{version}"), cx),
             Bar::Ready(_) => {
                 self.update.pressed = true;
                 self.call("update:install", vec![], cx, |_, _, _| {});

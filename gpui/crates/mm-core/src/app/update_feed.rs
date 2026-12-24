@@ -326,7 +326,7 @@ pub fn channel_file(channel: &str, os: Os, arch: &str) -> String {
         (Os::Linux, "x86_64") => "-linux".to_string(),
         (Os::Linux, "aarch64") => "-linux-arm64".to_string(),
         (Os::Linux, other) => format!("-linux-{other}"),
-        // a Mac copy has no feed of its own and reads the version off the Windows one
+        // a Mac copy has no feed (`newest_mac`)
         (Os::Windows | Os::Mac, _) => String::new(),
     };
     format!("{channel}{system}.yml")
@@ -345,6 +345,16 @@ fn newest_tag(atom: &str) -> Option<(String, Version)> {
         let version = Version::parse(tag)?;
         matches!(version.channel(), None | Some("beta")).then(|| (tag.to_string(), version))
     })
+}
+
+/// The newest version whose Mac images are out. They are a release of their own, `mac-v6.4.0`, which
+/// comes some time after the one for everybody else (.github/workflows/release.yml, macos-release).
+fn newest_mac(atom: &str) -> Option<Version> {
+    let versions = atom.split("<entry").skip(1).filter_map(|entry| {
+        let (_, rest) = entry.split_once("/releases/tag/mac-")?;
+        Version::parse(rest.split(['"', '\'']).next()?)
+    });
+    versions.filter(|v| !v.is_prerelease()).max()
 }
 
 /// What one look is for.
@@ -389,41 +399,47 @@ impl Found {
 pub fn look(l: &Look, get: &mut dyn FnMut(&str, &str) -> Result<String, String>) -> Result<Found, String> {
     const ANY: &str = "*/*";
     let releases = &l.places.releases;
-    // a Mac copy is sent to the release page, which only the stable channel has
-    let beta = l.allow_prerelease && l.os != Os::Mac;
+    if l.os == Os::Mac {
+        // the mirror has no Mac images, and its feed names versions that may have none yet
+        if l.from == From::Mirror {
+            return Err("the mirror has no versions for a Mac".into());
+        }
+        let list = get(&format!("{releases}.atom"), "application/atom+xml, application/xml, text/xml, */*")?;
+        let version = newest_mac(&list).ok_or("GitHub lists no version for a Mac")?;
+        let base = format!("{releases}/download/mac-v{version}/");
+        return Ok(Found { version, files: Vec::new(), base });
+    }
+    let beta = l.allow_prerelease;
     let found = match l.from {
         From::Mirror => {
-            let channel = if l.os == Os::Mac { "latest" } else { l.channel };
             let base = l.places.mirror.clone();
-            let info = parse_feed(&get(&format!("{base}{}", channel_file(channel, l.os, l.arch)), ANY)?)?;
+            let info = parse_feed(&get(&format!("{base}{}", channel_file(l.channel, l.os, l.arch)), ANY)?)?;
             Found { version: info.version, files: info.files, base }
         }
         From::Github => {
-            let (tag, version) = if beta {
+            let tag = if beta {
                 newest_tag(&get(&format!("{releases}.atom"), "application/atom+xml, application/xml, text/xml, */*")?)
                     .ok_or("no published versions on GitHub")?
+                    .0
             } else {
                 // the page GitHub itself keeps off prereleases; the API answers the same and has a limit
                 let page = get(&format!("{releases}/latest"), "application/json")?;
                 let page: serde_json::Value =
                     serde_json::from_str(&page).map_err(|_| "GitHub's latest release is not JSON")?;
                 let tag = page["tag_name"].as_str().unwrap_or("");
-                (tag.to_string(), Version::parse(tag).ok_or("GitHub's latest release has no version for a tag")?)
+                Version::parse(tag).ok_or("GitHub's latest release has no version for a tag")?;
+                tag.to_string()
             };
             let base = format!("{releases}/download/{tag}/");
-            if l.os == Os::Mac {
-                Found { version, files: Vec::new(), base }
-            } else {
-                let mut read = |channel: &str| {
-                    get(&format!("{base}{}", channel_file(channel, l.os, l.arch)), ANY).and_then(|t| parse_feed(&t))
-                };
-                let info = match read(l.channel) {
-                    // a prerelease older than the beta feeds carries only latest.yml
-                    Err(e) if beta => read("latest").map_err(|again| format!("{e}; {again}"))?,
-                    r => r?,
-                };
-                Found { version: info.version, files: info.files, base }
-            }
+            let mut read = |channel: &str| {
+                get(&format!("{base}{}", channel_file(channel, l.os, l.arch)), ANY).and_then(|t| parse_feed(&t))
+            };
+            let info = match read(l.channel) {
+                // a prerelease older than the beta feeds carries only latest.yml
+                Err(e) if beta => read("latest").map_err(|again| format!("{e}; {again}"))?,
+                r => r?,
+            };
+            Found { version: info.version, files: info.files, base }
         }
     };
     // a release marked by mistake must not reach everybody
@@ -626,12 +642,17 @@ mod tests {
     }
 
     #[test]
-    fn a_mac_copy_learns_the_stable_version_and_no_file() {
-        let (found, asked) = ask(From::Github, true, Os::Mac, &[("/releases/latest", "{\"tag_name\":\"v6.1.0\"}".into())]);
-        assert_eq!(found.unwrap().version, v("6.1.0"));
+    fn a_mac_copy_hears_of_a_version_once_its_images_are_out() {
+        let list = |tags: &[&str]| [(".atom", atom(tags))];
+        let (found, asked) = ask(From::Github, true, Os::Mac, &list(&["v6.5.0", "mac-v6.5.0-beta.1", "mac-v6.4.0", "v6.4.0", "mac-v6.3.1"]));
+        let found = found.unwrap();
+        assert_eq!((found.version, found.files.len()), (v("6.4.0"), 0));
+        assert_eq!(found.base, format!("{DOWNLOAD}/mac-v6.4.0/"));
         assert_eq!(asked.len(), 1);
-        let (found, _) = ask(From::Mirror, true, Os::Mac, &[("/latest.yml", windows("6.1.0"))]);
-        assert_eq!(found.unwrap().version, v("6.1.0"));
+        assert!(ask(From::Github, false, Os::Mac, &list(&["v6.5.0"])).0.is_err());
+        assert!(ask(From::Mirror, false, Os::Mac, &[("/latest.yml", windows("6.5.0"))]).0.is_err());
+        // and nobody else is offered a Mac's release
+        assert_eq!(newest_tag(&atom(&["mac-v6.5.0", "v6.4.0"])).unwrap().1, v("6.4.0"));
     }
 
     #[test]

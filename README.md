@@ -167,9 +167,9 @@ updates itself:
 - [.rpm](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-x86_64.rpm) for Fedora and openSUSE: `sudo dnf install ./Dota-2-Mod-Manager-x86_64.rpm`
 - [AppImage](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager.AppImage) for anything else: `chmod +x` it and run it.
 
-**On a Mac** download the .dmg for [Apple Silicon (M1 and later)](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-macOS-arm64.dmg)
-or for an [Intel Mac](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-macOS-x64.dmg),
-and drag the app into Applications. It is not notarized, so the first start needs **Open Anyway**
+**On a Mac** open the [macOS builds](https://github.com/dota2modmanager/dota2-mod-manager/releases?q=mac-v&expanded=true) and take the
+newest .dmg: `arm64` for Apple Silicon (M1 and later), `x64` for an Intel Mac. They come out a little after the
+other systems' files. Drag the app into Applications. It is not notarized, so the first start needs **Open Anyway**
 in System Settings → Privacy & Security. If macOS still refuses it or calls it damaged, run
 `xattr -cr "/Applications/Dota 2 Mod Manager.app"` in Terminal and open it again. It does not update
 itself: it tells you when a new version is out and opens the release page.

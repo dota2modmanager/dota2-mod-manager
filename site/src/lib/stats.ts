@@ -101,10 +101,13 @@ async function releaseCounts() {
     .flatMap((r: any) => r.assets ?? [])
     .filter((a: any) => a.name?.toLowerCase().endsWith('.exe'))
     .reduce((n: number, a: any) => n + (a.download_count ?? 0), 0);
+  // the Mac images are a release of their own ("mac-v6.4.0"), out some time after the version's other files
+  const versions = list.filter((r: any) => !String(r?.tag_name ?? '').startsWith('mac-'));
+  const mac = list.find((r: any) => String(r?.tag_name ?? '').startsWith('mac-'));
   // the newest release is the one whose assets describe what people get today
-  const platforms = platformsOf(list[0]?.assets ?? []);
+  const platforms = platformsOf([...(versions[0]?.assets ?? []), ...(mac?.assets ?? [])]);
   if (!platforms.length) throw new Error('releases: newest carries no recognised build');
-  return { releases: list.length, downloads, platforms };
+  return { releases: versions.length, downloads, platforms };
 }
 
 let pending: Promise<SiteStats> | null = null;

@@ -57,15 +57,16 @@ The tag starts `.github/workflows/release.yml`:
 | `gate` | Refuses a tagged commit that is not on main, then waits until it has passed every check in `.github/required-checks.json` (up to an hour), and fails if one failed. Then `tools/release-preflight.mjs` checks what the jobs after `publish` will need: `package.json` carries the tag's version, the tag is not published already, both changelogs have the section, the Discord webhook answers, the mirror's bucket takes the keys, and `virustotal.yml` and `release-watch.yml` are switched on | nobody |
 | `windows` | Beside `gate`, like the next two. Stops if the tag is not `package.json`'s version, since that is the version the program says it is. Writes the two tokens `gpui/app/build.rs` builds in, builds the program with cargo and packs it with `gpui/tools/package-win.mjs` into the installer, the portable exe, `latest.yml` and `portable.yml`. Its token only reads: the files are left as an artifact of the run | anybody signed in to GitHub, as a file of the run |
 | `linux` | The same on Ubuntu 22.04, whose glibc is the oldest the program has to start on, packed with `gpui/tools/package-linux.mjs` into the AppImage, the `.deb`, the `.rpm` and `latest-linux.yml` | the same |
-| `macos` | The same for the Apple Silicon and the Intel `.dmg` (ad-hoc signed, not notarized), each on a runner of its kind with MoltenVK inside (`gpui/tools/package-mac.mjs`). Checks its version, architecture and signature, and runs `gpui/tools/e2e.mjs` against the app inside it. There is no feed: a Mac copy reads GitHub's newest release and offers the release page | the same |
-| `rust` | The program's tests on Linux, Windows and both Macs, and clippy: `rust.yml`, called for the tagged commit, so a release does not depend on what the last night found. A commit whose tests passed already on `main` is through in a minute | nobody |
+| `macos` | The same for the Apple Silicon and the Intel `.dmg` (ad-hoc signed, not notarized), each on a runner of its kind with MoltenVK inside (`gpui/tools/package-mac.mjs`). Checks its version, architecture and signature, and runs `gpui/tools/e2e.mjs` against the app inside it. Only `macos-release` waits for it | the same |
+| `rust` | The program's tests on Linux and Windows, and clippy (the Macs' run at night): `rust.yml`, called for the tagged commit, so a release does not depend on what the last night found. A commit whose tests passed already on `main` is through in a minute | nobody |
 | `program` | `gpui.yml`, called the same way: installing over older versions, the update from the last release, and the AppImage, the `.deb` and the `.rpm` on their systems. Nothing it builds goes into the release | nobody |
-| `draft` | Waits for `gate`, for both sets of checks and for all the builds, so a commit that did not pass has no draft and no signature. Checks every file came, signs the installer, the AppImage and both packages with the Tauri key for the Rust copies' updater and checks the signatures (`tools/tauri-release.mjs`), opens the release as a draft with its changelog section, uploads everything, and checks the draft is the only release on the tag | the maintainer |
+| `draft` | Waits for `gate`, for both sets of checks and for the Windows and Linux builds, so a commit that did not pass has no draft and no signature. Checks every file came, signs the installer, the AppImage and both packages with the Tauri key for the Rust copies' updater and checks the signatures (`tools/tauri-release.mjs`), opens the release as a draft with its changelog section, uploads everything, and checks the draft is the only release on the tag | the maintainer |
 | `checksums` | Downloads every file on the draft, copies `latest.yml` and `latest-linux.yml` to `beta.yml` and `beta-linux.yml` for the beta channel, writes `latest.json` and `beta.json` from the signatures for the Rust copies, writes `SHA256SUMS` and an SBOM of the crates in the program (`gpui/tools/sbom.mjs`), attests the build provenance of every file and the SBOM through Sigstore, and puts all of it on the draft | the maintainer |
 | `try-windows` | Downloads the installer from the draft, checks it against `SHA256SUMS`, installs it, and runs `gpui/tools/e2e.mjs` against the installed app | the maintainer |
 | `try-linux` | Downloads the AppImage from the draft, checks it against `SHA256SUMS`, unpacks it, and runs `gpui/tools/e2e.mjs` against it on a software Vulkan | the maintainer |
 | `try-update` | Installs the last published stable release, gives it a mod and a favourite, runs the draft's installer over it the way an update arrives (`/S`, and for a Rust release also the `/P /UPDATE` its updater passes), checks the new version has them (`gpui/tools/e2e.mjs --upgrade`), checks the old copy, Electron or Tauri, is gone and Windows lists one program, answers the removal window three ways, and removes the app with its own uninstaller | the maintainer |
 | `publish` | Checks the draft carries every file in `tools/release-state.js`, takes it out of draft, then checks it is the latest | everybody |
+| `macos-release` | Puts both `.dmg` files, their `SHA256SUMS` and its provenance bundle on a release of their own, `mac-vX.Y.Z`, which is never the latest. Runs once the release is public and a Mac has built them | everybody |
 | `antivirus` | Asks `virustotal.yml` to scan the release and put the verdict in its notes | everybody |
 | `mirror-update` | Brings the update mirror to what GitHub serves, the release and a newer beta together, and reads back each file's version and size | everybody |
 | `notify` | Posts the changelog section to Discord, whatever `mirror-update` did, and notes in the release that it was announced | everybody |
@@ -95,6 +96,14 @@ and the draft is checked for all of them before `publish`. Nothing after `publis
 `test/workflows.test.js` fails a pull request that tries. A published release that turns out wrong
 is followed by a new version, never replaced under the same number.
 
+### The Mac images
+
+GitHub has few Apple Silicon runners. `v6.3.0` was ready everywhere else in fifteen minutes and then waited
+for one, so nothing but `macos-release` waits for the Mac jobs. When no Mac comes, the release is
+out, its run is red, and `release-watch.yml` starts the failed jobs again every three hours, up to eight runs.
+To do it by hand: `gh run rerun <id> --failed`. A Mac copy looks for the newest `mac-v` tag in GitHub's list
+of releases, so it hears of a version once its image is there, and it opens that release's page.
+
 ## After the release: `release-watch.yml`
 
 The three jobs after `publish` do not wait on each other succeeding, and a failure in one is a red
@@ -105,6 +114,7 @@ run ends and every three hours, and `tools/release-watch.mjs` checks:
 - the update mirror serves the same versions and the same sizes as GitHub, and if not, brings it up
   to date with `tools/r2-release.mjs --current`;
 - the release was announced in Discord, and if the release run did not post it, posts it once;
+- the Mac images are out, and if not, starts their jobs again;
 - the antivirus report is in the notes, and if nothing ran the check, asks for it.
 
 What it cannot put right turns its run red and shows on the radar: a published release missing a
