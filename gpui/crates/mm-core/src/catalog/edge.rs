@@ -3,7 +3,8 @@
 //! The copies. What everybody reads (the like counts, the community presets, the download counts,
 //! the event's road) is put on our CDN every few minutes. A Worker on a free plan answers 100 000
 //! requests a day for all copies of the app together; a file on the CDN has no such limit, so the
-//! copy is read first and the service itself only when the copy is missing or has gone old.
+//! copy is read first and the service itself only when the copy is missing or has gone old. The pages of
+//! the catalog's authors and their pictures are copied the same way, a file for each.
 //!
 //! The way round. Some providers cut connections to workers.dev. A call that could not connect
 //! there goes to the same service through our own domain, and so do the calls after it for a while.
@@ -21,6 +22,8 @@ const MINUTE_MS: f64 = 60_000.0;
 /// How old a copy may be and still be shown without asking the service.
 const LIST_AGE_MS: f64 = 180.0 * MINUTE_MS;
 const ROAD_AGE_MS: f64 = 15.0 * MINUTE_MS;
+/// The authors take turns, so a page is renewed less often than a list.
+const PAGE_AGE_MS: f64 = 12.0 * 60.0 * MINUTE_MS;
 /// How long a host that could not be reached is left alone.
 const BLOCKED_MS: f64 = 30.0 * MINUTE_MS;
 
@@ -34,6 +37,8 @@ pub struct Copy {
 
 pub struct Edge {
     pub copies: Vec<Copy>,
+    /// the account service and the folder of the copies, for the people's pages
+    pub people: (String, String),
     /// a service's address, and the same service through our domain
     pub gates: Vec<(String, String)>,
     blocked: HashMap<String, f64>,
@@ -51,6 +56,7 @@ impl Default for Edge {
                 copy(format!("{COUNTER}downloads.json"), "downloads", LIST_AGE_MS),
                 copy(format!("{EVENT}event/downloads"), "road", ROAD_AGE_MS),
             ],
+            people: (ACCOUNT.into(), CDN.into()),
             gates: [(ACCOUNT, "account/"), (UPLOAD, "upload/"), (EVENT, "event/"), (COUNTER, "counter/")]
                 .iter()
                 .map(|(host, name)| (host.to_string(), format!("{GATE}{name}")))
@@ -62,7 +68,25 @@ impl Default for Edge {
 
 impl Edge {
     pub fn copy_of(&self, url: &str) -> Option<Copy> {
-        self.copies.iter().find(|c| c.url == url).cloned()
+        self.copies.iter().find(|c| c.url == url).cloned().or_else(|| self.page_of(url))
+    }
+
+    /// Somebody's page by the author's name or by the handle, or the picture on it.
+    fn page_of(&self, url: &str) -> Option<Copy> {
+        let (service, cdn) = &self.people;
+        let rest = url.strip_prefix(service.as_str())?.strip_prefix("api/people")?;
+        let file = if let Some(query) = rest.strip_prefix('?') {
+            let (_, name) = url::form_urlencoded::parse(query.as_bytes()).find(|(k, _)| k == "author")?;
+            author_file(&name)
+        } else {
+            let who = rest.strip_prefix('/')?;
+            let (handle, folder) = who.strip_suffix("/avatar").map_or((who, "people"), |h| (h, "avatar"));
+            if !crate::social::is_handle(handle) {
+                return None;
+            }
+            format!("{folder}/{handle}")
+        };
+        Some(Copy { url: url.to_string(), copy: format!("{cdn}{file}.bin"), max_age_ms: PAGE_AGE_MS })
     }
 
     /// The service a call is for, and the same call through our domain.
@@ -82,6 +106,13 @@ impl Edge {
             self.blocked.remove(host);
         }
     }
+}
+
+/// Where an author's page lies: the name in hex, since a name may hold anything. The service takes
+/// `Ann` and `ANN` for one author (ASCII letters only), and so does this; worker.mjs `authorFile`.
+fn author_file(name: &str) -> String {
+    let hex: String = name.trim().to_ascii_lowercase().bytes().map(|b| format!("{b:02x}")).collect();
+    format!("author/{hex}")
 }
 
 /// How old a file is by the answer's own headers: the server's clock on both sides, so a computer
@@ -245,6 +276,20 @@ mod tests {
         let url = format!("{}/downloads.json", crate::download_stats::STATS_API);
         assert_eq!(e.copy_of(&url).unwrap().copy, "https://cdn.dota2modmanager.com/live/downloads.bin");
         assert!(e.copy_of(&format!("{}/event/downloads", crate::event_gift::EVENT_API)).is_some());
+    }
+
+    #[test]
+    fn a_persons_page_and_picture_have_copies_and_the_signed_in_ones_do_not() {
+        let e = Edge::default();
+        let copy = |path: &str| e.copy_of(&format!("{ACCOUNT}{path}")).map(|c| c.copy.replace(CDN, ""));
+        // the same names are in test/edge-worker.test.ts: both sides must come to one file
+        assert_eq!(copy("api/people?author=Ann+B").unwrap(), "author/616e6e2062.bin");
+        assert_eq!(copy("api/people?author=%D0%AF").unwrap(), "author/d0af.bin");
+        assert_eq!(copy("api/people/abc0123xyz").unwrap(), "people/abc0123xyz.bin");
+        assert_eq!(copy("api/people/abc0123xyz/avatar").unwrap(), "avatar/abc0123xyz.bin");
+        for own in ["api/people/me", "api/people/../me", "api/people", "api/peoples?author=a", "api/me"] {
+            assert_eq!(copy(own), None, "{own}");
+        }
     }
 
     /// The real CDN, asked as the app asks it while the services do not answer:
