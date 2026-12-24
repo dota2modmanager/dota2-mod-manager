@@ -110,7 +110,7 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Result<Value, Refused> {
         social.kept_or(&api, key, false, &|| Ok((social.public(&api, path)?, LISTS_TTL_MS))).any()
     };
     match channel {
-        "authors:list" => list(AUTHORS, "api/authors"),
+        "authors:list" => authors(&social, &api),
         "authors:mine" => {
             social.mine(&api, MINE_NAMES, "api/authors/mine", MINE_TTL_MS, false, &Value::clone).any()
         }
@@ -281,11 +281,31 @@ fn person(social: &Social, api: &str, who: &str) -> Result<Value, Refused> {
     social.kept_or(api, &person_key(who), false, &|| ask_person(social, api, who)).any()
 }
 
+/// The names whose owners are known.
+fn authors(social: &Social, api: &str) -> Result<Value, Refused> {
+    social.kept_or(api, AUTHORS, false, &|| Ok((social.public(api, "api/authors")?, LISTS_TTL_MS))).any()
+}
+
+/// Whether a name is on that list. A list that cannot be had rules nobody out.
+fn is_author(social: &Social, api: &str, who: &str) -> bool {
+    let list = authors(social, api).unwrap_or(Value::Null);
+    list["authors"].as_array().is_none_or(|names| {
+        names.iter().filter_map(Value::as_str).any(|n| n.trim().eq_ignore_ascii_case(who.trim()))
+    })
+}
+
 fn ask_person(social: &Social, api: &str, who: &str) -> Result<(Value, f64), Refused> {
     let nobody = |r: Refused| if r.status == 404 { Ok(json!({ "profile": null })) } else { Err(r) };
-    let by_author = || social.public(api, &format!("api/people?author={}", enc(who))).or_else(nobody);
+    let changed = social.is_outdated(api, &person_key(who));
+    let by_author = || {
+        // most mods are by people without an account here: the list says so without a call for each
+        if !changed && !is_author(social, api, who) {
+            return Ok(json!({ "profile": null }));
+        }
+        social.public_or(api, &format!("api/people?author={}", enc(who)), changed).or_else(nobody)
+    };
     let mut v = if crate::social::is_handle(who) {
-        match social.public(api, &format!("api/people/{who}")) {
+        match social.public_or(api, &format!("api/people/{who}"), changed) {
             Err(r) if r.status == 404 => by_author()?,
             other => other?,
         }
@@ -295,7 +315,7 @@ fn ask_person(social: &Social, api: &str, who: &str) -> Result<(Value, f64), Ref
     let mut ttl = PERSON_TTL_MS;
     if let Some(p) = v.get_mut("profile").and_then(Value::as_object_mut) {
         let path = p.get("avatar").and_then(Value::as_str).unwrap_or("").to_string();
-        let picture = avatar_of(social, api, &path).unwrap_or_else(|_| {
+        let picture = avatar_of(social, api, &path, changed).unwrap_or_else(|_| {
             ttl = NO_PICTURE_TTL_MS;
             Value::Null
         });
@@ -306,13 +326,14 @@ fn ask_person(social: &Social, api: &str, who: &str) -> Result<(Value, f64), Ref
 
 /// `/api/people/<handle>/avatar` on the service as a data URI, null when there is none or it is
 /// not a picture of a sane size; an error when it could not be asked.
-fn avatar_of(social: &Social, api: &str, path: &str) -> Result<Value, Refused> {
+fn avatar_of(social: &Social, api: &str, path: &str, changed: bool) -> Result<Value, Refused> {
     let ok =
         path.strip_prefix("/api/people/").and_then(|r| r.strip_suffix("/avatar")).is_some_and(crate::social::is_handle);
     if !ok {
         return Ok(Value::Null);
     }
-    Ok(match social.send(api, "GET", path.trim_start_matches('/'), &[], None)? {
+    let a = social.shared_file(api, path.trim_start_matches('/'), changed)?;
+    Ok(match (a.status, a.kind, a.body) {
         (200, Some(kind), body) if body.len() <= AVATAR_MAX && !body.is_empty() => {
             let kind = kind.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
             let image = kind.strip_prefix("image/").is_some_and(|k| {
@@ -534,7 +555,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("mm-account-{}", uuid::Uuid::new_v4().simple()));
         let social = Social::new(&dir, Arc::new(Net::new(|| 0.0)), Box::new(|| 0.0), Box::new(|_| {}));
         for bad in ["", "https://evil.example/a.png", "/api/people/ABC/avatar", "/api/people/abc0123xyz/avatar/x"] {
-            assert_eq!(avatar_of(&social, "http://127.0.0.1:1", bad), Ok(Value::Null));
+            assert_eq!(avatar_of(&social, "http://127.0.0.1:1", bad, false), Ok(Value::Null));
         }
     }
 
@@ -550,6 +571,7 @@ mod tests {
                     json!({ "profile": { "handle": "abc0123xyz", "avatar": "/api/people/abc0123xyz/avatar" } }).to_string(),
                 ),
                 "/api/people/abc0123xyz/avatar" => (200, "Content-Type: image/png\r\n".into(), "png".into()),
+                "/api/authors" => (200, json, json!({ "authors": ["alice"] }).to_string()),
                 "/api/presets" => (200, json, json!({ "presets": [] }).to_string()),
                 "/api/counts" | "/api/social" | "/api/presets/mine" => (200, json, "{}".into()),
                 "/api/badges/claim" => (403, json, r#"{"error":"not_earned"}"#.into()),
@@ -560,7 +582,7 @@ mod tests {
     }
 
     #[test]
-    fn two_starts_and_ten_mods_of_one_author_are_four_calls() {
+    fn two_starts_and_ten_mods_of_one_author_are_five_calls() {
         use crate::social::tests::{run, NOW};
         let (api, asked) = alices();
         let dir = std::env::temp_dir().join(format!("mm-account-{}", uuid::Uuid::new_v4().simple()));
@@ -582,21 +604,23 @@ mod tests {
             *asked.lock().unwrap(),
             [
                 "GET /api/counts",
+                "GET /api/authors",
                 "GET /api/people?author=Alice",
                 "GET /api/people/abc0123xyz/avatar",
                 "GET /api/presets"
             ]
         );
-        // nobody by that name is an answer as well, for a day
+        // a name that is not on the list has no page, and that costs no call
         asked.lock().unwrap().clear();
         let social = run(&dir, &now);
         for _ in 0..3 {
             assert_eq!(person(&social, &api, "Nobody").unwrap()["profile"], Value::Null);
         }
-        assert_eq!(asked.lock().unwrap().len(), 1);
-        *now.lock().unwrap() += 25.0 * HOUR_MS;
-        person(&social, &api, "Nobody").unwrap();
-        assert_eq!(asked.lock().unwrap().len(), 2);
+        assert_eq!(asked.lock().unwrap().len(), 0);
+        // a page changed here is asked again by its name, on the list or not
+        social.outdate(&person_key("Nobody"));
+        assert_eq!(person(&social, &api, "Nobody").unwrap()["profile"], Value::Null);
+        assert_eq!(*asked.lock().unwrap(), ["GET /api/people?author=Nobody"]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

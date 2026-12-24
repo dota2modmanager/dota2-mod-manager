@@ -291,15 +291,25 @@ impl Social {
 
     /// A call that needs no session: what everybody may read.
     pub fn public(&self, api: &str, path: &str) -> Result<Value, Refused> {
-        let (status, body) = self.shared(api, path, false)?;
+        self.public_or(api, path, false)
+    }
+
+    /// `public`, asking the service before the copy when `pressed`.
+    pub fn public_or(&self, api: &str, path: &str, pressed: bool) -> Result<Value, Refused> {
+        let (status, body) = self.shared(api, path, pressed)?;
         read(status, &body)
     }
 
     /// The same, as it came: from the CDN's copy when there is one, even while the service rests
     /// (`Net::shared`). `pressed` asks the service itself first.
     pub fn shared(&self, api: &str, path: &str, pressed: bool) -> Result<(u16, Vec<u8>), Refused> {
+        self.shared_file(api, path, pressed).map(|a| (a.status, a.body))
+    }
+
+    /// `shared` with the content type, for a picture.
+    pub fn shared_file(&self, api: &str, path: &str, pressed: bool) -> Result<Direct, Refused> {
         let live = || self.answer(api, "GET", path, &[], None);
-        self.net.shared(&format!("{api}/{path}"), pressed, live).map(|a| (a.status, a.body))
+        self.net.shared(&format!("{api}/{path}"), pressed, live)
     }
 
     /// One call with the session. A 401 means the service ended it: the session is dropped.
@@ -423,6 +433,11 @@ impl Social {
     /// Something done here made these answers old: every key that starts with `prefix`.
     pub fn outdate(&self, prefix: &str) {
         self.kept.expire(prefix);
+    }
+
+    /// Whether `outdate` made this answer old: the CDN's copy may be from before the change too.
+    pub fn is_outdated(&self, api: &str, key: &str) -> bool {
+        self.whose(key).and_then(|w| self.kept.get(api, &w, key)).is_some_and(|e| e.ttl < 0.0)
     }
 
     /// Sign in through the service: the browser, then the loopback, then who signed in. The

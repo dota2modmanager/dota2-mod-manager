@@ -6,6 +6,8 @@
  *   (cron)              asks each public list once every few minutes and puts the answer into the
  *                       bucket behind cdn.dota2modmanager.com/live/. The app reads it there. Files
  *                       from a bucket are not Worker requests, so any number of people may read them.
+ *                       The pages of the catalog's authors and their pictures go there too, a file
+ *                       for each, some of them every run.
  *   /<service>/<path>   passes a call on to that service. Some providers cut connections to
  *                       workers.dev; the app comes here only after it could not connect there.
  *   api.dota2modmanager.com   the account service for copies of the app before 6.3.1, which know one
@@ -71,6 +73,72 @@ export async function refresh(env, now, fetchFn = fetch) {
     if (done[i].status === 'rejected') console.error(`copy ${c.name}:`, String(done[i].reason?.message ?? done[i].reason));
     return done[i].status === 'fulfilled';
   }).map((c) => c.name);
+}
+
+// A run may make 50 calls outside Cloudflare's own services on a free plan, and a page is two.
+const PEOPLE_AT_ONCE = 15;
+const PEOPLE_EVERY_MIN = 10;
+/** Which author's page is whose, by file: what has to go when a name or an account does. */
+const PEOPLE = 'live/people.bin';
+const HANDLE = /^[0-9a-z]{10}$/;
+const AVATAR_MAX = 256 * 1024;
+
+/** The file of an author's page. gpui's edge.rs `author_file` must come to the same name. */
+export const authorFile = (name) =>
+  `live/author/${[...new TextEncoder().encode(name.trim().replace(/[A-Z]/g, (c) => c.toLowerCase()))].map((b) => b.toString(16).padStart(2, '0')).join('')}.bin`;
+
+const kept = async (env, key) => JSON.parse(await (await env.CDN.get(key))?.text() ?? 'null');
+
+/** One author's page and picture. The handle it is under now; null when there is no such person. */
+async function person(env, name, fetchFn) {
+  const get = (url) => fetchFn(url, { headers: { 'User-Agent': 'd2mm-edge' }, signal: AbortSignal.timeout(COPY_TIMEOUT_MS) });
+  const res = await get(`${ACCOUNT}/api/people?author=${encodeURIComponent(name)}`);
+  if (res.status === 404) {
+    const why = await res.json().catch(() => null);
+    if (why?.error === 'no_such_person') return null;
+  }
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const text = await res.text();
+  const handle = JSON.parse(text)?.profile?.handle;
+  if (typeof handle !== 'string' || !HANDLE.test(handle)) throw new Error('not a page');
+  const meta = (contentType) => ({ httpMetadata: { contentType, cacheControl: 'public, max-age=300' } });
+  for (const key of [authorFile(name), `live/people/${handle}.bin`]) await env.CDN.put(key, text, meta('application/json; charset=utf-8'));
+  // a picture that did not come leaves the last one
+  const pic = await get(`${ACCOUNT}/api/people/${handle}/avatar`).catch(() => null);
+  const type = pic?.headers.get('Content-Type') ?? '';
+  if (pic?.ok && /^image\/[\w.+-]+$/.test(type)) {
+    const body = await pic.arrayBuffer();
+    if (body.byteLength && body.byteLength <= AVATAR_MAX) await env.CDN.put(`live/avatar/${handle}.bin`, body, meta(type));
+  }
+  return handle;
+}
+
+/** The pages whose turn it is. What belongs to a name or an account that is gone is deleted. */
+export async function people(env, now, fetchFn = fetch) {
+  const run = Math.floor(now / 60_000 / STEP_MIN);
+  // between the lists' runs, so that one run does not make the calls of both
+  if (run % (PEOPLE_EVERY_MIN / STEP_MIN) !== 2) return;
+  const names = (await kept(env, 'live/authors.bin'))?.authors;
+  if (!Array.isArray(names)) return;
+  const was = await kept(env, PEOPLE) ?? {};
+  const is = {};
+  for (const name of names) if (was[authorFile(name)]) is[authorFile(name)] = was[authorFile(name)];
+  const turn = Math.floor(now / 60_000 / PEOPLE_EVERY_MIN) % Math.max(1, Math.ceil(names.length / PEOPLE_AT_ONCE));
+  await Promise.all(names.slice(turn * PEOPLE_AT_ONCE, (turn + 1) * PEOPLE_AT_ONCE).map(async (name) => {
+    try {
+      const handle = await person(env, name, fetchFn);
+      if (handle) is[authorFile(name)] = handle;
+      else delete is[authorFile(name)];
+    } catch (err) {
+      console.error('person:', String(err?.message ?? err));
+    }
+  }));
+  const live = new Set(Object.values(is));
+  const gone = Object.keys(was).filter((file) => !is[file]);
+  for (const handle of new Set(Object.values(was))) if (!live.has(handle)) gone.push(`live/people/${handle}.bin`, `live/avatar/${handle}.bin`);
+  if (gone.length) await env.CDN.delete(gone);
+  // last: a run cut off before this deletes the same files again
+  await env.CDN.put(PEOPLE, JSON.stringify(is), { httpMetadata: { contentType: 'application/json; charset=utf-8', cacheControl: 'public, max-age=300' } });
 }
 
 /** What may be passed on, and to whom. Anything else is a 404: this is no open proxy. */
@@ -139,6 +207,8 @@ export async function account(req, env, fetchFn = fetch) {
 export default {
   fetch: (req, env) => (new URL(req.url).hostname === API_HOST ? account(req, env) : pass(req)),
   async scheduled(event, env) {
-    await refresh(env, event.scheduledTime || Date.now());
+    const now = event.scheduledTime || Date.now();
+    await refresh(env, now);
+    await people(env, now);
   },
 };

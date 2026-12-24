@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { account, COPIES, due, pass, refresh, target } from '../tools/edge-worker/worker.mjs';
+import { account, authorFile, COPIES, due, pass, people, refresh, target } from '../tools/edge-worker/worker.mjs';
 
 const GOOD: Record<string, unknown> = {
   counts: { likes: { 'heroes/A': 2 }, followers: {} },
@@ -75,6 +75,68 @@ test('a call goes through with its session and its body, and nothing that names 
   assert.equal(sent.get('CF-Connecting-IP'), null);
   assert.equal(sent.get('Cookie'), null);
   assert.equal((await pass(req({ Origin: 'https://site.example' }), up)).status, 404);
+});
+
+/** A bucket that also reads and deletes, and the account service with the authors in `who`. */
+function pages(names: string[], who: Record<string, string>) {
+  const files = new Map<string, string>([['live/authors.bin', JSON.stringify({ authors: names })]]);
+  const state = { names, who, down: false, asked: 0 };
+  const CDN = {
+    get: async (k: string) => (files.has(k) ? { text: async () => files.get(k) } : null),
+    put: async (k: string, v: string | ArrayBuffer) => { files.set(k, typeof v === 'string' ? v : 'picture'); },
+    delete: async (keys: string[]) => { for (const k of keys) files.delete(k); },
+  };
+  const service = (async (url: string) => {
+    state.asked++;
+    if (state.down) return new Response('error code: 1027', { status: 429 });
+    const u = new URL(url);
+    if (u.pathname.endsWith('/avatar')) return new Response('png', { headers: { 'Content-Type': 'image/png' } });
+    const handle = state.who[u.searchParams.get('author')!];
+    return handle ? Response.json({ profile: { handle } }) : Response.json({ error: 'no_such_person' }, { status: 404 });
+  }) as never;
+  const run = async (round = 0) => {
+    files.set('live/authors.bin', JSON.stringify({ authors: state.names }));
+    await people({ CDN }, (round * 10 + 4) * 60_000, service);
+  };
+  return { files, state, run };
+}
+
+test('an author has one file by the name, however its letters are cased, as in edge.rs', () => {
+  assert.equal(authorFile('Ann B'), 'live/author/616e6e2062.bin');
+  assert.equal(authorFile('ANN b'), authorFile('ann B'));
+  assert.equal(authorFile('Я'), 'live/author/d0af.bin');
+});
+
+test('the authors take turns and all of them get a page, within the calls one run may make', async () => {
+  const names = Array.from({ length: 40 }, (_, i) => `a${i}`);
+  const p = pages(names, Object.fromEntries(names.map((n, i) => [n, `h${String(i).padStart(9, '0')}`])));
+  for (let round = 0; round < 3; round++) {
+    p.state.asked = 0;
+    await p.run(round);
+    assert.ok(p.state.asked <= 40, String(p.state.asked));
+  }
+  for (const [i, n] of names.entries()) {
+    for (const f of [authorFile(n), `live/people/h${String(i).padStart(9, '0')}.bin`, `live/avatar/h${String(i).padStart(9, '0')}.bin`]) assert.ok(p.files.has(f), f);
+  }
+});
+
+test('a deleted account takes its files along; a service that is down takes nobody', async () => {
+  const p = pages(['Ann', 'Bob'], { Ann: 'aaaaaaaaaa', Bob: 'bbbbbbbbbb' });
+  await p.run();
+  const err = console.error;
+  console.error = () => {};
+  p.state.down = true;
+  await p.run();
+  console.error = err;
+  assert.ok(p.files.has('live/people/aaaaaaaaaa.bin') && p.files.has(authorFile('Bob')));
+  p.state.down = false;
+  p.state.who = { Bob: 'bbbbbbbbbb' };
+  await p.run();
+  assert.deepEqual([...p.files.keys()].filter((k) => k.includes('aaaaaaaaaa') || k === authorFile('Ann')), []);
+  p.state.names = ['Zed'];
+  p.state.who = {};
+  await p.run();
+  assert.deepEqual([...p.files.keys()].sort(), ['live/authors.bin', 'live/people.bin']);
 });
 
 const OLD = 'https://api.dota2modmanager.com';
