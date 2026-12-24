@@ -107,6 +107,8 @@ test('both download menus open inside an iPhone screen, at once and after the en
   const bad = [];
   for (const lang of ['', '/ru']) {
     const context = await browser.newContext(IPHONE);
+    // nothing outside the site, so no press here can start a real download
+    await context.route((url) => /^https?:/.test(url.href) && !url.href.startsWith(server.url), (route) => route.abort());
     const page = await context.newPage();
     await page.goto(`${server.url}${lang}/`, { waitUntil: 'load', timeout: 10_000 });
     for (const where of ['.hero', '.final']) {
@@ -131,7 +133,10 @@ test('both download menus open inside an iPhone screen, at once and after the en
       for (const [when, b] of [['at once', first], ['after the entrance', later]]) {
         if (b.left < 0 || b.right > b.vw) bad.push(`${lang || 'en'} ${where} ${when}: ${Math.round(b.left)}..${Math.round(b.right)} of ${b.vw}`);
       }
-      await page.touchscreen.tap(4, 400);
+      // Closed by a click on the page itself. A finger beside the menu will not do: WebKit gives a
+      // tap to a link near it, and one 8 px off the menu's edge pressed "download" every time.
+      const closed = await summary.evaluate((el) => { document.body.click(); return !el.parentElement.open; });
+      if (!closed) bad.push(`${lang || 'en'} ${where}: a click beside it did not close it`);
     }
     await context.close();
   }
