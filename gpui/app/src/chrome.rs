@@ -122,7 +122,8 @@ impl Shell {
                 .on_click(cx.listener(move |this, _, _, cx| this.go(page, cx)))
         };
         let installed = self.installed.len();
-        let mascot = self.mascot(cx);
+        let mascot = self.mascot(window, cx);
+        let help_at = self.help.at.clone();
         let account = self.account_chip(cx);
         // Windows never says "client", though the window draws the bar there too; macOS draws its
         // own traffic lights on the left, so this window leaves room for them and omits the capsule
@@ -262,6 +263,8 @@ impl Shell {
                     .child(
                         div()
                             .id("helpBtn")
+                            .relative()
+                            .child(canvas(move |b, _, _| help_at.set(b), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
                             .size(px(32.))
                             .flex_none()
                             .flex()
@@ -279,7 +282,6 @@ impl Shell {
                                 cx.notify();
                             })),
                     )
-                    .children(self.help_menu(cx)),
             )
             .child(
                 tab_look(self.page == Page::Settings)
@@ -524,19 +526,33 @@ impl Shell {
             )
     }
 
-    /// `.tb-mascot`: the face of the hero whose colours the window wears (or a snowflake in winter).
-    fn mascot(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    /// `.tb-mascot`: the face of the hero whose colours the window wears (a snowflake in winter, a wheel of
+    /// the theme's colours where it has no hero).
+    fn mascot(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let look = if self.settings.theme == "secret" { secret_look() } else { self.settings.theme.as_str() };
-        // the box keeps its place while the face grows out of it
-        let side = 24. * self.mascot_scale();
-        let content = if look == "winter" {
-            icon("ac_unit", side * 0.9).text_color(primary()).into_any_element()
-        } else {
-            let hero = if look == "rainbow" { crate::data::THEME_HEROES[hue()] } else { crate::data::mascot_hero(look) };
-            let rel = self.catalog.mascot(hero);
-            let pic = self.picture_full(&rel, cx)?;
-            self.mascot_face(pic, side)
+        let hero = if look == "rainbow" { Some(crate::data::THEME_HEROES[hue()]) } else { crate::data::mascot_hero(look) };
+        let content = match hero {
+            Some(hero) => {
+                let rel = self.catalog.mascot(hero);
+                let pic = self.picture_full(&rel, cx);
+                self.mascot_face(pic, window)?
+            }
+            None if look == "winter" => self.mascot_snowflake(),
+            // the settings are not read yet: whose face it is comes with them
+            None if look.is_empty() => div().into_any_element(),
+            None => self.mascot_wheel(),
         };
+        // a press is near: the next hero is read before it is asked for
+        if self.mascot_leans()
+            && let Some(next) = crate::data::mascot_hero(&self.theme_after())
+        {
+            let next = self.catalog.mascot(next);
+            let _ = self.picture_full(&next, cx);
+        }
+        // its lean may have begun in this very frame, when the turn ended
+        if self.motion.lean.moving() {
+            window.request_animation_frame();
+        }
         Some(
             div()
                 .id("themeMascot")
@@ -546,13 +562,19 @@ impl Shell {
                 .justify_center()
                 .flex_none()
                 .cursor_pointer()
+                // the box keeps its place while the face grows out of it
                 .child(content)
+                .on_hover(cx.listener(|this, over: &bool, _, cx| this.mascot_lean(*over, false, cx)))
+                .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| this.mascot_lean(true, true, cx)))
                 .on_mouse_down(MouseButton::Right, cx.listener(|this, e: &gpui::MouseDownEvent, _, cx| {
                     cx.stop_propagation();
                     this.mascot_menu = Some((f32::from(e.position.x), f32::from(e.position.y)));
                     cx.notify();
                 }))
-                .on_click(cx.listener(|this, _, _, cx| this.next_theme(cx)))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.mascot_lean(true, false, cx);
+                    this.next_theme(cx);
+                }))
                 .into_any_element(),
         )
     }
@@ -594,7 +616,9 @@ impl Shell {
         };
         let name = acc.name.clone();
         // the chip, and its menu hung under it
-        Some(div().flex_none().flex().flex_col().child(chip).children(name.filter(|_| self.profile.menu_open).map(|n| self.account_menu(n, cx))).into_any_element())
+        let menu = name.filter(|_| self.profile.menu_open).map(|n| self.account_menu(n, cx));
+        // a menu with no place of its own is put over the chip, not under it
+        Some(div().flex_none().relative().child(chip).children(menu.map(|m| div().absolute().left_0().top(px(32.)).child(m))).into_any_element())
     }
 
     /// titlebar.ts paintAccount's menu: the profile, the author's cabinet, signing out.
@@ -635,6 +659,7 @@ impl Shell {
                     cx.notify();
                 }
             }))
+            .child(crate::pages::widgets::shuts_on_scroll(|this, _| this.profile.menu_open = false, cx))
             .child(live(item("accountProfile", "account_circle", L!("Мой профиль"))).on_click(cx.listener(|this, _, _, cx| {
                 this.profile.menu_open = false;
                 this.go(Page::Profile, cx);
@@ -650,71 +675,6 @@ impl Shell {
                 this.profile_sign_out(name.clone(), window, cx);
             })));
         gpui::deferred(gpui::anchored().snap_to_window_with_margin(px(8.)).child(panel)).with_priority(2).into_any_element()
-    }
-
-    /// The help menu under its button (`.tb-menu`): the wiki and the Discord.
-    pub fn help_menu(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if !self.help_open {
-            return None;
-        }
-        let ru = crate::i18n::lang() == crate::i18n::Lang::Ru;
-        let item = |id: &'static str, ic: &'static str, label: String, url: String| {
-            let out = !url.is_empty();
-            div()
-                .id(id)
-                .w_full()
-                .px_3()
-                .py_2()
-                .flex()
-                .items_center()
-                .gap_2()
-                .rounded(px(RADIUS_XS))
-                .text_size(px(TEXT_SM))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(muted())
-                .cursor_pointer()
-                .hover(|s| s.text_color(text())).lit(state_hover(), None)
-                .child(icon(ic, 20.).text_color(primary()))
-                .child(label)
-                .when(out, |d| d.child(div().ml_auto().child(icon("open_in_new", 16.).text_color(faint()))))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.help_open = false;
-                    if url.is_empty() {
-                        this.open_report("", window, cx);
-                    } else {
-                        let _ = crate::backend::open_with_system(&url);
-                    }
-                    cx.notify();
-                }))
-        };
-        // ui/help.ts: the catalog's own addresses when its news carry them, these otherwise
-        let wiki = self.catalog.news_url("wiki").unwrap_or_else(|| format!("https://d2pfxwiki.pages.dev/{}", if ru { "ru/" } else { "en/" }));
-        let discord = self.catalog.news_url("discord.").unwrap_or_else(|| "https://discord.gg/PBvG8D9MxT".into());
-        let site = if ru { "https://dota2modmanager.com/ru/" } else { "https://dota2modmanager.com/" };
-        let panel = div()
-            .id("helpMenu")
-                        .comes("helpMenu")
-            .occlude()
-            .mt_1()
-            .min_w(px(176.))
-            .p_1()
-            .rounded(px(RADIUS_SM))
-            .border_1()
-            .border_color(border())
-            .bg(surface_solid())
-            .shadow(vec![shadow_of(shadow_ink(0.55), 0., 10., 34.)])
-            .on_mouse_down_out(cx.listener(|this, _, _, cx| {
-                if this.help_open {
-                    this.help_open = false;
-                    this.help_shut = Some(std::time::Instant::now());
-                    cx.notify();
-                }
-            }))
-            .child(item("helpReport", "bug_report", L!("Сообщить о проблеме"), String::new()))
-            .child(item("helpWiki", "menu_book", L!("Вики"), wiki))
-            .child(item("helpDiscord", "forum", "Discord".into(), discord))
-            .child(item("helpSite", "public", L!("Сайт программы"), site.into()));
-        Some(gpui::deferred(gpui::anchored().snap_to_window_with_margin(px(8.)).child(panel)).with_priority(2).into_any_element())
     }
 
     /// `#progressBar`: a card over the status bar while the core works, filled as far as it counted.
@@ -796,12 +756,22 @@ impl Shell {
         if let Some(front) = front {
             return Some(self.toast_tray(front, window, cx));
         }
-        // the buttons on the right of the status bar
-        let free = (f32::from(window.viewport_size().width) - 610.).max(330.);
+        // up to the buttons on the right of the status bar: match mode and a shuffle add to them
+        let free = f32::from(self.tools_at.get().left()) - 4.;
         let above = crate::panels::bottom_h() + 8. + if self.progress.is_some() { 64. } else { 0. };
-        Some(div().absolute().left_0().bottom_0().children(self.toasts.iter().map(|t| {
-            if asks(t.kind, &t.acts) { self.toast_note(t, above, cx) } else { self.toast_line(t, free, cx) }
+        let tight = self.line_is_tight();
+        let over = if self.toasts.iter().any(|t| asks(t.kind, &t.acts)) { self.note_tall.get() + 8. } else { 0. };
+        Some(div().absolute().left_0().bottom_0().children(self.toasts.iter().map(|t| match asks(t.kind, &t.acts) {
+            true => self.toast_note(t, above, cx),
+            false if tight => self.toast_note(t, above + over, cx),
+            false => self.toast_line(t, free, cx),
         })))
+    }
+
+    /// Whether the buttons of the status bar leave no room for a message beside them: in a narrow
+    /// window it is a note over the bar.
+    fn line_is_tight(&self) -> bool {
+        self.tools_at.get().left() - self.says_at.get().left() < px(320.)
     }
 
     /// The status bar's words on Dota, and the colour of the dot before them.
@@ -816,14 +786,16 @@ impl Shell {
     pub fn statusbar(&mut self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (dot, label) = self.dota_says();
         let says_at = self.says_at.clone();
+        let tools_at = self.tools_at.clone();
         // a plain message takes the place of these words
-        let words = self.toasts.iter().find(|t| !self.toast_over && !asks(t.kind, &t.acts)).map_or(1., crate::toast_line::says);
+        let words = self.toasts.iter().find(|t| !self.toast_over && !self.line_is_tight() && !asks(t.kind, &t.acts)).map_or(1., crate::toast_line::says);
         let mods_on = !self.master_off;
         let reshuffle = self.reshuffle_button(f32::from(window.viewport_size().width), cx);
         let match_pill = self.match_pill(cx);
         let group = || {
             div()
                 .flex()
+                .flex_none()
                 .items_stretch()
                 .h(px(34.))
                 .rounded_full()
@@ -846,8 +818,6 @@ impl Shell {
                 .cursor_pointer()
                 .hover(|s| s.text_color(text()))
         };
-        // GPUI clips a box to its edges, not to its round ends: each part's light has its own
-        let lit = |part: Part| crate::feel::felt("over", move |t| part.round(div().absolute().size_full().top_0().left_0()).bg(alpha(surface_hover(), t)).into_any_element());
         div()
             .h(px(crate::panels::bottom_h()))
             .flex_none()
@@ -862,7 +832,8 @@ impl Shell {
             .text_size(px(TEXT_SM))
             .text_color(muted())
             .child(self.toast_bell(cx))
-            .child(div().relative().flex().items_center().gap(px(10.)).min_w_0().child(canvas(move |b, _, _| says_at.set(b), |_, _, _, _| {}).absolute().size_full())
+            // the first to give way in a narrow window: the dot alone says it too
+            .child(div().relative().flex().items_center().gap(px(10.)).min_w_0().flex_shrink(30.).child(canvas(move |b, _, _| says_at.set(b), |_, _, _, _| {}).absolute().size_full())
             .child(div().size(px(7.)).flex_none().rounded_full().opacity(words).bg(dot).when(dot == success(), |d| {
                 d.shadow(vec![shadow_of(gpui::rgba(0x34d39980), 0., 0., 8.)])
             }))
@@ -873,10 +844,13 @@ impl Shell {
             })))
             .child(
                 div()
+                    .relative()
+                    .child(canvas(move |b, _, _| tools_at.set(b), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
                     .ml_auto()
                     .pl_2()
                     .flex()
-                    .flex_none()
+                    // in a narrow window match mode's words give way, and no button is lost
+                    .min_w_0()
                     .items_center()
                     .gap_2()
                     // while something is shuffling (pages/shuffle.rs)
@@ -884,7 +858,7 @@ impl Shell {
                     .child(match_pill)
                     .child(
                         group()
-                            .child(part("openModsFolderBtn").child(lit(Part::First)).child(icon("folder_open", 17.)).child(L!("Папка модов")).on_click(
+                            .child(part("openModsFolderBtn").child(Part::First.lit()).child(icon("folder_open", 17.)).when(f32::from(window.viewport_size().width) >= FOLDER_WORD_FROM, |d| d.child(L!("Папка модов"))).tooltip(crate::pages::tip(L!("Папка модов"))).on_click(
                                 // the core knows the folder the mods are written into, and says why there is none
                                 cx.listener(|this, _, _, cx| {
                                     this.call("misc:openLangFolder", vec![], cx, |this, r, cx| {
@@ -897,7 +871,7 @@ impl Shell {
                             .child(div().w(px(1.)).bg(border()))
                             .child(
                                 part("modsMasterBtn")
-                                    .child(lit(Part::Last))
+                                    .child(Part::Last.lit())
                                     .child(L!("Моды:"))
                                     .child(
                                         div()
@@ -926,6 +900,7 @@ impl Shell {
                     .child(
                         div()
                             .id("launchBtn")
+                            .flex_none()
                             .ml_1()
                             .h(px(34.))
                             .px(px(24.))
@@ -952,6 +927,9 @@ impl Shell {
             )
     }
 }
+
+/// The mods folder's button has its words in a window this wide, px, and its icon alone in a narrower one.
+const FOLDER_WORD_FROM: f32 = 1100.;
 
 /// A message to act on, not just a word that something is done.
 pub fn asks(kind: ToastKind, acts: &[Act]) -> bool {

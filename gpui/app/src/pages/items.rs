@@ -10,7 +10,6 @@
 //!
 //! The hero in 3D is hero3d.rs.
 
-use std::time::{Duration, Instant};
 
 use gpui::{div, prelude::*, px, uniform_list, AnyElement, Context, FontWeight, SharedString, Window};
 use serde_json::json;
@@ -18,8 +17,7 @@ use serde_json::json;
 use super::pref3d::Place;
 use super::catalog::HeroTile;
 use super::item_slot::SlotTab;
-use super::mod_window::{ease_in, ease_out, lerp};
-use super::widgets::{btn, fchip, sep, toolbar, view_title, Btn, Size};
+use super::widgets::{btn, fchip, nothing_found, sep, toolbar, view_title, Btn, Size};
 use crate::feel::Lit;
 use crate::motion::{CardIn, Enters};
 use crate::data::matches;
@@ -40,11 +38,17 @@ const WARD_GAP: f32 = 16.;
 pub(super) const ITEM_MIN: f32 = 168.;
 const SET_MIN: f32 = 210.;
 pub(super) const GRID_GAP: f32 = 12.;
+
+/// A grid that scrolls cuts what goes past its edges: this much round the cards is for their light.
+pub(super) trait LitRoom: gpui::Styled + Sized {
+    fn lit_room(self) -> Self {
+        self.px(px(20.)).mx(px(-20.)).pt(px(12.)).mt(px(-12.))
+    }
+}
+impl<T: gpui::Styled> LitRoom for T {}
 /// `.item-pick-card .card-body`: 64 px at least, and room for a name on two lines
 pub(super) const CARD_BODY: f32 = 76.;
 
-const OPEN: Duration = Duration::from_millis(250);
-const CLOSE: Duration = Duration::from_millis(180);
 
 /// What the hero's window shows on the right.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -71,8 +75,6 @@ pub struct ItemsUi {
     pub drafts: Drafts,
     /// the choices are written and the items are being read again: the window stays busy until then
     pub settling: bool,
-    pub opened: Instant,
-    pub closing: Option<Instant>,
     pub dressing: bool,
     /// the open slot's tab: its items, the chosen one's styles, the effects
     pub slot_tab: SlotTab,
@@ -94,6 +96,8 @@ pub struct ItemsUi {
     /// the pedestal's height while its slider is held
     pub lift: Option<i64>,
     pub gems: super::item_gems_pane::GemsUi,
+    /// a gem set asked for before the items were read: its colours open once they are
+    pub gems_wanted: Option<&'static str>,
 }
 
 impl Default for ItemsUi {
@@ -106,8 +110,6 @@ impl Default for ItemsUi {
             staged_set: None,
             drafts: Drafts::default(),
             settling: false,
-            opened: Instant::now(),
-            closing: None,
             dressing: false,
             slot_tab: SlotTab::Items,
             tabs_scroll: Default::default(),
@@ -120,6 +122,7 @@ impl Default for ItemsUi {
             pedestals: Default::default(),
             pedestal_busy: false,
             lift: None,
+            gems_wanted: None,
             gems: Default::default(),
         }
     }
@@ -197,6 +200,11 @@ impl Shell {
                 if let Some(hero) = self.items_hero.clone().filter(|_| first) {
                     self.open_hero(hero, cx);
                 }
+                if let Some(set) = self.items_ui.gems_wanted.take()
+                    && !self.open_gems(set, cx)
+                {
+                    self.arcana_window(set, None, cx);
+                }
                 // MM_GPUI_PAGE=paint:<hero id>: open once the hero's label and worn items are known
                 if let Some(raw) = self.paint.open_on_load.take() {
                     let id = raw.strip_prefix("npc_dota_hero_").unwrap_or(&raw).to_string();
@@ -206,6 +214,9 @@ impl Shell {
                 }
             }
             Err(_) => {
+                if let Some(set) = self.items_ui.gems_wanted.take() {
+                    self.arcana_window(set, None, cx);
+                }
                 if let Some(raw) = self.paint.open_on_load.take() {
                     let id = raw.strip_prefix("npc_dota_hero_").unwrap_or(&raw).to_string();
                     self.open_paint(id.clone(), id, vec![], cx);
@@ -243,6 +254,49 @@ impl Shell {
         });
     }
 
+    /// The heroes themselves, whichever section the page was left on.
+    pub fn open_builder(&mut self, cx: &mut Context<Self>) {
+        self.go(crate::Page::Items, cx);
+        self.set_choosing(false, cx);
+        self.items_ui.world = None;
+        self.items_hero = None;
+        self.items_input.update(cx, |input, cx| input.set_text("", cx));
+        cx.notify();
+    }
+
+    /// The colours of an item with a gem, in the changing room of the hero who wears it: the item on
+    /// the 3D figure beside them. False when the game has no such item to show.
+    pub fn open_gems(&mut self, set: &'static str, cx: &mut Context<Self>) -> bool {
+        let Some(d) = self.items.as_ref() else {
+            if self.dota_path.is_none() {
+                return false;
+            }
+            self.items_ui.gems_wanted = Some(set);
+            self.open_builder(cx);
+            if !self.items_loading {
+                self.load_items(cx);
+            }
+            return true;
+        };
+        let at = d.heroes.iter().find_map(|h| {
+            h.slots.iter().find_map(|&i| {
+                let item = d.slots[i].options.iter().find(|o| crate::item_gems::gem_set_of(&o.name) == Some(set))?;
+                Some((h.id.to_string(), i, item.id.clone()))
+            })
+        });
+        let Some((hero, ix, item)) = at else { return false };
+        self.open_builder(cx);
+        self.open_hero(hero, cx);
+        self.tab(ItemView::Slot(ix), cx);
+        if let Some(slot) = self.items.as_ref().and_then(|d| d.slots.get(ix))
+            && self.items_ui.drafts.of(slot).item != item
+        {
+            self.items_ui.drafts.change(slot, |c| c.choose(slot, &item));
+        }
+        self.items_ui.slot_tab = SlotTab::Gems;
+        true
+    }
+
     pub fn open_hero(&mut self, hero: String, cx: &mut Context<Self>) {
         self.load_effects(&hero, cx);
         self.load_gems(&hero, cx);
@@ -256,17 +310,12 @@ impl Shell {
         self.items_ui.slot_tab = SlotTab::Items;
         self.items_ui.random_open = false;
         self.items_ui.drafts.clear();
-        self.items_ui.opened = Instant::now();
-        self.items_ui.closing = None;
         self.ward_input.update(cx, |input, cx| input.set_text("", cx));
         cx.notify();
     }
 
     pub fn close_hero(&mut self, cx: &mut Context<Self>) {
-        if self.items_ui.closing.is_none() {
-            let p = ease_out(self.items_ui.opened.elapsed().as_secs_f32() / OPEN.as_secs_f32());
-            self.items_ui.closing = Some(Instant::now() - CLOSE.mul_f32(1. - p));
-        }
+        self.items_hero = None;
         cx.notify();
     }
 
@@ -570,19 +619,7 @@ impl Shell {
             return None;
         }
         let hero = self.items_hero.clone()?;
-        let p = match self.items_ui.closing {
-            Some(at) if at.elapsed() >= CLOSE => {
-                self.items_hero = None;
-                self.items_ui.closing = None;
-                return None;
-            }
-            Some(at) => 1. - ease_in(at.elapsed().as_secs_f32() / CLOSE.as_secs_f32()),
-            None => ease_out(self.items_ui.opened.elapsed().as_secs_f32() / OPEN.as_secs_f32()),
-        };
-        if self.items_ui.closing.is_some() || p < 1. {
-            window.request_animation_frame();
-        }
-        Some(self.hero_window(&hero, p, window, cx))
+        Some(self.hero_window(&hero, window, cx))
     }
 
     /// views/catalog.ts itemsRail: the builder, then "Виды из игры".
@@ -732,7 +769,11 @@ impl Shell {
         let dressing = self.items_ui.dressing;
         let dressed = self.items_ui.dressed;
         let grid = if empty {
-            div().py(px(48.)).flex().justify_center().text_color(muted()).child(L!("Ничего не найдено — сбрось фильтры")).into_any_element()
+            let clear = |this: &mut Self, cx: &mut Context<Self>| {
+                this.items_ui.worn_only = false;
+                this.items_input.update(cx, |i, cx| i.set_text("", cx));
+            };
+            nothing_found("hubReset", worn_only, clear, cx).into_any_element()
         } else {
             self.hero_columns_with(tiles, window, cx, |this, t, cx| {
                 if let Some(id) = t.id.clone() {
@@ -813,7 +854,11 @@ impl Shell {
             self.items_ui.shuffled_in = None;
         }
         let rows = if narrowed && options.is_empty() {
-            centered(L!("Ничего не найдено — сбрось фильтры"))
+            let clear = |this: &mut Self, cx: &mut Context<Self>| {
+                this.items_ui.shuffled_in = None;
+                this.items_input.update(cx, |i, cx| i.set_text("", cx));
+            };
+            nothing_found("worldReset", narrowed, clear, cx).into_any_element()
         } else {
             self.card_rows(slot_ix, SlotTab::Items, options, avail, ITEM_MIN, cx)
         };
@@ -871,6 +916,15 @@ impl Shell {
             .collect()
     }
 
+    /// The search of the hero's window, or of a view of the game, found nothing.
+    pub(super) fn nothing_in_window(&self, cx: &Context<Self>) -> AnyElement {
+        let clear = |this: &mut Self, cx: &mut Context<Self>| {
+            this.ward_input.update(cx, |i, cx| i.set_text("", cx));
+            this.items_input.update(cx, |i, cx| i.set_text("", cx));
+        };
+        nothing_found("wardReset", false, clear, cx).into_any_element()
+    }
+
     /// `.item-pick-grid`: cards in rows, as many across as `min` lets in `width`, drawn near the
     /// screen only. A press chooses (or, outside the hero's window, puts on at once): the item, or
     /// on the other tabs the item it is drawn instead of, or the one whose effect it wears.
@@ -884,7 +938,7 @@ impl Shell {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         if options.is_empty() {
-            return centered(L!("Ничего не найдено. Очисти поиск"));
+            return self.nothing_in_window(cx);
         }
         let cols = (((width + GRID_GAP) / (min + GRID_GAP)).floor() as usize).max(1);
         let card_w = (width - GRID_GAP * (cols as f32 - 1.)) / cols as f32;
@@ -962,6 +1016,7 @@ impl Shell {
         )
         .track_scroll(&self.items_ui.grid_scroll)
         .flex_1()
+        .lit_room()
         .into_any_element()
     }
 
@@ -971,7 +1026,7 @@ impl Shell {
     }
 
     /// HeroModal.tsx `.wardrobe`: one size whatever the tab, only the grid scrolls.
-    fn hero_window(&mut self, hero_id: &str, p: f32, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn hero_window(&mut self, hero_id: &str, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let data = self.items.as_ref().expect("items read");
         let Some(hero) = data.hero(hero_id) else {
             self.items_hero = None;
@@ -1069,25 +1124,21 @@ impl Shell {
             .child(rail)
             .child(div().w(px(pane_w)).flex_none().min_h_0().flex().flex_col().child(pane));
 
-        // modal.css: the dark fades in and the window rises out of a little smaller
-        let s = lerp(0.96, 1., p);
-        let (ww, wh) = (w * s, h * s);
         crate::toast_tray::covering()
             .id("ward-overlay")
             .absolute()
             .size_full()
             .occlude()
-            .bg(gpui::rgba(0x0303_0600 | ((0.7 * p * 255.) as u32)))
+            .bg(gpui::rgba(0x030306b2))
             .on_click(cx.listener(|this, _, _, cx| this.close_hero(cx)))
             .child(
                 div()
                     .id("wardrobe")
                     .absolute()
-                    .left(px((vw - ww) / 2.))
-                    .top(px((vh - wh) / 2. + (1. - p) * 12.))
-                    .w(px(ww))
-                    .h(px(wh))
-                    .opacity(p)
+                    .left(px((vw - w) / 2.))
+                    .top(px((vh - h) / 2.))
+                    .w(px(w))
+                    .h(px(h))
                     .flex()
                     .flex_col()
                     .gap_3()
@@ -1331,21 +1382,11 @@ impl Shell {
         let staged = self.items_ui.staged_set.clone();
         let chosen = staged.as_ref().and_then(|id| sets.iter().find(|s| &s.id == id)).cloned();
         let grid = if sets.is_empty() {
-            let clear = btn("setClear", Btn::Plain, Size::Sm, Some("filter_alt_off"), L!("Сбросить")).on_click(cx.listener(|this, _, _, cx| {
+            let clear = |this: &mut Self, cx: &mut Context<Self>| {
                 this.ward_input.update(cx, |i, cx| i.set_text("", cx));
                 this.set_filters_reset(cx);
-            }));
-            div()
-                .flex_1()
-                .flex()
-                .flex_col()
-                .items_center()
-                .justify_center()
-                .gap_3()
-                .text_color(muted())
-                .child(L!("Ничего не найдено"))
-                .child(clear)
-                .into_any_element()
+            };
+            div().flex_1().child(nothing_found("setClear", true, clear, cx)).into_any_element()
         } else {
             let width = width - 8.;
             let cols = (((width + GRID_GAP) / (SET_MIN + GRID_GAP)).floor() as usize).max(1);
@@ -1398,6 +1439,7 @@ impl Shell {
                 }),
             )
             .flex_1()
+            .lit_room()
             .into_any_element()
         };
         let busy = self.busy_item.is_some();
@@ -1522,7 +1564,7 @@ pub(super) fn item_card(
         .hover(move |s| {
             s.bg(surface_hover()).border_color(if chosen { primary() } else { alpha(primary(), 0.5) }).shadow(vec![
                 shadow_of(shadow_ink(0.55), 0., 14., 40.),
-                shadow_of(hover_glow, 0., 0., 32.),
+                shadow_of(hover_glow, 0., 0., 18.),
             ])
         })
         .child(div().w_full().h(px(media_h)).flex_none().relative().overflow_hidden().rounded_t(r).bg(bg_elev()).child(media).when(busy, |d| {
@@ -1784,5 +1826,5 @@ fn items_pill(y: f32) -> gpui::Div {
         .h(px(31.))
         .rounded_full()
         .bg(primary_dim())
-        .shadow(vec![shadow_of(alpha(primary(), 0.15), 0., 0., 16.)])
+        .shadow(vec![shadow_of(alpha(primary(), 0.15), 0., 0., 12.)])
 }

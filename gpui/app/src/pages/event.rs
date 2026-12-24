@@ -582,14 +582,14 @@ impl Shell {
             .top(px(-140.))
             .size(px(260.))
             .rounded_full()
-            .shadow(vec![shadow_of(alpha(danger(), 0.35), 0., 0., 95.)]);
+            .shadow(vec![light_of(alpha(danger(), 0.35), 0., 0., 95.)]);
         let glow_bottom_left = div()
             .absolute()
             .left(px(-30.))
             .bottom(px(-150.))
             .size(px(260.))
             .rounded_full()
-            .shadow(vec![shadow_of(alpha(primary(), 0.40), 0., 0., 95.)]);
+            .shadow(vec![light_of(alpha(primary(), 0.40), 0., 0., 95.)]);
         let wear_btn = btn(
             "ev-wear",
             Btn::Plain,

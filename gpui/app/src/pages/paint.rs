@@ -5,7 +5,6 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
@@ -19,9 +18,8 @@ use serde_json::{Value, json};
 use super::pref3d::Place;
 use super::item_slot::{columns, rows_of};
 use super::items::{close_button, ward_foot};
-use super::mod_window::{ease_in, ease_out, lerp};
 use super::pad::thumb;
-use super::widgets::{Btn, Size, btn};
+use super::widgets::{Btn, Size, btn, hung};
 use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::hero_paint::{
@@ -36,8 +34,6 @@ use crate::previews::from_data_uri;
 use crate::theme::*;
 use crate::{L, Shell};
 
-const OPEN: Duration = Duration::from_millis(250);
-const CLOSE: Duration = Duration::from_millis(180);
 const TILE_MIN: f32 = 184.;
 const TILE_GAP: f32 = 12.;
 const MODE_MIN: f32 = 146.;
@@ -119,8 +115,6 @@ pub struct PaintUi {
     save_seq: u64,
     pub picker: Option<PickerTarget>,
     picker_hsv: [f32; 3],
-    opened: Instant,
-    closing: Option<Instant>,
     epoch: u64,
 }
 
@@ -150,8 +144,6 @@ impl Default for PaintUi {
             save_seq: 0,
             picker: None,
             picker_hsv: [0., 0., 1.],
-            opened: Instant::now(),
-            closing: None,
             epoch: 0,
         }
     }
@@ -304,8 +296,6 @@ impl Shell {
         self.paint.bases.clear();
         self.paint.clear_drawing();
         self.paint.picker = None;
-        self.paint.opened = Instant::now();
-        self.paint.closing = None;
 
         // warm upright hero portrait
         let _ = self.portrait(&hero, cx);
@@ -343,11 +333,9 @@ impl Shell {
         let Some(hero) = self.paint.hero.take() else { return };
         self.paint.clear_drawing();
         self.paint.picker = None;
-        self.paint.closing = None;
         if self.items_hero.as_deref() != Some(hero.as_str()) {
             self.open_hero(hero, cx);
         } else {
-            self.items_ui.closing = None;
             cx.notify();
         }
     }
@@ -372,12 +360,9 @@ impl Shell {
     /// Close button or backdrop click: dismiss the modal overlay whole (`closeOverlay`).
     pub fn close_paint(&mut self, cx: &mut Context<Self>) {
         self.paint.picker = None;
-        if self.paint.closing.is_none() {
-            let p = ease_out(self.paint.opened.elapsed().as_secs_f32() / OPEN.as_secs_f32());
-            self.paint.closing = Some(Instant::now() - CLOSE.mul_f32(1. - p));
-        }
+        self.paint.hero = None;
+        self.paint.clear_drawing();
         self.items_hero = None;
-        self.items_ui.closing = None;
         cx.notify();
     }
 
@@ -714,26 +699,10 @@ impl Shell {
             let _ = window.drop_image(old);
         }
         let hero = self.paint.hero.clone()?;
-        let p = match self.paint.closing {
-            Some(at) if at.elapsed() >= CLOSE => {
-                self.paint.hero = None;
-                self.paint.closing = None;
-                self.paint.clear_drawing();
-                for old in std::mem::take(&mut self.paint.stale_draw) {
-                    let _ = window.drop_image(old);
-                }
-                return None;
-            }
-            Some(at) => 1. - ease_in(at.elapsed().as_secs_f32() / CLOSE.as_secs_f32()),
-            None => ease_out(self.paint.opened.elapsed().as_secs_f32() / OPEN.as_secs_f32()),
-        };
-        if self.paint.closing.is_some() || p < 1. {
-            window.request_animation_frame();
-        }
-        Some(self.paint_window(&hero, p, window, cx))
+        Some(self.paint_window(&hero, window, cx))
     }
 
-    fn paint_window(&mut self, hero: &str, p: f32, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn paint_window(&mut self, hero: &str, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let view = window.viewport_size();
         let (vw, vh) = (f32::from(view.width), f32::from(view.height));
         let (w, h) = ((vw * 0.96).min(1360.), vh * 0.92);
@@ -790,24 +759,21 @@ impl Shell {
                 .when(!action.off, |d| d.on_click(cx.listener(|this, _, _, cx| this.paint_apply(cx)))),
         );
 
-        let s = lerp(0.96, 1., p);
-        let (ww, wh) = (w * s, h * s);
         crate::toast_tray::covering()
             .id("paint-overlay")
             .absolute()
             .size_full()
             .occlude()
-            .bg(gpui::rgba(0x0303_0600 | ((0.7 * p * 255.) as u32)))
+            .bg(gpui::rgba(0x030306b2))
             .on_click(cx.listener(|this, _, _, cx| this.close_paint(cx)))
             .child(
                 div()
                     .id("paintModal")
                     .absolute()
-                    .left(px((vw - ww) / 2.))
-                    .top(px((vh - wh) / 2. + (1. - p) * 12.))
-                    .w(px(ww))
-                    .h(px(wh))
-                    .opacity(p)
+                    .left(px((vw - w) / 2.))
+                    .top(px((vh - h) / 2.))
+                    .w(px(w))
+                    .h(px(h))
                     .flex()
                     .flex_col()
                     .gap_3()
@@ -1818,7 +1784,7 @@ impl Shell {
             .child(square)
             .child(line)
             .child(digits);
-        deferred(anchored().snap_to_window_with_margin(px(8.)).child(panel)).with_priority(2).into_any_element()
+        deferred(anchored().snap_to_window_with_margin(px(8.)).child(hung(panel, |this, _| this.paint.picker = None, cx))).with_priority(2).into_any_element()
     }
 
     /// Open the texture drawing screen for the selected model layer (`hero-paint.ts draw`).

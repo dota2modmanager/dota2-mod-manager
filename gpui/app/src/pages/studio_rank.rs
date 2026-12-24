@@ -404,7 +404,7 @@ impl Shell {
             );
         }
         let list_body: AnyElement = if heroes.is_empty() {
-            div().py(px(12.)).text_size(px(TEXT_SM)).text_color(muted()).child(L!("Ничего не нашлось")).into_any_element()
+            div().w_full().py(px(28.)).flex().justify_center().text_color(muted()).child(L!("Ничего не нашлось")).into_any_element()
         } else {
             grid.into_any_element()
         };

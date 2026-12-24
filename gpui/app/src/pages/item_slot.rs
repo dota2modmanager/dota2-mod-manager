@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use gpui::{AnyElement, Context, FontWeight, Image, SharedString, div, hsla, prelude::*, px};
 
-use super::items::{GRID_GAP, ITEM_MIN, centered, Worn, count_pill, item_card, pane_title, ward_foot};
+use super::items::{GRID_GAP, ITEM_MIN, LitRoom, Worn, count_pill, item_card, pane_title, ward_foot};
 use super::widgets::{Btn, Size, btn};
 use crate::feel::Lit;
 use crate::motion::Enters;
@@ -325,7 +325,7 @@ impl Shell {
             })
             .collect();
         let rows = rows_of(cards, cols, GRID_GAP);
-        div().id("styleGrid").flex_1().min_h_0().overflow_y_scroll().child(rows).into_any_element()
+        div().id("styleGrid").flex_1().min_h_0().overflow_y_scroll().lit_room().child(rows).into_any_element()
     }
 
     /// `.ward-shelves`: the effects by what the game draws them for, each shelf under its title.
@@ -372,7 +372,7 @@ impl Shell {
             );
         }
         if shelves.is_empty() {
-            return centered(L!("Ничего не найдено. Очисти поиск"));
+            return self.nothing_in_window(cx);
         }
         let none = (!choice.effects.is_empty()).then(|| {
             btn("fxNone", Btn::Ghost, Size::Sm, Some("block"), L!("Без эффектов"))
@@ -383,6 +383,7 @@ impl Shell {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
+            .lit_room()
             .flex()
             .flex_col()
             .gap_3()

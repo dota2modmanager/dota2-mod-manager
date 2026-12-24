@@ -398,7 +398,7 @@ impl Shell {
             .when(!full, |d| d.w(px(w)).rounded(px(RADIUS_MD)).border_1().border_color(alpha(primary(), 0.22)))
             .when(c.audio, |d| d.bg(linear_gradient(160., linear_color_stop(surface_solid(), 0.), linear_color_stop(bg_deep(), 1.))))
             .when(!c.audio, |d| d.bg(rgba(0x000000ff)))
-            .shadow(vec![shadow_of(alpha(primary(), 0.22), 0., 0., 80.)])
+            .shadow(vec![light_of(alpha(primary(), 0.22), 0., 0., 80.)])
             // a press in the box is not a click on what is behind it
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(stage)

@@ -117,7 +117,7 @@ pub use thumb3d::Thumb;
 pub use items::{noimg, ItemView, ItemsUi};
 pub use paint::PaintUi;
 
-pub use mod_window::{forget_cards, note_card_bounds, ModWindow};
+pub use mod_window::ModWindow;
 pub use mod_window_info::{fav_key, ModWindowInfo};
 pub use my_mods::LibraryState;
 pub use creator::CreatorUi;

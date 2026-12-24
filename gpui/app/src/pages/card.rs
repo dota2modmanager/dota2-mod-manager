@@ -393,11 +393,6 @@ impl Shell {
                 let card = m.clone();
                 cx.listener(move |this, _, _, cx| this.open_mod(card.clone(), cx))
             })
-            // where the card sits, for the mod window to grow out of
-            .child({
-                let card = m.clone();
-                gpui::canvas(move |b, _, _| super::note_card_bounds(&card, b), |_, _, _, _| {}).absolute().size_full()
-            })
             .child(
                 div()
                     .w_full()

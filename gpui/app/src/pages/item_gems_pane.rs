@@ -2,12 +2,13 @@
 //! one of the player's own, for the five items that can be recoloured. The colour is built as a
 //! mod of its own through `arcana:install`.
 
+use super::items::LitRoom;
 use gpui::{AnyElement, Context, FontWeight, SharedString, anchored, deferred, div, hsla, prelude::*, px};
 use serde_json::json;
 
 use super::item_slot::{FX_GAP, FX_MIN, columns, rows_of};
 use super::pad::thumb;
-use super::widgets::{Btn, Size, btn};
+use super::widgets::{Btn, Size, btn, hung};
 use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::icons::icon;
@@ -217,6 +218,7 @@ impl Shell {
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
+                    .lit_room()
                     .when(busy, |d| d.opacity(0.6))
                     .child(rows_of(cards, cols, FX_GAP)),
             )
@@ -288,7 +290,7 @@ impl Shell {
             .child(square)
             .child(line)
             .child(digits);
-        deferred(anchored().snap_to_window_with_margin(px(8.)).child(panel)).with_priority(2).into_any_element()
+        deferred(anchored().snap_to_window_with_margin(px(8.)).child(hung(panel, |this, _| this.items_ui.gems.open = None, cx))).with_priority(2).into_any_element()
     }
 }
 

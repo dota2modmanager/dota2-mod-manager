@@ -7,7 +7,7 @@ use gpui::{AnyElement, Context, SharedString, div, prelude::*, px, uniform_list}
 use serde_json::{Value, json};
 
 use super::item_slot::columns;
-use super::items::{CARD_BODY, GRID_GAP, ITEM_MIN, Worn, centered, item_card, pane_title};
+use super::items::{CARD_BODY, GRID_GAP, ITEM_MIN, LitRoom, Worn, centered, item_card, pane_title};
 use super::widgets::{Btn, Size, btn, toggle_sw};
 use crate::motion::Enters;
 use crate::chrome::ToastKind;
@@ -246,7 +246,7 @@ impl Shell {
                 })
                 .collect()
         };
-        uniform_list("pedestalGrid", rows, cx.processor(draw)).flex_1().into_any_element()
+        uniform_list("pedestalGrid", rows, cx.processor(draw)).flex_1().lit_room().into_any_element()
     }
 }
 

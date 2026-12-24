@@ -52,11 +52,10 @@ pub fn framed(id: &'static str, width: f32, parts: Vec<gpui::AnyElement>) -> Sta
         .p(px(2.))
         .rounded(px(RADIUS_LG))
         .bg(gpui::linear_gradient(135., gpui::linear_color_stop(p.primary, 0.), gpui::linear_color_stop(alpha(p.accent, 0.35), 1.)))
-        .shadow(vec![shadow_of(gpui::rgba(0x00000099), 0., 24., 60.), shadow_of(alpha(p.primary, 0.28), 0., 0., 70.)])
+        .shadow(vec![light_of(gpui::rgba(0x00000099), 0., 24., 60.), light_of(alpha(p.primary, 0.28), 0., 0., 70.)])
         // a press in the box is not one on the overlay behind it, which closes the window
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(|_, _, cx| cx.stop_propagation())
-        .comes(id)
         .child(div().flex().flex_col().flex_grow(1.).min_h_0().rounded(px(RADIUS_LG - 2.)).bg(surface_solid()).children(parts))
 }
 
@@ -119,7 +118,7 @@ pub fn framed_bar(ic: &str, colour: gpui::Rgba, words: Div, buttons: Vec<AnyElem
         .p(px(1.5))
         .rounded(px(RADIUS_LG))
         .bg(gpui::linear_gradient(135., gpui::linear_color_stop(colour, 0.), gpui::linear_color_stop(alpha(colour, 0.35), 1.)))
-        .shadow(vec![shadow_of(shadow_ink(0.55), 0., 10., 34.), shadow_of(alpha(colour, 0.28), 0., 0., 50.)])
+        .shadow(vec![light_of(shadow_ink(0.55), 0., 10., 34.), light_of(alpha(colour, 0.28), 0., 0., 50.)])
         .text_color(text())
         .child(
             div()
@@ -323,12 +322,15 @@ pub enum Part {
     First,
     Middle,
     Last,
+    /// the only one: round on both sides
+    Whole,
 }
 
 impl Part {
     /// The `i`-th of `n` parts.
     pub fn of(i: usize, n: usize) -> Part {
         match i {
+            0 if n == 1 => Part::Whole,
             0 => Part::First,
             i if i + 1 == n => Part::Last,
             _ => Part::Middle,
@@ -340,7 +342,14 @@ impl Part {
             Part::First => d.rounded_l_full(),
             Part::Middle => d,
             Part::Last => d.rounded_r_full(),
+            Part::Whole => d.rounded_full(),
         }
+    }
+
+    /// Its light under the pointer. GPUI clips a box to its edges, not to its round ends, so each
+    /// part's light has its own.
+    pub fn lit(self) -> crate::feel::Felt {
+        crate::feel::felt("over", move |t| self.round(div().absolute().size_full().top_0().left_0()).bg(alpha(surface_hover(), t)).into_any_element())
     }
 }
 
@@ -357,7 +366,7 @@ pub fn seg_button(id: impl Into<gpui::ElementId>, ic: &str, label: impl Into<Sha
         .text_size(px(TEXT_SM))
         .font_weight(FontWeight::SEMIBOLD)
         .cursor_pointer()
-        .when(part != Part::First, |d| d.border_l_1().border_color(border()));
+        .when(!matches!(part, Part::First | Part::Whole), |d| d.border_l_1().border_color(border()));
     d.child(crate::feel::slid("lit", f32::from(u8::from(on)), move |t| part.round(div().absolute().size_full().top_0().left_0()).bg(alpha(primary_dim(), t)).into_any_element()))
         .when(!on, |d| {
             d.child(crate::feel::felt("over", move |t| part.round(div().absolute().size_full().top_0().left_0()).bg(alpha(surface(), t)).into_any_element()))
@@ -371,6 +380,63 @@ pub fn seg_button(id: impl Into<gpui::ElementId>, ic: &str, label: impl Into<Sha
 
 pub fn seg_group() -> Div {
     div().flex().border_1().border_color(border()).rounded_full()
+}
+
+/// Put first into a menu's own box: the menu shuts once the page is scrolled from under it, or it
+/// would stay in the air over something else. A scroll inside the menu is its own.
+pub fn shuts_on_scroll(shut: impl Fn(&mut Shell, &mut Context<Shell>) + 'static, cx: &Context<Shell>) -> AnyElement {
+    let shell = cx.entity().downgrade();
+    gpui::canvas(
+        |_, _, _| {},
+        move |place, _, window, _| {
+            window.on_mouse_event(move |e: &gpui::ScrollEvent, phase, _, cx| {
+                // before the page takes the scroll: the wheel's glide sends its own (smooth_scroll.rs)
+                if phase == gpui::DispatchPhase::Capture && !place.contains(&e.position) {
+                    let _ = shell.update(cx, |this, cx| {
+                        shut(this, cx);
+                        cx.notify();
+                    });
+                }
+            });
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+    .into_any_element()
+}
+
+/// A menu that shuts on a scroll, and may scroll itself.
+pub fn hung(menu: impl IntoElement, shut: impl Fn(&mut Shell, &mut Context<Shell>) + 'static, cx: &Context<Shell>) -> Div {
+    div().relative().child(shuts_on_scroll(shut, cx)).child(menu)
+}
+
+/// What stands in the middle of a list the search or the filters left nothing in, with the button
+/// that brings it back. `filters`: more than the search's words may be hiding things.
+pub fn nothing_found(id: &'static str, filters: bool, clear: impl Fn(&mut Shell, &mut Context<Shell>) + 'static, cx: &Context<Shell>) -> Div {
+    let (hint, ic, label) = if filters {
+        (L!("Попробуй другое слово или сбрось поиск и фильтры."), "filter_alt_off", L!("Сбросить фильтры"))
+    } else {
+        (L!("Попробуй другое слово или очисти поиск."), "close", L!("Очистить поиск"))
+    };
+    div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .items_center()
+        .gap_2()
+        .px_5()
+        .py(px(64.))
+        .text_center()
+        .text_color(muted())
+        .child(icon("search_off", 52.).text_color(faint()))
+        .child(div().font_family(HEAD).text_size(px(TEXT_XL)).font_weight(FontWeight::BOLD).text_color(text()).child(L!("Ничего не найдено")))
+        .child(div().text_size(px(TEXT_BASE)).child(hint))
+        .child(btn(id, Btn::Plain, Size::Md, Some(ic), label).mt_2().on_click(cx.listener(move |this, _, _, cx| {
+            clear(this, cx);
+            cx.notify();
+        })))
 }
 
 impl Shell {
@@ -480,7 +546,7 @@ impl Shell {
             });
             let none = items.is_empty().then(|| div().px_3().py(px(7.)).text_size(px(TEXT_SM)).text_color(faint()).child(L!("Ничего не найдено")));
             deferred(
-                anchored().snap_to_window_with_margin(px(8.)).child(
+                anchored().snap_to_window_with_margin(px(8.)).child(hung(
                     div()
                         .id((id, 1usize))
                         // a choice is not also a click on the card under it
@@ -529,7 +595,9 @@ impl Shell {
                                     cx.notify();
                                 }))
                         })),
-                ),
+                    |this, _| this.open_dropdown = None,
+                    cx,
+                )),
             )
             .with_priority(1)
         });

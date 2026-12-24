@@ -5,6 +5,7 @@
 use gpui::{anchored, deferred, div, prelude::*, px, AnyElement, Context, FontWeight};
 
 use super::preset_community::CommunityShare;
+use super::widgets::hung;
 use crate::feel::Comes;
 use crate::icons::icon;
 use crate::theme::*;
@@ -73,7 +74,7 @@ impl Shell {
         let items = menu.items.clone();
         Some(
             deferred(
-                anchored().position(gpui::point(px(menu.x), px(menu.y))).snap_to_window_with_margin(px(8.)).child(
+                anchored().position(gpui::point(px(menu.x), px(menu.y))).snap_to_window_with_margin(px(8.)).child(hung(
                     div()
                         .id("presetMenu")
                         .comes("presetMenu")
@@ -116,7 +117,9 @@ impl Shell {
                                 .on_click(cx.listener(move |this, _, window, cx| this.pick_preset_menu(action, window, cx)))
                                 .into_any_element()
                         })),
-                ),
+                    |this, _| this.preset_ui.menu = None,
+                    cx,
+                )),
             )
             .with_priority(1)
             .into_any_element(),

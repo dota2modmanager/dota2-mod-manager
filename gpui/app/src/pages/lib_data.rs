@@ -88,6 +88,12 @@ pub struct RecExtra {
     pub generated_map: Option<Vec<String>>,
     /// the window that built the mod, when it is one of the app's own
     pub built_by: Option<BuiltBy>,
+    /// it stands and is switched on
+    pub on: bool,
+    /// part of "Своя карта": the map itself, or a set of its trees or towers
+    pub of_map: bool,
+    /// an effect out of the effects editor
+    pub of_effect: bool,
 }
 
 fn covers(v: &Value) -> Vec<Cover> {
@@ -128,6 +134,9 @@ pub fn parse_extra(m: &Value) -> RecExtra {
         preview: m["preview"].as_str().filter(|s| !s.is_empty()).map(str::to_string),
         generated_map,
         built_by: built_by(&m["generated"]),
+        on: m["enabled"] != false,
+        of_map: m["generated"]["map"].is_array() || matches!(m["generated"]["map"].as_str(), Some("trees" | "towers")),
+        of_effect: m["generated"]["effect"].as_str().is_some_and(|e| !e.is_empty()),
     }
 }
 
@@ -407,5 +416,15 @@ mod tests {
         assert_eq!(stale_fix_of(false, "terrains", Some("Fresh.zip"), None, Some(&ages)), StaleFix::NotStale);
         assert!(StaleFix::Update.actionable() && StaleFix::Rebuild.actionable());
         assert!(!StaleFix::None.actionable() && !StaleFix::Awaiting.actionable());
+    }
+
+    #[test]
+    fn a_map_built_here_is_known_by_its_whole_or_its_trees() {
+        let of = |m: Value| { let e = parse_extra(&m); (e.on, e.of_map, e.of_effect) };
+        assert_eq!(of(serde_json::json!({ "generated": { "map": ["base:winter"] } })), (true, true, false));
+        assert_eq!(of(serde_json::json!({ "generated": { "map": "trees" }, "enabled": false })), (false, true, false));
+        assert_eq!(of(serde_json::json!({ "generated": { "map": "terrain" } })), (true, false, false));
+        assert_eq!(of(serde_json::json!({ "generated": { "effect": "a.vpcf" } })), (true, false, true));
+        assert_eq!(of(serde_json::json!({ "name": "a mod of the catalog" })), (true, false, false));
     }
 }

@@ -83,9 +83,13 @@ pub fn theme_choices(has_custom: bool, has_secret: bool, has_blood: bool, has_wi
 /// ui/season.ts EVENTS: Halloween is put away (`off`), and the bloody night and the pumpkin with it.
 pub const HALLOWEEN_ON: bool = false;
 
-/// ui/theme-list.ts themeRound: the themes the mascot goes round, the heroes then what was earned.
+/// The themes the mascot goes round: the heroes, then what was earned, and the user's own last, for
+/// a press on a theme with no hero goes to the first of them.
 pub fn theme_round(has_custom: bool, has_secret: bool, has_blood: bool, has_winter: bool) -> Vec<&'static str> {
-    theme_choices(has_custom, has_secret, has_blood, has_winter).into_iter().filter(|id| !EXTRA_THEMES.contains(id)).collect()
+    let mut round = theme_choices(false, has_secret, has_blood, has_winter);
+    round.retain(|id| !EXTRA_THEMES.contains(id));
+    round.extend(has_custom.then_some("custom"));
+    round
 }
 
 /// Full theme name as Settings shows it (ui/theme-list.ts themeName).
@@ -546,7 +550,7 @@ mod tests {
     fn the_mascot_round_skips_the_apps_own_themes() {
         assert_eq!(theme_round(false, false, false, false), HERO_THEMES.to_vec());
         let full = theme_round(true, true, false, true);
-        assert_eq!(&full[8..], &["custom", "secret", "winter"]);
+        assert_eq!(&full[8..], &["secret", "winter", "custom"]);
     }
 
     #[test]

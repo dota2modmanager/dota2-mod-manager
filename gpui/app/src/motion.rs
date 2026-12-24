@@ -49,6 +49,11 @@ pub fn ease_standard(t: f32) -> f32 {
     bezier(0.2, 0., 0., 1., t)
 }
 
+/// --ease-spring, cubic-bezier(0.34, 1.4, 0.64, 1): past the end and back to it
+pub fn spring(t: f32) -> f32 {
+    bezier(0.34, 1.4, 0.64, 1., t)
+}
+
 /// slow at both ends, for what turns into something else
 pub fn ease_in_out(t: f32) -> f32 {
     bezier(0.6, 0., 0.2, 1., t)
@@ -203,6 +208,8 @@ pub struct Motion {
     pub hunt: Option<Instant>,
     /// when the mascot began its turn (theme.ts spin)
     pub spin: Option<Instant>,
+    /// how the mascot stands by the pointer
+    pub lean: crate::pages::theme_menu::Lean,
 }
 
 impl Motion {
@@ -218,6 +225,7 @@ impl Motion {
             || self.toast.is_some_and(|at| at.elapsed() < crate::toast_line::OUT)
             || fresh(self.update)
             || fresh(self.hunt)
+            || self.lean.moving()
             || self.spin.is_some_and(|at| at.elapsed() < crate::pages::theme_menu::SPIN)
     }
 }

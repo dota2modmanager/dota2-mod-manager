@@ -14,7 +14,7 @@ use super::lib_data::BuiltBy;
 use super::person::{is_my_author, lookup_key, same_name};
 use super::studio::StudioTool;
 use super::studio_arcana::set_static;
-use super::widgets::{btn, fchip, seg_button, seg_group, sep, toolbar, view_title, Btn, Choice, Part, Size};
+use super::widgets::{btn, fchip, nothing_found, seg_button, seg_group, sep, toolbar, view_title, Btn, Choice, Part, Size};
 use crate::feel::Lit;
 use crate::data::{format_count, CatalogData, ModCard};
 use crate::hands::{Mark, Named};
@@ -251,7 +251,23 @@ impl CatalogView {
     }
 }
 
+impl Shell {
+    fn clear_filters(&mut self) {
+        self.pick_author(String::new());
+        self.cat.group.clear();
+        self.cat.slot.clear();
+        self.cat.installed_only = false;
+        self.cat.fav_only = false;
+        self.cat.tags.clear();
+    }
+}
+
 /// Width of the strip of `n` cards, px: 240 each and 13 between (catalog.css .recent-row).
+/// The room round the strip's cards: it cuts what goes past its edges, and a lit card glows this far.
+/// Sideways it is the page's own margin, past which the rail begins.
+const GLOW: f32 = 26.;
+const GLOW_Y: f32 = 44.;
+
 pub fn recent_strip_w(n: usize) -> f32 {
     n as f32 * 240. + n.saturating_sub(1) as f32 * 13.
 }
@@ -670,7 +686,7 @@ impl Shell {
                         .h(px(RAIL_ROW))
                         .rounded_full()
                         .bg(primary_dim())
-                        .shadow(vec![shadow_of(alpha(primary(), 0.15), 0., 0., 16.)]),
+                        .shadow(vec![shadow_of(alpha(primary(), 0.15), 0., 0., 12.)]),
                 );
             }
             None => self.motion.pill.gone(),
@@ -694,11 +710,11 @@ impl Shell {
         let recent_count = cards.len();
         let (cols, _) = self.grid_geometry(window);
         // horizontal strip width and scrollbar geometry (base.css ::-webkit-scrollbar, catalog.css .recent-row)
-        let est_view_w = (f32::from(window.viewport_size().width) - crate::panels::rail_w() - 6. - 52.).max(1.);
+        let est_view_w = (f32::from(window.viewport_size().width) - crate::panels::rail_w() - 6.).max(1.);
         let measured_view_w = f32::from(self.cat.recent_scroll.bounds().size.width);
         let view_w = if measured_view_w > 1. { measured_view_w } else { est_view_w };
         let est_content_w = if recent_count > 0 {
-            recent_count as f32 * 240. + (recent_count - 1) as f32 * 13. + 16.
+            recent_count as f32 * 240. + (recent_count - 1) as f32 * 13. + 2. * GLOW
         } else {
             0.
         };
@@ -706,7 +722,7 @@ impl Shell {
         let content_w = if measured_max_x > 1. { view_w + measured_max_x } else { est_content_w };
         let strip_w = recent_strip_w(recent_count);
         let cur_x = f32::from(self.cat.recent_scroll.offset().x);
-        let bar_geom = recent_bar_geometry(view_w, content_w, cur_x);
+        let bar_geom = recent_bar_geometry(view_w - 2. * GLOW, content_w - 2. * GLOW, cur_x);
         let recent_scroll = self.cat.recent_scroll.clone();
         let recent_bar = bar_geom.map(|(thumb_left, thumb_w)| {
             div()
@@ -735,7 +751,7 @@ impl Shell {
                     let vw = if measured_vw > 1. { measured_vw } else { view_w };
                     let mx = f32::from(this.cat.recent_scroll.max_offset().x);
                     let cw = if mx > 1. { vw + mx } else { content_w };
-                    let target = recent_scroll_from_part(x, vw, cw);
+                    let target = recent_scroll_from_part(x, vw - 2. * GLOW, cw - 2. * GLOW);
                     this.cat.recent_scroll.set_offset(point(px(-target), px(0.)));
                 }))
         });
@@ -811,18 +827,17 @@ impl Shell {
                         .child(
                             div()
                                 .id("recentRow")
-                                .w_full()
                                 .overflow_x_scroll()
                                 // sideways only, as the web strip: a vertical turn of the wheel goes on to the page,
                                 // shift+wheel and a touchpad move the strip
                                 .restrict_scroll_to_axis()
                                 .track_scroll(&recent_scroll)
-                                .pt(px(10.))
-                                .pb(px(16.))
-                                .px(px(8.))
-                                .mx(px(-8.))
-                                .mt(px(-10.))
-                                .when(recent_bar.is_none(), |d| d.mb(px(18.)))
+                                .px(px(GLOW))
+                                .mx(px(-GLOW))
+                                .py(px(GLOW_Y))
+                                .mt(px(-GLOW_Y))
+                                // the cards' foot to the bar, or to the next heading
+                                .mb(px(if recent_bar.is_some() { 16. } else { 34. } - GLOW_Y))
                                 // a width of its own, so the cards overflow it and the strip has somewhere to go
                                 .child(div().flex().flex_none().w(px(strip_w)).gap(px(13.)).children(cards)),
                         )
@@ -1235,34 +1250,21 @@ impl Shell {
                         || this.cat.installed_only
                         || this.cat.fav_only
                         || !this.cat.tags.is_empty();
-                    return div()
-                        .py(px(48.))
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .gap_3()
-                        .text_color(muted())
-                        .child(if this.category.as_deref() == Some("favorites") && !has_filters {
-                            L!("Здесь пусто — жми на сердечко у мода в каталоге")
-                        } else {
-                            L!("Ничего не найдено — сбрось фильтры")
-                        })
-                        .when(has_filters, |d| {
-                            d.child(
-                                super::home::ghost_button("emptyReset", Some(("filter_alt_off", None)), L!("Сбросить фильтры")).on_click(
-                                    cx.listener(|this, _, _, cx| {
-                                        this.pick_author(String::new());
-                                        this.cat.group.clear();
-                                        this.cat.slot.clear();
-                                        this.cat.installed_only = false;
-                                        this.cat.fav_only = false;
-                                        this.cat.tags.clear();
-                                        cx.notify();
-                                    }),
-                                ),
-                            )
-                        })
-                        .into_any_element();
+                    if this.category.as_deref() == Some("favorites") && !has_filters && this.query.is_empty() {
+                        return div()
+                            .w_full()
+                            .py(px(48.))
+                            .flex()
+                            .justify_center()
+                            .text_color(muted())
+                            .child(L!("Здесь пусто — жми на сердечко у мода в каталоге"))
+                            .into_any_element();
+                    }
+                    let clear = |this: &mut Self, cx: &mut Context<Self>| {
+                        this.clear_filters();
+                        this.search_input.update(cx, |i, cx| i.set_text("", cx));
+                    };
+                    return nothing_found("emptyReset", has_filters, clear, cx).into_any_element();
                 }
                 let row_ix = ix - 1;
                 let Some(row) = this.cat.rows.get(row_ix).cloned() else { return div().into_any_element() };
@@ -1508,12 +1510,7 @@ impl Shell {
                         }))
                         .child(super::home::ghost_button("clearFilters", Some(("filter_alt_off", None)), L!("Сбросить всё")).on_click(
                             cx.listener(|this, _, _, cx| {
-                                this.pick_author(String::new());
-                                this.cat.group.clear();
-                                this.cat.slot.clear();
-                                this.cat.installed_only = false;
-                                this.cat.fav_only = false;
-                                this.cat.tags.clear();
+                                this.clear_filters();
                                 cx.notify();
                             }),
                         )),
@@ -1678,7 +1675,10 @@ impl Shell {
                                 .child(self.hero_layout_toggle(cx)),
                         ),
                     )
-                    .when(empty, |d| d.child(div().py(px(48.)).flex().justify_center().text_color(muted()).child(L!("Ничего не найдено"))))
+                    .when(empty, |d| {
+                        let clear = |this: &mut Self, cx: &mut Context<Self>| this.hero_input.update(cx, |i, cx| i.set_text("", cx));
+                        d.child(nothing_found("heroesReset", false, clear, cx))
+                    })
                     .when(!empty, |d| d.child(body)),
             )
             .into_any_element()

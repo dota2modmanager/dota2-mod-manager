@@ -104,7 +104,7 @@ impl Shell {
             .p(px(1.5))
             .rounded(px(RADIUS_LG))
             .bg(gpui::linear_gradient(135., gpui::linear_color_stop(primary(), 0.), gpui::linear_color_stop(alpha(accent(), 0.35), 1.)))
-            .shadow(vec![shadow_of(shadow_ink(0.6), 0., 16., 48.), shadow_of(alpha(primary(), 0.22), 0., 0., 50.)])
+            .shadow(vec![light_of(shadow_ink(0.6), 0., 16., 48.), light_of(alpha(primary(), 0.22), 0., 0., 50.)])
             .text_size(px(TEXT_SM))
             .text_color(text())
             // a click beside it closes it; one on the pill is the pill's own
@@ -113,6 +113,7 @@ impl Shell {
                     this.open_match_dialog(false, cx);
                 }
             }))
+            .child(crate::pages::widgets::shuts_on_scroll(|this, cx| this.open_match_dialog(false, cx), cx))
             .child(
                 div()
                     .flex()
