@@ -3,8 +3,8 @@
 #
 # None of them is a required check, so a change to nothing they read does not start them at all
 # (test/program-inputs.test.js holds the list to the code). The merge queue leaves them to the pull
-# request and to the night, a pull request leaves the Macs to the night, and a release runs all of them
-# (release.yml).
+# request and to the night, a pull request and a release leave the Macs to the night, and a release runs
+# all the others (release.yml).
 name: Rust
 
 on:
@@ -113,12 +113,11 @@ jobs:
   macos-tests:
     name: Rust tests on macOS (${{ matrix.arch }})
     # Macs are few and slow to get
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/')
     strategy:
       fail-fast: false
       matrix:
-        # the Intel Macs take three times as long: a release leaves them to the night
-        arch: ${{ fromJSON(startsWith(github.ref, 'refs/tags/') && '["arm64"]' || '["arm64", "x64"]') }}
+        arch: [arm64, x64]
     runs-on: ${{ matrix.arch == 'x64' && 'macos-15-intel' || 'macos-26' }}
     timeout-minutes: 90
     env:

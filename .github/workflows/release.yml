@@ -241,8 +241,12 @@ jobs:
   # own kind, and clicks through them. It is ad-hoc signed and not
   # notarized, so it publishes no feed: a Mac copy asks GitHub for the newest version and sends its
   # person to the release page, as the Rust build's did, and there is no latest-mac.yml. The
-  # clicks run on the app inside the image here, so a dmg that cannot install a mod never reaches the
-  # draft, and checksums then fingerprints it with the rest.
+  # clicks run on the app inside the image here, so a dmg that cannot install a mod never reaches
+  # anybody.
+  #
+  # Nothing but `macos-release` waits for it. GitHub's Apple Silicon runners are few: v6.3.0 was built and
+  # tried everywhere else in fifteen minutes and then stood for one that never came. A published release
+  # cannot gain a file, so the images go out as a release of their own.
   macos:
     name: Build and try the ${{ matrix.arch }} .dmg
     if: startsWith(github.ref, 'refs/tags/')
@@ -356,10 +360,10 @@ jobs:
           path: e2e-output/
           if-no-files-found: warn
 
-      # already compressed, and a rerun of `draft` may need them for a few days
+      # already compressed, and a rerun of `macos-release` may need them for a few days
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: release-macos-${{ matrix.arch }}
+          name: macos-image-${{ matrix.arch }}
           path: |
             dist/Dota-2-Mod-Manager-macOS-${{ matrix.arch }}.dmg
           if-no-files-found: error
@@ -368,7 +372,7 @@ jobs:
 
   # What a pull request leaves to the night, run here for the tagged commit, so that a release never has to
   # wait for the morning and nobody has to start anything by hand. They only read, and nothing they build
-  # goes out: `draft` takes the files of the three builds above and nothing else.
+  # goes out: `draft` takes the files of the Windows and the Linux build and nothing else.
   rust:
     name: Rust
     if: startsWith(github.ref, 'refs/tags/')
@@ -379,23 +383,22 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     uses: ./.github/workflows/gpui.yml
 
-  # The one job that signs, and the one that makes a release. It waits for the gate, for every check and
+  # The one job that signs, and the one that makes the release copies update from. It waits for the gate, for every check and
   # for every build, so a commit that did not pass its checks, or a system whose build failed, leaves no
   # draft and no signature of the project's key behind.
   draft:
     name: Sign the builds and open the draft
-    needs: [gate, rust, program, windows, linux, macos]
+    needs: [gate, rust, program, windows, linux]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: write
     env:
-      # what the three builds made, and the ones of it a Rust copy (4.0 to 4.15) installs
+      # what the two builds made, and the ones of it a Rust copy (4.0 to 4.15) installs
       FILES: >-
         Dota-2-Mod-Manager-Setup.exe Dota-2-Mod-Manager-Portable.exe latest.yml portable.yml
         Dota-2-Mod-Manager.AppImage Dota-2-Mod-Manager-amd64.deb Dota-2-Mod-Manager-x86_64.rpm latest-linux.yml
-        Dota-2-Mod-Manager-macOS-arm64.dmg Dota-2-Mod-Manager-macOS-x64.dmg
       SIGNED: >-
         Dota-2-Mod-Manager-Setup.exe
         Dota-2-Mod-Manager.AppImage Dota-2-Mod-Manager-amd64.deb Dota-2-Mod-Manager-x86_64.rpm
@@ -468,6 +471,7 @@ jobs:
             echo "::warning::CHANGELOG.md has no section for $TAG - the release page will be empty"
             printf '' > notes.md
           fi
+          { echo; node -p "require('./tools/release-state.js').MAC_BUILDS"; } >> notes.md
           # SignPath asks for the term on every page people download from; the Discord post drops
           # it again (SIGNING_POLICY in tools/release-state.js)
           { echo; echo '[Code signing policy](https://dota2modmanager.com/code-signing/)'; } >> notes.md
@@ -983,6 +987,71 @@ jobs:
           fi
           echo "one release, it is the latest, and it carries every file the updater and a person checking a download read"
 
+  # The Mac images, as a release of their own: `mac-v6.4.0` beside `v6.4.0`.
+  #
+  # It waits for the release, so a Mac is never offered a version nobody else has, and for the images.
+  # No Mac came in time: this run is red, the release is out all the same, and release-watch.yml starts
+  # the Mac jobs again every three hours until one does (tools/release-watch.mjs). Never `latest`: every
+  # other copy looks for its update there. A Mac copy looks for the newest tag of this kind
+  # (gpui/crates/mm-core/src/app/update_feed.rs), so it hears of a version once it can have it.
+  macos-release:
+    name: Publish the Mac images
+    needs: [gate, publish, macos]
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      # Sigstore signs with the workflow's identity token
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: macos-image-*
+          merge-multiple: true
+          path: dist
+
+      - name: Fingerprint both images
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          for f in Dota-2-Mod-Manager-macOS-arm64.dmg Dota-2-Mod-Manager-macOS-x64.dmg; do
+            [ -s "$f" ] || { echo "::error::no build brought $f"; exit 1; }
+          done
+          sha256sum -- *.dmg | tee SHA256SUMS
+
+      - name: Attest where they came from
+        id: provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: dist/SHA256SUMS
+
+      # gh puts the files on a draft and publishes it last, and takes the draft away if a file fails
+      - name: Publish them
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+          EXTRA: ${{ needs.gate.outputs.beta == 'true' && '--prerelease' || '' }}
+        run: |
+          set -euo pipefail
+          if gh release view "mac-$TAG" --repo "$REPO" > /dev/null 2>&1; then
+            echo "mac-$TAG is out already"
+            exit 0
+          fi
+          cp "$BUNDLE" SHA256SUMS.intoto.jsonl
+          {
+            echo "The macOS builds of [${TAG#v}](https://github.com/$REPO/releases/tag/$TAG), where the changes are listed."
+            echo
+            echo "- Apple Silicon (M1 and later): \`Dota-2-Mod-Manager-macOS-arm64.dmg\`"
+            echo "- Intel: \`Dota-2-Mod-Manager-macOS-x64.dmg\`"
+          } > ../notes.md
+          gh release create "mac-$TAG" *.dmg SHA256SUMS SHA256SUMS.intoto.jsonl --repo "$REPO" --target "$GITHUB_SHA" \
+            --title "${TAG#v} for macOS" --notes-file ../notes.md --latest=false $EXTRA
+
   # The antivirus check, asked for by name.
   #
   # virustotal.yml listens for `release: published` as well, and that event never comes: this
@@ -1104,7 +1173,8 @@ jobs:
             echo "::warning::CHANGELOG.md has no section for $TAG - the release page stays empty"
             exit 0
           fi
-          # the same last line as the draft got (SIGNING_POLICY in tools/release-state.js)
+          # the same last lines as the draft got (MAC_BUILDS and SIGNING_POLICY in tools/release-state.js)
+          { echo; node -p "require('./tools/release-state.js').MAC_BUILDS"; } >> notes.md
           { echo; echo '[Code signing policy](https://dota2modmanager.com/code-signing/)'; } >> notes.md
           id=$(gh api "repos/$REPO/releases/tags/$TAG" --jq '.id')
           have=$(gh api "repos/$REPO/releases/$id" --jq '.body | length')

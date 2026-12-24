@@ -149,7 +149,7 @@ test('no job of the release passes for a check the release waits for', () => {
 test('one job signs and opens the draft, once every build is there', () => {
   const { jobs } = releaseJobs();
   const draft = jobs.get('draft').text;
-  assert.deepEqual([...jobs.get('draft').needs].sort(), ['gate', 'linux', 'macos', 'program', 'rust', 'windows']);
+  assert.deepEqual([...jobs.get('draft').needs].sort(), ['gate', 'linux', 'program', 'rust', 'windows']);
   assert.deepEqual([...jobs].filter(([, j]) => /secrets\.TAURI_SIGNING_PRIVATE_KEY/.test(j.text)).map(([n]) => n), ['draft'], 'the key is handed to one job');
   const steps = stepsOf(draft);
   const order = [/actions\/download-artifact@/, /no build brought/, /signer sign[\s\S]*tauri-release\.mjs verify \$SIGNED/, /gh release create/, /gh release upload "\$TAG" \$FILES/, /releases carry the tag/]
@@ -174,7 +174,11 @@ test('release.yml shows a release to nobody until both builds on it installed a 
   };
   assert.match(job('draft'), /gh release create[^\n]*--draft/, 'the draft job opens the release in public instead of as a draft');
   // one job makes the release and every other only uploads into it: two made one each on 2.2.0
-  assert.equal((text.match(/gh release create/g) || []).length, 1, 'a second place creates a release');
+  // and the Mac images are a release of their own, after it and never the latest
+  assert.equal((text.replace(job('macos-release'), '').match(/gh release create/g) || []).length, 1, 'a second place creates a release');
+  assert.match(job('macos-release'), /gh release create "mac-\$TAG"[\s\S]*--latest=false/);
+  for (const n of ['publish', 'macos']) assert.ok(needs(job('macos-release')).includes(n), `the Mac images do not wait for ${n}`);
+  assert.match(job('macos-release'), /subject-checksums: dist\/SHA256SUMS/);
   assert.doesNotMatch(text, /electron-builder|--publish/, 'something builds or publishes outside the steps checked here');
   // Every file is fingerprinted and signed for before anything tries it (2026-09-16).
   const checksums = job('checksums');
@@ -222,7 +226,7 @@ test('a release runs by itself every check a pull request leaves to the night', 
     // the draft takes every artifact of the run whose name starts with release-
     assert.doesNotMatch(read(file), /name: release-/, `${file} would put its own build on the draft`);
   }
-  assert.match(jobOf('rust.yml', 'macos-tests'), /\n {4}if: github\.event_name != 'pull_request'\n/);
+  assert.match(jobOf('rust.yml', 'macos-tests'), /\n {4}if: github\.event_name != 'pull_request' && !startsWith\(github\.ref, 'refs\/tags\/'\)\n/);
   // the Macs' .dmg is built and tried by the release itself
   assert.match(jobs.get('macos').text, /node gpui\/tools\/e2e\.mjs --app/);
 });
@@ -253,12 +257,15 @@ test('the release is built clean: no job of it takes anything from a cache', () 
      attested as if this commit had made it. setup-node's npm cache is one as well. */
   const text = read('release.yml');
   assert.doesNotMatch(text, /actions\/cache|rust-cache|^\s+cache:|restore-keys/m);
-  // a file from another run is no better: only the draft takes artifacts, and only this run's
+  // a file from another run is no better: only the two that publish take artifacts, and only this run's
   const { jobs } = releaseJobs();
-  assert.deepEqual([...jobs].filter(([, j]) => /actions\/download-artifact/.test(j.text)).map(([n]) => n), ['draft']);
-  const takes = stepsOf(jobs.get('draft').text).filter((s) => /download-artifact/.test(s));
-  assert.equal(takes.length, 1);
-  assert.doesNotMatch(takes[0], /run-id|github-token|repository:/);
+  assert.deepEqual([...jobs].filter(([, j]) => /actions\/download-artifact/.test(j.text)).map(([n]) => n), ['draft', 'macos-release']);
+  for (const [name, pattern] of [['draft', 'release-*'], ['macos-release', 'macos-image-*']]) {
+    const takes = stepsOf(jobs.get(name).text).filter((s) => /download-artifact/.test(s));
+    assert.equal(takes.length, 1);
+    assert.ok(takes[0].includes(`pattern: ${pattern}\n`), `${name} takes other files than its own`);
+    assert.doesNotMatch(takes[0], /run-id|github-token|repository:/);
+  }
   assert.doesNotMatch(text, /gh run download/);
 });
 
@@ -339,7 +346,7 @@ test('only main writes the cache of built crates, and every check reads the one 
 });
 
 test('every file a release must carry is put on the draft by some job', () => {
-  const { REQUIRED_ASSETS } = require('../tools/release-state.js');
+  const { REQUIRED_ASSETS, MAC } = require('../tools/release-state.js');
   const text = read('release.yml');
   const list = (name) => new RegExp(`\\n {6}${name}: >-\\n((?: {8}[^\\n]*\\n)+)`).exec(text)[1].trim().split(/\s+/);
   const uploads = [...text.matchAll(/gh release upload(?:[^\n]*\\\n)*[^\n]*/g)].map((m) => m[0]).join('\n')
@@ -347,7 +354,9 @@ test('every file a release must carry is put on the draft by some job', () => {
     + `\n${list('FILES').join(' ')} ${list('SIGNED').map((n) => `${n}.sig`).join(' ')}`;
   // each of them is made by a build, and kept for the draft
   const kept = [...text.matchAll(/^ {12}dist\/(\S.*)$/gm)].flatMap((m) => (m[1].includes('matrix.arch') ? ['arm64', 'x64'] : ['']).map((a) => m[1].replace('${{ matrix.arch }}', a)));
-  assert.deepEqual([...kept].sort(), [...list('FILES')].sort());
+  // the Mac images go on a release of their own
+  assert.deepEqual([...kept].sort(), [...list('FILES'), ...MAC].sort());
+  for (const n of MAC) assert.ok(jobOf('release.yml', 'macos-release').includes(n), n);
   assert.deepEqual(list('SIGNED').filter((n) => !kept.includes(n)), []);
   const words = new Set(uploads.split(/[\s/]+/));
   const missing = REQUIRED_ASSETS.filter((n) => !words.has(n));

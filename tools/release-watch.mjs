@@ -12,6 +12,8 @@
  *     behind (tools/r2-release.mjs --current);
  *   - the Discord post: sent when the release run did not send it, and marked in the release notes
  *     so it is sent once;
+ *   - the Mac images, a release of their own: their jobs are started again when GitHub had no Mac to
+ *     give them;
  *   - the antivirus check: asked for when nothing has run it since the release went out.
  *
  * What it cannot put right it says, and the run goes red: a published release missing a file (an
@@ -28,10 +30,12 @@ import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { channelHeads, missingAssets, discordPayload, ANNOUNCED, watched, announced, scanned } = require('./release-state.js');
+const { channelHeads, missingAssets, discordPayload, ANNOUNCED, watched, announced, scanned, macOwed } = require('./release-state.js');
 
 const REPO = process.env.GITHUB_REPOSITORY || 'dota2modmanager/dota2-mod-manager';
 const repair = process.argv.includes('--repair');
+/** Runs a release gets to bring its Mac images before somebody has to look. */
+const MAC_TRIES = 8;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function api(pathname, { method = 'GET', body } = {}) {
@@ -40,7 +44,7 @@ async function api(pathname, { method = 'GET', body } = {}) {
     if (process.env.GH_TOKEN) headers.Authorization = `Bearer ${process.env.GH_TOKEN}`;
     if (body) headers['Content-Type'] = 'application/json';
     const res = await fetch(`https://api.github.com/repos/${REPO}/${pathname}`, { method, headers, body: body && JSON.stringify(body) });
-    if (res.ok) return res.status === 204 ? null : res.json();
+    if (res.ok) return JSON.parse((await res.text()) || 'null');
     if (i >= 4 || res.status < 500) throw new Error(`${method} ${pathname}: HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
     await sleep(3000 * i);
   }
@@ -116,7 +120,24 @@ if (!stable) {
     }
   }
 
-  // 4. the antivirus report, on the release and on the beta
+  // 4. the Mac images, which wait for a runner on their own (release.yml, macos-release)
+  if (watched(stable) && macOwed(stable, releases)) {
+    const run = await releaseRun(stable.tag_name);
+    if (!run) {
+      problems.push(`${stable.tag_name} has no Mac images and no release run to make them`);
+    } else if (run.status !== 'completed') {
+      say(`${stable.tag_name}: the Mac images are still being made`);
+    } else if (run.run_attempt >= MAC_TRIES) {
+      problems.push(`${stable.tag_name} has no Mac images after ${run.run_attempt} runs (${run.html_url})`);
+    } else if (repair) {
+      await api(`actions/runs/${run.id}/rerun-failed-jobs`, { method: 'POST' });
+      done.push(`started the Mac jobs of ${stable.tag_name} again`);
+    } else {
+      problems.push(`${stable.tag_name} has no Mac images yet`);
+    }
+  }
+
+  // 5. the antivirus report, on the release and on the beta
   for (const rel of [stable, beta].filter(watched)) {
     if (scanned(rel)) { say(`${rel.tag_name} carries its antivirus report`); continue; }
     const since = rel.published_at.slice(0, 19);
