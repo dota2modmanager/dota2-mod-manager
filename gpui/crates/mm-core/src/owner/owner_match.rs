@@ -564,7 +564,12 @@ fn run(me: &Weak<Owner>, listener: &TcpListener, stop: &AtomicBool, token: &str)
     }
 }
 
-fn took(o: &Owner, r: Report) {
+fn took(o: &Owner, mut r: Report) {
+    if let Some(number) = r.unnamed() {
+        // off the lock: the first time reads the game's pak
+        let game = o.core().game();
+        r.looked_up = game.and_then(|g| crate::hero_numbers::hero_of(&g, number));
+    }
     let line = r.log_line();
     let changed = take(&mut o.core().match_watch, r);
     if changed {

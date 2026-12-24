@@ -123,17 +123,20 @@ pub fn launch_flag(options: Option<&str>, steam_found: bool) -> Option<bool> {
 }
 
 /// What one post says of the match, as Dota wrote it: nothing is read into it here, so the log
-/// shows which states Dota really reports.
+/// shows which states Dota really reports. `looked_up` alone is the app's, and the log leaves it out.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Report {
     /// `map.game_state`, DOTA_GAMERULES_STATE_HERO_SELECTION; None outside a match
     pub phase: Option<String>,
     /// `map.matchid`
     pub match_id: Option<String>,
-    /// `hero.name`, npc_dota_hero_luna; None before a pick
+    /// `hero.name`, npc_dota_hero_luna; None before a pick, and often after it until strategy time
     pub hero: Option<String>,
-    /// `hero.id`, the game's number for the hero
+    /// `hero.id`, the game's number for the hero: often there before the name, 0 or -1 for no hero yet
     pub hero_id: Option<i64>,
+    /// the hero `hero_id` is, luna, for a post that left the name out (hero_numbers.rs); whoever takes
+    /// the post fills it in, since the game's files say it and the post does not
+    pub looked_up: Option<String>,
     /// the sections the post carried, `auth` left out
     pub sections: Vec<String>,
 }
@@ -141,7 +144,12 @@ pub struct Report {
 impl Report {
     /// The hero as the item builder's slots (`item:luna:head`) and the portraits name him: luna.
     pub fn short_hero(&self) -> Option<&str> {
-        self.hero.as_deref().and_then(short_id)
+        self.hero.as_deref().and_then(short_id).or(self.looked_up.as_deref())
+    }
+
+    /// The number of a hero who is picked and not named yet.
+    pub fn unnamed(&self) -> Option<i64> {
+        self.hero_id.filter(|n| *n > 0 && self.hero.is_none())
     }
 
     /// Whether the player is still in a match: one Dota gave a real id, and not over yet. The menu has
@@ -159,6 +167,7 @@ impl Report {
             && self.match_id == other.match_id
             && self.hero == other.hero
             && self.hero_id == other.hero_id
+            && self.looked_up == other.looked_up
     }
 
     /// One line for the app's log, every field verbatim but the match id, which says only whether
@@ -200,6 +209,7 @@ pub fn parse(body: &[u8], token: &str) -> Option<Report> {
         match_id: text("/map/matchid"),
         hero: text("/hero/name").filter(|h| short_id(h).is_some()),
         hero_id: v.pointer("/hero/id").and_then(Value::as_i64),
+        looked_up: None,
         sections,
     })
 }
@@ -358,6 +368,27 @@ mod tests {
         assert_eq!((r.hero.as_deref(), r.hero_id, r.match_id.as_deref()), (None, Some(-1), Some("7")));
         let odd = json!({ "hero": { "name": "npc_dota_hero_" }, "auth": { "token": "t" } });
         assert_eq!(parse(odd.to_string().as_bytes(), "t").unwrap().hero, None);
+    }
+
+    #[test]
+    fn a_pick_dota_gives_only_the_number_of_is_the_hero_looked_up_and_the_log_says_what_dota_said() {
+        // hero selection as Dota really reports it: the number at the pick, the name at strategy time
+        let post = json!({
+            "map": { "matchid": "7", "game_state": "DOTA_GAMERULES_STATE_HERO_SELECTION" },
+            "hero": { "id": 48, "name": "" },
+            "auth": { "token": "t" }
+        });
+        let mut r = parse(post.to_string().as_bytes(), "t").unwrap();
+        assert_eq!((r.unnamed(), r.short_hero()), (Some(48), None));
+        r.looked_up = Some("luna".into());
+        assert_eq!(r.short_hero(), Some("luna"));
+        assert!(r.log_line().contains("hero=- heroId=48"), "{}", r.log_line());
+        // a name Dota gives is the one that counts, and nobody is looked up for it or before a pick
+        let named = Report { hero: Some("npc_dota_hero_axe".into()), ..r };
+        assert_eq!((named.unnamed(), named.short_hero()), (None, Some("axe")));
+        for nobody in [None, Some(0), Some(-1)] {
+            assert_eq!(Report { hero_id: nobody, ..Default::default() }.unnamed(), None);
+        }
     }
 
     #[test]

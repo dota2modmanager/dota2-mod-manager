@@ -124,6 +124,24 @@ fn a_hero_named_in_the_draft_is_told_with_the_hero_and_not_again_for_the_same_ma
 }
 
 #[test]
+fn a_hero_given_by_number_is_told_at_the_pick_and_not_again_when_strategy_time_names_him() {
+    let f = match_mode_with(json!({ "matchNotify": true }));
+    with_hero_scripts(&f);
+    let token = token_of(&f.o);
+    say(&f, &numbered(&token, 0), |s| s["phase"] == json!(DRAFT));
+    say(&f, &numbered(&token, 48), |s| s["heroId"] == json!("luna"));
+    wait_for("the heads-up", || notified(&f.told) == 1);
+    // both teams picked her: she is out, the player picks another, and the one on screen is renamed
+    say(&f, &numbered(&token, 0), |s| s["heroId"].is_null());
+    say(&f, &numbered(&token, 25), |s| s["heroId"] == json!("lina"));
+    wait_for("the new name", || renamed(&f.told).len() == 1);
+    assert!(renamed(&f.told)[0].contains("Lina"));
+    say(&f, &report(&token, "lina", STRATEGY), |s| s["phase"] == json!(STRATEGY));
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert_eq!((notified(&f.told), renamed(&f.told).len()), (1, 1), "strategy time says nothing new");
+}
+
+#[test]
 fn nothing_is_shown_with_the_switch_off_or_after_the_draft() {
     let off = match_mode_with(json!({}));
     say(&off, &named("111", "luna", DRAFT, &token_of(&off.o)), |s| s["heroId"] == json!("luna"));

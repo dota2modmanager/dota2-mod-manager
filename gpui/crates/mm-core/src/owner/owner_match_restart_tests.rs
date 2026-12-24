@@ -49,6 +49,19 @@ fn the_hero_is_marked_until_its_build_is_done() {
 }
 
 #[test]
+fn a_restart_in_hero_selection_is_for_the_hero_dota_gave_only_the_number_of() {
+    let (f, _running, _asked) = restart_fixture(true);
+    let o = &f.o;
+    with_hero_scripts(&f);
+    set_enabled(o, true);
+    post(port(o), &numbered(&token_of(o), 48));
+    wait_for("the pick", || state(o, false)["heroId"] == json!("luna"));
+    restart(o, false);
+    wait_for("the restart", || step_of(o).is_null() && builds_asked(o) > 0);
+    assert_eq!(applied(o).as_deref(), Some("luna"));
+}
+
+#[test]
 fn a_build_that_fails_does_not_leave_the_hero_ticked() {
     let (f, running, _asked) = restart_fixture(true);
     let o = &f.o;
