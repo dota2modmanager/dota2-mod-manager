@@ -216,6 +216,9 @@ const ITEMS_SLOTS: &[&str] = &[
     "radiantsiegecreeps",
     "diresiegecreeps",
     "tormentor",
+    "roshan",
+    "ancient",
+    "map_effect",
     "cursor_pack",
     "emblem",
 ];

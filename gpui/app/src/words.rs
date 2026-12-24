@@ -94,7 +94,9 @@ pub fn cosmetic_meta(slot: &str) -> (String, &'static str) {
         ("radianttowers", "Башни Света", "castle"), ("diretowers", "Башни Тьмы", "castle"), ("music", "Музыка", "music_note"),
         ("announcer", "Комментатор", "campaign"), ("mega_kills", "Мега-килл", "record_voice_over"),
         ("streak_effect", "Серия убийств", "local_fire_department"), ("multikill_banner", "Баннер мультикилла", "celebration"),
-        ("tormentor", "Торментор", "deployed_code"),
+        ("tormentor", "Торментор", "deployed_code"), ("roshan", "Рошан", "skull"),
+        ("ancient", "Древние", "castle"), ("map_effect", "Эффекты карты", "blur_on"),
+        ("emblem", "Эмблемы", "military_tech"),
     ];
     if let Some((_, label, icon)) = SLOTS.iter().find(|(k, _, _)| *k == slot) {
         return (crate::i18n::tr(label), icon);

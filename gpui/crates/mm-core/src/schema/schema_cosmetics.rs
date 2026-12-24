@@ -109,7 +109,7 @@ fn slots_in(lib: &Library, game: &Path, text: &[u8], lang: &str) -> Result<Value
         }
         slots.push(push(slot, &base.id, options));
     }
-    // the banner and the Tormentor have no free item: the picked one becomes it
+    // these slots have no free item: the picked one becomes it
     for slot in OWNERLESS_SLOTS {
         if seen.contains(slot) {
             continue;

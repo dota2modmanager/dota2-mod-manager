@@ -9,6 +9,7 @@ pub mod item_files_service;
 pub mod item_in_body;
 pub mod item_replacement;
 pub mod match_hold;
+pub mod roshan_paint;
 pub mod schema_build;
 pub mod schema_cosmetics;
 pub mod schema_deploy;
@@ -36,8 +37,10 @@ pub fn goes_as_files(slot: &str) -> bool {
     slot == "items" || slot.starts_with("item:") || matches!(slot, "announcer" | "mega_kills")
 }
 
-/// The slots with no free item of their own.
-pub const OWNERLESS_SLOTS: [&str; 2] = ["multikill_banner", "tormentor"];
+/// The slots with no free item of their own. Roshan is one of them: Default Roshan names "weapon"
+/// as its slot, where every Roshan look goes by its prefab.
+pub const OWNERLESS_SLOTS: [&str; 6] =
+    ["multikill_banner", "tormentor", "roshan", "ancient", "map_effect", "emblem"];
 
 /// An item as the pickers read it; field for field the TypeScript SchemaItem.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
@@ -334,5 +337,58 @@ mod tests {
         assert_eq!(base_item_for(&items, "weather").unwrap().id, "555");
         assert_eq!(cosmetic_options(&items, "weather"), [("7000".to_string(), "Ash".to_string())]);
         assert_eq!(find_item(TABLE, "7000", None).unwrap(), Some((items[1].start, items[1].end)));
+    }
+
+    // Default Roshan as the game writes it, "weapon" and all; none of the others has a free item.
+    const WORLD: &[u8] = br#""items_game"
+{
+	"items"
+	{
+		"801"
+		{
+			"name"		"Default Roshan"
+			"prefab"		"roshan"
+			"baseitem"		"1"
+			"item_slot"		"weapon"
+			"visuals" { "asset_modifier" { "modifier" "models/roshan.vmdl" } }
+		}
+		"900"
+		{
+			"name"		"Winter Roshan"
+			"prefab"		"roshan"
+			"visuals" { "asset_modifier" { "modifier" "models/winter.vmdl" } }
+		}
+		"950"
+		{
+			"name"		"Dragon Ancient"
+			"prefab"		"ancient"
+			"visuals" { "asset_modifier" { "modifier" "models/dragon.vmdl" } }
+		}
+		"960"
+		{
+			"name"		"Sunken Emblem"
+			"prefab"		"emblem"
+			"visuals" { "asset_modifier" { "modifier" "particles/emblem.vpcf" } }
+		}
+	}
+}"#;
+
+    #[test]
+    fn a_look_in_a_slot_with_no_free_item_is_flagged_as_the_free_one() {
+        let items = list_items(WORLD).unwrap();
+        let looks = [
+            ("roshan", "900", "Winter Roshan"),
+            ("ancient", "950", "Dragon Ancient"),
+            ("emblem", "960", "Sunken Emblem"),
+        ];
+        for (slot, id, name) in looks {
+            assert!(base_item_for(&items, slot).is_none(), "{slot}");
+            assert_eq!(cosmetic_options(&items, slot), [(id.to_string(), name.to_string())]);
+            let look = crate::courier_models::LookPick { name, slot, item_id: id };
+            let patch = crate::courier_models::look_patch(WORLD, &|_| None, &look, &mut |_| {}).unwrap().unwrap();
+            // the look's own block, so Default Roshan is left as it is
+            assert_eq!(patch.id, id);
+            assert!(latin1(&patch.block).contains("\"baseitem\""), "{slot}");
+        }
     }
 }

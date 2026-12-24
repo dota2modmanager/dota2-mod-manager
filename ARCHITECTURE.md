@@ -159,6 +159,13 @@ builder pick as it was built until the game or the app changes. The build runs o
 thread, Cancel takes the change back with it (`schema/build_undo.rs`), and Play waits for the
 last build.
 
+A category of looks is a slot with a free item in it, and a pick dresses that item. The slots with
+none (`OWNERLESS_SLOTS` in `gpui/crates/mm-core/src/schema/mod.rs`: Roshan, the Ancients, map effects, emblems, the
+Tormentor and the multikill banner) have the picked item flagged as the free one instead. A Roshan
+look also takes the terrains' swap of plain Roshan's material out of the table
+(`gpui/crates/mm-core/src/schema/roshan_paint.rs`): every look has a part drawn with that material, and Dota
+repainted the whole body over it.
+
 ### Compiling what has no base
 
 The app has its own compiler for sounds, sound events, particles, hero materials and Panorama
@@ -487,7 +494,7 @@ Fonts, icons, themes and effect pictures the program builds in are in `gpui/app/
 | `gpui/crates/mm-core/src/models/` | 38 | Models, particles and the data of the 3D preview |
 | `gpui/crates/mm-core/src/owner/` | 59 | The state and the channels the window calls |
 | `gpui/crates/mm-core/src/presets/` | 9 | Preset links, .d2mm files, plans, community presets |
-| `gpui/crates/mm-core/src/schema/` | 21 | items_game.txt: reading, building, deploying, undoing |
+| `gpui/crates/mm-core/src/schema/` | 22 | items_game.txt: reading, building, deploying, undoing |
 | `gpui/crates/mm-core/src/source2/` | 4 | A compiled Source 2 model read into plain data |
 | `gpui/crates/mm-core/src/tools/` | 13 | Compilers, the Source 2 toolchain, ffmpeg, Wine, Workshop Tools, the creator |
 | `gpui/crates/mm-core/src/util/` | 4 | Small shared helpers |
