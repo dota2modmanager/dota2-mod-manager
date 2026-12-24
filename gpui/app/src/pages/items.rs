@@ -131,24 +131,31 @@ impl Default for ItemsUi {
     }
 }
 
-/// The game's rarity in the window's language (the item table's own words).
+/// The game's rarity in the window's language: Rarity_* of the game's own dota_<language>.txt. They are
+/// not in the tables of i18n.rs, where "Обычный" is already "Default".
 pub(super) fn rarity_name(key: &str) -> String {
-    let ru = match key {
-        "common" => "Обычный",
-        "uncommon" => "Необычный",
-        "rare" => "Редкий",
-        "mythical" => "Мифический",
-        "legendary" => "Легендарный",
-        "immortal" => "Бессмертный",
-        "arcana" => "Аркана",
-        "ancient" => "Древний",
+    use crate::i18n::{Lang, lang};
+    let (ru, en, zh) = match key {
+        "common" => ("Обычный", "Common", "普通"),
+        "uncommon" => ("Необычный", "Uncommon", "罕见"),
+        "rare" => ("Редкий", "Rare", "稀有"),
+        "mythical" => ("Мифический", "Mythical", "神话"),
+        "legendary" => ("Легендарный", "Legendary", "传说"),
+        "immortal" => ("Бессмертный", "Immortal", "不朽"),
+        "arcana" => ("Аркана", "Arcana", "至宝"),
+        "ancient" => ("Древний", "Ancient", "远古"),
         // the web window prints the key itself, "Seasonal"
         _ => {
             let mut c = key.chars();
             return c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default();
         }
     };
-    crate::i18n::tr(ru)
+    match lang() {
+        Lang::Ru => ru,
+        Lang::En => en,
+        Lang::Zh => zh,
+    }
+    .to_string()
 }
 
 impl Shell {
