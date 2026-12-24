@@ -219,7 +219,7 @@ Nothing is injected into Dota's process, and no file of the game is opened while
   files stay as Valve shipped them. The item table (looks for default items, item size, kill
   effects, mods' effects) adds one line to
   `gameinfo_branchspecific.gi` and a signature to `dota.signatures`. The app asks the first time
-  something needs it, backs both files up first, and Settings, Game files restores them byte for
+  something needs it, backs both files up first, and Settings, Game restores them byte for
   byte. [What that buys and costs](https://dota2modmanager.com/docs/safe/)
 - After a Dota update the app checks its own work. If Valve changed the search paths that line
   is copied from, it writes the line again. It also compares the game files your mods replace

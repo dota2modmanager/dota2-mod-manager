@@ -1,7 +1,7 @@
 /**
  * The page for people filming a video about the app, in both languages.
  *
- * The videos in docs/MENTIONS.md reached more people than anything else that points here, and
+ * The videos in MENTIONS.md reached more people than anything else that points here, and
  * each creator had to work out the same things alone: what the app is in a sentence, what to
  * show, and what to answer when the comments ask about bans and SmartScreen. This page hands
  * them that, and every answer links to the page that holds the details, so a fact changes in
@@ -53,7 +53,7 @@ const en: Record<Slug, Doc> = {
       },
       {
         k: 'note',
-        t: 'The name, the icon and the logo may be shown in a video about this app, thumbnail included. They stay on this app, never on another program or a fork, and the video should not present itself as made by the project. <a href="https://github.com/dota2modmanager/dota2-mod-manager/blob/main/docs/TRADEMARK.md#videos-reviews-and-guides" rel="noopener">Videos, reviews and guides</a> in TRADEMARK.md.',
+        t: 'The name, the icon and the logo may be shown in a video about this app, thumbnail included. They stay on this app, never on another program or a fork, and the video should not present itself as made by the project. <a href="https://github.com/dota2modmanager/dota2-mod-manager/blob/main/TRADEMARK.md#videos-reviews-and-guides" rel="noopener">Videos, reviews and guides</a> in TRADEMARK.md.',
       },
       { k: 'h2', t: 'A two-minute walkthrough', id: 'walkthrough' },
       {
@@ -95,7 +95,7 @@ const en: Record<Slug, Doc> = {
       { k: 'h2', t: 'Tell us', id: 'tell' },
       {
         k: 'p',
-        t: 'Made a video? Post it on the <a href="https://discord.gg/PBvG8D9MxT" rel="noopener">Discord</a> or in an <a href="https://github.com/dota2modmanager/dota2-mod-manager/issues" rel="noopener">issue</a>, and it goes on the <a href="https://github.com/dota2modmanager/dota2-mod-manager/blob/main/docs/MENTIONS.md" rel="noopener">list of mentions</a> with the others. Questions before filming go to the same places.',
+        t: 'Made a video? Post it on the <a href="https://discord.gg/PBvG8D9MxT" rel="noopener">Discord</a> or in an <a href="https://github.com/dota2modmanager/dota2-mod-manager/issues" rel="noopener">issue</a>, and it goes on the <a href="https://github.com/dota2modmanager/dota2-mod-manager/blob/main/MENTIONS.md" rel="noopener">list of mentions</a> with the others. Questions before filming go to the same places.',
       },
     ],
   },
@@ -129,7 +129,7 @@ const ru: Record<Slug, Doc> = {
       },
       {
         k: 'note',
-        t: 'Название, иконку и логотип можно показывать в видео про это приложение, включая превью. Только на этом приложении, не на другой программе и не на форке, и видео не должно выдавать себя за сделанное проектом. <a href="https://github.com/dota2modmanager/dota2-mod-manager/blob/main/docs/TRADEMARK.md#videos-reviews-and-guides" rel="noopener">Videos, reviews and guides</a> в TRADEMARK.md.',
+        t: 'Название, иконку и логотип можно показывать в видео про это приложение, включая превью. Только на этом приложении, не на другой программе и не на форке, и видео не должно выдавать себя за сделанное проектом. <a href="https://github.com/dota2modmanager/dota2-mod-manager/blob/main/TRADEMARK.md#videos-reviews-and-guides" rel="noopener">Videos, reviews and guides</a> в TRADEMARK.md.',
       },
       { k: 'h2', t: 'Сценарий на две минуты', id: 'walkthrough' },
       {
@@ -171,7 +171,7 @@ const ru: Record<Slug, Doc> = {
       { k: 'h2', t: 'Расскажи нам', id: 'tell' },
       {
         k: 'p',
-        t: 'Сняли видео? Кинь его в <a href="https://discord.gg/PBvG8D9MxT" rel="noopener">Discord</a> или в <a href="https://github.com/dota2modmanager/dota2-mod-manager/issues" rel="noopener">issue</a>, и оно попадёт в <a href="https://github.com/dota2modmanager/dota2-mod-manager/blob/main/docs/MENTIONS.md" rel="noopener">список упоминаний</a> вместе с остальными. Вопросы до съёмки туда же.',
+        t: 'Сняли видео? Кинь его в <a href="https://discord.gg/PBvG8D9MxT" rel="noopener">Discord</a> или в <a href="https://github.com/dota2modmanager/dota2-mod-manager/issues" rel="noopener">issue</a>, и оно попадёт в <a href="https://github.com/dota2modmanager/dota2-mod-manager/blob/main/MENTIONS.md" rel="noopener">список упоминаний</a> вместе с остальными. Вопросы до съёмки туда же.',
       },
     ],
   },
