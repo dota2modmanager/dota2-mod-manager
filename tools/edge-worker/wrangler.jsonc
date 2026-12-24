@@ -5,7 +5,21 @@
   "main": "worker.mjs",
   "compatibility_date": "2026-09-01",
   "workers_dev": false,
-  "routes": [{ "pattern": "edge.dota2modmanager.com", "custom_domain": true }],
+  // api.dota2modmanager.com is a domain of the bucket itself. A path that is not here, api/counts and
+  // api/authors above all, is read from the bucket and costs no Worker request.
+  "routes": [
+    { "pattern": "edge.dota2modmanager.com", "custom_domain": true },
+    { "pattern": "api.dota2modmanager.com/auth/*", "zone_name": "dota2modmanager.com" },
+    { "pattern": "api.dota2modmanager.com/api/me*", "zone_name": "dota2modmanager.com" },
+    { "pattern": "api.dota2modmanager.com/api/profile*", "zone_name": "dota2modmanager.com" },
+    { "pattern": "api.dota2modmanager.com/api/social*", "zone_name": "dota2modmanager.com" },
+    { "pattern": "api.dota2modmanager.com/api/likes*", "zone_name": "dota2modmanager.com" },
+    { "pattern": "api.dota2modmanager.com/api/follows*", "zone_name": "dota2modmanager.com" },
+    { "pattern": "api.dota2modmanager.com/api/people*", "zone_name": "dota2modmanager.com" },
+    { "pattern": "api.dota2modmanager.com/api/presets*", "zone_name": "dota2modmanager.com" },
+    { "pattern": "api.dota2modmanager.com/api/badges/*", "zone_name": "dota2modmanager.com" },
+    { "pattern": "api.dota2modmanager.com/api/authors/*", "zone_name": "dota2modmanager.com" }
+  ],
   // the public bucket behind cdn.dota2modmanager.com: the copies are read from there, never from here
   "r2_buckets": [{ "binding": "CDN", "bucket_name": "d2mm-mods" }],
   "triggers": { "crons": ["*/2 * * * *"] },

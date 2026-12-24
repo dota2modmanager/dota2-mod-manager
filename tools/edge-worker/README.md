@@ -7,6 +7,7 @@ Keeps the app off the free plans' daily limits and gets it past networks that bl
 | --- | --- | --- |
 | Worker | `d2mm-edge` | `edge.dota2modmanager.com`, cron every 2 minutes |
 | R2 | `d2mm-mods` | writes `live/<name>.bin`, read at `cdn.dota2modmanager.com/live/` |
+| R2 | `d2mm-mods` | also answers at `api.dota2modmanager.com`: `api/counts` and `api/authors` are files there |
 | Second hand | `.github/workflows/copies.yml` | makes the same copies once an hour from GitHub |
 
 Deploy: `npx wrangler deploy` in this folder. There are no secrets.
@@ -20,3 +21,10 @@ Deploy: `npx wrangler deploy` in this folder. There are no secrets.
 - R2 reads are free up to 10 million a month. The copies are named `.bin` because the CDN caches
   that extension by default and does not cache `.json`.
 - A new list: a line in `COPIES` here and one in `gpui/crates/mm-core/src/catalog/edge.rs`.
+
+## api.dota2modmanager.com
+
+Copies of the app before 6.3.1 ask one address for everything the account service does: `cloud.api`
+in `config/app.json`. Naming this host there moves them off `d2pfx-api.hrdq.workers.dev` without an
+update. The counts and the authors are files; every other path is a request to this Worker **and** to
+the service, so look at how many there are a day before switching.

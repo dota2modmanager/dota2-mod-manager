@@ -1,7 +1,8 @@
 // The copies of the public lists and the way round a blocked workers.dev (tools/edge-worker/worker.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COPIES, due, pass, refresh, target } from '../tools/edge-worker/worker.mjs';
+import fs from 'node:fs';
+import { account, COPIES, due, pass, refresh, target } from '../tools/edge-worker/worker.mjs';
 
 const GOOD: Record<string, unknown> = {
   counts: { likes: { 'heroes/A': 2 }, followers: {} },
@@ -74,4 +75,42 @@ test('a call goes through with its session and its body, and nothing that names 
   assert.equal(sent.get('CF-Connecting-IP'), null);
   assert.equal(sent.get('Cookie'), null);
   assert.equal((await pass(req({ Origin: 'https://site.example' }), up)).status, 404);
+});
+
+const OLD = 'https://api.dota2modmanager.com';
+const kept = (files: Record<string, string>) => ({ CDN: { get: async (k: string) => (k in files ? { body: files[k] } : null) } });
+
+test('a copy before 6.3.1 signs in at the service itself and reads the presets from the bucket', async () => {
+  const never = (async () => assert.fail('the service was asked')) as never;
+  const login = await account(new Request(`${OLD}/auth/login?return=http%3A%2F%2F127.0.0.1%3A53174%2Fcallback%3Fstate%3Dx`), kept({}), never);
+  assert.equal(login.status, 302);
+  assert.equal(login.headers.get('location'), 'https://d2pfx-api.hrdq.workers.dev/auth/login?return=http%3A%2F%2F127.0.0.1%3A53174%2Fcallback%3Fstate%3Dx');
+  const presets = await account(new Request(`${OLD}/api/presets`), kept({ 'live/presets.bin': '{"presets":[1]}' }), never);
+  assert.deepEqual(await presets.json(), { presets: [1] });
+});
+
+test('what belongs to one person goes on to the service with the session', async () => {
+  const seen: string[] = [];
+  const service = (async (to: string, init: { method: string; headers: Headers }) => {
+    seen.push(`${init.method} ${to} ${init.headers.get('authorization')}`);
+    return Response.json({ ok: true });
+  }) as never;
+  const h = { Authorization: 'Bearer t' };
+  await account(new Request(`${OLD}/api/social`, { headers: h }), kept({}), service);
+  await account(new Request(`${OLD}/api/likes?mod=a%2Fb`, { method: 'PUT', headers: h }), kept({}), service);
+  await account(new Request(`${OLD}/api/presets`, { method: 'POST', headers: h }), kept({ 'live/presets.bin': '{}' }), service);
+  assert.deepEqual(seen, [
+    'GET https://d2pfx-api.hrdq.workers.dev/api/social Bearer t',
+    'PUT https://d2pfx-api.hrdq.workers.dev/api/likes?mod=a%2Fb Bearer t',
+    'POST https://d2pfx-api.hrdq.workers.dev/api/presets Bearer t',
+  ]);
+});
+
+test('no route puts a Worker in front of the counts and the authors', () => {
+  const text = fs.readFileSync(new URL('../tools/edge-worker/wrangler.jsonc', import.meta.url), 'utf8');
+  const routes = [...text.matchAll(/"pattern": "api\.dota2modmanager\.com(\/[^"]*)"/g)].map((m) => m[1]);
+  const worker = (p: string) => routes.some((r) => (r.endsWith('*') ? p.startsWith(r.slice(0, -1)) : p === r));
+  for (const p of ['/api/counts', '/api/authors']) assert.equal(worker(p), false, p);
+  for (const p of ['/auth/login', '/auth/logout', '/api/me', '/api/social', '/api/likes?mod=a', '/api/follows?author=a', '/api/people?author=a',
+    '/api/people/me', '/api/presets', '/api/presets/mine', '/api/badges/events', '/api/authors/mine', '/api/authors/claim?name=a']) assert.equal(worker(p), true, p);
 });
