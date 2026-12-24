@@ -5,6 +5,7 @@ pub mod atomic_file;
 pub mod file_tx;
 pub mod generated_pak;
 pub mod import;
+pub mod import_url;
 pub mod installer;
 pub mod installer_downloads;
 pub mod installer_files;

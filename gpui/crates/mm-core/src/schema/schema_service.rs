@@ -130,6 +130,8 @@ pub struct SchemaService {
     /// the picks without the table: a pak in the language folder (none: picks wait for the table)
     files: Option<ItemFilesPak>,
     cache: Option<(String, Base)>,
+    /// the stamp and the content of the table read last, known after the table itself was let go
+    last: Option<(String, String)>,
     /// every hero of the cached table, worked out once per table read
     heroes: Option<(Base, Vec<String>)>,
     /// one more for every build begun: a build made meanwhile by another is not written over it
@@ -244,6 +246,7 @@ impl SchemaService {
             table: TableBuild::new(),
             files: with_files.then(ItemFilesPak::default),
             cache: None,
+            last: None,
             heroes: None,
             epoch: 0,
         }
@@ -262,13 +265,21 @@ impl SchemaService {
             }
         }
         let base: Base = Arc::new(crate::schema::read_game_schema(game)?);
-        if let Some(s) = stamp {
-            self.cache = Some((s, base.clone()));
-        } else {
-            self.cache = None;
+        let read = stamp.clone().map(|s| (s, base.1.clone()));
+        // the same game read again after `rest`: what was built from it still holds
+        if read.is_none() || read != self.last {
+            self.table.forget();
         }
-        self.table.forget();
+        self.last = read;
+        self.cache = stamp.map(|s| (s, base.clone()));
         Ok(base)
+    }
+
+    /// The table let go while nobody looks at the app (owner_rest.rs). The picks built stay: the
+    /// next pick would otherwise wait for all of them.
+    pub fn rest(&mut self) {
+        self.cache = None;
+        self.heroes = None;
     }
 
     /// Every hero of the game's item table, for Settings: from the copy a build already read, so
@@ -397,6 +408,7 @@ impl SchemaService {
             let ix =
                 crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).map_err(|e| e.to_string())?;
             let read = |p: &str| ix.read(p).ok().flatten();
+            let pak_key = crate::vpk_shared::key_of(ix.dir_path()).map_err(|e| e.to_string())?;
             let files = files.as_mut().expect("begin keeps the pak only with picks to put in it");
             let said = std::cell::RefCell::new(None);
             let stock = |taken: &HashSet<String>| -> Result<Vec<crate::vpk::Entry>, String> {
@@ -405,7 +417,7 @@ impl SchemaService {
                 }
                 let heroes: Vec<String> =
                     heroes_in_table(&base.0).into_iter().filter(|h| !inputs.stock_excluded.contains(h)).collect();
-                let made = crate::schema::stock_files::stock_files(&base.0, &read, &heroes, taken)?;
+                let made = crate::schema::stock_files::stock_files_kept(&pak_key, &base.0, &read, &heroes, taken)?;
                 *said.borrow_mut() = Some(format!(
                     "item files: default cosmetics on {} heroes without the table: {} models, {} effects off, {} effects swapped",
                     heroes.len(),
@@ -505,7 +517,7 @@ impl SchemaService {
             self.table = table;
             self.files = files;
             // the game was read anew meanwhile: a pick's files can change with its block the same
-            if self.cache.as_ref().map(|c| &c.1 .1) != Some(&base.1) {
+            if self.last.as_ref().map(|l| &l.1) != Some(&base.1) {
                 self.table.forget();
             }
         }

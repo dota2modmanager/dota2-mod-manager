@@ -72,9 +72,14 @@ pub fn graph_of(pak: &Index) -> Graph {
     Graph { refs, swaps }
 }
 
-/// The game's graph, read once per version of pak01 (a few seconds; Dota's update makes a new one).
+static KEPT: Mutex<Option<(String, Arc<Graph>)>> = Mutex::new(None);
+
+/// How long a graph is kept once it is read.
+const KEEP_GRAPH: std::time::Duration = std::time::Duration::from_secs(180);
+
+/// The game's graph, read once per version of pak01 (a few seconds; Dota's update makes a new one)
+/// and let go a while later.
 pub fn graph(pak: &Index) -> Arc<Graph> {
-    static KEPT: Mutex<Option<(String, Arc<Graph>)>> = Mutex::new(None);
     let dir = pak.dir_path();
     let key = std::fs::metadata(dir)
         .map(|m| format!("{}|{}|{:?}", dir.display(), m.len(), m.modified().ok()))
@@ -86,7 +91,17 @@ pub fn graph(pak: &Index) -> Arc<Graph> {
     }
     let g = Arc::new(graph_of(pak));
     *KEPT.lock().unwrap_or_else(|e| e.into_inner()) = Some((key, g.clone()));
+    // tens of megabytes that only a build of the map asks for: kept for the build's own few asks
+    let _ = std::thread::Builder::new().name("fx-graph-idle".into()).spawn(|| {
+        std::thread::sleep(KEEP_GRAPH);
+        let_go();
+    });
     g
+}
+
+/// The graph kept, let go: the next build of the map reads the game's particles again.
+pub fn let_go() {
+    *KEPT.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
 /// Of the particles `silenced` would take out, those something else uses: reached from any particle

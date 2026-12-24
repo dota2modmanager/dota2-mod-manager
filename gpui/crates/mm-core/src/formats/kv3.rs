@@ -1047,6 +1047,17 @@ fn unhex(s: &str) -> Result<Vec<u8>, Kv3Error> {
     (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).map_err(|e| Kv3Error(e.to_string()))).collect()
 }
 
+/// A node of the JSON `Block::tree` writes, to put into a tree that was read. It holds no blob.
+pub fn node_of(j: &Json) -> Result<Node, Kv3Error> {
+    let mut blobs = Vec::new();
+    let node = from_tree(j, &mut blobs)?;
+    if blobs.is_empty() {
+        Ok(node)
+    } else {
+        err("a blob belongs to a block")
+    }
+}
+
 /// A node of the JSON `Block::tree` writes, back as a node; blobs go to `blobs` in tree order.
 fn from_tree(j: &Json, blobs: &mut Vec<Vec<u8>>) -> Result<Node, Kv3Error> {
     let ty =

@@ -2,6 +2,33 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 6.4.0
+
+### Highlights
+
+- **Try a whole set on first.** Click a set and the hero wears it in 3D. Swap any piece, pick the set's style, then
+  put it all on with one button. The game's files are written once. A random look works the same way.
+- **Looks go on faster.** With a pedestal of your own chosen, a change took about 6 seconds on our test PC and now takes 1.
+  The default cosmetics for everyone are kept between changes too.
+- **Less memory and processor time.** Minimised, in the tray or behind Dota, the app rests: on the Items
+  tab it gave back about 500 MB when minimised. It also starts with a third of the processor work it needed before.
+- **Mods from a link and from any archive.** "From link" in My mods installs a mod from a direct https link. Archives in
+  .7z and .rar now work like .zip, and so do archives with loose game files inside.
+
+### New
+
+- **Four more kinds of looks in Items**: Roshan, Ancients, Map effects and Emblems. Thanks to dluffy121.
+- **Cards with only a video** show a still frame from it.
+- **The cursor editor** takes a picture dropped onto it.
+
+### Fixed
+
+- **A look the game does not show yet** is no longer marked as worn. With the item table off, Items says so and offers to
+  turn it on.
+- **Match mode** shows your hero as soon as Dota reports your pick, while the others are still picking. It
+  often waited for Strategy Time. Thanks to dluffy121.
+- **Mod authors' pages and pictures** come from the CDN and open when the server is over its daily limit.
+
 ## 6.3.1
 
 ### Highlights
@@ -21,8 +48,6 @@ What changed in each release. The app updates itself, so you get all of this wit
 
 - **"HTTP 416" on a mod** no longer comes back on every try. The app takes the file it had already downloaded.
 - **Item rarity** is shown in the app's language.
-- **Match mode** shows your hero as soon as Dota reports your pick, while the others are still picking. It
-  often waited for Strategy Time.
 
 ## 6.3.0
 

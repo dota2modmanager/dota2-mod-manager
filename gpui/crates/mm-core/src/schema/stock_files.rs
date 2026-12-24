@@ -7,7 +7,8 @@
 //! the default's (Terrorblade's sword glow) stays, and the shared null particle is not touched.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use regex::bytes::Regex;
 
@@ -27,6 +28,54 @@ pub struct StockFiles {
     pub models: usize,
     pub effects_off: usize,
     pub effects_swapped: usize,
+}
+
+/// The last answer, and what it was made from.
+type Kept = Option<(String, Arc<StockFiles>)>;
+static KEPT: Mutex<Kept> = Mutex::new(None);
+/// One more for every asking: an answer nobody asked for since goes.
+static ASKED: AtomicU64 = AtomicU64::new(0);
+const KEEP: std::time::Duration = std::time::Duration::from_secs(180);
+
+/// [`stock_files`] for a player choosing one item after another: the files of a hundred heroes are
+/// the same for each of those builds, thousands of reads all over the game's paks, slow on a hard
+/// disk. They are over a hundred megabytes, so they are kept only while the
+/// choosing goes on. `game` tells the game's build and pak apart.
+pub fn stock_files_kept(
+    game: &str,
+    text: &[u8],
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    heroes: &[String],
+    taken: &HashSet<String>,
+) -> Result<StockFiles, String> {
+    let key = format!("{game}|{}|{}", crc32fast::hash(text), heroes.join(","));
+    let held = KEPT.lock().unwrap_or_else(|e| e.into_inner()).as_ref().filter(|k| k.0 == key).map(|k| k.1.clone());
+    let whole = match held {
+        Some(whole) => whole,
+        None => {
+            // the old answer first: two of them do not fit well
+            let_go();
+            let made = Arc::new(stock_files(text, read, heroes, &HashSet::new())?);
+            *KEPT.lock().unwrap_or_else(|e| e.into_inner()) = Some((key, made.clone()));
+            made
+        }
+    };
+    let asked = ASKED.fetch_add(1, Ordering::SeqCst) + 1;
+    let _ = std::thread::Builder::new().name("stock-files-idle".into()).spawn(move || {
+        std::thread::sleep(KEEP);
+        if ASKED.load(Ordering::SeqCst) == asked {
+            let_go();
+        }
+    });
+    Ok(StockFiles {
+        entries: whole.entries.iter().filter(|e| !taken.contains(&e.path().to_lowercase())).cloned().collect(),
+        ..*whole
+    })
+}
+
+/// The answer kept, let go.
+pub fn let_go() {
+    *KEPT.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
 fn modifier_re() -> &'static Regex {

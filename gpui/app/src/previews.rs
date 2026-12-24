@@ -1,17 +1,29 @@
 //! Catalog pictures through mm-core's `PreviewStore` (mirror first, kept on disk), decoded by GPUI.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{Image, ImageFormat};
 use mm_core::preview_cache::PreviewStore;
 
+/// At most two clip posters are downloaded and decoded at once.
+pub const MAX_POSTER_JOBS: usize = 2;
+/// Clips larger than this are skipped instead of fetched for a card poster.
+pub const MAX_POSTER_BYTES: usize = 30 * 1024 * 1024;
+/// Where in the clip to take the poster frame from, in seconds.
+pub const POSTER_AT_SECS: f64 = 1.0;
+/// Max poster width in pixels, matching catalog previews (`creator_preview::WIDTH`).
+pub const POSTER_WIDTH: u32 = 854;
+
 pub enum Slot {
     Loading,
     Ready(Arc<Image>),
     /// It did not come, and when: a dropped connection is no reason to go without until a restart.
     Missing(Instant),
+    /// A clip poster that could not be made; remembered for the session so it is not retried.
+    Failed,
 }
 
 /// How long a picture stays decoded once it is off the screen. A card's takes half a megabyte, and
@@ -70,6 +82,20 @@ pub fn let_go_unseen(window: &mut gpui::Window, cx: &mut gpui::App) {
     });
 }
 
+/// Every picture let go, for a window that went to the tray: decoded ones out of both memories, and
+/// the files read. What the window draws when it is back is read from the disk again.
+pub fn let_go_all(slots: &mut HashMap<String, Slot>, window: &mut gpui::Window, cx: &mut gpui::App) {
+    let drawn = DRAWN.with_borrow_mut(|d| std::mem::take(&mut d.pictures));
+    for (image, _, _) in drawn.into_values() {
+        if let Some(decoded) = image.clone().get_render_image(window, cx) {
+            cx.drop_image(decoded, Some(window));
+        }
+        image.remove_asset(cx);
+    }
+    // one on its way answers into its own place
+    slots.retain(|_, s| matches!(s, Slot::Loading));
+}
+
 /// How long a picture that did not come is left alone before it is asked for again.
 const ASK_AGAIN: Duration = Duration::from_secs(60);
 
@@ -85,7 +111,7 @@ pub enum Want {
 pub fn want(slots: &mut HashMap<String, Slot>, key: &str, now: Instant) -> Want {
     match slots.get_mut(key) {
         Some(Slot::Ready(i)) => return Want::Draw(i.clone()),
-        Some(Slot::Loading) => return Want::Wait,
+        Some(Slot::Loading | Slot::Failed) => return Want::Wait,
         Some(Slot::Missing(since)) => {
             if now.duration_since(*since) < ASK_AGAIN {
                 return Want::Wait;
@@ -106,12 +132,48 @@ impl Slot {
         crate::motion::picture_arrived(image.id());
         Slot::Ready(image)
     }
+
+    /// Like `arrived`, except a failure is remembered for the session (clip posters).
+    pub fn arrived_once(got: Option<Arc<Image>>) -> Slot {
+        let Some(image) = got else { return Slot::Failed };
+        crate::motion::picture_arrived(image.id());
+        Slot::Ready(image)
+    }
+}
+
+/// Bounded queue that runs at most `MAX_POSTER_JOBS` clip downloads/decodes at once.
+#[derive(Default)]
+pub struct PosterQueue {
+    active: usize,
+    waiting: VecDeque<(String, String)>,
+}
+
+impl PosterQueue {
+    pub fn push(&mut self, key: String, url: String) {
+        if !self.waiting.iter().any(|(k, _)| k == &key) {
+            self.waiting.push_back((key, url));
+        }
+    }
+
+    pub fn take(&mut self) -> Option<(String, String)> {
+        if self.active >= MAX_POSTER_JOBS {
+            return None;
+        }
+        let next = self.waiting.pop_front()?;
+        self.active += 1;
+        Some(next)
+    }
+
+    pub fn finish(&mut self) {
+        self.active = self.active.saturating_sub(1);
+    }
 }
 
 pub struct Previews {
     pub store: Arc<PreviewStore>,
     pub net: Arc<mm_core::net_fetch::Net>,
     pub slots: HashMap<String, Slot>,
+    pub posters: PosterQueue,
 }
 
 impl Previews {
@@ -119,8 +181,88 @@ impl Previews {
         let dir = crate::data::cache_dir().join("previews");
         let _ = std::fs::create_dir_all(&dir);
         let net = Arc::new(mm_core::net_fetch::Net::default());
-        Previews { store: PreviewStore::new(&dir, Arc::clone(&net), None, None, Box::new(|_| {})), net, slots: HashMap::new() }
+        Previews {
+            store: PreviewStore::new(&dir, Arc::clone(&net), None, None, Box::new(|_| {})),
+            net,
+            slots: HashMap::new(),
+            posters: PosterQueue::default(),
+        }
     }
+}
+
+/// Encodes a BGRA video frame as an opaque JPEG for the preview cache.
+pub fn encode_poster_jpeg(pic: &crate::video::Picture) -> Option<Vec<u8>> {
+    let expected = (pic.w as usize).checked_mul(pic.h as usize)?.checked_mul(4)?;
+    if pic.w == 0 || pic.h == 0 || pic.bgra.len() != expected {
+        return None;
+    }
+    let mut rgb = Vec::with_capacity((pic.w as usize) * (pic.h as usize) * 3);
+    for px in pic.bgra.as_chunks::<4>().0 {
+        rgb.push(px[2]);
+        rgb.push(px[1]);
+        rgb.push(px[0]);
+    }
+    let img = image::RgbImage::from_raw(pic.w, pic.h, rgb)?;
+    let mut out = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 86).encode_image(&img).ok()?;
+    Some(out)
+}
+
+/// Reads a clip poster already saved in `store`, without touching the network or decoder.
+pub fn read_poster(store: &PreviewStore, key: &str) -> Option<Arc<Image>> {
+    decode(store.read_cached(key)?)
+}
+
+/// Downloads a clip (at most 30 MB), grabs one frame around 1 s in (or the first), saves it as
+/// a JPEG in `store` beside the other cached pictures, and returns the decoded GPUI image.
+pub fn make_poster(
+    store: &PreviewStore,
+    net: &mm_core::net_fetch::Net,
+    dota_path: Option<&str>,
+    key: &str,
+    url: &str,
+) -> Option<Arc<Image>> {
+    if let Some(cached) = read_poster(store, key) {
+        return Some(cached);
+    }
+    if !crate::video::has_decoder(dota_path) {
+        return None;
+    }
+    let ext = crate::data::video_ext(url)?;
+    let options = mm_core::net_fetch::FetchOptions { small: false, trusted_only: false, headers: vec![], exclude: vec![], log: None };
+    let bytes = match net.fetch_mirrored(url, options).and_then(|a| a.bytes_limited(MAX_POSTER_BYTES)) {
+        Ok(b) => b,
+        Err(e) => {
+            log::debug!("poster fetch {url}: {e}");
+            return None;
+        }
+    };
+    static N: AtomicU64 = AtomicU64::new(1);
+    let path = std::env::temp_dir().join(format!("d2mm-poster-{}-{}.{ext}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+    if std::fs::write(&path, &bytes).is_err() {
+        return None;
+    }
+    drop(bytes);
+    struct TempFile(std::path::PathBuf);
+    impl Drop for TempFile {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+    let _temp = TempFile(path.clone());
+    let lib = crate::video::libav(dota_path).ok();
+    let frame = match crate::video::grab_frame(lib, &path, POSTER_AT_SECS, POSTER_WIDTH) {
+        Ok(f) => f,
+        Err(e) => {
+            log::debug!("poster decode {url}: {e}");
+            return None;
+        }
+    };
+    let jpeg = encode_poster_jpeg(&frame)?;
+    if let Err(e) = store.write_cached(key, &jpeg) {
+        log::warn!("poster not kept: {e}");
+    }
+    decode(mm_core::preview_cache::Picture { bytes: jpeg, kind: "image/jpeg" })
 }
 
 /// A picture at a full https URL (e.g. an event reward's preview on the CDN), cached on disk
@@ -230,5 +372,50 @@ mod tests {
         assert!(super::from_data_uri("data:image/png;base64,iVBORw0KGgo=").is_some());
         assert!(super::from_data_uri("data:text/plain;base64,aGk=").is_none());
         assert!(super::from_data_uri("mm-icon://x").is_none());
+    }
+
+    #[test]
+    fn a_poster_failure_is_remembered_for_the_session() {
+        let mut slots = HashMap::new();
+        let start = Instant::now();
+        let key = "clip:https://example.com/a.mp4";
+        assert!(matches!(want(&mut slots, key, start), Want::Fetch));
+        assert!(matches!(want(&mut slots, key, start), Want::Wait), "one request at a time");
+        slots.insert(key.into(), Slot::arrived_once(None));
+        assert!(matches!(slots[key], Slot::Failed));
+        assert!(matches!(want(&mut slots, key, start + ASK_AGAIN * 100), Want::Wait), "never retried in this session");
+    }
+
+    #[test]
+    fn poster_queue_runs_at_most_two_at_once_and_deduplicates() {
+        let mut q = PosterQueue::default();
+        q.push("clip:a".into(), "https://x/a.mp4".into());
+        q.push("clip:a".into(), "https://x/a.mp4".into());
+        q.push("clip:b".into(), "https://x/b.mp4".into());
+        q.push("clip:c".into(), "https://x/c.mp4".into());
+        assert_eq!(q.take(), Some(("clip:a".into(), "https://x/a.mp4".into())));
+        assert_eq!(q.take(), Some(("clip:b".into(), "https://x/b.mp4".into())));
+        assert_eq!(q.take(), None, "capped at two concurrent jobs");
+        q.finish();
+        assert_eq!(q.take(), Some(("clip:c".into(), "https://x/c.mp4".into())));
+        assert_eq!(q.take(), None);
+    }
+
+    #[test]
+    fn poster_jpeg_keeps_rgb_channels_and_reads_back_from_cache() {
+        // BGRA pixel [10, 20, 240, 255] is red (R=240, G=20, B=10)
+        let pic = crate::video::Picture { w: 16, h: 16, bgra: [10u8, 20, 240, 255].repeat(16 * 16) };
+        let jpeg = encode_poster_jpeg(&pic).expect("jpeg");
+        assert_eq!(mm_core::preview_cache::picture_type(&jpeg), Some("image/jpeg"));
+        let decoded = image::load_from_memory(&jpeg).unwrap().to_rgb8();
+        let px = decoded.get_pixel(8, 8);
+        assert!(px[0] > 200 && px[2] < 40, "BGRA converted to RGB: {px:?}");
+
+        let dir = std::env::temp_dir().join(format!("mm-poster-test-{}", std::process::id()));
+        let store = PreviewStore::new(&dir, Arc::new(mm_core::net_fetch::Net::default()), None, None, Box::new(|_| {}));
+        let key = "clip:https://example.com/a.mp4";
+        store.write_cached(key, &jpeg).unwrap();
+        assert!(read_poster(&store, key).is_some());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

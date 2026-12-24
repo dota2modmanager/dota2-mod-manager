@@ -242,7 +242,7 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
                 };
                 let picks = arg(args, 1);
                 if channel == "cosmetics:pickMany" {
-                    crate::schema_pick_many::pick_many(&mut c.library, &hero, &picks, text)
+                    crate::schema_pick_many::pick_many(&mut c.library, &hero, &picks, &arg(args, 2), text)
                 } else {
                     crate::schema_cosmetics::wear_look(&mut c.library, &hero, &picks, text)
                 }
@@ -445,26 +445,38 @@ static WEATHER_LIGHTS: std::sync::Mutex<Option<Lights>> = std::sync::Mutex::new(
 /// off it. Called by the window's state, and once after start so the first opening finds it ready
 /// (owner_start.rs). The light, or null with no game.
 pub fn warm_map(o: &Owner) -> Value {
-    let (game, map) = {
-        let c = o.core();
+    let (game, map, kept) = {
+        let mut c = o.core();
         let game = c.game();
         let map = crate::map_decor::MapDecor::new(game.clone()).map_in_force(&c.installer);
-        (game, map)
+        // from now on the start gets the map ready ahead (`warm_at_start`)
+        if game.is_some() && c.settings.get(MAP_SEEN) != Some(&Value::Bool(true)) {
+            let _ = c.settings.set(MAP_SEEN, Value::Bool(true));
+        }
+        (game, map, c.user_data.join("map-scan.json"))
     };
     let Some(game) = game else { return Value::Null };
     let lights = weather_lights(&game);
     if let Some(map) = map {
-        if let Err(e) = crate::map_decor::MapDecor::new(Some(game)).warm(&map) {
+        if let Err(e) = crate::map_decor::MapDecor::new(Some(game)).warm(&map, &kept) {
             o.diag(&format!("map decor: could not read the map ahead: {e}"));
         }
     }
     lights
 }
 
-/// Once after start (owner_start.rs): what [`warm_map`] reads, and the 3D view of the map the two
+/// The setting that says a map window, or a 3D map, was opened in this copy at least once.
+const MAP_SEEN: &str = "mapSeen";
+
+/// Once after start (owner_start.rs), for a player who has opened a map window: what [`warm_map`] reads, and the 3D view of the map the two
 /// map windows draw, exported by the toolchain the first time (a minute or more) and kept, so the
 /// windows do not wait on it either. Off the owner's lock throughout; nothing without the toolchain.
+/// Whoever never did is spared it: every core for seconds at each start, and a minute or more
+/// after each update of the game.
 pub fn warm_at_start(o: &Owner) {
+    if o.core().settings.get(MAP_SEEN) != Some(&Value::Bool(true)) {
+        return;
+    }
     warm_map(o);
     let glb = o.core().glb.clone();
     let started = std::time::Instant::now();

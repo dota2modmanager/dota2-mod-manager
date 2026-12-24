@@ -145,7 +145,11 @@ impl Owner {
             let out = if newest(&me) != build {
                 json!({ "ok": true, "superseded": true })
             } else {
-                me.refresh_schema(&|| newest(&me) != build)
+                let began = std::time::Instant::now();
+                let out = me.refresh_schema(&|| newest(&me) != build);
+                // "an item takes twenty seconds" can only be looked into with this in the report
+                me.diag(&format!("item build: {} ms", began.elapsed().as_millis()));
+                out
             };
             let out = me.answered(build, out);
             drop(turn);

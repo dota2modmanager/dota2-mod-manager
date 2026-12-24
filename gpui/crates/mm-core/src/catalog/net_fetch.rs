@@ -77,10 +77,27 @@ impl Answer {
         Ok(buf)
     }
 
+    /// Reads the body up to `max` bytes, rejecting a larger response before or during the read.
+    pub fn bytes_limited(mut self, max: usize) -> Result<Vec<u8>, NetError> {
+        if self.header("content-length").and_then(|s| s.trim().parse::<u64>().ok()).is_some_and(|len| len > max as u64) {
+            return Err(NetError::new(format!("response exceeds {max} bytes")));
+        }
+        let mut buf = Vec::new();
+        self.body.by_ref().take((max as u64).saturating_add(1)).read_to_end(&mut buf).map_err(io_error)?;
+        if buf.len() > max {
+            return Err(NetError::new(format!("response exceeds {max} bytes")));
+        }
+        Ok(buf)
+    }
+
     pub fn text(mut self) -> Result<String, NetError> {
         let mut buf = Vec::new();
         self.body.read_to_end(&mut buf).map_err(io_error)?;
         Ok(String::from_utf8_lossy(&buf).into_owned())
+    }
+
+    pub fn into_reader(self) -> Box<dyn Read + Send> {
+        self.body
     }
 }
 
@@ -394,6 +411,34 @@ impl Net {
             let timeout = matches!(e, ureq::Error::Timeout(_));
             NetError { timeout, ..NetError::new(e.to_string()) }
         })?;
+        let status = res.status().as_u16();
+        let headers =
+            res.headers().iter().map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_string())).collect();
+        let body = res.into_body().into_reader();
+        Ok(Answer {
+            status,
+            from: Entry { url: url.into(), host: host_of(url), origin: false },
+            headers,
+            body: Box::new(Watched::new(body, idle)),
+        })
+    }
+
+    /// One GET to exactly this URL without following redirects, through the user's proxy,
+    /// with the body watched for silence. Callers validate each redirect target themselves.
+    pub fn get_no_redirect(&self, url: &str) -> Result<Answer, NetError> {
+        let agent = self.agent.read().unwrap_or_else(|e| e.into_inner()).1.clone();
+        let idle = Duration::from_millis(self.timing.read().unwrap_or_else(|e| e.into_inner()).idle_ms);
+        let res = agent
+            .get(url)
+            .config()
+            .max_redirects(0)
+            .max_redirects_will_error(false)
+            .build()
+            .call()
+            .map_err(|e| {
+                let timeout = matches!(e, ureq::Error::Timeout(_));
+                NetError { timeout, ..NetError::new(e.to_string()) }
+            })?;
         let status = res.status().as_u16();
         let headers =
             res.headers().iter().map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_string())).collect();
@@ -1126,5 +1171,18 @@ Connection: close
             assert!(!why.contains("proxy.example") && !why.contains("secret"), "{why}");
         }
         assert!(super::validate_download_proxy(&json!(7)).is_err());
+    }
+
+    #[test]
+    fn bytes_limited_rejects_oversized_header_and_body() {
+        let answer = |headers: Vec<(&str, &str)>, data: Vec<u8>| super::Answer {
+            status: 200,
+            from: super::Entry { host: "test".into(), url: "https://test/a.mp4".into(), origin: false },
+            headers: headers.into_iter().map(|(k, v)| (k.into(), v.into())).collect(),
+            body: Box::new(std::io::Cursor::new(data)),
+        };
+        assert_eq!(answer(vec![("Content-Length", "4")], vec![1, 2, 3, 4]).bytes_limited(4).unwrap(), vec![1, 2, 3, 4]);
+        assert!(answer(vec![("Content-Length", "10")], vec![1, 2]).bytes_limited(4).is_err());
+        assert!(answer(vec![], vec![1, 2, 3, 4, 5]).bytes_limited(4).is_err());
     }
 }

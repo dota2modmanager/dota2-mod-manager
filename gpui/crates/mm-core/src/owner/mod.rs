@@ -51,6 +51,7 @@ pub mod owner_report;
 pub mod owner_settings;
 pub mod owner_shuffle;
 pub mod owner_social;
+pub mod owner_rest;
 pub mod owner_start;
 pub mod owner_studios;
 pub mod owner_support;
@@ -206,11 +207,12 @@ type Group = (&'static [&'static str], fn(&Owner, &str, &[Value]) -> Option<R>);
 
 /// Every group the owner answers.
 /// The channels after which another menu background may be the one in force.
-const BACKGROUND_CHANGES: [&str; 13] = [
+const BACKGROUND_CHANGES: [&str; 14] = [
     "mods:install",
     "mods:update",
     "mods:importDialog",
     "mods:importPaths",
+    "mods:importUrl",
     "mods:setEnabled",
     "mods:setEnabledMany",
     "mods:remove",

@@ -178,6 +178,7 @@ pub struct Shell {
     /// the Settings screen's own state, in one place (pages/settings.rs SettingsUi)
     set_ui: pages::SettingsUi,
     dota_path: Option<String>,
+    settings_loaded: bool,
     dota_running: bool,
     /// all mods switched off at once (mods:setMaster)
     master_off: bool,
@@ -436,6 +437,7 @@ impl Shell {
             settings: SettingsView::unread(),
             set_ui: pages::SettingsUi::default(),
             dota_path: None,
+            settings_loaded: false,
             dota_running: false,
             master_off: false,
             progress: None,
@@ -880,7 +882,7 @@ impl Shell {
     }
 
     pub fn load_settings(&mut self, cx: &mut Context<Self>) {
-        self.call("settings:get", vec![], cx, |this, r, _| {
+        self.call("settings:get", vec![], cx, |this, r, cx| {
             if let Ok(v) = r {
                 this.settings = data::settings_from(&v);
                 this.event_read_winter(&v["winter"]);
@@ -901,6 +903,8 @@ impl Shell {
                 this.lib.banners.settings = v;
                 this.lib.banners.rev = this.lib.banners.rev.wrapping_add(1);
             }
+            this.settings_loaded = true;
+            this.drain_posters(cx);
         });
     }
 
@@ -911,12 +915,75 @@ impl Shell {
 
     /// The picture for a catalog path at card size: there now, or asked for and drawn when it comes.
     pub fn picture(&mut self, rel: &str, cx: &mut Context<Self>) -> Option<Arc<Image>> {
+        if let Some(url) = data::clip_poster_url(rel) {
+            return self.picture_poster(rel, url, cx);
+        }
         self.picture_as(rel, rel.to_string(), previews::fetch, cx)
     }
 
     /// The same picture whole, for the mod window.
     pub fn picture_full(&mut self, rel: &str, cx: &mut Context<Self>) -> Option<Arc<Image>> {
+        if let Some(url) = data::clip_poster_url(rel) {
+            return self.picture_poster(rel, url, cx);
+        }
         self.picture_as(rel, format!("full:{rel}"), previews::fetch_full, cx)
+    }
+
+    /// A still frame extracted once from a clip preview, cached in `PreviewStore`.
+    fn picture_poster(&mut self, key: &str, url: &str, cx: &mut Context<Self>) -> Option<Arc<Image>> {
+        match previews::want(&mut self.previews.slots, key, std::time::Instant::now()) {
+            previews::Want::Draw(i) => return Some(i),
+            previews::Want::Wait => return None,
+            previews::Want::Fetch => {}
+        }
+        let store = self.previews.store.clone();
+        let key_owned = key.to_string();
+        let url_owned = url.to_string();
+        cx.spawn(async move |this, cx| {
+            let cached_key = key_owned.clone();
+            let cached = cx.background_executor().spawn(async move { previews::read_poster(&store, &cached_key) }).await;
+            let _ = this.update(cx, |this, cx| {
+                if let Some(img) = cached {
+                    this.previews.slots.insert(key_owned, Slot::arrived(Some(img)));
+                    cx.notify();
+                } else {
+                    this.previews.posters.push(key_owned, url_owned);
+                    this.drain_posters(cx);
+                }
+            });
+        })
+        .detach();
+        None
+    }
+
+    fn drain_posters(&mut self, cx: &mut Context<Self>) {
+        if !self.settings_loaded {
+            return;
+        }
+        while let Some((key, url)) = self.previews.posters.take() {
+            let store = self.previews.store.clone();
+            let net = self.previews.net.clone();
+            let dota = self.dota_path.clone();
+            cx.spawn(async move |this, cx| {
+                let (tx, rx) = futures::channel::oneshot::channel();
+                let job_key = key.clone();
+                let spawn = std::thread::Builder::new().name("poster".into()).spawn(move || {
+                    let got = previews::make_poster(&store, &net, dota.as_deref(), &job_key, &url);
+                    let _ = tx.send(got);
+                });
+                let got = match spawn {
+                    Ok(_) => rx.await.ok().flatten(),
+                    Err(_) => None,
+                };
+                let _ = this.update(cx, |this, cx| {
+                    this.previews.posters.finish();
+                    this.previews.slots.insert(key, Slot::arrived_once(got));
+                    this.drain_posters(cx);
+                    cx.notify();
+                });
+            })
+            .detach();
+        }
     }
 
     /// A picture by full HTTPS URL (event reward previews), cached in `previews.slots`.
@@ -995,7 +1062,11 @@ impl Shell {
     fn no_picture(&self, rel: Option<&str>) -> Option<AnyElement> {
         match rel {
             None => Some(pages::noimg("image")),
-            Some(rel) => matches!(self.previews.slots.get(rel), Some(Slot::Missing(_))).then(|| pages::noimg("image_not_supported")),
+            Some(rel) => match self.previews.slots.get(rel) {
+                Some(Slot::Missing(_)) => Some(pages::noimg("image_not_supported")),
+                Some(Slot::Failed) => Some(pages::noimg("image")),
+                _ => None,
+            },
         }
     }
 
@@ -1117,7 +1188,11 @@ impl Render for Shell {
             }))
             .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, _, cx| {
                 this.file_drag = false;
-                this.files_dropped(paths.paths(), cx);
+                if this.studio.tool == Some(pages::studio::StudioTool::Cursor) {
+                    this.cursor_drop_selected(paths.paths(), cx);
+                } else {
+                    this.files_dropped(paths.paths(), cx);
+                }
             }))
             // base.css .ambient: two soft blobs of the theme's colours in the corners, still
             // the wheel's glide listens first, before any pane takes the notch
@@ -1278,7 +1353,9 @@ pub fn give_back_freed_memory() {
 }
 
 #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
-pub fn give_back_freed_memory() {}
+pub fn give_back_freed_memory() {
+    mm_core::owner_rest::give_back();
+}
 
 /// The app's own fonts (theme.rs FONT, HEAD and the icons), cut by gpui/tools/fonts.py.
 fn load_fonts(cx: &mut App) {

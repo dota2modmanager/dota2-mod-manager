@@ -289,15 +289,11 @@ impl Hero3d {
 }
 
 /// The slots of the hero as render3d:open takes them (views/item-drafts.ts heroPreview): each with
-/// its stock item, and what is being tried on: the choice waiting on it, or the piece of the set
-/// chosen among the sets. A persona's slots too, which dress its body.
+/// its stock item, and what is being tried on: the choice waiting on it. A persona's slots too, which dress its body.
 fn slots_of(sh: &Shell, hero: &str) -> Vec<Value> {
     let Some(data) = sh.items.as_ref() else { return vec![] };
     let Some(h) = data.hero(hero) else { return vec![] };
     let waiting = sh.items_ui.drafts.waiting(data, &h.slots);
-    let set = sh.items_ui.staged_set.as_ref().filter(|_| sh.items_view == super::ItemView::Sets);
-    let set = set.and_then(|id| data.sets.iter().find(|s| &s.id == id));
-    let piece = |slot: &str| set?.wears.iter().find(|w| w.0 == slot).map(|w| w.1.as_str());
     h.slots
         .iter()
         .filter_map(|&i| {
@@ -311,12 +307,7 @@ fn slots_of(sh: &Shell, hero: &str) -> Vec<Value> {
                 v["form"] = json!(s.form);
             }
             let mut instead = s.picked_target.as_str();
-            if let Some(item) = piece(&s.slot) {
-                instead = "";
-                if s.picked.as_deref() != Some(item) {
-                    v["tryOn"] = json!({ "itemId": item, "effectId": "" });
-                }
-            } else if let Some(p) = waiting.iter().find(|p| p["slot"] == s.slot.as_str()) {
+            if let Some(p) = waiting.iter().find(|p| p["slot"] == s.slot.as_str()) {
                 let mut try_on = json!({ "itemId": p["itemId"], "effectId": p["effectId"].as_str().unwrap_or("") });
                 if let Some(t) = p.get("targetItemId") {
                     try_on["targetItemId"] = t.clone();

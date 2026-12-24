@@ -327,6 +327,21 @@ impl PreviewStore {
         self.rechecking.lock().unwrap_or_else(|e| e.into_inner()).len()
     }
 
+    /// Reads a picture saved under `key` without hitting the network or scheduling a recheck.
+    pub fn read_cached(&self, key: &str) -> Option<Picture> {
+        let bytes = std::fs::read(self.file_of(key)).ok()?;
+        let kind = picture_type(&bytes)?;
+        Some(Picture { bytes, kind })
+    }
+
+    /// Saves a valid picture under `key` beside the other cached pictures.
+    pub fn write_cached(&self, key: &str, bytes: &[u8]) -> std::io::Result<()> {
+        if picture_type(bytes).is_none() {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "not a recognised picture"));
+        }
+        self.keep(&self.file_of(key), bytes)
+    }
+
     /// The picture, from disk if it is there and from the network if not; None when nobody has it.
     /// Two asks for one picture share one fetch.
     pub fn get(self: &Arc<Self>, rel: &str) -> Option<Picture> {
@@ -495,5 +510,22 @@ mod tests {
         assert!(shrink(&gif, 480).is_none(), "a GIF may move");
         assert!(shrink(b"RIFF\0\0\0\0WEBPVP8X\0\0\0\0ANIM", 480).is_none(), "an animated WebP would keep one frame");
         assert!(shrink(b"not a picture", 480).is_none());
+    }
+
+    #[test]
+    fn cached_pictures_round_trip_and_reject_non_images() {
+        let dir = std::env::temp_dir().join(format!("mm-preview-cache-{}", uuid::Uuid::new_v4().simple()));
+        let store = PreviewStore::new(&dir, Arc::new(Net::default()), None, None, Box::new(|_| {}));
+        let jpeg = encoded(
+            DynamicImage::ImageRgb8(RgbImage::from_pixel(32, 18, image::Rgb([12, 34, 56]))),
+            ImageFormat::Jpeg,
+        );
+        assert!(store.read_cached("clip:https://example.com/a.mp4").is_none());
+        assert!(store.write_cached("clip:https://example.com/a.mp4", b"not a picture").is_err());
+        store.write_cached("clip:https://example.com/a.mp4", &jpeg).unwrap();
+        let got = store.read_cached("clip:https://example.com/a.mp4").expect("cached poster");
+        assert_eq!(got.kind, "image/jpeg");
+        assert_eq!(got.bytes, jpeg);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

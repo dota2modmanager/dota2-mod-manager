@@ -23,6 +23,7 @@ pub const CHANNELS: &[&str] = &[
     "mods:importDialog",
     "mods:importFolderDialog",
     "mods:importPaths",
+    "mods:importUrl",
     "mods:list",
     "mods:switchOffStaleTerrains",
     "catalog:downloadCounts",
@@ -79,9 +80,9 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> R {
             let res = o.shell.request(
                 "dialog.open",
                 vec![json!({
-                    "title": t("Выбери .vpk файлы модов или .zip с ними", &[]),
+                    "title": t("Выбери .vpk файлы модов или архив с ними", &[]),
                     "properties": ["openFile", "multiSelections"],
-                    "filters": [{ "name": t("Моды (.vpk, .zip)", &[]), "extensions": ["vpk", "zip"] }],
+                    "filters": [{ "name": t("Моды (.vpk, .zip, .7z, .rar)", &[]), "extensions": ["vpk", "zip", "7z", "rar"] }],
                 })],
             )?;
             match chosen(&res) {
@@ -106,6 +107,7 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> R {
                 .unwrap_or_default();
             import_paths(o, &paths)
         }
+        "mods:importUrl" => import_url(o, &text(args.first()), false),
         "mods:list" => {
             let r = list(o);
             crate::owner_presence::refresh(o);
@@ -506,6 +508,31 @@ fn run_import(
 
 fn import_paths(o: &Owner, paths: &[PathBuf]) -> Value {
     run_import(o, |inst, step| crate::import::import_vpks(inst, paths, step))
+}
+
+/// Download a mod from a direct link without holding the core lock, then import it like a drop.
+pub(crate) fn import_url(o: &Owner, raw_url: &str, allow_private: bool) -> Value {
+    let net = o.core().net.clone();
+    let label = t("Скачивание по ссылке", &[]);
+    let mut on_progress = |loaded: u64, total: u64| {
+        o.progress(json!({ "type": "download", "label": label, "loaded": loaded, "total": total }));
+    };
+    let (staged, path) = match crate::import_url::download_link(
+        &net,
+        raw_url,
+        allow_private,
+        crate::import_url::MAX_DOWNLOAD_BYTES,
+        &mut on_progress,
+    ) {
+        Ok(v) => v,
+        Err(e) => {
+            o.progress(json!({ "type": "done" }));
+            return json!({ "error": e });
+        }
+    };
+    let out = import_paths(o, &[path]);
+    drop(staged);
+    out
 }
 
 /// What My mods is drawn from, and the notes kept current from here: the ownership note, the
