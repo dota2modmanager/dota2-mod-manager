@@ -512,7 +512,8 @@ impl GameIcons {
     }
 
     /// Abilities' icons, as data URIs: "crystal_maiden_crystal_nova", or a cosmetic's icon under
-    /// the same folder.
+    /// the same folder. A name that begins with "images/" is any other picture of the interface:
+    /// "images/emoticons/laugh", with ".vtex" at the end when the file is not a "_png" one.
     pub fn ability_icons(
         &self,
         game: Option<&Path>,
@@ -521,14 +522,17 @@ impl GameIcons {
     ) -> IndexMap<String, String> {
         let mut out = IndexMap::new();
         let Some(game) = game.filter(|g| Self::ready(Some(g))) else { return out };
-        let ok = Regex::new(r"^[a-z0-9_]+(?:/[a-z0-9_]+){0,5}$").unwrap();
+        let ok = Regex::new(r"^[a-z0-9_]+(?:/[a-z0-9_]+){0,5}(?:\.vtex)?$").unwrap();
         let mut valid: Vec<String> = Vec::new();
         for n in names.iter().filter_map(serde_json::Value::as_str) {
             if ok.is_match(n) && !valid.iter().any(|v| v == n) {
                 valid.push(n.to_string());
             }
         }
-        let icon = |n: &str| format!("spellicons/{n}");
+        let icon = |n: &str| match n.strip_prefix("images/") {
+            Some(path) => path.to_string(),
+            None => format!("spellicons/{n}"),
+        };
         let missing: Vec<String> = valid.iter().map(|n| icon(n)).filter(|p| !self.cache_file(p).exists()).collect();
         for chunk in missing.chunks(MAX_PER_CALL) {
             if let Err(e) = self.extract(game, chunk, log) {

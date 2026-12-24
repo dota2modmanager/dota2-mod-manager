@@ -260,7 +260,8 @@ impl Shell {
                 .text_color(if fav { heart() } else { muted() })
                 .when(!fav, |d| d.hover(|s| s.text_color(text())))
                 .child(crate::feel::veil(surface_hover(), Some(border_strong()), None))
-                .child(if fav { icon_filled("favorite", 19. * fav_pop) } else { icon("favorite", 19. * fav_pop) })
+                .when(fav && fav_pop < 1., |d| d.shadow(vec![shadow_of(alpha(heart(), 0.6 * (1. - fav_pop)), 0., 0., 14.)]))
+                            .child(if fav { icon_filled("favorite", 19.) } else { icon("favorite", 19.) }.opacity(fav_pop))
                 .on_click(cx.listener(|this, _, _, cx| this.toggle_fav_mod(cx))),
         );
         // ModModal.tsx: LikeButton only for non-pack, non-custom mods; count only when > 0

@@ -1704,7 +1704,8 @@ impl Shell {
                 };
                 let name = if t.hero.is_empty() { L!("Прочее") } else { t.hero.clone() };
                 hero_tile_frame(&t, 16. / 9., RADIUS_SM, false)
-                    .enters(entrance, i)
+                    // row after row aslant: one by one, all past the fortieth came at once
+                    .enters(entrance, i / cols as usize * 2 + i % cols as usize)
                     .child(div().absolute().size_full().child(picture))
                     .child(
                         div()
@@ -1764,7 +1765,6 @@ impl Shell {
         let names = [("str", L!("Сила"), 0xe5533d), ("agi", L!("Ловкость"), 0x3fcf54), ("int", L!("Интеллект"), 0x34b4e6), ("all", L!("Универсальные"), 0xb98cf3), ("other", L!("Другие"), 0)];
         let wide = f32::from(window.viewport_size().width) > 1100.;
         let entrance = self.hero_tiles_in();
-        let mut drawn = 0;
         let choosing = self.match_ui.choosing;
         let mut groups: Vec<AnyElement> = vec![];
         let mut other: Option<AnyElement> = None;
@@ -1777,7 +1777,9 @@ impl Shell {
             let count = group.len();
             let cells: Vec<AnyElement> = group
                 .into_iter()
-                .map(|t| {
+                .enumerate()
+                // counted anew in every group, so that all of them come in side by side
+                .map(|(i, t)| {
                     let pic = match t.id.as_deref() {
                         Some(id) => self.portrait(id, cx),
                         None => self.hero_named(t, cx),
@@ -1790,8 +1792,6 @@ impl Shell {
                     };
                     let picked = HeroTile { hero: t.hero.clone(), id: t.id.clone(), attr: t.attr, count: t.count, installed: t.installed, held: t.held, art: None };
                     let pick = pick.clone();
-                    let i = drawn;
-                    drawn += 1;
                     hero_tile_frame(t, 2. / 3., RADIUS_XS, choosing)
                         .enters(entrance, i)
                         .when(t.installed, |d| {

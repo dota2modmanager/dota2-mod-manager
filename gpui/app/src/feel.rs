@@ -29,8 +29,8 @@ const SCROLLS: f32 = 420.;
 /// a window's or a menu's entrance
 const CAME: Duration = Duration::from_millis(220);
 
-/// a swell after a press
-const POP: Duration = Duration::from_millis(420);
+/// a control turning into what a press made it
+const POP: Duration = Duration::from_millis(260);
 
 /// A value on its way: where it set off from, when, and where to.
 #[derive(Clone, Copy)]
@@ -269,7 +269,7 @@ pub fn hot(key: &str) -> f32 {
     HOT.with_borrow(|h| h.get(key).map_or(0., |w| w.at(FAST)))
 }
 
-/// A control answers a press that changed it: `key` swells for a moment.
+/// A control answers a press that changed it: `key` fades into its new look.
 pub fn pop(key: &str) {
     POPS.with_borrow_mut(|p| {
         p.retain(|_, at| at.elapsed() < POP);
@@ -277,14 +277,15 @@ pub fn pop(key: &str) {
     });
 }
 
-/// How many times its size `key` is now.
+/// How far `key` is into the look its press gave it: 0 at the press, 1 at rest. For colour and light
+/// only: an icon is a letter, and a letter that changes its size every frame shakes on the pixels.
 pub fn popped(key: &str) -> f32 {
-    POPS.with_borrow(|p| p.get(key).map_or(1., |at| swell(crate::motion::part(*at, POP))))
+    POPS.with_borrow(|p| p.get(key).map_or(1., |at| settle(crate::motion::part(*at, POP))))
 }
 
-/// Down a little, up over its size, and to rest.
-fn swell(t: f32) -> f32 {
-    1. + 0.34 * (std::f32::consts::TAU * 1.25 * t - 0.6).sin() * (1. - t).powi(2) * f32::from(u8::from(t < 1.))
+/// Most of the way at once, for the button is never seen empty; then slower.
+fn settle(t: f32) -> f32 {
+    1. - (1. - t).powi(3)
 }
 
 /// Whether anything kept by name is on its way.
@@ -349,9 +350,9 @@ mod tests {
     }
 
     #[test]
-    fn a_swell_ends_at_the_size_it_began_with() {
-        assert_eq!(swell(1.), 1.);
-        assert!((0..100).map(|i| swell(i as f32 / 100.)).fold(0., f32::max) > 1.1);
+    fn a_pressed_control_only_goes_forward_and_comes_to_rest() {
+        assert_eq!((settle(0.), settle(1.)), (0., 1.));
+        assert!((0..100).all(|i| settle(i as f32 / 100.) < settle((i + 1) as f32 / 100.)));
     }
 
     #[test]

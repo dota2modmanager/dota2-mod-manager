@@ -206,6 +206,8 @@ pub struct Shell {
     previews: Previews,
     /// game pictures asked for this frame, sent together after it (game_pictures.rs)
     picture_queue: Vec<String>,
+    /// The game's emoticons by name, frame by frame (game_pictures.rs).
+    emoticons: std::collections::HashMap<String, Vec<Arc<Image>>>,
     /// Items: the builder's answer, the hero open and what its page shows, the page's search, and
     /// the item or set going on
     items: Option<items_data::ItemsData>,
@@ -443,6 +445,7 @@ impl Shell {
             link_waiting: None,
             previews: Previews::new(),
             picture_queue: vec![],
+            emoticons: Default::default(),
             items: None,
             items_loading: false,
             items_hero: None,
@@ -1209,7 +1212,7 @@ impl Render for Shell {
 
 /// A picture filling its box with the corners given, or the box's colour without one.
 pub fn cover_of(image: Option<Arc<Image>>, corners: gpui::Corners<gpui::Pixels>) -> AnyElement {
-    drawn_in(image, corners, false)
+    drawn_in(image, corners, false, None)
 }
 
 /// The shape of the catalog's pictures, and of the place a mod's window has for one.
@@ -1217,10 +1220,16 @@ pub const PICTURE: f32 = 16. / 9.;
 
 /// A picture whole, in the middle of a box of the shape `PICTURE`.
 pub fn whole_in(image: Option<Arc<Image>>, corners: gpui::Corners<gpui::Pixels>) -> AnyElement {
-    drawn_in(image, corners, true)
+    drawn_in(image, corners, true, Some(PICTURE))
 }
 
-fn drawn_in(image: Option<Arc<Image>>, corners: gpui::Corners<gpui::Pixels>, whole: bool) -> AnyElement {
+/// The same as `cover_of` for a box of another shape than its picture's, `shape` its width over its
+/// height: without it the picture hangs out of the box at the foot and loses its round corners.
+pub fn cover_shaped(image: Arc<Image>, corners: gpui::Corners<gpui::Pixels>, shape: f32) -> AnyElement {
+    drawn_in(Some(image), corners, false, Some(shape))
+}
+
+fn drawn_in(image: Option<Arc<Image>>, corners: gpui::Corners<gpui::Pixels>, whole: bool, shape: Option<f32>) -> AnyElement {
     match image {
         Some(image) => {
             let shown = motion::picture_shown(image.id());
@@ -1228,7 +1237,7 @@ fn drawn_in(image: Option<Arc<Image>>, corners: gpui::Corners<gpui::Pixels>, who
             img(image)
                 .size_full()
                 // GPUI lays a picture out by its own shape unless told another, and then the box cuts it
-                .when(whole, |i| i.aspect_ratio(PICTURE))
+                .when_some(shape, |i, s| i.aspect_ratio(s))
                 .object_fit(if whole { ObjectFit::Contain } else { ObjectFit::Cover })
                 .corners(corners)
                 .opacity(shown).into_any_element()

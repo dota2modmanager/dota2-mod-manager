@@ -18,7 +18,6 @@ impl AssetSource for Assets {
             "badge-t2.svg" => include_bytes!("../assets/svg/badge-t2.svg"),
             "badge-t3.svg" => include_bytes!("../assets/svg/badge-t3.svg"),
             "badge-t4.svg" => include_bytes!("../assets/svg/badge-t4.svg"),
-            "badge-ring.svg" => include_bytes!("../assets/svg/badge-ring.svg"),
             "badge-flame.svg" => include_bytes!("../assets/svg/badge-flame.svg"),
             "badge-flame2.svg" => include_bytes!("../assets/svg/badge-flame2.svg"),
             "evb-season2.svg" => include_bytes!("../assets/svg/evb-season2.svg"),
@@ -39,7 +38,7 @@ impl AssetSource for Assets {
             "logo.svg".into(), "win-min.svg".into(), "win-max.svg".into(), "win-close.svg".into(),
             "badge-t1.svg".into(), "badge-t2.svg".into(), "badge-t3.svg".into(), "badge-t4.svg".into(), "badge-locked.svg".into(),
             "evb-event.svg".into(), "evb-award.svg".into(), "evb-verified.svg".into(), "evb-fame.svg".into(), "evb-season.svg".into(), "evb-season2.svg".into(),
-            "badge-ring.svg".into(), "badge-flame.svg".into(), "badge-flame2.svg".into(),
+            "badge-flame.svg".into(), "badge-flame2.svg".into(),
             "chevron.svg".into(),
         ])
     }

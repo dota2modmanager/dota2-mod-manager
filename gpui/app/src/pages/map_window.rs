@@ -523,7 +523,7 @@ impl Shell {
     /// The window's title and body.
     pub(super) fn studio_map_body(&mut self, inner_w: f32, inner_h: f32, window: &mut Window, cx: &mut Context<Self>) -> (String, AnyElement) {
         let kind = self.studio.map.kind;
-        let title = if kind == MapKind::Map { L!("Своя карта") } else { L!("Оптимизация") };
+        let title = if kind == MapKind::Map { L!("Своя карта") } else { L!("Оптимизация карты") };
         if !self.studio.map.asked {
             self.map_read(cx);
         }
