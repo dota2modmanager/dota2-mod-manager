@@ -63,7 +63,7 @@ export const docShots: Record<string, DocShot[]> = {
     },
     {
       after: 'reset', shot: 'game-files',
-      caption: { en: 'Settings, Game files. With the item table off, the game files are as Valve shipped them.', ru: 'Настройки, «Файлы игры». С выключенной таблицей предметов файлы игры такие, какими их выпустила Valve.' },
+      caption: { en: 'Settings, Game. With the item table off, the game files are as Valve shipped them.', ru: 'Настройки, «Игра». С выключенной таблицей предметов файлы игры такие, какими их выпустила Valve.' },
     },
   ],
   safe: [
