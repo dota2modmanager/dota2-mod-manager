@@ -4,8 +4,9 @@
 //! window wears sits in one place (`set_theme`) and every token reads it.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{LazyLock, RwLock};
+use std::time::{Duration, Instant};
 
 use gpui::{div, point, prelude::*, px, rgb, BoxShadow, Div, Rgba};
 
@@ -35,6 +36,8 @@ pub struct Palette {
     pub trim_pan: f32,
     /// `--theme-btn`: the gradient on primary buttons of the app's own themes
     pub btn: Option<(Rgba, Rgba)>,
+    /// every stop of it
+    pub btn_stops: Option<Stops>,
     /// the gradient's angle: 135 as `--theme-btn`, 180 for the event themes' own buttons
     pub btn_angle: f32,
     /// `--glow-a`, `--glow-b` and `--glow-dur`: the backlight of RGB, Plasma and Toxic
@@ -119,8 +122,9 @@ fn gradient_pair(t: &str) -> Option<(Rgba, Rgba)> {
 }
 
 /// Every `[data-theme='x'] { --md-…: #hex; }` block of themes.css, by theme.
-static THEMES: LazyLock<HashMap<String, Palette>> = LazyLock::new(|| {
-    let css = include_str!("../assets/themes.css");
+static THEMES: LazyLock<HashMap<String, Palette>> = LazyLock::new(|| read_themes(include_str!("../assets/themes.css")));
+
+pub fn read_themes(css: &str) -> HashMap<String, Palette> {
     let mut vars: HashMap<String, HashMap<String, String>> = HashMap::new();
     let mut rest = css;
     while let Some(at) = rest.find("[data-theme='") {
@@ -183,6 +187,7 @@ static THEMES: LazyLock<HashMap<String, Palette>> = LazyLock::new(|| {
                     trim_stops: own("--theme-trim").or_else(|| own("--rainbow")).and_then(|t| gradient_all(t)),
                     trim_pan: if name.starts_with("rainbow") { 9. } else { 14. },
                     btn,
+                    btn_stops: own("--theme-btn").or_else(|| own("--rainbow")).and_then(|t| gradient_all(t)),
                     btn_angle: if matches!(name.as_str(), "winter" | "halloween") { 180. } else { 135. },
                     glow: match (own("--glow-a").and_then(|c| colour(c)), own("--glow-b").and_then(|c| colour(c))) {
                         (Some(a), Some(b)) => Some(Glow { a, b, secs: own("--glow-dur").and_then(|d| d.trim_end_matches('s').parse().ok()).unwrap_or(3.) }),
@@ -193,9 +198,91 @@ static THEMES: LazyLock<HashMap<String, Palette>> = LazyLock::new(|| {
             ))
         })
         .collect()
-});
+}
 
 static CURRENT: LazyLock<RwLock<Palette>> = LazyLock::new(|| RwLock::new(THEMES["ursa"]));
+/// the colours on their way from one theme to another: from, to, since when
+static TURN: RwLock<Option<(Palette, Palette, Instant)>> = RwLock::new(None);
+/// whether a window has been drawn: before that a theme is simply worn
+static DRAWN: AtomicBool = AtomicBool::new(false);
+/// how long the window takes to change its colours
+const TURN_TAKES: Duration = Duration::from_millis(320);
+
+fn turn_to(p: Palette) {
+    let mut turn = TURN.write().unwrap();
+    let headed = turn.as_ref().map_or_else(palette, |t| t.1);
+    if !DRAWN.load(Ordering::Relaxed) {
+        *CURRENT.write().unwrap() = p;
+    } else if headed.colours() != p.colours() {
+        *turn = Some((palette(), p, Instant::now()));
+    } else if turn.is_none() {
+        *CURRENT.write().unwrap() = p;
+    }
+}
+
+/// The colours of this frame: called once before the window draws itself.
+pub fn frame() {
+    DRAWN.store(true, Ordering::Relaxed);
+    let mut turn = TURN.write().unwrap();
+    let Some((from, to, since)) = *turn else { return };
+    let t = crate::motion::part(since, TURN_TAKES);
+    *CURRENT.write().unwrap() = if t < 1. { to.mixed(&from, crate::motion::ease_in_out(t)) } else { to };
+    if t >= 1. {
+        *turn = None;
+    }
+}
+
+/// Whether the window is changing its colours.
+pub fn turning() -> bool {
+    TURN.read().unwrap().is_some()
+}
+
+impl Palette {
+    fn colours(&self) -> [Rgba; 15] {
+        let p = self;
+        [
+            p.primary,
+            p.accent,
+            p.on_primary,
+            p.primary_container,
+            p.on_primary_container,
+            p.secondary,
+            p.surface,
+            p.surface_low,
+            p.surface_container,
+            p.surface_high,
+            p.surface_highest,
+            p.on_surface,
+            p.on_surface_variant,
+            p.outline,
+            p.error,
+        ]
+    }
+
+    /// `t` of this theme and the rest of `other`; what is not a plain colour is this one's at once.
+    fn mixed(&self, other: &Palette, t: f32) -> Palette {
+        let (a, b) = (self.colours(), other.colours());
+        let c = |i: usize| mix(a[i], t, b[i]);
+        Palette {
+            primary: c(0),
+            accent: c(1),
+            on_primary: c(2),
+            primary_container: c(3),
+            on_primary_container: c(4),
+            secondary: c(5),
+            surface: c(6),
+            surface_low: c(7),
+            surface_container: c(8),
+            surface_high: c(9),
+            surface_highest: c(10),
+            on_surface: c(11),
+            on_surface_variant: c(12),
+            outline: c(13),
+            error: c(14),
+            ..*self
+        }
+    }
+}
 static CUSTOM_PALETTE: LazyLock<RwLock<Option<Palette>>> = LazyLock::new(|| RwLock::new(None));
 /// the theme worn, by its id in settings.json: the rainbow's hue is told from it
 static WORN: LazyLock<RwLock<String>> = LazyLock::new(|| RwLock::new("ursa".into()));
@@ -226,9 +313,16 @@ pub fn set_theme(id: &str) {
     let look = if id == "secret" { secret_look() } else { id };
     let found = if look == "rainbow" { palette_of(&format!("rainbow:{}", crate::data::THEME_HEROES[HUE.load(Ordering::Relaxed)])) } else { palette_of(look) };
     if let Some(p) = found {
-        *CURRENT.write().unwrap() = p;
+        turn_to(p);
         *WORN.write().unwrap() = id.to_string();
     }
+}
+
+/// Wears the current theme again, after its colours were read anew (ui_live.rs).
+#[cfg(feature = "ui-live")]
+pub fn wear_again() {
+    let id = WORN.read().unwrap().clone();
+    set_theme(&id);
 }
 
 /// Whether the window wears the rainbow now: the secret theme, outside an event.
@@ -260,6 +354,10 @@ pub fn palette_of(id: &str) -> Option<Palette> {
     if id == "custom" {
         return *CUSTOM_PALETTE.read().unwrap();
     }
+    #[cfg(feature = "ui-live")]
+    if let Some(p) = crate::ui_live::palette(id) {
+        return Some(p);
+    }
     THEMES.get(id).copied()
 }
 
@@ -273,6 +371,11 @@ pub fn alpha(a: Rgba, p: f32) -> Rgba {
     Rgba { a: a.a * p, ..a }
 }
 
+/// `a` laid over `b`, `b` having no hole in it: the colour the eye sees.
+pub fn laid(a: Rgba, b: Rgba) -> Rgba {
+    mix(Rgba { a: 1., ..a }, a.a, b)
+}
+
 const BLACK: Rgba = Rgba { r: 0., g: 0., b: 0., a: 1. };
 const WHITE: Rgba = Rgba { r: 1., g: 1., b: 1., a: 1. };
 
@@ -282,7 +385,6 @@ pub fn bg_elev() -> Rgba { palette().surface_low }
 pub fn surface() -> Rgba { alpha(palette().on_surface, 0.06) }
 pub fn surface_hover() -> Rgba { alpha(palette().on_surface, 0.11) }
 pub fn surface_solid() -> Rgba { palette().surface_container }
-pub fn surface_high() -> Rgba { palette().surface_high }
 pub fn border() -> Rgba { alpha(palette().outline, 0.26) }
 pub fn border_strong() -> Rgba { alpha(palette().outline, 0.45) }
 pub fn primary() -> Rgba { palette().primary }
@@ -296,6 +398,8 @@ pub fn faint() -> Rgba { alpha(palette().on_surface_variant, 0.70) }
 pub fn success() -> Rgba { rgb(0x4ade80) }
 pub fn installed() -> Rgba { rgb(0x2bffa3) }
 pub fn danger() -> Rgba { palette().error }
+/// a favourite's heart, the same in every theme
+pub fn heart() -> Rgba { rgb(0xff6b8a) }
 pub fn warning() -> Rgba { rgb(0xfcd34d) }
 pub fn state_hover() -> Rgba { alpha(WHITE, 0.06) }
 pub fn state_active() -> Rgba { alpha(WHITE, 0.10) }
@@ -345,8 +449,7 @@ pub fn switch(on: bool) -> Div {
         .flex_none()
         .rounded_full()
         .relative()
-        .bg(if on { success() } else { danger() })
-        .child(div().absolute().top(px(2.)).left(px(if on { 16. } else { 2. })).size(px(12.)).rounded_full().bg(WHITE))
+        .child(crate::feel::slid("knob", f32::from(u8::from(on)), |t| knob(t, 30., 12., mix(success(), t, danger()), WHITE)))
 }
 
 /// The grey-when-off switch of match mode and the settings rows.
@@ -357,13 +460,32 @@ pub fn toggle(on: bool) -> Div {
         .flex_none()
         .rounded_full()
         .relative()
-        .bg(if on { success() } else { border_strong() })
-        .child(div().absolute().top(px(2.)).left(px(if on { 16. } else { 2. })).size(px(12.)).rounded_full().bg(WHITE))
+        .child(crate::feel::slid("knob", f32::from(u8::from(on)), |t| knob(t, 30., 12., mix(success(), t, border_strong()), WHITE)))
+}
+
+/// A switch's inside, `t` of the way on: its track's colour, and the knob `size` px wide on it.
+pub fn knob(t: f32, width: f32, size: f32, track: Rgba, colour: Rgba) -> gpui::AnyElement {
+    div()
+        .size_full()
+        .rounded_full()
+        .bg(track)
+        .child(div().absolute().top(px(2.)).left(px(2. + (width - size - 4.) * t)).size(px(size)).rounded_full().bg(colour))
+        .into_any_element()
 }
 
 /// `box-shadow: x y blur colour`
 pub fn shadow_of(colour: impl Into<gpui::Hsla>, x: f32, y: f32, blur: f32) -> BoxShadow {
     BoxShadow { color: colour.into(), offset: point(px(x), px(y)), blur_radius: px(blur), spread_radius: px(0.), inset: false }
+}
+
+/// The edge of a window over the page: the theme's colour, as on the frame of `widgets::framed`.
+pub fn win_edge() -> Rgba {
+    alpha(primary(), 0.55)
+}
+
+/// The dark a window casts, and the theme's light round it.
+pub fn win_light() -> Vec<BoxShadow> {
+    vec![shadow_of(gpui::rgba(0x00000099), 0., 24., 60.), shadow_of(alpha(primary(), 0.22), 0., 0., 70.)]
 }
 
 #[cfg(test)]

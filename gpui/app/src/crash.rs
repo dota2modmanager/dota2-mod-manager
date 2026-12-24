@@ -9,7 +9,7 @@ use gpui::{prelude::*, Context};
 use serde_json::{json, Value};
 
 use crate::chrome::ToastKind;
-use crate::dialog::{Body, Dialog, Level};
+use crate::dialog::{Body, Dialog};
 use crate::text_input::TextInput;
 use crate::toast_help::Act;
 use crate::{L, Shell};
@@ -38,39 +38,38 @@ impl Shell {
         });
     }
 
-    /// The error as it was written, a line for what the player was doing, and the button that sends
-    /// both. Closed without sending, the crash is not asked about again.
-    fn ask_crash_report(&mut self, crashes: Vec<Value>, cx: &mut Context<Self>) {
-        let input = cx.new(|cx| TextInput::new(L!("Что ты делал перед этим (можно не писать)"), cx).with_size(13.));
+    /// What the player was doing, the error in small print, a choice to send the next ones without
+    /// asking (taken only with a report sent), and the button that sends it all. Closed without sending, the crash is not asked about again.
+    pub fn ask_crash_report(&mut self, crashes: Vec<Value>, cx: &mut Context<Self>) {
+        let input = cx.new(|cx| TextInput::new(L!("Например: открыл предметы Pudge и нажал «Надеть». Можно не писать."), cx).with_size(14.).with_rows(3));
         let last = crashes.last().map(|c| c["text"].as_str().unwrap_or("")).unwrap_or("");
-        let body = Body::Check {
-            icon: "heart_broken",
+        // a backtrace is a page long; the report carries it whole
+        let mut error: String = last.chars().take(SHOWN).collect();
+        if crashes.len() > 1 {
+            error = format!("{error}\n{}", L!("И ещё {0} до неё.", crashes.len() - 1));
+        }
+        let body = Body::Crash {
             title: L!("В прошлый раз приложение упало"),
             sub: L!("Отправь отчёт, и мы увидим, где именно. Журнал приложения и список модов приложатся сами."),
-            // a backtrace is a page long; the report carries it whole
-            lines: vec![(Level::Bad, last.chars().take(SHOWN).collect())],
-            advice: if crashes.len() > 1 { L!("И ещё {0} до неё.", crashes.len() - 1) } else { String::new() },
+            question: L!("Что ты делал перед этим?"),
+            error,
         };
         let sending = Rc::new(Cell::new(false));
-        let (by_ok, by_extra, closed) = (sending.clone(), sending.clone(), sending);
+        let (by_ok, closed) = (sending.clone(), sending);
+        let always = Rc::new(Cell::new(false));
         let words = input.clone();
-        let all = Rc::new(crashes);
-        let extra_words = input.clone();
-        let extra_crashes = all.clone();
         let mut d = Dialog::check(body, L!("Отправить отчёт"))
-            .with_extra(L!("Отправлять такие отчёты без вопроса"), "send", move |this, cx| {
-                by_extra.set(true);
-                this.call("settings:set", vec![json!("crashAutoSend"), json!(true)], cx, |_, _, _| {});
-                let note = note_for(extra_words.read(cx).text(), &extra_crashes);
-                this.send_crash_report(note, cx);
-            })
+            .with_tick(L!("Отправлять такие отчёты без вопроса"), L!("Если приложение снова упадёт, отчёт уйдёт сам. Выключается в настройках."), always.clone())
             .allow_empty();
         d.input = Some(input);
         d.cancel = Some(L!("Не отправлять"));
         self.dialog = Some(
             d.on_yes(move |this, cx| {
                 by_ok.set(true);
-                let note = note_for(words.read(cx).text(), &all);
+                if always.get() {
+                    this.call("settings:set", vec![json!("crashAutoSend"), json!(true)], cx, |this, _, cx| this.load_settings(cx));
+                }
+                let note = note_for(words.read(cx).text(), &crashes);
                 this.send_crash_report(note, cx);
             })
             .on_closed(move |this, cx| {

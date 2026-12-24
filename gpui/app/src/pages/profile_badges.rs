@@ -14,6 +14,7 @@ use std::time::Duration;
 use gpui::{div, img, linear_color_stop, linear_gradient, prelude::*, px, svg, Animation, AnimationExt, AnyElement, AnyView, App, Context, FontWeight, Hsla, Rgba, SharedString, TimedTransformation, Transformation, Window};
 use serde_json::Value;
 
+use crate::feel::Lit;
 use crate::i18n::number;
 use crate::icons::{icon, icon_filled};
 use crate::theme::*;
@@ -908,7 +909,7 @@ impl Shell {
             .border_1()
             .border_color(if pinned { mix(role, 0.6, border()) } else { border() })
             .when(s.tier > 0, |d| {
-                d.cursor_pointer().hover(|st| st.border_color(border_strong()).bg(surface_hover()))
+                d.cursor_pointer().lit(surface_hover(), Some(border_strong()))
                     .on_click(cx.listener(move |this, _, _, cx| this.profile_pin_badge(id, cx)))
                     // badges.css .bdg-motion: the icon moves under the pointer
                     .on_hover(cx.listener(move |this, over: &bool, _, cx| {
@@ -980,7 +981,7 @@ impl Shell {
                     .border_1()
                     .border_color(if pinned { mix(role, 0.6, border()) } else { border() })
                     .cursor_pointer()
-                    .hover(|st| st.border_color(border_strong()).bg(surface_hover()))
+                    .lit(surface_hover(), Some(border_strong()))
                     .on_click(cx.listener(move |this, _, _, cx| this.profile_pin_badge(&pin_id.clone(), cx)))
                     // ProfileBadges.tsx Shelf uses EventBadge size="lg" (96px)
                     .child(event_badge(e, 80.))

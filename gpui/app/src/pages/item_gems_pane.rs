@@ -8,6 +8,7 @@ use serde_json::json;
 use super::item_slot::{FX_GAP, FX_MIN, columns, rows_of};
 use super::pad::thumb;
 use super::widgets::{Btn, Size, btn};
+use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::icons::icon;
 use crate::item_choice::option_of;
@@ -321,7 +322,7 @@ fn gem_card(gem: &Gem, glyph: &str, on: bool, media_h: f32) -> gpui::Stateful<gp
         .border_color(if on { primary() } else { border() })
         .when(on, |d| d.shadow(vec![shadow_of(alpha(primary(), 0.2), 0., 0., 18.)]))
         .cursor_pointer()
-        .hover(move |s| s.bg(surface_hover()).border_color(if on { primary() } else { alpha(primary(), 0.5) }))
+        .lit(surface_hover(), Some(if on { primary() } else { alpha(primary(), 0.5) }))
         .child(div().w_full().h(px(media_h)).flex_none().relative().rounded_t(r).bg(glow).child(media))
         .child(
             div()

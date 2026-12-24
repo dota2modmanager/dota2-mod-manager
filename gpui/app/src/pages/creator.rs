@@ -20,6 +20,7 @@ use serde_json::{json, Map, Value};
 use super::creator_model::*;
 use super::person::same_name;
 use super::widgets::{btn, fchip, Btn, Size};
+use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::icons::icon;
 use crate::text_input::{Changed, TextInput};
@@ -697,7 +698,7 @@ impl Shell {
                 Err(e) => this.toast(e, ToastKind::Error, cx),
             });
         });
-        self.open_dialog(d, window, cx);
+        self.open_dialog(d.under(L!("Вернуть его не получится.")), window, cx);
     }
 
     pub fn creator_history(&mut self, show: bool, cx: &mut Context<Self>) {
@@ -817,7 +818,7 @@ impl Shell {
                     .justify_center()
                     .rounded_full()
                     .cursor_pointer()
-                    .hover(|s| s.bg(surface_hover()))
+                    .lit(surface_hover(), None)
                     .child(icon("close", 18.))
                     .on_click(cx.listener(|this, _, _, cx| this.creator_close(cx))),
             );
@@ -826,7 +827,7 @@ impl Shell {
             Some(d) => self.creator_wizard(d, cx),
             None => self.creator_home(cx),
         };
-        let mut layer = div()
+        let mut layer = crate::toast_tray::covering()
             .id("creatorOverlay")
             .absolute()
             .inset_0()
@@ -850,9 +851,9 @@ impl Shell {
                     .pb(px(20.))
                     .bg(surface_solid())
                     .border_1()
-                    .border_color(border_strong())
+                    .border_color(win_edge())
                     .rounded(px(RADIUS_LG))
-                    .shadow(vec![shadow_of(gpui::rgba(0x00000099), 0., 24., 60.)])
+                    .shadow(win_light())
                     .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(top)
                     .child(div().id("creatorBody").flex_1().min_w_0().min_h_0().overflow_y_scroll().child(content)),
@@ -871,7 +872,7 @@ impl Shell {
 
     /// RulesNotice.tsx: where the catalog's upload rules are, shown once when the desk first opens.
     fn creator_rules(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        div()
+        crate::toast_tray::covering()
             .id("creatorRulesScrim")
             .absolute()
             .inset_0()
@@ -890,8 +891,8 @@ impl Shell {
                     .gap(px(10.))
                     .bg(surface_solid())
                     .border_1()
-                    .border_color(border_strong())
-                    .rounded(px(RADIUS_LG))
+                    .border_color(win_edge())
+                    .rounded(px(RADIUS_LG)).shadow(win_light())
                     .text_size(px(TEXT_SM))
                     .child(div().flex().items_center().gap(px(8.)).font_family(HEAD).text_size(px(16.)).font_weight(FontWeight::BOLD).child(icon("policy", 18.)).child(L!("Правила загрузки")))
                     .child(div().text_color(muted()).child(L!("Перед загрузкой мода прочитай правила каталога: что можно загружать и что модерация не примет. Это займёт пару минут.")))
@@ -923,7 +924,7 @@ impl Shell {
     fn creator_consent(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let li = |t: String| div().flex().gap(px(8.)).child(div().text_color(primary()).child("•")).child(div().flex_1().min_w_0().child(t));
         let busy = self.creator.busy;
-        div()
+        crate::toast_tray::covering()
             .id("creatorConsentScrim")
             .absolute()
             .inset_0()
@@ -942,8 +943,8 @@ impl Shell {
                     .gap(px(10.))
                     .bg(surface_solid())
                     .border_1()
-                    .border_color(border_strong())
-                    .rounded(px(RADIUS_LG))
+                    .border_color(win_edge())
+                    .rounded(px(RADIUS_LG)).shadow(win_light())
                     .text_size(px(TEXT_SM))
                     .child(div().flex().items_center().gap(px(8.)).font_family(HEAD).text_size(px(16.)).font_weight(FontWeight::BOLD).child(icon("gavel", 18.)).child(L!("Перед загрузкой")))
                     .child(div().child(L!("Моды, отправленные из приложения, публикуются в каталоге D2PFX. Отправляя мод, ты подтверждаешь, что:")))
@@ -1119,7 +1120,7 @@ impl Shell {
                 .border_dashed()
                 .border_color(border_strong())
                 .when(new_busy, |d| d.opacity(0.5))
-                .when(!new_busy, |d| d.cursor_pointer().hover(|s| s.bg(surface_hover())).on_click(cx.listener(|this, _, _, cx| this.creator_new(cx))))
+                .when(!new_busy, |d| d.cursor_pointer().lit(surface_hover(), None).on_click(cx.listener(|this, _, _, cx| this.creator_new(cx))))
                 .child(icon("add", 28.).text_color(primary()))
                 .child(div().font_weight(FontWeight::BOLD).child(L!("Новый мод")))
                 .child(div().px(px(12.)).text_size(px(11.5)).text_color(muted()).child(L!("Черновик сохраняется сам, пока ты пишешь")))
@@ -1151,7 +1152,7 @@ impl Shell {
                     .border_color(border())
                     .bg(surface())
                     .cursor_pointer()
-                    .hover(|s| s.bg(surface_hover()).border_color(border_strong()))
+                    .lit(surface_hover(), Some(border_strong()))
                     .on_click(cx.listener(move |this, _, _, cx| this.creator_open_draft(Some(id.clone()), cx)))
                     .child(div().h(px(100.)).w_full().flex_none().overflow_hidden().child(pic))
                     .child(

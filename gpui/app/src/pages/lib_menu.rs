@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 
 use super::lib_data::{BuiltBy, StaleFix};
 use super::studio::StudioTool;
+use crate::feel::Comes;
 use crate::chrome::ToastKind;
 use crate::dialog::Dialog;
 use crate::icons::icon;
@@ -349,6 +350,7 @@ impl Shell {
                 anchored().position(gpui::point(px(menu.x), px(menu.y))).snap_to_window_with_margin(px(8.)).child(
                     div()
                         .id("libRowMenu")
+                        .comes("libRowMenu")
                         .occlude()
                         .min_w(px(208.))
                         .p_1()
@@ -602,7 +604,7 @@ impl Shell {
     }
 
     fn prompt_label(&mut self, key: String, what: String, window: &mut Window, cx: &mut Context<Self>) {
-        let input = self.prompt_input.clone();
+        let input = self.prompt_field(String::new(), cx);
         let now = self.lib.labels.get(&key).cloned().unwrap_or_default();
         input.update(cx, |i, cx| i.set_text(&now, cx));
         let d = Dialog::prompt(

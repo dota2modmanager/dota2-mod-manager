@@ -19,6 +19,9 @@ app/               the GPUI window (binary mm-gpui)
   src/theme.rs       the 4.x default theme's tokens, worked out as constants
   src/data.rs        what the pages show, read through mm-core or from the real app's files
   src/pages/         one file per screen
+  src/feel.rs        what answers the hand: hover, switches, windows and menus coming in
+  src/theme_fx.rs    the lights of the themes, on one slow clock
+  src/panels.rs      the edges of the bars and the menu, which can be dragged
 ```
 
 ## Running it
@@ -89,6 +92,23 @@ outside `gpui/` goes into that key too, in `gpui.yml`, `macos.yml` and `test.yml
 Comments in the code that name `src/` or `renderer/` files mean the Electron app (5.x), removed on
 2026-12-23. Read them with `git show v5.1.0:<path>`. mm-core keeps that app's names and formats: a
 file it writes stays readable by a 5.x copy.
+
+## Movement
+
+GPUI redraws the whole window for one moving pixel, so nothing here asks for frames unless it moves:
+
+- `feel.rs` keeps every change by name or element id and works it out from the time since it began.
+  Use `.lit(bg, edge)` in place of `.hover(...)` for a control's light (after `rounded_*`: it takes
+  the corners the control has), `.comes(name)` for a window or a menu, `slid(id, to, build)` for a
+  value that glides, `widgets::chevron` for the arrow of something that opens.
+- Lights that never stop (a theme's trim, the glow behind a button, the mascot) take their time from
+  `theme_fx`, 15 frames a second at most, and stop when the window is not active. An `img` with an id
+  plays a GIF at the screen's own rate: take its frames apart, as `pages/theme_menu.rs` does.
+- Everything stands still when Windows is told to show no animations.
+- `python tools/live/ui/ui.py load` measures it.
+
+A window over a page takes `widgets::framed` (or `win_edge()` and `win_light()` on its own box) and
+stands in `toast_tray::covering()`, which fades it in.
 
 ## Things that cost time once
 

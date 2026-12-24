@@ -13,6 +13,7 @@ use super::lib_data::BuiltBy;
 use super::profile::grid_cols_fill;
 use super::studio::StudioTool;
 use super::widgets::{btn, Btn, Size};
+use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::icons::icon;
 use crate::text_input::{self, TextInput};
@@ -249,7 +250,7 @@ impl Shell {
             .overflow_hidden()
             .when(busy, |d| d.opacity(0.6))
             .cursor_pointer()
-            .hover(|s| s.border_color(if on { primary() } else { border_strong() }).text_color(text()))
+            .hover(|s| s.text_color(text())).lit(gpui::rgba(0), Some(if on { primary() } else { border_strong() }))
             .child(div().w_full().h(px(88.)).bg(bg_deep()).flex().items_center().justify_center().overflow_hidden().child(pic))
             .child(div().w_full().px(px(4.)).text_center().truncate().text_size(px(TEXT_XS)).child(name))
             .when(on, |d| d.child(div().absolute().top(px(4.)).right(px(4.)).child(icon("check_circle", 20.).text_color(primary()))))

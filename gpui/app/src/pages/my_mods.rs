@@ -17,6 +17,7 @@ use super::lib_info::pre_patch_title;
 use super::lib_thumbs::{Pic, Want};
 use super::lib_menu::{file_label_key, order_places, rec_label_key, DragGhost, DragMod};
 use super::widgets::{btn, check_box, toggle_sw, view_title, Btn, Size};
+use crate::feel::Lit;
 use crate::motion::{CardIn, Enters};
 use crate::chrome::ToastKind;
 use crate::data::{External, Installed, Tag, TagKind};
@@ -62,6 +63,8 @@ pub struct LibraryState {
     /// the built arcanas' art, asked for once (arcana:state)
     pub arcana: Option<super::lib_thumbs::ArcanaArt>,
     pub arcana_asked: bool,
+    /// the item table was asked for, to find a hero's portrait by his name
+    pub items_asked: bool,
     /// lib_banners.rs: the patch, the signed config's marks and the foreign files recognised
     pub banners: super::lib_banners::BannerFacts,
     pub banners_asked: bool,
@@ -734,7 +737,7 @@ impl Shell {
             .border_1()
             .opacity(if on { 1. } else { 0.5 })
             .when(selected, |d| d.border_color(primary()).bg(primary_dim()))
-            .when(!selected, |d| d.border_color(border()).bg(surface()).hover(|s| s.border_color(border_strong()).bg(surface_hover())))
+            .when(!selected, |d| d.border_color(border()).bg(surface()).lit(surface_hover(), Some(border_strong())))
             .child(if let Some(from) = place {
                 let carried: SharedString = label.clone().map_or_else(|| m.name.clone(), Into::into);
                 div()
@@ -780,7 +783,7 @@ impl Shell {
                         .flex_none()
                         .text_color(muted())
                         .cursor_pointer()
-                        .child(icon(if open { "expand_more" } else { "chevron_right" }, 20.))
+                        .child(super::widgets::chevron(open, -1., 0., 20., muted()))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
                             if !this.lib.open.remove(&fold) {
@@ -888,7 +891,11 @@ impl Shell {
     /// `.lib-thumb` (thumbs.ts, Thumb.tsx): the picture of the record, a pack's first four, a
     /// look's own picture, or the category's glyph while there is none.
     fn lib_thumb(&mut self, i: usize, cx: &mut Context<Self>) -> Div {
-        let frame = || div().w(px(76.)).h(px(47.)).flex_none().rounded(px(RADIUS_XS)).overflow_hidden().bg(bg_elev()).flex().items_center().justify_center();
+        self.lib_thumb_in(i, 76., 47., cx)
+    }
+
+    pub(crate) fn lib_thumb_in(&mut self, i: usize, w: f32, h: f32, cx: &mut Context<Self>) -> Div {
+        let frame = || div().w(px(w)).h(px(h)).flex_none().rounded(px(RADIUS_XS)).overflow_hidden().bg(bg_elev()).flex().items_center().justify_center();
         let m = &self.installed[i];
         let (id, cat, cosmetic) = (m.id.clone(), cat_icon(&m.category_id), m.cosmetic);
         if m.pack {
@@ -1102,7 +1109,7 @@ impl Shell {
                             .rounded(px(8.))
                             .cursor_pointer()
                             .text_color(faint())
-                            .hover(|s| s.text_color(danger()).bg(alpha(danger(), 0.12)))
+                            .hover(|s| s.text_color(danger())).lit(alpha(danger(), 0.12), None)
                             .child(icon("close", 16.))
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 cx.stop_propagation();
@@ -1228,6 +1235,7 @@ impl Shell {
                 _ => f.sub.to_string(),
             }));
         let row = div()
+            .id(SharedString::from(format!("ext-row-{key}")))
             .flex()
             .items_center()
             .gap(px(14.))
@@ -1237,7 +1245,7 @@ impl Shell {
             .border_1()
             .border_color(border())
             .bg(surface())
-            .hover(|s| s.border_color(border_strong()).bg(surface_hover()))
+            .lit(surface_hover(), Some(border_strong()))
             .opacity(if !f.enabled { 0.5 } else if f.dup { 0.72 } else { 1. })
             .child(
                 div()
@@ -1305,7 +1313,7 @@ impl Shell {
                                 .bg(surface())
                                 .text_color(text())
                                 .cursor_pointer()
-                                .hover(|s| s.bg(surface_hover()).border_color(border_strong()).shadow(vec![shadow_of(gpui::rgba(0x05030c66), 0., 4., 16.)]))
+                                .lit(surface_hover(), Some(border_strong()))
                                 .child(icon("edit", 16.))
                                 .on_click(cx.listener(move |this, _, window, cx| this.ask_label_file(k5.clone(), window, cx))),
                         )
@@ -1346,7 +1354,7 @@ impl Shell {
                             move |this, _, window, cx| {
                                 let Some(f) = this.external.iter().find(|f| f.key == k4) else { return };
                                 let (key, name) = (f.key.clone(), f.name.clone());
-                                let d = Dialog::confirm(L!("Удалить файл {0}?", name), L!("Удалить"), true, move |this, cx| {
+                                let d = this.removal_dialog(L!("Удалить файл {0}?", name), &[format!("ext:{key}")], L!("Удалить"), move |this, cx| {
                                     this.call("mods:externalRemove", vec![json!(key)], cx, |this, r, cx| this.reloaded(r, cx));
                                 });
                                 this.open_dialog(d, window, cx);
@@ -1382,8 +1390,9 @@ impl Shell {
     pub fn ask_remove(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
         let Some(m) = self.installed.iter().find(|m| m.id == id) else { return };
         let name = m.name.to_string();
-        let text = if m.pack { L!("Удалить пак «{0}» со всеми модами внутри?", name) } else { L!("Удалить «{0}»?", name) };
-        let d = Dialog::confirm(text, L!("Удалить"), true, move |this, cx| {
+        let title = if m.pack { L!("Удалить пак «{0}»?", name) } else { L!("Удалить «{0}»?", name) };
+        let ids = [id.clone()];
+        let d = self.removal_dialog(title, &ids, L!("Удалить"), move |this, cx| {
             let name = name.clone();
             this.call("mods:remove", vec![json!(id)], cx, move |this, r, cx| {
                 match r {
@@ -1540,7 +1549,7 @@ impl Shell {
                     .pr(px(10.))
                     .py(px(8.))
                     .rounded_full()
-                    .bg(gpui::rgba(0x161320f2))
+                    .bg(alpha(surface_solid(), 0.95))
                     .border_1()
                     .border_color(border_strong())
                     .shadow(vec![shadow_of(gpui::rgba(0x05030c99), 0., 14., 44.)])
@@ -1590,7 +1599,7 @@ impl Shell {
                             .bg(surface())
                             .text_color(muted())
                             .cursor_pointer()
-                            .hover(|s| s.bg(surface_hover()).text_color(text()))
+                            .hover(|s| s.text_color(text())).lit(surface_hover(), None)
                             .child(icon("close", 18.))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.lib.sel.clear();
@@ -1675,7 +1684,7 @@ impl Shell {
     pub(crate) fn combine(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let ids: Vec<String> = self.installed.iter().filter(|m| self.lib.sel.contains(&m.id) && (m.packable || m.pack)).map(|m| m.id.clone()).collect();
         let existing = self.installed.iter().find(|m| m.pack && ids.contains(&m.id)).map(|m| m.name.to_string());
-        let input = self.prompt_input.clone();
+        let input = self.prompt_field(String::new(), cx);
         input.update(cx, |i, cx| i.set_text(existing.as_deref().unwrap_or(""), cx));
         let text = if existing.is_some() { L!("Название объединённого пака:") } else { L!("Название пака:") };
         let d = Dialog::prompt(text, input, L!("Объединить"), move |this, name, cx| {
@@ -1739,7 +1748,16 @@ impl Shell {
         }
         let n = keys.len();
         // actions.ts removeTicked: the same question the bulk bar asks
-        let d = Dialog::confirm(L!("Удалить выбранное ({0})?", n), L!("Удалить"), true, move |this, cx| {
+        // in the order of the list, not of the ticks' set
+        let mut shown = keys.clone();
+        let at = |k: &str| self.installed.iter().position(|r| r.id == k.split(member_key_sep()).next().unwrap_or(k));
+        shown.sort_by_key(|k| (at(k), k.clone()));
+        let title = match self.installed.iter().find(|r| n == 1 && r.id == keys[0]) {
+            Some(r) if r.pack => L!("Удалить пак «{0}»?", r.name),
+            Some(r) => L!("Удалить «{0}»?", r.name),
+            None => L!("Удалить выбранное ({0})?", n),
+        };
+        let d = self.removal_dialog(title, &shown, L!("Удалить"), move |this, cx| {
             this.lib.sel.clear();
             let mods: Vec<String> = keys.iter().filter(|k| !k.contains(member_key_sep())).cloned().collect();
             // members of a pack that is itself being deleted leave with the pack

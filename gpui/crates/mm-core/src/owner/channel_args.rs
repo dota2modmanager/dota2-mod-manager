@@ -558,7 +558,6 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             "misc:cacheSize",
             "misc:clearCache",
             "misc:cacheList",
-            "diag:export",
             "diag:sent",
             "telemetry:preview",
             "telemetry:newId",
@@ -889,6 +888,14 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
                     ("shots", optional(list(str_(6 * 1024 * 1024, 0), 3))),
                     ("discord", optional(bool_())),
                 ])],
+            ),
+            (
+                "diag:export",
+                vec![optional(shape(vec![
+                    // more than is sent: the file is the way out for what does not go
+                    ("note", optional(str_(64 * 1024, 0))),
+                    ("shots", optional(list(str_(6 * 1024 * 1024, 0), 3))),
+                ]))],
             ),
             ("diag:forget", vec![str_(6, 6)]),
             (

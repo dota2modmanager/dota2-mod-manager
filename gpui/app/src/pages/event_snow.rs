@@ -12,7 +12,6 @@ use gpui::{
 };
 use serde_json::{json, Value};
 
-use crate::chrome::{STATUS_H, TB_H};
 use crate::Shell;
 
 /// snow.ts: cell size, px
@@ -46,7 +45,9 @@ const FLING_RANGE: f64 = 2400.0;
 const PUSH: f64 = 2.2;
 const PUSH_MAX: f64 = 420.0;
 const PUSH_FADE: f64 = 2.4;
-/// idle garland sway cadence (~20 fps, ambient.ts STEP_MS); while snow moves, every monitor frame is drawn
+/// between two frames of falling snow
+const FRAME_SNOW: Duration = Duration::from_millis(30);
+/// idle garland sway cadence (~20 fps, ambient.ts STEP_MS)
 const FRAME_IDLE: Duration = Duration::from_millis(50);
 /// at rest, the drift's vector paths are rebuilt at most this often (snow.ts DRIFT_MS)
 const DRIFT_REBUILD: Duration = Duration::from_millis(100);
@@ -138,6 +139,8 @@ pub struct Sky {
     drifted_at: Option<Instant>,
     dirty_save: bool,
     saved_at: Instant,
+    /// the next frame of falling snow is on its way
+    waiting: bool,
     /// when the last frame stepped the snow: the real dt comes from here
     last_frame: Option<Instant>,
 }
@@ -189,6 +192,7 @@ impl Default for Sky {
             dirty_save: false,
             saved_at: now,
             last_frame: None,
+            waiting: false,
         }
     }
 }
@@ -912,7 +916,7 @@ pub fn paint_snow(
     }
     for (x, y, r) in flakes {
         let at = point(bounds.origin.x + px(x - r), bounds.origin.y + px(y - r));
-        let quad = gpui::fill(gpui::Bounds::new(at, gpui::size(px(r * 2.), px(r * 2.))), rgba(0xffffffeb));
+        let quad = gpui::fill(gpui::Bounds::new(at, gpui::size(px(r * 2.), px(r * 2.))), rgba(0xffffff8c));
         window.paint_quad(quad.corner_radii(px(*r)));
     }
     for (x, y, r, alpha) in grains {
@@ -928,7 +932,7 @@ pub fn paint_snow(
 }
 
 impl Shell {
-    /// Whether the winter dressing (snow, garland, snowman, sack) is currently worn (ui/theme.ts).
+    /// Whether the winter dressing (snow, garland) is currently worn (ui/theme.ts).
     pub fn winter_dressed(&self) -> bool {
         self.settings.theme == "winter"
     }
@@ -961,7 +965,7 @@ impl Shell {
 
         let vp = window.viewport_size();
         let w = f32::from(vp.width) as f64;
-        let h = (f32::from(vp.height) - TB_H - STATUS_H).max(0.) as f64;
+        let h = (f32::from(vp.height) - crate::panels::top_h() - crate::panels::bottom_h()).max(0.) as f64;
         self.event.sky.active = window.is_window_active();
         if dressed {
             self.event.sky.resize(w, h);
@@ -980,7 +984,6 @@ impl Shell {
                     settled,
                 );
                 self.event.sky.step(dt);
-                self.event.winter.prune_candies(now);
                 if self.event.sky.dirty_save && now.duration_since(self.event.sky.saved_at) >= SAVE_EVERY {
                     save_drift_file(&self.event.sky.hu);
                     self.event.sky.dirty_save = false;
@@ -989,9 +992,23 @@ impl Shell {
             } else {
                 self.event.sky.last_frame = None;
             }
-            self.event.sky.refresh_cache(0., TB_H, now);
-            if self.winter_loop_wanted() && (self.event.sky.is_busy() || self.event.winter.is_animating(now)) {
-                window.request_animation_frame();
+            self.event.sky.refresh_cache(0., crate::panels::top_h(), now);
+            if self.winter_loop_wanted() {
+                if self.event.sky.holding {
+                    window.request_animation_frame();
+                } else if self.event.sky.is_busy() && !self.event.sky.waiting {
+                    // a flake falls a pixel or two in this time; at the screen's own rate the snow alone
+                    // took a whole core
+                    self.event.sky.waiting = true;
+                    cx.spawn(async move |this, cx| {
+                        cx.background_executor().timer(FRAME_SNOW).await;
+                        let _ = this.update(cx, |this, cx| {
+                            this.event.sky.waiting = false;
+                            cx.notify();
+                        });
+                    })
+                    .detach();
+                }
             }
         } else {
             self.event.sky.last_frame = None;
@@ -1009,7 +1026,7 @@ impl Shell {
 
         if self.winter_loop_wanted() && !self.event.sky.running {
             self.event.sky.running = true;
-            // a moving sky is drawn frame by frame by request_animation_frame (sky_frame); this slow
+            // a moving sky is drawn by sky_frame; this slow
             // pulse only keeps an idle sky alive (garland sway) and ends when the dressing goes
             cx.spawn(async move |this, cx| loop {
                 cx.background_executor().timer(FRAME_IDLE).await;
@@ -1023,7 +1040,7 @@ impl Shell {
                         }
                         return false;
                     }
-                    if !this.event.sky.is_busy() && !this.event.winter.is_animating(Instant::now()) {
+                    if !this.event.sky.is_busy() {
                         cx.notify();
                     }
                     true

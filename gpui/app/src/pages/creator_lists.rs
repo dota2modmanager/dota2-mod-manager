@@ -5,6 +5,7 @@ use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight};
 
 use super::creator_model::*;
 use super::widgets::{btn, fchip, Btn, Size};
+use crate::feel::Lit;
 use crate::icons::icon;
 use crate::theme::*;
 use crate::{Shell, L};
@@ -194,7 +195,7 @@ impl Shell {
                     .border_1()
                     .border_color(alpha(col, 0.35))
                     .bg(surface())
-                    .when(url.is_some(), |d| d.cursor_pointer().hover(|s| s.bg(surface_hover())))
+                    .when(url.is_some(), |d| d.cursor_pointer().lit(surface_hover(), None))
                     .when_some(linked, |d, u| d.on_click(cx.listener(move |this, _, _, cx| this.open_external(&u, cx))))
                     .child(icon(ic, 20.).text_color(col).flex_none())
                     .child(
@@ -246,7 +247,7 @@ impl Shell {
                 .into_any_element()
         };
         let loading = self.creator.history_loading;
-        div()
+        crate::toast_tray::covering()
             .id("creatorHistoryScrim")
             .absolute()
             .inset_0()
@@ -269,8 +270,8 @@ impl Shell {
                     .p(px(22.))
                     .bg(surface_solid())
                     .border_1()
-                    .border_color(border_strong())
-                    .rounded(px(RADIUS_LG))
+                    .border_color(win_edge())
+                    .rounded(px(RADIUS_LG)).shadow(win_light())
                     .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(
                         div()

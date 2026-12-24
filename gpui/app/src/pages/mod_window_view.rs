@@ -9,6 +9,7 @@ use super::mod_window_info::{
 };
 use super::person::{is_my_author, lookup_key, same_name};
 use super::widgets::{btn, check_box, Btn, Size};
+use crate::feel::Lit;
 use crate::data::{self, ModCard};
 use crate::hands::{Mark, Named};
 use crate::icons::{icon, icon_filled};
@@ -183,7 +184,7 @@ impl Shell {
                 let href = c.href.clone();
                 chip_el = chip_el
                     .cursor_pointer()
-                    .hover(|s| s.border_color(primary()).text_color(primary()).shadow(vec![shadow_of(alpha(primary(), 0.20), 0., 0., 14.)]))
+                    .hover(|s| s.text_color(primary())).lit(gpui::rgba(0), Some(primary()))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if here {
                             this.close_mod(cx);
@@ -206,7 +207,7 @@ impl Shell {
                     .bg(surface())
                     .text_color(faint())
                     .cursor_pointer()
-                    .hover(|s| s.border_color(primary()).text_color(primary()))
+                    .hover(|s| s.text_color(primary())).lit(gpui::rgba(0), Some(primary()))
                     .child(icon("open_in_new", 12.))
                     .on_click(cx.listener(move |this, _, _, cx| this.open_mod_url(href.clone(), cx)));
                 chips = chips.child(div().flex().items_center().gap(px(2.)).child(chip_el).child(link_btn));
@@ -222,6 +223,7 @@ impl Shell {
             .gap_2()
             .child(
                 div()
+                    .font_family(HEAD)
                     .text_size(px(24.))
                     .line_height(px(27.6))
                     .font_weight(FontWeight::BOLD)
@@ -242,6 +244,7 @@ impl Shell {
             .border_color(alpha(primary(), 0.35))
             .child(icon(crate::words::cat_icon(&card.cat_id), 28.));
         // catalog.css .modal-title-row .fav-btn, social.css .like-btn
+        let fav_pop = crate::feel::popped(&format!("fav:{}", fav_key(&card.cat_id, &card.name)));
         let mut like_row = div().flex().items_center().gap_2().child(
             div()
                 .id("modal-fav")
@@ -252,11 +255,12 @@ impl Shell {
                 .rounded_full()
                 .bg(surface())
                 .border_1()
-                .border_color(if fav { rgba(0xfb718573) } else { border() })
+                .border_color(border())
                 .cursor_pointer()
-                .text_color(if fav { accent() } else { muted() })
-                .hover(|s| s.text_color(accent()).bg(rgba(0xfb718538)).border_color(rgba(0xfb718573)))
-                .child(if fav { icon_filled("favorite", 19.) } else { icon("favorite", 19.) })
+                .text_color(if fav { heart() } else { muted() })
+                .when(!fav, |d| d.hover(|s| s.text_color(text())))
+                .child(crate::feel::veil(surface_hover(), Some(border_strong()), None))
+                .child(if fav { icon_filled("favorite", 19. * fav_pop) } else { icon("favorite", 19. * fav_pop) })
                 .on_click(cx.listener(|this, _, _, cx| this.toggle_fav_mod(cx))),
         );
         // ModModal.tsx: LikeButton only for non-pack, non-custom mods; count only when > 0
@@ -277,7 +281,7 @@ impl Shell {
                     .text_size(px(TEXT_SM))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(if liked { primary() } else { muted() })
-                    .hover(|s| s.text_color(primary()).border_color(alpha(primary(), 0.45)))
+                    .hover(|s| s.text_color(primary())).lit(gpui::rgba(0), Some(alpha(primary(), 0.45)))
                     .child(if liked { icon_filled("thumb_up", 18.) } else { icon("thumb_up", 18.) })
                     .when(likes > 0, |d| d.child(data::format_count(likes)))
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_like_mod(cx))),
@@ -667,7 +671,7 @@ impl Shell {
                                 .justify_center()
                                 .rounded_full()
                                 .cursor_pointer()
-                                .hover(|s| s.bg(surface_hover()))
+                                .lit(surface_hover(), None)
                                 .child(icon(if dropped { "add" } else { "close" }, 16.))
                                 .on_click(cx.listener(move |this, _, _, cx| this.toggle_pack_member(n.clone(), cx))),
                         ),
@@ -805,7 +809,7 @@ impl Shell {
                     .font_weight(FontWeight::SEMIBOLD)
                     .whitespace_nowrap()
                     .cursor_pointer()
-                    .hover(|s| s.bg(if following { primary_dim() } else { surface_hover() }).border_color(if following { primary() } else { border_strong() }))
+                    .lit(if following { primary_dim() } else { surface_hover() }, Some(if following { primary() } else { border_strong() }))
                     .child(if following { icon_filled("notifications_active", 16.) } else { icon("notifications", 16.) })
                     .child(if following { L!("Ты подписан") } else { L!("Подписаться") })
                     .when(followers > 0, |d| {
@@ -977,7 +981,7 @@ impl Shell {
                             .px_2()
                             .rounded(px(RADIUS_SM))
                             .cursor_pointer()
-                            .hover(|s| s.bg(surface_hover()))
+                            .lit(surface_hover(), None)
                             .child(icon(if r.loading { "hourglass_empty" } else if crate::sound::playing_tag().as_deref() == Some(r.path.as_str()) { "stop" } else { "play_arrow" }, 18.).text_color(muted()))
                             .child(div().flex_1().text_size(px(13.)).child(name))
                             .child(div().text_size(px(12.)).text_color(faint()).child(dir))

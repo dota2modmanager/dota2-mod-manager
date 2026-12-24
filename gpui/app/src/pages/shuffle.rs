@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 
 use super::presets::tip;
 use super::widgets::fchip;
+use crate::feel::Lit;
 use crate::dialog::Dialog;
 use crate::icons::icon;
 use crate::shuffle::{group_of, roll_key, words, AllButton, Asked, Reread, ENOUGH};
@@ -147,7 +148,7 @@ impl Shell {
             .tooltip(tip(hint))
             .child(icon("shuffle", 16.));
         Some(if live {
-            button.hover(|s| s.bg(primary()).text_color(on_primary())).on_click(cx.listener(move |this, _, _, cx| {
+            button.hover(|s| s.text_color(on_primary())).lit(primary(), None).on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
                 this.roll_shuffle(Some(group.clone()), cx);
             }))
@@ -200,7 +201,7 @@ impl Shell {
                     .border_color(alpha(primary(), 0.28))
                     .opacity(0.)
                     .group_hover(card, |s| s.opacity(1.))
-                    .hover(|s| s.text_color(primary()).border_color(primary()))
+                    .hover(|s| s.text_color(primary())).lit(gpui::rgba(0), Some(primary()))
             })
     }
 

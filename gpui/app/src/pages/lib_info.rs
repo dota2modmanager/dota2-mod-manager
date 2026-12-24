@@ -175,7 +175,7 @@ impl Shell {
             );
         }
         Some(
-            div()
+            crate::toast_tray::covering()
                 .id("coversOverlay").absolute().inset_0().flex().items_center().justify_center()
                 .bg(gpui::rgba(0x030306db)).occlude()
                 .on_click(cx.listener(|this, _, _, cx| this.lib_close_overlay(cx)))
@@ -183,8 +183,8 @@ impl Shell {
                     div()
                         .id("coversBox").w(px(520.)).max_h(px(760.)).overflow_y_scroll()
                         .pt(px(24.)).px(px(26.)).pb(px(20.))
-                        .bg(surface_solid()).border_1().border_color(border_strong()).rounded(px(RADIUS_LG))
-                        .shadow(vec![shadow_of(gpui::rgba(0x00000099), 0., 24., 60.)])
+                        .bg(surface_solid()).border_1().border_color(win_edge()).rounded(px(RADIUS_LG))
+                        .shadow(win_light())
                         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .child(tool_head("layers", L!("Кто перекрывает «{0}»", name), L!("Игра берёт файл у мода, который загружается раньше. Остальные копии этого файла она не видит.")))
                         .child(div().flex().flex_col().gap_3().mb_4().children(blocks))
@@ -272,7 +272,7 @@ impl Shell {
         }
         let (uid, oid, fid) = (id.clone(), id.clone(), id.clone());
         Some(
-            div()
+            crate::toast_tray::covering()
                 .id("prepatchOverlay").absolute().inset_0().flex().items_center().justify_center()
                 .bg(gpui::rgba(0x030306db)).occlude()
                 .on_click(cx.listener(|this, _, _, cx| this.lib_close_overlay(cx)))
@@ -280,8 +280,8 @@ impl Shell {
                     div()
                         .id("prepatchBox").w(px(520.)).max_h(px(760.)).overflow_y_scroll()
                         .pt(px(24.)).px(px(26.)).pb(px(20.))
-                        .bg(surface_solid()).border_1().border_color(border_strong()).rounded(px(RADIUS_LG))
-                        .shadow(vec![shadow_of(gpui::rgba(0x00000099), 0., 24., 60.)])
+                        .bg(surface_solid()).border_1().border_color(win_edge()).rounded(px(RADIUS_LG))
+                        .shadow(win_light())
                         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .child(tool_head("history", L!("Что патч задел в «{0}»", name), sub))
                         .child(div().border_1().border_color(border()).rounded(px(RADIUS_SM)).p_3().mb_4().flex().flex_col().children(lists))
@@ -397,7 +397,7 @@ impl Shell {
         };
         let sub = format!("{} {advice}", L!("Dota обновила карту, а ландшафт собран под прежнюю: с ним пропадают деревья, падает FPS и может не работать поиск матча. Он выключен."));
         Some(
-            div()
+            crate::toast_tray::covering()
                 .id("stalemapOverlay").absolute().inset_0().flex().items_center().justify_center()
                 .bg(gpui::rgba(0x030306db)).occlude()
                 .on_click(cx.listener(|this, _, _, cx| this.lib_close_overlay(cx)))
@@ -405,8 +405,8 @@ impl Shell {
                     div()
                         .id("stalemapBox").w(px(520.)).max_h(px(760.)).overflow_y_scroll()
                         .pt(px(24.)).px(px(26.)).pb(px(20.))
-                        .bg(surface_solid()).border_1().border_color(border_strong()).rounded(px(RADIUS_LG))
-                        .shadow(vec![shadow_of(gpui::rgba(0x00000099), 0., 24., 60.)])
+                        .bg(surface_solid()).border_1().border_color(win_edge()).rounded(px(RADIUS_LG))
+                        .shadow(win_light())
                         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .child(tool_head("history", L!("Карта в игре новее ландшафта «{0}»", name), sub))
                         .child(

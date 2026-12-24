@@ -27,7 +27,8 @@ use super::studio_grids::GridUi;
 use super::studio_match::{looks_on, plus_on, wards_on, MatchUi};
 use super::studio_music::MusicUi;
 use super::studio_rank::RankUi;
-use super::widgets::{btn, view_title, Btn, Size};
+use super::widgets::{btn, framed, view_title, Btn, Size};
+use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::i18n;
 use crate::icons::icon;
@@ -58,6 +59,33 @@ pub enum StudioTool {
     Optimize,
     /// an item colour window, by the set it builds (studio_arcana.rs)
     Arcana(&'static str),
+}
+
+/// How tall the head of a tool's window is, with the frame around the window.
+const HEAD_H: f32 = 76.;
+
+impl StudioTool {
+    /// The icon the tool wears on its card, on the head of its window too.
+    fn icon(self) -> &'static str {
+        match self {
+            StudioTool::MatchLooks => "groups",
+            StudioTool::MatchWards => "visibility",
+            StudioTool::MatchPlus => "workspace_premium",
+            StudioTool::Grids => "grid_view",
+            StudioTool::Rank => "military_tech",
+            StudioTool::Background => "wallpaper",
+            StudioTool::Music => "library_music",
+            StudioTool::Effects => "auto_awesome",
+            StudioTool::Hud => "dashboard_customize",
+            StudioTool::Icons => "imagesmode",
+            StudioTool::Cursor => "arrow_selector_tool",
+            StudioTool::Portraits => "portrait",
+            StudioTool::Sounds => "graphic_eq",
+            StudioTool::Map => "landscape",
+            StudioTool::Optimize => "speed",
+            StudioTool::Arcana(_) => "palette",
+        }
+    }
 }
 
 /// Everything the Workshop remembers between draws, in one place (one field in Shell).
@@ -254,8 +282,10 @@ impl Shell {
         let cols = grid_cols_fill(content_w, 300., 12.);
         let groups = self.studio_groups();
         let mut i = 0usize;
-        let mut sections: Vec<AnyElement> = vec![];
+        // sections short enough to stand side by side share a row, each under its own title
+        let mut rows: Vec<(usize, Vec<AnyElement>)> = vec![];
         for (title, tiles) in groups.into_iter().filter(|(_, t)| !t.is_empty()) {
+            let n = tiles.len();
             let cards: Vec<AnyElement> = tiles
                 .into_iter()
                 .map(|t| {
@@ -264,16 +294,25 @@ impl Shell {
                     e
                 })
                 .collect();
-            sections.push(
-                div()
+            let beside = rows.last().is_some_and(|(taken, _)| taken + n <= usize::from(cols));
+            let span = if n >= usize::from(cols) || cols == 1 { cols } else { n as u16 };
+            let section = div()
+                    .col_span(span)
                     .flex()
                     .flex_col()
                     .gap(px(12.))
                     .child(div().font_family(HEAD).text_size(px(TEXT_MD)).font_weight(FontWeight::BOLD).child(title))
-                    .child(div().grid().grid_cols(cols).gap(px(12.)).children(cards))
-                    .into_any_element(),
-            );
+                    .child(div().grid().grid_cols(span).gap(px(12.)).children(cards))
+                    .into_any_element();
+            match rows.last_mut() {
+                Some((taken, row)) if beside => {
+                    *taken += n;
+                    row.push(section);
+                }
+                _ => rows.push((n, vec![section])),
+            }
         }
+        let sections: Vec<AnyElement> = rows.into_iter().map(|(_, row)| div().grid().grid_cols(cols).gap(px(12.)).children(row).into_any_element()).collect();
         div()
             .id("studio")
             .flex_1()
@@ -296,7 +335,7 @@ impl Shell {
                             .child(view_title(L!("Мастерская")))
                             .child(
                                 div()
-                                    .max_w(px(600.))
+                                    .max_w(px(900.))
                                     .text_size(px(TEXT_SM))
                                     .text_color(muted())
                                     .child(L!("Всё, что приложение собирает из файлов твоей игры: никаких скачиваний, только твоя Dota в другом виде.")),
@@ -337,7 +376,7 @@ impl Shell {
             .when(dim, |d| d.opacity(0.45))
             .when(!dim, |d| {
                 d.cursor_pointer()
-                    .hover(|s| s.bg(surface_hover()).border_color(border_strong()))
+                    .lit(surface_hover(), Some(border_strong()))
                     .active(|s| s.bg(state_active()))
                     .on_click(cx.listener(move |this, _, _, cx| this.studio_press(tile, open, cx)))
             })
@@ -499,7 +538,7 @@ impl Shell {
         let (title, sub, top_media, body) = self.studio_body(tool, modal_w, max_h, window, cx);
         let close_btn = div()
             .id("studioClose")
-            .size(px(30.))
+            .size(px(32.))
             .flex_none()
             .flex()
             .items_center()
@@ -510,74 +549,64 @@ impl Shell {
             .border_color(border())
             .text_color(muted())
             .cursor_pointer()
-            .hover(|s| s.bg(alpha(danger(), 0.85)).text_color(white()))
+            .hover(|s| s.text_color(white()))
+            .lit(alpha(danger(), 0.85), None)
             .child(icon("close", 18.))
             .on_click(cx.listener(|this, _, _, cx| this.studio_close(cx)));
-        let has_media = top_media.is_some();
-        let mut inner = div()
-            .pt(px(16.))
-            .px(px(22.))
-            .pb(px(22.))
+        let round = px(RADIUS_LG - 2.);
+        let words = div()
+            .flex_1()
+            .min_w_0()
             .flex()
             .flex_col()
-            .gap(px(13.))
-            .when(fixed_h, |d| d.flex_1().min_h_0());
-        inner = inner
-            .child(
-                div()
-                    .flex()
-                    .items_start()
-                    .gap(px(12.))
-                    .child(div().flex_1().font_family(HEAD).text_size(px(20.)).font_weight(FontWeight::EXTRA_BOLD).child(title))
-                    .when(!has_media, |d| d.child(close_btn)),
-            )
-            .when(!sub.is_empty(), |d| d.child(div().text_size(px(12.)).text_color(muted()).line_height(gpui::relative(1.45)).child(sub)))
-            .child(body);
-        let box_el = div()
-            .id("studioBox")
-            .relative()
-            .w(px(modal_w))
-            .when(fixed_h, |d| d.h(px(max_h)).overflow_hidden().flex().flex_col())
-            .when(!fixed_h, |d| d.max_h(px(max_h)).overflow_y_scroll())
-            .bg(surface_solid())
-            .border_1()
-            .border_color(border_strong())
-            .rounded(px(RADIUS_LG))
-            .shadow(vec![shadow_of(gpui::rgba(0x00000099), 0., 24., 60.), shadow_of(alpha(primary(), 0.08), 0., 0., 60.)])
-            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .when_some(top_media, |d, media| {
-                d.child(
+            .gap(px(2.))
+            .child(div().font_family(HEAD).text_size(px(21.)).line_height(px(26.)).font_weight(FontWeight::EXTRA_BOLD).child(title.clone()))
+            .when(!sub.is_empty(), |d| d.child(div().text_size(px(TEXT_SM)).text_color(muted()).line_height(px(17.)).child(sub)));
+        let mut parts: Vec<AnyElement> = vec![];
+        let body = match top_media {
+            // the picture is the head, and the words under it go with the body
+            Some(media) => {
+                parts.push(div().relative().flex_none().w_full().rounded_t(round).overflow_hidden().child(media).child(close_btn.absolute().top(px(12.)).right(px(12.))).into_any_element());
+                div().flex().flex_col().gap(px(13.)).child(words.flex_none()).child(body).into_any_element()
+            }
+            None => {
+                parts.push(
                     div()
-                        .relative()
-                        .w_full()
-                        .rounded_t(px(RADIUS_LG))
-                        .overflow_hidden()
-                        .child(media)
-                        .child(
-                            div()
-                                .id("studioClose")
-                                .absolute()
-                                .top(px(12.))
-                                .right(px(12.))
-                                .size(px(30.))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .rounded_full()
-                                .bg(gpui::rgba(0x0a0a1099))
-                                .border_1()
-                                .border_color(border())
-                                .text_color(muted())
-                                .cursor_pointer()
-                                .hover(|s| s.bg(alpha(danger(), 0.85)).text_color(white()))
-                                .child(icon("close", 18.))
-                                .on_click(cx.listener(|this, _, _, cx| this.studio_close(cx))),
-                        ),
-                )
-            })
-            .child(inner);
-        Some(
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(px(14.))
+                        .px(px(20.))
+                        .py(px(13.))
+                        .rounded_t(round)
+                        .border_b_1()
+                        .border_color(alpha(primary(), 0.25))
+                        .bg(gpui::linear_gradient(100., gpui::linear_color_stop(alpha(primary(), 0.22), 0.), gpui::linear_color_stop(alpha(accent(), 0.04), 1.)))
+                        .child(super::widgets::tile(tool.icon(), 44., primary()))
+                        .child(words)
+                        .child(close_btn)
+                        .into_any_element(),
+                );
+                body
+            }
+        };
+        parts.push(
             div()
+                .id("studioBody")
+                .flex()
+                .flex_col()
+                .min_h_0()
+                .pt(px(16.))
+                .px(px(20.))
+                .pb(px(20.))
+                .when(fixed_h, |d| d.flex_1())
+                .when(!fixed_h, |d| d.overflow_y_scroll())
+                .child(body)
+                .into_any_element(),
+        );
+        let box_el = framed("studioBox", modal_w, parts).max_h(px(max_h)).when(fixed_h, |d| d.h(px(max_h)));
+        Some(
+            crate::toast_tray::covering()
                 .id("studioOverlay")
                 .absolute()
                 .inset_0()
@@ -614,8 +643,7 @@ impl Shell {
             StudioTool::Portraits => (L!("Портреты героев"), L!("Своя картинка и свой ролик героя в выборе героя. Наведи на героя, чтобы увидеть ролик из игры."), None, self.studio_portraits_body(inner_w, window, cx)),
             StudioTool::Sounds => (L!("Свои звуки"), L!("Способности героев, найденный матч, пинги, руны: твой файл вместо звука игры или поверх него"), None, self.studio_sounds_body(inner_w, cx)),
             StudioTool::Map | StudioTool::Optimize => {
-                // the window's own height less its title, its line and its padding
-                let (title, body) = self.studio_map_body(inner_w, (max_h - 100.).max(220.), window, cx);
+                        let (title, body) = self.studio_map_body(inner_w, (max_h - HEAD_H - 40.).max(220.), window, cx);
                 (title, L!("Видно это только тебе"), None, body)
             }
             StudioTool::Arcana(set) => self.studio_arcana_body(set, modal_w, cx),
@@ -666,7 +694,7 @@ impl Shell {
             .text_color(if active { text() } else { muted() })
             .when(active, |d| d.shadow(vec![shadow_of(alpha(p, 0.32), 0., 0., 16.)]))
             .cursor_pointer()
-            .hover(move |s| s.text_color(text()).border_color(if active { p } else { alpha(p, 0.80) }))
+            .hover(|s| s.text_color(text())).lit(gpui::rgba(0), Some(if active { p } else { alpha(p, 0.80) }))
             .children(ic.map(|name| icon(name, 14.).text_color(p)))
             .child(label)
     }
@@ -766,7 +794,7 @@ impl Shell {
                     .text_color(if has { text() } else { muted() })
                     .overflow_hidden()
                     .cursor_pointer()
-                    .hover(|s| s.border_color(border_strong()).text_color(text()))
+                    .hover(|s| s.text_color(text())).lit(gpui::rgba(0), Some(border_strong()))
                     .child(div().w_full().h(px(64.)).bg(bg_deep()).flex().items_center().justify_center().overflow_hidden().child(pic))
                     .child(div().w_full().px(px(4.)).text_center().truncate().text_size(px(TEXT_XS)).child(name.clone()))
                     .when(has, |d| {

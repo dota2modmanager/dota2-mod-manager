@@ -6,6 +6,10 @@ edition = "2024"
 license.workspace = true
 publish = false
 
+[features]
+# the live work on the interface (tools/live/ui): GPUI tells which line of code drew an element
+ui-live = ["gpui/inspector"]
+
 [build-dependencies]
 # the program's icon and version on Windows (build.rs), with what GPUI adds its manifest by
 embed-resource = "3"

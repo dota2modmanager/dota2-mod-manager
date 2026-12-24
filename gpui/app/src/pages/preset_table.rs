@@ -82,7 +82,7 @@ impl Shell {
                 .child(div().flex_1().text_size(px(TEXT_SM)).text_color(muted()).child(what))
         };
         Some(
-            div()
+            crate::toast_tray::covering()
                 .id("tableOverlay")
                 .absolute()
                 .inset_0()
@@ -103,9 +103,9 @@ impl Shell {
                         .pb(px(20.))
                         .bg(surface_solid())
                         .border_1()
-                        .border_color(border_strong())
+                        .border_color(win_edge())
                         .rounded(px(RADIUS_LG))
-                        .shadow(vec![shadow_of(gpui::rgba(0x00000099), 0., 24., 60.), shadow_of(alpha(primary(), 0.10), 0., 0., 50.)])
+                        .shadow(win_light())
                         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .child(
                             div()

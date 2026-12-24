@@ -4,7 +4,7 @@ What changed in each release. The app updates itself, so you get all of this wit
 
 ## 6.1.0
 
-### New
+### Highlights
 
 - **Mods wait for Dota to close.** Press Install while the game is open, and the mod goes to the install
   list and installs by itself once you close Dota.
@@ -13,6 +13,9 @@ What changed in each release. The app updates itself, so you get all of this wit
 - **The search finds tools.** Type "weather", "music" or "cursor", and the Workshop tool for it comes first.
 - **Recolour: material for every part.** Set one material or pattern for the whole hero at once.
 - **Interface editor: three more panels.** Move, resize or hide the FPS counter, the score and the Dota Plus challenge.
+
+### New
+
 - **A preset as a picture.** "Copy the picture" in the share window makes one with the mods' covers and a QR
   code, ready to paste into Discord.
 - **A picture onto a cursor.** Drop an image on a tile in the cursor editor, and it becomes that cursor.

@@ -17,6 +17,7 @@ use gpui::{
 use mm_core::net_fetch::FetchOptions;
 
 use super::mod_movie::{let_go, to_image, ClipFile};
+use crate::feel::Lit;
 use crate::icons::icon;
 use crate::sound::Track;
 use crate::theme::*;
@@ -291,7 +292,7 @@ impl Shell {
                 .bg(rgba(0xffffff1a))
                 .text_color(rgba(0xffffffff))
                 .cursor_pointer()
-                .hover(|s| s.bg(alpha(primary(), 0.45)))
+                .lit(alpha(primary(), 0.45), None)
                 .child(icon(glyph, 20.))
         };
         let (at, length) = (c.at(), c.length());
@@ -430,7 +431,7 @@ impl Shell {
                     .border_color(border())
                     .text_color(muted())
                     .cursor_pointer()
-                    .hover(|s| s.bg(rgba(0xe81123d9)).text_color(rgba(0xffffffff)))
+                    .hover(|s| s.text_color(rgba(0xffffffff))).lit(rgba(0xe81123d9), None)
                     .child(icon("close", 18.))
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.close_clip(window, cx);
@@ -438,7 +439,7 @@ impl Shell {
             )
             .when(!matches!(c.state, State::Failed(_)), |d| d.child(controls));
         Some(
-            div()
+            crate::toast_tray::covering()
                 .id("clipOverlay")
                 .absolute()
                 .inset_0()

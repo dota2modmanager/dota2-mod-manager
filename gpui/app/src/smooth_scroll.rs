@@ -4,7 +4,8 @@
 //! GPUI moves a pane by a wheel notch's whole distance at once. Here a notch is caught at the
 //! window's root before any pane sees it, and its distance is added to where the glide is headed;
 //! each frame after hands the panes the part of it that frame covers, as a scroll of exact pixels
-//! where the pointer is, so whichever pane is under the pointer scrolls, lists of rows included.
+//! where the wheel was turned, so the pane that was under the pointer then scrolls to the end of the
+//! glide though the pointer has gone on to another, lists of rows included.
 //! The glide closes 63% of what is left every TAU_MS, so notches in quick succession add up and a
 //! fast spin runs on smoothly.
 //!
@@ -16,7 +17,7 @@
 use std::cell::{Cell, RefCell};
 use std::time::Instant;
 
-use gpui::{point, px, App, DispatchPhase, MouseDownEvent, PlatformInput, ScrollDelta, ScrollEvent, Window};
+use gpui::{point, px, App, DispatchPhase, MouseDownEvent, MouseMoveEvent, Pixels, PlatformInput, Point, ScrollDelta, ScrollEvent, Window};
 
 /// smooth-scroll-math.ts TAU_MS: soft, but over in about a third of a second.
 pub const TAU_MS: f32 = 80.;
@@ -54,7 +55,12 @@ struct Glide {
     target: f32,
     at: f32,
     last: Instant,
+    /// where the wheel was turned: the pane there gets the whole of it, wherever the pointer goes
+    place: Point<Pixels>,
 }
+
+/// Two notches this close are over the same thing, px.
+const SAME_PLACE: f64 = 24.;
 
 thread_local! {
     static GLIDE: RefCell<Option<Glide>> = const { RefCell::new(None) };
@@ -76,6 +82,11 @@ pub fn listen(window: &mut Window) {
         cx.stop_propagation();
         let by = distance(e.delta);
         let start = GLIDE.with_borrow_mut(|g| match g {
+            // a turn over something else leaves what was gliding, and begins there
+            Some(g) if (e.position - g.place).magnitude() > SAME_PLACE => {
+                *g = Glide { target: by, at: 0., last: Instant::now(), place: e.position };
+                false
+            }
             Some(g) => {
                 // a turn the other way starts over from where the glide stands
                 if (g.target - g.at).signum() != by.signum() {
@@ -85,7 +96,7 @@ pub fn listen(window: &mut Window) {
                 false
             }
             None => {
-                *g = Some(Glide { target: by, at: 0., last: Instant::now() });
+                *g = Some(Glide { target: by, at: 0., last: Instant::now(), place: e.position });
                 true
             }
         });
@@ -109,21 +120,27 @@ fn frame(window: &mut Window, cx: &mut App) {
         let next = glide(glide_now.at, glide_now.target, dt);
         let step = next - glide_now.at;
         glide_now.at = next;
+        let place = glide_now.place;
         if next == glide_now.target {
             *g = None;
         }
-        Some(step)
+        Some((step, place))
     });
-    let Some(step) = step else { return };
+    let Some((step, place)) = step else { return };
     if step != 0. {
+        let pointer = window.mouse_position();
         let event = ScrollEvent {
-            position: window.mouse_position(),
+            position: place,
             delta: ScrollDelta::Pixels(point(px(0.), px(step))),
             modifiers: window.modifiers(),
             ..Default::default()
         };
         OWN.set(true);
         window.dispatch_event(PlatformInput::Scroll(event), cx);
+        // the scroll took the pointer with it
+        if pointer != place {
+            window.dispatch_event(PlatformInput::MouseMove(MouseMoveEvent { position: pointer, pressed_button: None, modifiers: window.modifiers() }), cx);
+        }
         OWN.set(false);
     }
     if GLIDE.with_borrow(Option::is_some) {

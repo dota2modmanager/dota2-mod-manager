@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 
 use super::preset_community::PAGE;
 use super::widgets::{btn, view_title, Btn, Size};
+use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::dialog::Dialog;
 use crate::i18n::plural;
@@ -236,12 +237,12 @@ impl Shell {
                 Err(e) => this.toast(e, ToastKind::Error, cx),
             });
         });
-        self.open_dialog(d, window, cx);
+        self.open_dialog(d.under(L!("Моды из него останутся. Сам пресет вернуть не получится.")), window, cx);
     }
 
     /// views/presets.ts menu: promptDialog with the name it has now.
     pub fn rename_preset(&mut self, id: String, name: String, window: &mut Window, cx: &mut Context<Self>) {
-        let input = self.prompt_input.clone();
+        let input = self.prompt_field(String::new(), cx);
         input.update(cx, |i, cx| i.set_text(&name, cx));
         let d = Dialog::prompt(L!("Новое название пресета"), input, L!("Переименовать"), move |this, name, cx| {
             this.call("presets:rename", vec![json!(id), json!(name)], cx, |this, r, cx| match r {
@@ -618,7 +619,7 @@ impl Shell {
                     .child(
                         div()
                             .flex_1()
-                            .max_w(px(340.))
+                            .max_w(px(480.))
                             .px(px(12.))
                             .py(px(8.))
                             .flex()
@@ -764,7 +765,7 @@ impl Shell {
             .bg(surface())
             .border_1()
             .border_color(if on == Some("active") { primary() } else if on == Some("changed") { border_strong() } else { border() })
-            .when(on != Some("active"), |d| d.hover(|s| s.border_color(border_strong())))
+            .when(on != Some("active"), |d| d.lit(gpui::rgba(0), Some(border_strong())))
             .when(on == Some("changed"), |d| d.border_dashed())
             .when(on == Some("active"), |d| {
                 d.shadow(vec![gpui::BoxShadow { color: primary().into(), offset: gpui::point(px(3.), px(0.)), blur_radius: px(0.), spread_radius: px(0.), inset: true }])

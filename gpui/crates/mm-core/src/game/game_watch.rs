@@ -231,7 +231,7 @@ impl GameWatch {
     }
 }
 
-/// A run shorter than this after Play is a crash, not a game.
+/// A run shorter than this after Play may be a crash (`left_a_dump` tells); a longer one is a game.
 pub const QUICK_MS: f64 = 60_000.0;
 /// Steam can take this long to start the game after Play; a start later than that was not ours.
 pub const LAUNCH_WINDOW_MS: f64 = 5.0 * 60_000.0;
@@ -257,6 +257,23 @@ impl Default for CrashWatch {
             launch_window_ms: LAUNCH_WINDOW_MS,
         }
     }
+}
+
+/// Whether Dota crashed since `since` (ms): it writes a dump beside its program as it goes down
+/// (dota2_2026_1211_134624_0_accessviolation.mdmp), and none when the player closes it. The files
+/// are only listed; nothing of the game's process is opened.
+pub fn left_a_dump(game: &std::path::Path, since: f64) -> bool {
+    let Ok(dir) = std::fs::read_dir(game.join("bin").join("win64")) else { return false };
+    dir.flatten().any(|e| {
+        let name = e.file_name().to_string_lossy().to_lowercase();
+        name.starts_with("dota2")
+            && name.ends_with(".mdmp")
+            && e.metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .is_some_and(|t| t.as_millis() as f64 >= since)
+    })
 }
 
 /// Mods switched on and installed after the last normal session (`since`, ms).

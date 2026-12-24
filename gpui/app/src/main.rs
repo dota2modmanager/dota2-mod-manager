@@ -30,6 +30,7 @@ mod kept;
 mod links;
 mod match_dialog;
 mod match_note;
+mod match_panel;
 mod match_pill;
 mod match_state;
 mod motion;
@@ -41,6 +42,8 @@ mod previews;
 mod single;
 mod section_keys;
 mod shuffle;
+mod feel;
+mod panels;
 mod smooth_scroll;
 mod sound;
 mod scroll_test;
@@ -52,7 +55,13 @@ mod video;
 mod theme;
 mod theme_fx;
 mod toast_help;
+mod toast_line;
+mod toast_log;
+mod toast_note;
+mod toast_tray;
 mod tray;
+#[cfg(feature = "ui-live")]
+mod ui_live;
 mod uninstall_window;
 mod update;
 mod words;
@@ -115,6 +124,12 @@ pub struct Toast {
     /// how long it stays once nothing points at it, and which of its waits is the running one
     pub ms: u64,
     pub wait: u32,
+    /// when its words came, later than `since` for one that took another's place
+    pub said: std::time::Instant,
+    /// messages of its sort that came before it and nobody had the time to read
+    pub more: usize,
+    /// since when it is on its way out
+    pub leaving: Option<std::time::Instant>,
 }
 
 /// The signed-in account, as settings.json keeps it.
@@ -215,6 +230,15 @@ pub struct Shell {
     paint_input: Entity<TextInput>,
     /// the window's chrome: toasts, the help menu, the bar armed to move the window
     toasts: Vec<Toast>,
+    toast_log: toast_log::Ui,
+    /// where the status bar's words on Dota stand, for the line that comes out of them
+    says_at: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
+    /// whether the messages keep to a window that covers the page (toast_tray.rs)
+    toast_over: bool,
+    /// how tall a plain message and an error are in there
+    tray_tall: [std::rc::Rc<std::cell::Cell<f32>>; 2],
+    /// where the bell stands, for the notes that come out of it
+    bell_at: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
     toast_id: usize,
     help_open: bool,
     help_shut: Option<std::time::Instant>,
@@ -290,7 +314,16 @@ pub struct Shell {
     /// the mascot's right-button menu, at the click (pages/theme_menu.rs)
     mascot_menu: Option<(f32, f32)>,
     /// the card under the pointer, while the theme has a backlight to light it with (theme_fx.rs)
-    glow_hot: Option<String>,
+    /// the mascot's picture, taken apart
+    face: Option<pages::theme_menu::Face>,
+    /// the favourites are being written, and changed again meanwhile
+    favs_writing: bool,
+    favs_again: bool,
+    /// the bar's edge held by the mouse (panels.rs)
+    grip: Option<panels::Held>,
+    tab_strip: gpui::ScrollHandle,
+    /// the dropdown the press that is now a click has just shut, and where that press was
+    drop_shut: Option<(&'static str, gpui::Point<gpui::Pixels>)>,
 }
 
 impl Shell {
@@ -341,7 +374,7 @@ impl Shell {
         let preset_input = cx.new(|cx| TextInput::new(L!("Название пресета (напр. «Анимешный», «Минимал»)"), cx));
         let gift_input = cx.new(|cx| TextInput::new("XXXX-XXXX-XXXX-XXXX", cx).with_size(13.));
         cx.subscribe(&gift_input, |_, _, _: &text_input::Changed, cx| cx.notify()).detach();
-        let prompt_input = cx.new(|cx| TextInput::new(L!("напр. «Анимешный сет»"), cx));
+        let prompt_input = cx.new(|cx| TextInput::new("", cx));
         let items_input = cx.new(|cx| TextInput::new(L!("Поиск…"), cx));
         let ward_input = cx.new(|cx| TextInput::new(L!("Поиск…"), cx));
         cx.subscribe(&ward_input, |this, input, _: &text_input::Changed, cx| {
@@ -421,6 +454,11 @@ impl Shell {
             paint_input,
             ward_query: String::new(),
             toasts: vec![],
+            toast_log: toast_log::Ui::load(),
+            says_at: Default::default(),
+            bell_at: Default::default(),
+            toast_over: false,
+            tray_tall: Default::default(),
             toast_id: 0,
             update: update::Ui::default(),
             hunt: Default::default(),
@@ -465,7 +503,12 @@ impl Shell {
             custom_packs: vec![],
             queue: Default::default(),
             mascot_menu: None,
-            glow_hot: None,
+            favs_writing: false,
+            face: None,
+            favs_again: false,
+            grip: None,
+            tab_strip: gpui::ScrollHandle::new(),
+            drop_shut: None,
             kept,
         };
         // MM_GPUI_PAGE=mymods | settings | map | creator | cat:<category id> | mod:<category id>/<name> | fx:<particle path>: where the window opens
@@ -834,6 +877,7 @@ impl Shell {
                 this.dota_path = this.settings.game_path.clone();
                 tray::settings_read(&v);
                 theme::set_theme(&this.settings.theme);
+                panels::read(&v["panels"]);
                 i18n::set_lang(&this.settings.ui_lang);
                 // titlebar.ts: no chip at all in a build without a Discord app, "Войти" signed out
                 let acc = v["account"].as_object();
@@ -968,7 +1012,7 @@ impl Shell {
             self.motion.ward.close();
         }
         self.motion.progress = self.progress.as_ref().map(|_| self.motion.progress.unwrap_or_else(std::time::Instant::now));
-        if self.motion.under_way() {
+        if self.motion.under_way() || feel::coming() || theme::turning() {
             window.request_animation_frame();
         }
     }
@@ -1007,8 +1051,12 @@ impl Shell {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(feature = "ui-live")]
+        let began = std::time::Instant::now();
         previews::let_go_unseen(window, cx);
         hands::frame();
+        feel::frame();
+        theme::frame();
         pages::forget_cards();
         self.section_shown(cx);
         pages::drop_let_go(window);
@@ -1023,12 +1071,17 @@ impl Render for Shell {
             Page::Workshop => self.studio_page(window, cx).into_any_element(),
             Page::Presets => self.presets_page(window, cx).into_any_element(),
             Page::Profile => self.profile_page(window, cx),
-            Page::Event => self.event_page(cx),
+            Page::Event => {
+                // what the bars, the page's padding and a game's own line of buttons leave of the window
+                let room = f32::from(window.viewport_size().height) - panels::top_h() - panels::bottom_h() - 146.;
+                self.event.field_k = (room / pages::GAME_H as f32).clamp(1., 2.);
+                self.event_page(cx)
+            }
         };
         let p = theme::palette();
         let client = !cfg!(target_os = "macos") && matches!(window.window_decorations(), Decorations::Client { .. });
         let titlebar = self.titlebar(window, cx).into_any_element();
-        div()
+        let root = div()
             .id("app")
             .size_full()
             .relative()
@@ -1062,17 +1115,23 @@ impl Render for Shell {
                 let shell = cx.entity();
                 canvas(|_, _, _| {}, move |_, _, window, _| section_keys::listen(shell, window)).absolute().size_0()
             })
+            .children(self.grip.is_some().then(|| {
+                let shell = cx.entity();
+                canvas(|_, _, _| {}, move |_, _, window, _| panels::listen(shell, window)).absolute().size_0()
+            }))
             .children(self.theme_backdrop())
             .children(theme_fx::backlight_patches(p))
-            .child(blob(p.accent).top(px(-180.)).right(px(-120.)))
-            .child(blob(p.primary_container).bottom(px(-220.)).left(px(-160.)))
+            .child(blob(p.accent).top(px(140. - BLOB / 2.)).right(px(200. - BLOB / 2.)))
+            .child(blob(p.primary_container).bottom(px(100. - BLOB / 2.)).left(px(160. - BLOB / 2.)))
+            .children(self.winter_snow(false, cx))
             .child(titlebar)
             // index.html #gripTop and #gripBottom: the bars' resize strips, 6 px each
-            .child(grip_h("gripTop"))
-            .child(div().flex_1().min_h_0().flex().child(body))
-            .child(grip_h("gripBottom"))
+            .child(self.panel_grip(panels::Bar::Top, cx))
+            .child(div().relative().flex_1().min_h_0().flex().opacity(self.motion.page.shown()).child(body))
+            .child(self.panel_grip(panels::Bar::Bottom, cx))
             .child(self.statusbar(window, cx))
             // styles/winter.css .wsn: over the bars' edge (z-bar + 5) and under modals and dialogs
+            .children(self.winter_snow(true, cx))
             .children(self.winter_layer(window, cx))
             .children(self.progress_bar(cx))
             .children(self.mod_window(window, cx))
@@ -1092,9 +1151,10 @@ impl Render for Shell {
             .children(self.update_layer(cx))
             .children(self.hunt_layer(window, cx))
             .children(self.report_layer(cx))
+            .children(self.toast_log_layer(cx))
             .children(self.offer_layer(cx))
             .children(self.dialog_layer(cx))
-            .children(self.toasts(cx))
+            .children(self.toasts(window, cx))
             // feedback.css body.dropping: the hint over everything while files hang over the window
             .children(self.drop_hint(cx))
             // a frameless window resizes from its edges
@@ -1127,7 +1187,13 @@ impl Render for Shell {
                         window.start_window_resize(edge);
                     }
                 })
-            })
+            });
+        theme_fx::beat(window, cx);
+        #[cfg(feature = "ui-live")]
+        let root = ui_live::root(root);
+        #[cfg(feature = "ui-live")]
+        ui_live::built(began);
+        root
     }
 }
 
@@ -1153,10 +1219,11 @@ pub trait CornersExt: gpui::Styled + Sized {
 }
 impl<T: gpui::Styled> CornersExt for T {}
 
-/// base.css `.blob`: what it was before it became a gradient, a 640 px circle of a colour under
-/// a 110 px blur, at 16%. GPUI draws the blur as the circle's shadow.
+/// base.css `.blob`: a soft patch of a colour, at its fullest in the middle and gone 540 px out.
+/// GPUI has no round gradient, so it is the blur of a smaller circle.
+const BLOB: f32 = 400.;
 fn blob(colour: gpui::Rgba) -> gpui::Div {
-    div().absolute().size(px(640.)).rounded_full().shadow(vec![theme::shadow_of(theme::alpha(colour, 0.16), 0., 0., 110.)])
+    div().absolute().size(px(BLOB)).rounded_full().shadow(vec![theme::shadow_of(theme::alpha(colour, 0.17), 0., 0., 230.)])
 }
 
 /// glibc keeps what a thread freed in that thread's arena: the core's start parses the game's
@@ -1177,11 +1244,6 @@ pub fn give_back_freed_memory() {
 pub fn give_back_freed_memory() {}
 
 /// The app's own fonts (theme.rs FONT, HEAD and the icons), cut by gpui/tools/fonts.py.
-/// `.panel-grip.grip-h`: a strip between a bar and the body, lit under the pointer.
-fn grip_h(id: &'static str) -> impl IntoElement {
-    div().id(id).h(px(6.)).flex_none().hover(|s| s.bg(primary_dim()))
-}
-
 fn load_fonts(cx: &mut App) {
     let fonts: Vec<std::borrow::Cow<'static, [u8]>> = vec![
         include_bytes!("../assets/fonts/Inter-Regular.ttf").as_slice().into(),
@@ -1210,6 +1272,7 @@ fn wear_settings() -> Value {
         theme::set_custom_palette(Some(t.palette));
     }
     theme::set_theme(v["theme"].as_str().unwrap_or("ursa"));
+    panels::read(&v["panels"]);
     i18n::set_lang(v["uiLang"].as_str().unwrap_or("en"));
     v
 }
@@ -1372,6 +1435,8 @@ fn main() {
                 shell.update(cx, |shell, cx| shell.creator.init(cx));
                 shell.update(cx, |shell, cx| shell.creator_follow_blur(window, cx));
                 tray::attach(&shell, window, cx);
+                #[cfg(feature = "ui-live")]
+                ui_live::start(&shell, window, cx);
                 hands::start(shell.read(cx).backend.clone(), window, cx);
                 shell
             },

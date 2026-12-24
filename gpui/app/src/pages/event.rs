@@ -19,9 +19,10 @@ use serde_json::{json, Value};
 
 use super::event_games::{game_rules, game_title, games_for};
 use super::event_model::*;
-use super::event_play::{info, Arena, Col, Shape, H};
+use super::event_play::{info, Arena, H};
 use super::event_snow::DEFAULT_SNOW;
 use super::widgets::{btn, Btn, Size};
+use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::dialog::Dialog;
 use crate::i18n::number;
@@ -69,7 +70,9 @@ pub struct EventUi {
     pub sky: super::event_snow::Sky,
     pub winter: super::event_winter::WinterDressing,
     /// where the games field is in the window: x, y and width, told by its canvas
-    pub field: Rc<Cell<[f32; 3]>>,
+    /// pixels to a unit of the field: the window's height decides
+    pub field_k: f32,
+    pub field: Rc<Cell<[f32; 4]>>,
     pub reveal: Option<super::event_reveal::Reveal>,
     /// stash id -> the builder slot it was found in (source.ts placed)
     pub placed: HashMap<String, String>,
@@ -97,7 +100,8 @@ impl Default for EventUi {
             local_feed: Vec::new(),
             sky: super::event_snow::Sky::default(),
             winter: super::event_winter::WinterDressing::default(),
-            field: Rc::new(Cell::new([0.; 3])),
+            field_k: 1.,
+            field: Rc::new(Cell::new([0.; 4])),
             reveal: None,
             placed: HashMap::new(),
             ticking: false,
@@ -426,7 +430,7 @@ impl Shell {
 
     /// views/event.ts actions.giftCode: the key the site's gift game gave, spent on the account.
     fn event_gift_code(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let input = self.prompt_input.clone();
+        let input = self.prompt_field("XXXX-XXXX-XXXX-XXXX".into(), cx);
         input.update(cx, |i, cx| i.set_text("", cx));
         let d = Dialog::prompt(L!("Введи код, который выдала игра на сайте"), input, L!("Открыть подарок"), |this, code, cx| {
             if code.trim().is_empty() {
@@ -481,6 +485,8 @@ impl Shell {
         } else {
             WINTER_WINDOW
         };
+        // a game has the page to itself: under the banner and the road half of it was out of sight
+        let playing = self.event.tab == EventTab::Games && self.event.play.is_some();
         let body = div()
             .flex()
             .flex_col()
@@ -489,10 +495,9 @@ impl Shell {
             .w_full()
             .mx_auto()
             .p_6()
-            .child(self.event_banner(starts, ends, cx))
-            .child(self.event_road_card(cx))
-            .child(self.event_sides(starts, ends, cx))
-            .child(self.event_tabs(cx))
+            .when(!playing, |d| {
+                d.child(self.event_banner(starts, ends, cx)).child(self.event_road_card(cx)).child(self.event_sides(starts, ends, cx)).child(self.event_tabs(cx))
+            })
             .child(match self.event.tab {
                 EventTab::Hide => self.event_hide(cx),
                 EventTab::Games => self.event_games(cx),
@@ -720,7 +725,7 @@ impl Shell {
             .child(
                 div()
                     .relative()
-                    .h(px(128.))
+                    .h(px(104.))
                     .w(relative(0.92))
                     .ml(relative(0.01))
                     .mt_2()
@@ -834,7 +839,7 @@ impl Shell {
                         .border_1()
                         .border_color(alpha(col, 0.45))
                         .bg(alpha(col, if help { 0.32 } else { 0.18 }))
-                        .hover(move |s| s.bg(alpha(col, 0.32)))
+                        .lit(alpha(col, 0.32), None)
                         .text_color(col)
                         .child(icon(if help { "close" } else { "help" }, 20.))
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -1114,7 +1119,7 @@ impl Shell {
                         .border_color(if c.mine { col } else { border() })
                         .border_1()
                         .when(c.mine, |d| d.border_2())
-                        .hover(|s| s.bg(surface_hover()))
+                        .lit(surface_hover(), None)
                         .child(c.cat.clone())
                         .when(c.votes > 0, |d| d.child(div().text_size(px(TEXT_XS)).text_color(muted()).child(c.votes.to_string())))
                         .on_click(cx.listener(move |this, _, _, cx| this.event_watch(equip.clone(), cx)))
@@ -1200,15 +1205,15 @@ impl Shell {
             let col = g.side.map_or_else(primary, side_colour);
             let best = self.event.bests.get(g.id).copied().unwrap_or(0);
             let id = g.id;
+            const PIC: (f32, f32) = (300., 150.);
+            let k = PIC.1 / H as f32;
+            let art = Arena::sample(id, (PIC.0 / k) as f64).map(|a| a.art(primary()));
             div()
                 .id(SharedString::from(format!("game-{id}")))
-                .w(px(200.))
+                .w(px(PIC.0 + 2.))
                 .flex()
                 .flex_col()
-                .items_start()
-                .gap_1()
-                .px(px(20.))
-                .py(px(16.))
+                .overflow_hidden()
                 .rounded(px(RADIUS_LG))
                 .cursor_pointer()
                 .bg(linear_gradient(145., linear_color_stop(alpha(col, 0.16), 0.), linear_color_stop(surface(), 0.80)))
@@ -1216,9 +1221,18 @@ impl Shell {
                 .border_color(alpha(col, 0.32))
                 .shadow(vec![shadow_of(shadow_ink(0.40), 0., 1., 2.)])
                 .hover(move |s| s.border_color(alpha(col, 0.55)).shadow(vec![shadow_of(shadow_ink(0.45), 0., 4., 14.)]))
-                .child(icon(g.icon, 40.).text_color(col))
-                .child(div().text_size(px(TEXT_MD)).font_weight(FontWeight::BOLD).mt_2().child(game_title(id)))
-                .child(div().text_size(px(TEXT_SM)).text_color(muted()).child(L!("Рекорд: {0}", best)))
+                .children(art.map(|art| div().w_full().h(px(PIC.1)).rounded_t(px(RADIUS_LG)).overflow_hidden().child(canvas(|_, _, _| {}, move |b, _, window, _| art.paint(b, k, RADIUS_LG - 1., false, bg_base(), window)).size_full())))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_3()
+                        .px_4()
+                        .py_3()
+                        .child(icon(g.icon, 24.).text_color(col))
+                        .child(div().flex_1().font_family(HEAD).text_size(px(TEXT_MD)).font_weight(FontWeight::BOLD).child(game_title(id)))
+                        .child(div().text_size(px(TEXT_SM)).text_color(muted()).child(L!("Рекорд: {0}", best))),
+                )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.event_open_play(id, cx);
                     cx.notify();
@@ -1235,8 +1249,8 @@ impl Shell {
 
     /// The width the field has now, in the game's units (frame.tsx fit).
     fn event_field_width(&self) -> f64 {
-        let w = self.event.field.get()[2] as f64;
-        if w > 1. { w.max(120.) } else { 1000. }
+        let [_, _, w, k] = self.event.field.get();
+        if w > 1. { (w / k) as f64 } else { 1000. }.max(120.)
     }
 
     /// games/frame.tsx: the game's tile opened, waiting for its start.
@@ -1244,20 +1258,22 @@ impl Shell {
         let _ = cx;
         self.event.play_gen += 1;
         let w = self.event_field_width();
-        self.event.play = Arena::new(id, w, now_ms() as u64).map(|arena| Play { id, arena, live: false, result: None, run: self.event.play_gen });
+        self.event.play = Arena::sample(id, w).map(|arena| Play { id, arena, live: false, result: None, run: self.event.play_gen });
     }
 
-    /// frame.tsx start: a new run, stepped every 16 ms until it ends or the screen is left.
+    /// frame.tsx start: a new run, stepped until it ends or the screen is left.
     fn event_start_play(&mut self, id: &'static str, cx: &mut Context<Self>) {
         self.event_open_play(id, cx);
         let run = self.event.play_gen;
-        if let Some(p) = self.event.play.as_mut() {
+        let w = self.event_field_width();
+        if let (Some(p), Some(arena)) = (self.event.play.as_mut(), Arena::new(id, w, now_ms() as u64)) {
+            p.arena = arena;
             p.live = true;
         }
         cx.spawn(async move |this, cx| {
             let mut last = Instant::now();
             loop {
-                cx.background_executor().timer(Duration::from_millis(16)).await;
+                cx.background_executor().timer(Duration::from_millis(8)).await;
                 let now = Instant::now();
                 let dt = (now - last).as_secs_f64();
                 last = now;
@@ -1330,31 +1346,19 @@ impl Shell {
         let inf = info(id);
         let lives = inf.map_or(0, |i| i.lives);
         let best = self.event.bests.get(id).copied().unwrap_or(0);
-        let snow = mix(text(), 0.88, surface_solid());
-        let paint = |c: Col| match c {
-            Col::Hex(h) => rgb(h),
-            Col::Snow => snow,
-            Col::Primary => primary(),
-            Col::Deep => bg_deep(),
-        };
-        let sprites = p.arena.sprites().into_iter().map(|s| {
-            div()
-                .absolute()
-                .left(px((s.x - s.w / 2.) as f32))
-                .top(px((s.y - s.h / 2.) as f32))
-                .w(px(s.w as f32))
-                .h(px(s.h as f32))
-                .bg(alpha(paint(s.col), s.alpha as f32))
-                .when(s.shape == Shape::Round, |d| d.rounded_full())
-        });
+        let art = p.arena.art(primary());
+        let (k, tall) = (self.event.field_k, self.event.field_k * H as f32);
+        let left = 1. - (p.arena.core.elapsed / p.arena.seconds).clamp(0., 1.) as f32;
         let pops = p.arena.core.pops.iter().map(|o| {
             div()
                 .absolute()
-                .left(px((o.x - 30.) as f32))
-                .top(px((o.y - o.age * 34. - 12.) as f32))
-                .w(px(60.))
+                .left(px(o.x as f32 * k - 40.))
+                .top(px((o.y - o.age * 40. - 22.) as f32 * k))
+                .w(px(80.))
                 .text_center()
-                .text_size(px(20.))
+                .font_family(HEAD)
+                // it lands a size too big and settles
+                .text_size(px((22. + 12. * (1. - o.age as f32 / 0.12).max(0.)) * k))
                 .font_weight(FontWeight::EXTRA_BOLD)
                 .text_color(alpha(if o.good { rgb(0x8fe36a) } else { rgb(0xff6b7a) }, (1. - o.age / 0.9).max(0.) as f32))
                 .child(o.text.clone())
@@ -1370,20 +1374,21 @@ impl Shell {
                 .flex()
                 .items_center()
                 .justify_center()
-                .bg(alpha(bg_base(), 0.7))
+                .bg(alpha(rgb(0x070a1c), 0.45))
                 .child(
                     div()
                         .flex()
                         .flex_col()
                         .items_center()
-                        .gap_2()
+                        .gap_3()
                         .max_w(px(440.))
-                        .px(px(24.))
-                        .py(px(20.))
+                        .px(px(28.))
+                        .py(px(24.))
                         .rounded(px(RADIUS_LG))
                         .bg(surface_solid())
                         .border_1()
-                        .border_color(border_strong())
+                        .border_color(win_edge())
+                        .shadow(vec![shadow_of(shadow_ink(0.5), 0., 12., 40.)])
                         .child(icon(inf.map_or("redeem", |i| i.icon), 36.).text_color(primary()))
                         .child(div().font_family(HEAD).text_size(px(TEXT_LG)).font_weight(FontWeight::BOLD).child(game_title(id)))
                         .child(match result {
@@ -1439,34 +1444,40 @@ impl Shell {
                 div()
                     .id("ev-field")
                     .relative()
-                    .h(px(H as f32))
+                    .h(px(tall))
                     .w_full()
                     .rounded(px(RADIUS_MD))
-                    // games/frame.tsx paintField: soft gradient of theme surfaces tinted with primary
-                    .bg(linear_gradient(
-                        155.,
-                        linear_color_stop(mix(primary(), 0.10, surface_high()), 0.),
-                        linear_color_stop(mix(primary(), 0.04, bg_elev()), 1.),
-                    ))
                     .border_1()
                     .border_color(border_strong())
                     .overflow_hidden()
-                    .child(canvas(move |b, _, _| field.set([f32::from(b.origin.x), f32::from(b.origin.y), f32::from(b.size.width)]), |_, _, _, _| {}).absolute().size_full())
+                    .when(id == "snowballs", |d| d.cursor(gpui::CursorStyle::Crosshair))
+                    .child(
+                        canvas(
+                            move |b, _, _| field.set([f32::from(b.origin.x), f32::from(b.origin.y), f32::from(b.size.width), k]),
+                            move |b, _, window, _| art.paint(b, k, RADIUS_MD, true, surface_solid(), window),
+                        )
+                        .absolute()
+                        .size_full(),
+                    )
                     .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, e: &gpui::MouseDownEvent, _, _| {
-                        let [ox, oy, _] = this.event.field.get();
-                        let (x, y) = ((f32::from(e.position.x) - ox) as f64, (f32::from(e.position.y) - oy) as f64);
+                        let [ox, oy, _, k] = this.event.field.get();
+                        let (x, y) = (((f32::from(e.position.x) - ox) / k) as f64, ((f32::from(e.position.y) - oy) / k) as f64);
                         if let Some(p) = this.event.play.as_mut().filter(|p| p.live) {
                             p.arena.down(x, y);
                         }
                     }))
                     .on_mouse_move(cx.listener(|this, e: &gpui::MouseMoveEvent, _, _| {
-                        let x = (f32::from(e.position.x) - this.event.field.get()[0]) as f64;
+                        let [ox, _, _, k] = this.event.field.get();
+                        let x = ((f32::from(e.position.x) - ox) / k) as f64;
                         if let Some(p) = this.event.play.as_mut().filter(|p| p.live) {
                             p.arena.moved(x);
                         }
                     }))
-                    .children(sprites)
                     .children(pops)
+                    // the time that is left, along the top
+                    .when(p.live, |d| {
+                        d.child(div().absolute().top_0().left_0().h(px(4.)).w(relative(left)).bg(if left < 0.2 { danger() } else { primary() }))
+                    })
                     .children(cover),
             )
     }

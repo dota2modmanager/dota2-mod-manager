@@ -129,21 +129,35 @@ fn send(o: &Owner, a: &Value) -> Result<Value, String> {
     Ok(json!({ "ok": true, "id": id }))
 }
 
+/// What the user put into the window: the words, and the pictures that can be read.
+fn from_user(a: &Value) -> (String, Vec<(&'static str, Vec<u8>)>) {
+    let note = a.get("note").map(crate::js::string).unwrap_or_default().trim().to_string();
+    let shots = a
+        .get("shots")
+        .and_then(Value::as_array)
+        .map(|l| l.iter().take(MAX_SHOTS).filter_map(|s| s.as_str().and_then(decode_shot)).collect())
+        .unwrap_or_default();
+    (note, shots)
+}
+
+/// The same as files of a report that is saved and not sent, in a folder of their own.
+pub fn user_files(a: &Value) -> Vec<(String, Vec<u8>)> {
+    let (note, shots) = from_user(a);
+    let words = (!note.is_empty()).then(|| ("from-user/NOTE.txt".to_string(), note.into_bytes()));
+    let pictures = shots.into_iter().enumerate().map(|(i, (ext, bytes))| (format!("from-user/screenshot-{}.{ext}", i + 1), bytes));
+    words.into_iter().chain(pictures).collect()
+}
+
 fn pack(o: &Owner, a: &Value) -> Result<Packed, String> {
     let lang =
         o.core().settings.get("uiLang").and_then(|v| v.as_str().map(String::from)).unwrap_or_else(|| "en".into());
     if o.core().remote.feature("report", &lang).0 {
         return Err("off".into());
     }
-    let note = a.get("note").map(crate::js::string).unwrap_or_default().trim().to_string();
+    let (note, shots) = from_user(a);
     if note.chars().count() < 3 {
         return Err("note".into());
     }
-    let shots: Vec<(&str, Vec<u8>)> = a
-        .get("shots")
-        .and_then(Value::as_array)
-        .map(|l| l.iter().take(MAX_SHOTS).filter_map(|s| s.as_str().and_then(decode_shot)).collect())
-        .unwrap_or_default();
     let discord = if a.get("discord") == Some(&Value::Bool(true)) {
         o.core().settings.get("account").and_then(|acc| acc.get("username").and_then(Value::as_str).map(String::from))
     } else {
@@ -361,6 +375,18 @@ mod tests {
         let exe = base64::engine::general_purpose::STANDARD.encode(b"MZ\x90\x00");
         assert!(decode_shot(&exe).is_none());
         assert!(decode_shot("not base64 at all !!").is_none());
+    }
+
+    #[test]
+    fn a_saved_report_holds_the_words_and_the_pictures_of_the_window() {
+        let jpeg = base64::engine::general_purpose::STANDARD.encode([0xff, 0xd8, 0xff, 0xe0]);
+        let files = user_files(&json!({ "note": " the wards are old\n", "shots": [jpeg, "bm90aGluZw=="] }));
+        let names: Vec<&str> = files.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, ["from-user/NOTE.txt", "from-user/screenshot-1.jpg"]);
+        assert_eq!(files[0].1, b"the wards are old");
+        // saved from the settings, or with nothing written
+        assert!(user_files(&Value::Null).is_empty());
+        assert!(user_files(&json!({ "note": "", "shots": [] })).is_empty());
     }
 
     #[test]

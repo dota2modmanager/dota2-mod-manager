@@ -10,10 +10,11 @@ use std::time::{Duration, Instant};
 use gpui::{div, prelude::*, px, AnyElement, ClipboardItem, Context, FontWeight};
 use serde_json::{json, Value};
 
+use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::hands::{Mark, Named};
 use crate::icons::icon;
-use crate::pages::widgets::{btn, Btn, Size};
+use crate::pages::widgets::{band, btn, framed, headed, tile, Btn, Size};
 use crate::theme::*;
 use crate::{Shell, L};
 
@@ -34,7 +35,7 @@ pub enum Offer {
 }
 
 /// "5 mods", in the language of the window.
-fn mods_word(n: usize) -> String {
+pub fn mods_word(n: usize) -> String {
     format!("{n} {}", crate::i18n::plural(n as i64, "мод", "мода", "модов"))
 }
 
@@ -45,10 +46,10 @@ pub fn adult_unanswered(settings: &Value, adult_mods: usize) -> bool {
 
 /// What the version now running brought, for a copy that ran another before it: the app updates
 /// itself, so this is where a person learns of it. None on a first start and once it was shown.
-pub fn unseen_notes(answer: &Value) -> Option<(String, Vec<String>)> {
-    let points = crate::pages::full_notes(answer["notes"].as_str().unwrap_or(""));
-    let due = answer["unseen"].as_bool() == Some(true) && !points.is_empty();
-    due.then(|| (answer["version"].as_str().unwrap_or("").to_string(), points))
+pub fn unseen_notes(answer: &Value) -> Option<(String, String)> {
+    let notes = answer["notes"].as_str().unwrap_or("");
+    let due = answer["unseen"].as_bool() == Some(true) && !crate::pages::full_notes(notes).is_empty();
+    due.then(|| (answer["version"].as_str().unwrap_or("").to_string(), notes.to_string()))
 }
 
 /// Whether the statistics word still needs saying: not seen, on a build that sends them.
@@ -59,7 +60,7 @@ pub fn telemetry_unseen(settings: &Value, preview: &Value) -> bool {
 impl Shell {
     /// Once a start, after the first catalog: whatever of the three is due.
     pub fn start_offers(&mut self, cx: &mut Context<Self>) {
-        if self.offers_started {
+        if self.offers_started || cfg!(feature = "ui-live") {
             return;
         }
         self.offers_started = true;
@@ -90,9 +91,9 @@ impl Shell {
         };
         self.call("app:notes", vec![json!(code)], cx, move |this, r, cx| {
             let Ok(answer) = r else { return this.offer_telemetry(settings, false, cx) };
-            if let Some((version, points)) = unseen_notes(&answer) {
+            if let Some((version, notes)) = unseen_notes(&answer) {
                 // seen once it is closed: quitting under it shows it again
-                this.dialog = Some(crate::pages::notes_dialog(version, points).on_closed(move |this, cx| {
+                this.dialog = Some(crate::pages::notes_dialog(version, &notes).on_closed(move |this, cx| {
                     this.call("app:notesSeen", vec![], cx, |_, _, _| {});
                     this.offer_telemetry(settings.clone(), true, cx);
                 }));
@@ -106,14 +107,14 @@ impl Shell {
         });
     }
 
-    fn show_offer(&mut self, o: Offer, cx: &mut Context<Self>) {
+    pub fn show_offer(&mut self, o: Offer, cx: &mut Context<Self>) {
         self.offer = Some(o);
         cx.notify();
         self.answer_by_itself(cx);
     }
 
     /// MM_GPUI_OFFER_ANSWERS=<answer>,...: each window that opens is answered by the next one a
-    /// few seconds after it shows (en|ru|zh-CN, yes|no|none, go, later|done), so a sandbox run can
+    /// few seconds after it shows (en|ru|zh-CN, yes|no, go, later|done), so a sandbox run can
     /// walk the whole start without a hand on the window.
     fn answer_by_itself(&mut self, cx: &mut Context<Self>) {
         let Ok(all) = std::env::var("MM_GPUI_OFFER_ANSWERS") else { return };
@@ -126,7 +127,8 @@ impl Shell {
                 (Some(Offer::Language(_)), "en") => this.pick_language("en", cx),
                 (Some(Offer::Language(_)), "ru") => this.pick_language("ru", cx),
                 (Some(Offer::Language(_)), "zh-CN") => this.pick_language("zh-CN", cx),
-                (Some(Offer::Adult(_)), a) => this.answer_adult(match a { "yes" => Some(true), "no" => Some(false), _ => None }, cx),
+                (Some(Offer::Adult(_)), "yes") => this.answer_adult(true, cx),
+                (Some(Offer::Adult(_)), "no") => this.answer_adult(false, cx),
                 (Some(Offer::Telemetry { .. }), _) => this.telemetry_seen(cx),
                 (Some(Offer::Support { .. }), "done") => this.support_answer("done", true, cx),
                 (Some(Offer::Support { .. }), _) => this.support_answer("later", true, cx),
@@ -192,14 +194,12 @@ impl Shell {
         });
     }
 
-    fn answer_adult(&mut self, on: Option<bool>, cx: &mut Context<Self>) {
+    fn answer_adult(&mut self, on: bool, cx: &mut Context<Self>) {
         self.offer = None;
         cx.notify();
         let next = |this: &mut Shell, cx: &mut Context<Shell>| {
             this.call("settings:get", vec![], cx, |this, r, cx| this.offer_notes(r.unwrap_or(Value::Null), cx));
         };
-        // closed without an answer: hidden, and asked again on the next start
-        let Some(on) = on else { return next(self, cx) };
         self.settings.show_adult = on;
         self.call("settings:set", vec![json!("showAdult"), json!(on)], cx, move |this, r, cx| {
             if let Err(e) = r {
@@ -253,14 +253,18 @@ impl Shell {
     /// The window of the offer on screen, over everything but the toasts.
     pub fn offer_layer(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let offer = self.offer.as_ref()?;
-        let (id, width, body): (&'static str, f32, gpui::Div) = match offer {
-            Offer::Language(busy) => ("langPickBox", 420., self.language_box(busy.is_some(), cx)),
-            Offer::Adult(n) => ("adultBox", 520., self.adult_box(*n, cx)),
-            Offer::Telemetry { ping } => ("telemetryBox", 620., self.telemetry_box(ping.as_deref(), cx)),
-            Offer::Support { .. } => ("supportAutoBox", 560., self.support_box(cx)),
+        let (id, inner) = match offer {
+            Offer::Language(busy) => ("langPickBox", self.language_box(busy.is_some(), cx)),
+            Offer::Adult(n) => ("adultBox", self.adult_box(*n, cx)),
+            Offer::Telemetry { ping } => ("telemetryBox", self.telemetry_box(ping.as_deref(), cx)),
+            Offer::Support { .. } => ("supportAutoBox", self.support_box(cx)),
         };
-        Some(
-            div()
+        Some(self.offer_overlay(id, inner.into_any_element()))
+    }
+
+    /// The dark behind an offer's box, and what a press on it means.
+    fn offer_overlay(&self, id: &'static str, inner: AnyElement) -> AnyElement {
+            crate::toast_tray::covering()
                 .id("offerOverlay")
                 .named(|| Mark::new("dialog-offer").text(id).over())
                 .absolute()
@@ -269,155 +273,151 @@ impl Shell {
                 .items_center()
                 .justify_center()
                 .bg(gpui::rgba(0x030306db))
-                // outside: the 18+ question stays unanswered, the statistics word stays (it is read
-                // once rather than brushed away), the support request means "later" once it may close
-                .on_click(cx.listener(|this, _, _, cx| match this.offer {
-                    Some(Offer::Adult(_)) => this.answer_adult(None, cx),
-                    Some(Offer::Support { .. }) if this.support_open() => this.support_answer("later", true, cx),
-                    _ => {}
-                }))
-                .child(
-                    div()
-                        .id(id)
-                        .w(px(width))
-                        .max_h(px(760.))
-                        .overflow_y_scroll()
-                        .p(px(24.))
-                        .bg(surface_solid())
-                        .border_1()
-                        .border_color(border_strong())
-                        .rounded(px(RADIUS_LG))
-                        .shadow(vec![shadow_of(gpui::rgba(0x00000099), 0., 24., 60.), shadow_of(alpha(primary(), 0.10), 0., 0., 50.)])
-                        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .child(body),
-                )
-                .into_any_element(),
-        )
+                .occlude()
+                // no way past it but its own buttons: a press outside does nothing, and Escape neither
+                // (match_dialog.rs `escape`)
+                .child(inner)
+                .into_any_element()
     }
 
-    fn language_box(&self, busy: bool, cx: &mut Context<Self>) -> gpui::Div {
-        // the names and the line under each are in their own language, whatever the window speaks
-        const LANGS: [(&str, &str, &str); 3] = [
-            ("en", "English", "App language only"),
-            ("ru", "Русский", "Только язык приложения"),
-            ("zh-CN", "简体中文", "仅更改程序界面语言"),
-        ];
-        div()
+    fn language_box(&self, busy: bool, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
+        // each by its own name, whatever the window speaks
+        const LANGS: [(&str, &str, &str); 3] = [("en", "EN", "English"), ("ru", "RU", "Русский"), ("zh-CN", "ZH", "简体中文")];
+        // a letter of each language, faint behind the title
+        let letter = |l: &'static str, size: f32| {
+            div().absolute().font_family(HEAD).font_weight(FontWeight::EXTRA_BOLD).text_size(px(size)).line_height(gpui::relative(1.)).text_color(alpha(primary(), 0.13)).child(l)
+        };
+        let head = div()
+            .relative()
+            .flex_none()
+            .overflow_hidden()
+            .rounded_t(px(RADIUS_LG - 1.5))
             .flex()
             .flex_col()
             .items_center()
-            .pt(px(10.))
-            .child(
-                div()
-                    .size(px(62.))
-                    .mb(px(16.))
-                    .rounded(px(18.))
-                    .bg(primary_dim())
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(gpui::svg().path("logo.svg").size(px(34.)).text_color(primary())),
-            )
-            .child(div().font_family(HEAD).text_size(px(21.)).font_weight(FontWeight::EXTRA_BOLD).mb(px(6.)).child("Choose your language"))
-            .child(
-                div()
-                    .text_size(px(12.5))
-                    .text_color(muted())
-                    .mb(px(22.))
-                    .text_center()
-                    .child("Выберите язык · 可随时在设置中更改 · you can change this anytime in Settings"),
-            )
-            .child(div().w_full().flex().flex_col().gap(px(11.)).children(LANGS.iter().map(|&(code, name, only)| {
-                let flag: String = code.chars().take(2).collect::<String>().to_uppercase();
-                div()
-                    .id(code)
-                    .w_full()
-                    .flex()
-                    .items_center()
-                    .gap(px(14.))
-                    .px(px(16.))
-                    .py(px(14.))
-                    .rounded(px(RADIUS_SM))
-                    .bg(surface())
-                    .border_1()
-                    .border_color(border())
-                    .when(busy, |d| d.opacity(0.5))
-                    .when(!busy, |d| {
-                        d.cursor_pointer()
-                            .hover(|d| d.bg(primary_dim()).border_color(alpha(primary(), 0.4)))
-                            .on_click(cx.listener(move |this, _, _, cx| this.pick_language(code, cx)))
-                    })
-                    .child(
-                        div()
-                            .size(px(40.))
-                            .flex_none()
-                            .rounded(px(11.))
-                            .bg(primary_dim())
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .font_family(HEAD)
-                            .font_weight(FontWeight::EXTRA_BOLD)
-                            .text_color(primary())
-                            .child(flag),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .flex()
-                            .flex_col()
-                            .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).child(name))
-                            .child(div().text_size(px(11.5)).text_color(muted()).child(only)),
-                    )
-                    .child(icon("chevron_right", 20.).text_color(muted()))
-            })))
+            .gap(px(18.))
+            .px(px(30.))
+            .pt(px(38.))
+            .pb(px(30.))
+            .border_b_1()
+            .border_color(alpha(primary(), 0.25))
+            .bg(gpui::linear_gradient(180., gpui::linear_color_stop(alpha(primary(), 0.30), 0.), gpui::linear_color_stop(alpha(accent(), 0.05), 1.)))
+            .child(letter("A", 104.).left(px(26.)).top(px(14.)))
+            .child(letter("Я", 88.).right(px(88.)).top(px(-12.)))
+            .child(letter("文", 72.).right(px(16.)).top(px(62.)))
+            .child(tile("translate", 76., primary()).border_1().border_color(alpha(primary(), 0.45)).shadow(vec![shadow_of(alpha(primary(), 0.35), 0., 0., 36.)]))
+            .child(div().font_family(HEAD).font_weight(FontWeight::EXTRA_BOLD).text_size(px(TEXT_XL)).line_height(gpui::relative(1.25)).child("Choose your language"));
+        let list = div().flex().flex_col().gap(px(14.)).px(px(28.)).pt(px(26.)).pb(px(30.)).children(LANGS.iter().map(|&(code, badge, name)| {
+            div()
+                .id(code)
+                .group("lang")
+                .w_full()
+                .p(px(16.))
+                .flex()
+                .items_center()
+                .gap(px(16.))
+                .rounded(px(RADIUS_MD))
+                .bg(surface())
+                .border_1()
+                .border_color(border())
+                .when(busy, |d| d.opacity(0.5))
+                .when(!busy, |d| {
+                    d.cursor_pointer()
+                        .lit(primary_dim(), Some(alpha(primary(), 0.55)))
+                        .on_click(cx.listener(move |this, _, _, cx| this.pick_language(code, cx)))
+                })
+                .child(
+                    div()
+                        .size(px(52.))
+                        .flex_none()
+                        .rounded(px(RADIUS_SM))
+                        .bg(gpui::linear_gradient(135., gpui::linear_color_stop(alpha(primary(), 0.34), 0.), gpui::linear_color_stop(alpha(accent(), 0.14), 1.)))
+                        .border_1()
+                        .border_color(alpha(primary(), 0.30))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .font_family(HEAD)
+                        .font_weight(FontWeight::EXTRA_BOLD)
+                        .text_size(px(TEXT_MD))
+                        .text_color(primary())
+                        .child(badge),
+                )
+                .child(div().flex_1().text_center().text_size(px(TEXT_LG)).font_weight(FontWeight::BOLD).child(name))
+                // as wide as the badge, so the name stands in the middle of the row
+                .child(div().w(px(52.)).flex_none().flex().justify_center().text_color(faint()).group_hover("lang", |d| d.text_color(primary())).child(icon("chevron_right", 24.)))
+        }));
+        framed("langPickBox", 460., vec![head.into_any_element(), list.into_any_element()])
     }
 
-    fn adult_box(&self, n: usize, cx: &mut Context<Self>) -> gpui::Div {
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(14.))
-            .child(head("18_up_rating", L!("Показывать моды 18+?"), L!("Спрашиваем один раз, ответ можно поменять в настройках")))
-            .child(div().text_size(px(TEXT_SM)).line_height(gpui::relative(1.5)).child(L!(
-                "В каталоге {0} для взрослых: откровенные модели героев. Пока ты не ответишь, их не видно ни в каталоге, ни в поиске.",
-                mods_word(n)
-            )))
-            .child(div().text_size(px(TEXT_SM)).text_color(muted()).child(L!("Уже установленные моды это не трогает.")))
-            .child(
+    fn adult_box(&self, n: usize, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
+        headed(
+            "adultBox",
+            600.,
+            "18_up_rating",
+            L!("Показывать моды 18+?"),
+            L!("Спрашиваем один раз, ответ можно поменять в настройках"),
+            vec![
                 div()
-                    .flex()
-                    .justify_end()
-                    .gap(px(10.))
-                    .child(btn("adultNo", Btn::Plain, Size::Md, None, L!("Не показывать")).on_click(cx.listener(|this, _, _, cx| this.answer_adult(Some(false), cx))))
-                    .child(btn("adultYes", Btn::Primary, Size::Md, None, L!("Мне есть 18, показывать")).on_click(cx.listener(|this, _, _, cx| this.answer_adult(Some(true), cx)))),
-            )
+                    .text_size(px(TEXT_BASE))
+                    .child(L!(
+                        "В каталоге {0} для взрослых: откровенные модели героев. Пока ты не ответишь, их не видно ни в каталоге, ни в поиске.",
+                        mods_word(n)
+                    ))
+                    .into_any_element(),
+                div().text_size(px(TEXT_SM)).text_color(muted()).child(L!("Уже установленные моды это не трогает.")).into_any_element(),
+            ],
+            vec![
+                btn("adultNo", Btn::Plain, Size::Md, None, L!("Не показывать")).on_click(cx.listener(|this, _, _, cx| this.answer_adult(false, cx))).into_any_element(),
+                btn("adultYes", Btn::Primary, Size::Md, None, L!("Мне есть 18, показывать")).on_click(cx.listener(|this, _, _, cx| this.answer_adult(true, cx))).into_any_element(),
+            ],
+        )
     }
 
-    fn telemetry_box(&self, ping: Option<&str>, cx: &mut Context<Self>) -> gpui::Div {
-        let col = |title: String, lines: Vec<String>| {
+    fn telemetry_box(&self, ping: Option<&str>, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
+        let col = |ic: &'static str, colour: gpui::Rgba, title: String, lines: Vec<String>| {
             div()
                 .flex_1()
                 .min_w(px(220.))
                 .flex()
                 .flex_col()
-                .gap(px(6.))
-                .child(div().font_weight(FontWeight::BOLD).child(title))
+                .gap(px(9.))
+                .p(px(18.))
+                .rounded(px(RADIUS_MD))
+                .border_1()
+                .border_color(alpha(colour, 0.30))
+                .bg(alpha(colour, 0.07))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .child(tile(ic, 32., colour))
+                        .child(div().font_family(HEAD).text_size(px(TEXT_MD)).font_weight(FontWeight::BOLD).child(title)),
+                )
                 .children(lines.into_iter().map(|l| {
-                    div().flex().gap(px(6.)).text_size(px(TEXT_SM)).line_height(gpui::relative(1.45)).child("•").child(div().flex_1().min_w_0().child(l))
+                    div()
+                        .flex()
+                        .items_start()
+                        .gap(px(8.))
+                        .text_size(px(TEXT_SM))
+                        .line_height(gpui::relative(1.45))
+                        .child(div().flex_none().mt(px(7.)).size(px(5.)).rounded_full().bg(alpha(colour, 0.75)))
+                        .child(div().flex_1().min_w_0().child(l))
                 }))
         };
-        div()
+        let words = div()
             .flex()
             .flex_col()
             .gap(px(14.))
-            .child(head("monitoring", L!("Статистика и отчёты о падениях"), L!("Чтобы чинить то, что ломается у вас, а не только у нас.")))
             .child(
                 div()
                     .flex()
                     .flex_wrap()
                     .gap(px(18.))
                     .child(col(
+                        "upload",
+                        primary(),
                         L!("Уходит само"),
                         vec![
                             L!("версия приложения, система и язык"),
@@ -429,6 +429,8 @@ impl Shell {
                         ],
                     ))
                     .child(col(
+                        "shield",
+                        success(),
                         L!("Не уходит никогда"),
                         vec![
                             L!("имя, Discord ID и Steam ID (IP-адрес не сохраняется)"),
@@ -469,13 +471,21 @@ impl Shell {
                         .text_size(px(TEXT_XS))
                         .child(p.to_string()),
                 )
-            })
-            .child(div().flex().justify_end().child(btn("telemetryGo", Btn::Primary, Size::Md, None, L!("Продолжить")).on_click(cx.listener(|this, _, _, cx| this.telemetry_seen(cx)))))
+            });
+        let go = btn("telemetryGo", Btn::Primary, Size::Md, None, L!("Продолжить")).on_click(cx.listener(|this, _, _, cx| this.telemetry_seen(cx)));
+        headed(
+            "telemetryBox",
+            780.,
+            "monitoring",
+            L!("Статистика и отчёты о падениях"),
+            L!("Чтобы чинить то, что ломается у вас, а не только у нас."),
+            vec![words.into_any_element()],
+            vec![go.into_any_element()],
+        )
     }
 
-    fn support_box(&self, cx: &mut Context<Self>) -> gpui::Div {
+    fn support_box(&self, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
         let open = self.support_open();
-        let step = support_step;
         let star = btn("supportAutoStar", Btn::Primary, Size::Md, Some("star"), L!("Поставить звезду")).on_click(cx.listener(|this, _, _, cx| {
             this.support_answer("done", false, cx);
             this.open_external(REPO_URL, cx);
@@ -490,86 +500,98 @@ impl Shell {
                 .when(!open, |d| d.opacity(0.45))
                 .when(open, |d| d.on_click(cx.listener(move |this, _, _, cx| this.support_answer(choice, true, cx))))
         };
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(14.))
-            .child(head("favorite", L!("Нравится Mod Manager?"), L!("Две просьбы. Обе бесплатные и занимают минуту.")))
-            .child(step(
-                1,
-                L!("Поставь звезду на GitHub"),
-                star,
-                L!("Звёзды видят разработчики. По ним они находят проект и приходят добавлять функции, чинить ошибки и улучшать приложение."),
-            ))
-            .child(step(
-                2,
-                L!("Расскажи о нас"),
-                copy,
-                L!("Пост на Reddit, сообщение в Discord, комментарий под видео про моды: так приложение находят новые люди."),
-            ))
-            .child(
-                div()
-                    .flex()
-                    .justify_end()
-                    .gap(px(10.))
-                    .child(closing("supportLater", L!("Напомнить позже"), "later"))
-                    .child(closing("supportDone", L!("Уже сделано"), "done")),
-            )
+        let closing = [closing("supportLater", L!("Напомнить позже"), "later").into_any_element(), closing("supportDone", L!("Уже сделано"), "done").into_any_element()];
+        self.support_window("supportAutoBox", star, copy, closing.into())
     }
-}
 
-/// `.support-step`: its number, title and button on one line, and why under them.
-pub fn support_step(n: u8, title: String, button: gpui::Stateful<gpui::Div>, desc: String) -> gpui::Div {
-    div()
-        .p(px(14.))
-        .rounded(px(RADIUS_SM))
-        .bg(bg_elev())
-        .border_1()
-        .border_color(border())
-        .flex()
-        .flex_col()
-        .gap(px(10.))
-        .child(
+    /// The request to support the project: opened by the start here, and by a press in Settings.
+    pub fn support_window(&self, id: &'static str, star: gpui::Stateful<gpui::Div>, copy: gpui::Stateful<gpui::Div>, closing: Vec<AnyElement>) -> gpui::Stateful<gpui::Div> {
+        let card = |ic: &'static str, title: String, aside: Option<String>, desc: String, button: gpui::Stateful<gpui::Div>| {
             div()
                 .flex()
                 .items_center()
-                .gap(px(10.))
+                .gap(px(16.))
+                .p(px(20.))
+                .rounded(px(RADIUS_MD))
+                .border_1()
+                .child(tile(ic, 48., primary()))
                 .child(
                     div()
-                        .size(px(22.))
-                        .flex_none()
-                        .rounded_full()
-                        .bg(alpha(primary(), 0.18))
+                        .flex_1()
+                        .min_w_0()
                         .flex()
-                        .items_center()
-                        .justify_center()
-                        .text_size(px(TEXT_XS))
-                        .font_weight(FontWeight::BOLD)
-                        .child(n.to_string()),
+                        .flex_col()
+                        .gap(px(4.))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .items_center()
+                                .gap(px(10.))
+                                .child(div().font_family(HEAD).text_size(px(TEXT_LG)).line_height(gpui::relative(1.3)).font_weight(FontWeight::BOLD).child(title))
+                                .children(aside.map(|a| div().flex().items_center().gap(px(4.)).px(px(9.)).rounded_full().bg(alpha(primary(), 0.16)).text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).text_color(primary()).child(icon("star", 13.)).child(a))),
+                        )
+                        .child(div().text_size(px(14.)).text_color(muted()).child(desc)),
                 )
-                .child(div().flex_1().min_w_0().font_family(HEAD).text_size(px(TEXT_BASE)).font_weight(FontWeight::BOLD).child(title))
-                .child(button),
+                .child(button)
+        };
+        let stars = self.home.stars.map(|n| crate::i18n::number(n as i64));
+        let ghost = div().right(px(26.)).top(px(-26.)).child(icon("favorite", 190.));
+        framed(
+            id,
+            760.,
+            vec![
+                band(ghost, "favorite", L!("Спасибо, что ты с нами"), L!("Нравится Mod Manager?"))
+                    .child(div().mt(px(4.)).max_w(px(500.)).text_size(px(TEXT_BASE)).text_color(muted()).child(L!(
+                        "Мы делаем его для таких же игроков, как ты. Твоя поддержка показывает, что всё это не зря."
+                    )))
+                    .into_any_element(),
+                div()
+                    .id("supportBody")
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .px(px(30.))
+                    .py(px(24.))
+                    .flex()
+                    .flex_col()
+                    .gap(px(12.))
+                    .child(
+                        card(
+                            "star",
+                            L!("Поставь звезду на GitHub"),
+                            stars,
+                            L!("По звёздам проект находят игроки, разработчики и даже ИИ. Чем их больше, тем больше людей нам доверяют."),
+                            star,
+                        )
+                        .border_color(alpha(primary(), 0.45))
+                        .bg(gpui::linear_gradient(110., gpui::linear_color_stop(alpha(primary(), 0.22), 0.), gpui::linear_color_stop(alpha(accent(), 0.07), 1.))),
+                    )
+                    .child(
+                        card(
+                            "campaign",
+                            L!("Расскажи о нас"),
+                            None,
+                            L!("Пост на Reddit, сообщение в Discord, комментарий под видео про моды: так приложение находят новые люди."),
+                            copy,
+                        )
+                        .border_color(border())
+                        .bg(surface()),
+                    )
+                    .into_any_element(),
+                div()
+                    .flex_none()
+                    .flex()
+                    .justify_end()
+                    .gap(px(10.))
+                    .px(px(30.))
+                    .py(px(16.))
+                    .border_t_1()
+                    .border_color(border())
+                    .children(closing)
+                    .into_any_element(),
+            ],
         )
-        .child(div().pl(px(32.)).text_size(px(TEXT_SM)).text_color(muted()).line_height(gpui::relative(1.5)).child(desc))
-}
-
-/// `.tool-head`: an icon, a title and the line under it.
-fn head(ic: &'static str, title: String, sub: String) -> gpui::Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(px(12.))
-        .child(icon(ic, 30.).text_color(primary()))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .gap(px(2.))
-                .child(div().font_family(HEAD).text_size(px(TEXT_MD)).font_weight(FontWeight::BOLD).child(title))
-                .child(div().text_size(px(TEXT_SM)).text_color(muted()).child(sub)),
-        )
+    }
 }
 
 #[cfg(test)]
@@ -579,7 +601,7 @@ mod tests {
     #[test]
     fn the_notes_are_shown_after_an_update_and_not_on_a_first_start() {
         let answer = |unseen: bool, notes: &str| json!({ "version": "6.0.0", "notes": notes, "unseen": unseen });
-        assert_eq!(unseen_notes(&answer(true, "- a")), Some(("6.0.0".into(), vec!["a".into()])));
+        assert_eq!(unseen_notes(&answer(true, "- a")), Some(("6.0.0".into(), "- a".into())));
         assert_eq!(unseen_notes(&answer(false, "- a")), None);
         assert_eq!(unseen_notes(&json!({ "version": "6.0.0", "notes": null, "unseen": true })), None);
     }

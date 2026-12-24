@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 
 use super::lib_data::{LibOverlay, PartsDialog};
 use super::widgets::{btn, check_box, Btn, Size};
+use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::icons::icon;
 use crate::theme::*;
@@ -154,7 +155,7 @@ impl Shell {
             )
             .child(div().text_size(px(11.5)).text_color(muted()).child(format!("{on} / {total}")));
         Some(
-            div()
+            crate::toast_tray::covering()
                 .id("partsOverlay").absolute().inset_0().flex().items_center().justify_center()
                 .bg(gpui::rgba(0x030306db)).occlude()
                 .on_click(cx.listener(|this, _, _, cx| this.lib_close_overlay(cx)))
@@ -162,8 +163,8 @@ impl Shell {
                     div()
                         .id("partsBox").w(px(560.)).max_h(px(760.)).flex().flex_col()
                         .pt(px(24.)).px(px(26.)).pb(px(20.))
-                        .bg(surface_solid()).border_1().border_color(border_strong()).rounded(px(RADIUS_LG))
-                        .shadow(vec![shadow_of(gpui::rgba(0x00000099), 0., 24., 60.)])
+                        .bg(surface_solid()).border_1().border_color(win_edge()).rounded(px(RADIUS_LG))
+                        .shadow(win_light())
                         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child(L!("Предметы в «{0}»", name)))
                         .child(div().mt(px(6.)).text_size(px(TEXT_XS)).text_color(muted()).line_height(gpui::relative(1.45))
@@ -202,7 +203,7 @@ impl Shell {
         div()
             .id(SharedString::from(format!("part-{key}")))
             .flex().items_center().gap(px(11.)).px(px(10.)).py(px(8.)).rounded(px(RADIUS_XS)).cursor_pointer()
-            .hover(|s| s.bg(surface()))
+            .lit(surface(), None)
             .child(check_box(checked, false))
             .child(icon_box.child(picture))
             .child(

@@ -63,6 +63,33 @@ python tools/live/map/drive.py <prefix> < steps   # post clicks/keys/wheel to th
 A change to the View uniform's layout needs the matching Rust. Compile such shaders into another
 folder first and point `SH=` (below) at it until the window runs the new build.
 
+## ui/: the interface, live
+
+`python tools/live/ui/ui.py go` builds the app with the `ui-live` feature and puts it in place of the
+open window, on the same page (5-8 s after a small change). No release has the feature.
+
+- **Ctrl+click** on anything in the window adds a line to `target/live-ui/picks.jsonl`: the line of
+  code that drew it, those of what it sits in, its place and size. `ui.py pick` prints the newest one
+  with its code.
+- `ui.py text "<text in the code>" "<new text>"` and a saved `app/assets/themes.css` show at once.
+- `ui.py show [name]` puts up a window the app opens by itself (an update, a crash, a question), with
+  made-up contents. Without a name it goes to the next one.
+- `ui.py snap` takes a picture of the window, `ui.py close` closes it.
+- `ui.py steps` runs Python from stdin: clicks, the wheel, a size of the window, and one sheet of many
+  pictures. Take the pictures of a whole round of screens this way:
+
+  ```
+  python tools/live/ui/ui.py steps <<'STEPS'
+  ims = []
+  for x in (250, 341, 447):
+      click(x, 23); time.sleep(1); ims.append(grab())
+  sheet(ims, 3)
+  STEPS
+  ```
+- `ui.py load` says what the window costs: the processor, frames a second and milliseconds a frame.
+  A page at rest draws 12-15 frames a second for the mascot and the theme's lights, and none when the
+  window is not the active one.
+
 ## dota/: Dota out of sight
 
 `run.py` does a whole check in 60-90 s: it starts Dota on the hidden desktop, waits for the menu,

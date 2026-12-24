@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 use super::mod_window_actions::reasons;
 use super::mod_window_info::target_of;
 use super::widgets::{btn, Btn, Size};
+use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::data::{CatalogData, ModCard};
 use crate::icons::icon;
@@ -167,6 +168,8 @@ impl QueueUi {
 impl Shell {
     /// ui/queue.ts toggleQueued: put a mod in the install list or take it out.
     pub fn queue_toggle(&mut self, entry: QueueEntry, cx: &mut Context<Self>) {
+        crate::feel::pop(&format!("queue:{}", entry.key));
+        crate::feel::pop("queueBtn");
         if let Some(at) = self.queue.items.iter().position(|it| it.key == entry.key) {
             self.queue.items.remove(at);
             self.queue.failures.remove(&entry.key);
@@ -216,8 +219,7 @@ impl Shell {
                 }
                 return;
             }
-            let text = L!("Окна у Dota нет, но её процесс не закрылся и держит файлы игры. Завершить его?");
-            this.dialog = Some(crate::dialog::Dialog::confirm(text, L!("Завершить"), true, |this, cx| {
+            this.dialog = Some(crate::dialog::Dialog::left_over(|this, cx| {
                 this.call("game:endLeftOver", vec![], cx, |this, r, cx| {
                     if let Err(e) = r {
                         this.toast(e, ToastKind::Error, cx);
@@ -433,7 +435,7 @@ impl Shell {
             .pb(px(12.))
             .border_b_1()
             .border_color(border())
-            .child(div().text_size(px(TEXT_LG)).font_weight(FontWeight::BOLD).child(L!("Список установки")))
+            .child(div().font_family(HEAD).text_size(px(TEXT_LG)).font_weight(FontWeight::EXTRA_BOLD).child(L!("Список установки")))
             .child(
                 div()
                     .id("queueClose")
@@ -444,7 +446,7 @@ impl Shell {
                     .rounded_full()
                     .text_color(muted())
                     .cursor_pointer()
-                    .hover(|s| s.text_color(text()).bg(surface_hover()))
+                    .hover(|s| s.text_color(text())).lit(surface_hover(), None)
                     .child(icon("close", 20.))
                     .on_click(cx.listener(|this, _, _, cx| this.close_queue(cx))),
             );
@@ -510,7 +512,7 @@ impl Shell {
                             .gap_3()
                             .p(px(8.))
                             .rounded(px(RADIUS_SM))
-                            .hover(|s| s.bg(surface()))
+                            .lit(surface(), None)
                             .child(thumb)
                             .child(
                                 div()
@@ -545,7 +547,7 @@ impl Shell {
                                     .text_color(faint())
                                     .when(!busy, |d| {
                                         d.cursor_pointer()
-                                            .hover(|s| s.text_color(danger()).bg(surface_hover()))
+                                            .hover(|s| s.text_color(danger())).lit(surface_hover(), None)
                                             .on_click(cx.listener(move |this, _, _, cx| this.queue_drop(&drop_key, cx)))
                                     })
                                     .when(busy, |d| d.opacity(0.4))
@@ -585,7 +587,7 @@ impl Shell {
         };
 
         Some(
-            div()
+            crate::toast_tray::covering()
                 .id("queueOverlay")
                 .absolute()
                 .size_full()
@@ -606,8 +608,8 @@ impl Shell {
                         .rounded(px(18.))
                         .bg(surface_solid())
                         .border_1()
-                        .border_color(border_strong())
-                        .shadow_lg()
+                        .border_color(win_edge())
+                        .shadow(win_light())
                         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .child(head)
                         .child(body),

@@ -9,6 +9,7 @@ use gpui::{AnyElement, Context, FontWeight, Image, SharedString, div, hsla, prel
 
 use super::items::{GRID_GAP, ITEM_MIN, centered, Worn, count_pill, item_card, pane_title, ward_foot};
 use super::widgets::{Btn, Size, btn};
+use crate::feel::Lit;
 use crate::motion::Enters;
 use crate::data::matches;
 use crate::effect_pictures::effect_picture;
@@ -261,7 +262,7 @@ impl Shell {
                     .when(active, |d| d.bg(primary_dim()).text_color(text()))
                     .when(!active, |d| d.text_color(muted()))
                     .when(!live, |d| d.opacity(0.45))
-                    .when(live && !active, |d| d.cursor_pointer().hover(|s| s.bg(state_hover()).text_color(text())))
+                    .when(live && !active, |d| d.cursor_pointer().hover(|s| s.text_color(text())).lit(state_hover(), None))
                     .child(label)
                     .when(!count.is_empty(), |d| d.child(count_pill(count)))
                     .when(live, |d| {
@@ -432,7 +433,7 @@ fn fx_card(id: &str, name: String, on: bool, media_h: f32, picture: Option<Arc<I
         .border_color(if on { primary() } else { border() })
         .when(on, |d| d.shadow(vec![shadow_of(alpha(primary(), 0.2), 0., 0., 18.)]))
         .cursor_pointer()
-        .hover(move |s| s.bg(surface_hover()).border_color(if on { primary() } else { alpha(primary(), 0.5) }))
+        .lit(surface_hover(), Some(if on { primary() } else { alpha(primary(), 0.5) }))
         .child(div().w_full().h(px(media_h)).flex_none().relative().child(media).children(tick))
         .child(div().p_2().text_size(px(TEXT_SM)).font_weight(FontWeight::BOLD).child(div().truncate().child(name)))
 }

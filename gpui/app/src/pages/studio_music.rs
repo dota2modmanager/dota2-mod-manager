@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 
 use super::studio::clock;
 use super::widgets::{btn, check_box, Btn, Size};
+use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::icons::icon;
 use crate::theme::*;
@@ -384,7 +385,7 @@ impl Shell {
                 .text_size(px(TEXT_XS))
                 .text_color(fg)
                 .cursor_pointer()
-                .when(!on, |d| d.hover(|s| s.text_color(text()).border_color(border_strong())))
+                .when(!on, |d| d.hover(|s| s.text_color(text())).lit(gpui::rgba(0), Some(border_strong())))
                 .child(icon(ic, 13.))
                 .child(label)
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -421,7 +422,7 @@ impl Shell {
                     .when(!ready, |d| d.opacity(0.45))
                     .when(ready, |d| {
                         d.cursor_pointer()
-                            .hover(|s| s.bg(surface_hover()).text_color(text()))
+                            .hover(|s| s.text_color(text())).lit(surface_hover(), None)
                             .tooltip(super::presets::tip(if heard { L!("Остановить") } else { L!("Слушать") }))
                             .on_click(cx.listener(move |this, _, _, cx| this.studio_music_play(token, cx)))
                     })
@@ -441,7 +442,7 @@ impl Shell {
                     .rounded_full()
                     .text_color(muted())
                     .cursor_pointer()
-                    .hover(|s| s.bg(surface()).text_color(text()))
+                    .hover(|s| s.text_color(text())).lit(surface(), None)
                     .child(icon("close", 16.))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if !this.studio.music.building && i < this.studio.music.songs.len() {

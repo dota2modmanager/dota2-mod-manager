@@ -96,7 +96,7 @@ impl Shell {
         if kept.is_empty() {
             return self.toast(L!("В паке не осталось модов"), ToastKind::Info, cx);
         }
-        let input = self.prompt_input.clone();
+        let input = self.prompt_field(String::new(), cx);
         input.update(cx, |i, cx| i.set_text(editing.as_deref().unwrap_or(""), cx));
         let d = Dialog::prompt(L!("Название своего пака…"), input, L!("Сохранить пак"), move |this, name, cx| {
             if name.is_empty() {

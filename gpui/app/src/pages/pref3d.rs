@@ -12,7 +12,7 @@ use crate::icons::icon;
 use crate::{Shell, L};
 
 use super::settings::{row, row_first, section};
-use super::widgets::{btn, seg_button, seg_group, toggle_sw, Btn, Choice, Size};
+use super::widgets::{btn, seg_button, seg_group, toggle_sw, Btn, Choice, Part, Size};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Place {
@@ -337,7 +337,7 @@ impl Shell {
                 Quality::Medium => "tune",
                 Quality::Fast => "speed",
             };
-            let b = seg_button(("preview3dQuality", quality as usize), ic, quality.label(), prefs.quality == quality);
+            let b = seg_button(("preview3dQuality", quality as usize), ic, quality.label(), prefs.quality == quality, Part::of(quality as usize, Quality::ALL.len()));
             g.child(b.when(prefs.on, |b| {
                 let prefs = prefs.clone();
                 b.on_click(cx.listener(move |this, _, _, cx| this.set_prefs3d(Prefs3d { quality, ..prefs.clone() }, cx)))
@@ -354,7 +354,7 @@ impl Shell {
                     Open::Off => "block",
                 };
                 let id = ("preview3dOpenAs", place as usize * 3 + open as usize);
-                let b = seg_button(id, ic, open.label(), now == open);
+                let b = seg_button(id, ic, open.label(), now == open, Part::of(Open::ALL.iter().position(|o| *o == open).unwrap_or(0), Open::ALL.len()));
                 g.child(b.when(prefs.on, |b| {
                     let prefs = prefs.clone();
                     b.on_click(cx.listener(move |this, _, _, cx| {

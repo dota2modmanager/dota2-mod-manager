@@ -117,31 +117,38 @@ impl Shell {
         });
     }
 
-    /// favorites.ts toggleFavorite: the list is read again before it is written, so a star
-    /// changed elsewhere is not lost.
+    /// favorites.ts toggleFavorite: the heart turns at once, and the list is written after it. This
+    /// copy is the only one on its settings, so the list it holds is the whole of it.
     pub fn toggle_fav_key(&mut self, key: String, cx: &mut gpui::Context<Self>) {
-        self.call("settings:get", vec![], cx, move |this, r, cx| match r {
-            Ok(v) => {
-                let mut favs: Vec<String> = v["favorites"].as_array().into_iter().flatten().filter_map(|f| f.as_str().map(str::to_string)).collect();
-                match favs.iter().position(|f| *f == key) {
-                    Some(at) => {
-                        favs.remove(at);
-                    }
-                    None => favs.push(key.clone()),
+        crate::feel::pop(&format!("fav:{key}"));
+        if !self.settings.favorites.remove(&key) {
+            self.settings.favorites.insert(key);
+        }
+        cx.notify();
+        self.write_favs(cx);
+    }
+
+    /// One write at a time: hearts pressed meanwhile go into the next, so none overtakes another.
+    fn write_favs(&mut self, cx: &mut gpui::Context<Self>) {
+        if std::mem::replace(&mut self.favs_writing, true) {
+            self.favs_again = true;
+            return;
+        }
+        let mut favs: Vec<&String> = self.settings.favorites.iter().collect();
+        favs.sort();
+        let favs = json!(favs);
+        self.call("settings:set", vec![json!("favorites"), favs], cx, |this, r, cx| {
+            this.favs_writing = false;
+            let again = std::mem::take(&mut this.favs_again);
+            match r {
+                Ok(_) if again => this.write_favs(cx),
+                Ok(_) => {}
+                Err(e) => {
+                    // the hearts go back to what is on the disk
+                    this.toast(e, ToastKind::Error, cx);
+                    this.load_settings(cx);
                 }
-                let next = favs.clone();
-                this.call("settings:set", vec![json!("favorites"), json!(next)], cx, move |this, r, cx| match r {
-                    Ok(_) => {
-                        this.settings.favorites = favs.into_iter().collect();
-                        cx.notify();
-                    }
-                    Err(e) => {
-                        this.toast(e, ToastKind::Error, cx);
-                        this.load_settings(cx);
-                    }
-                });
             }
-            Err(e) => this.toast(e, ToastKind::Error, cx),
         });
     }
 
@@ -422,7 +429,10 @@ impl Shell {
     pub fn remove_open_mod_ask(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
         let Some(m) = self.modal.as_ref() else { return };
         let name = m.card.name.to_string();
-        self.open_dialog(Dialog::confirm(L!("Удалить «{0}»?", name), L!("Удалить"), true, |this, cx| this.remove_open_mod_do(cx)), window, cx);
+        let Some(rec) = self.open_mod_rec() else { return };
+        let key = rec.pack.map_or(rec.id.clone(), |(p, _)| format!("{p}/{}", rec.id));
+        let d = self.removal_dialog(L!("Удалить «{0}»?", name), &[key], L!("Удалить"), |this, cx| this.remove_open_mod_do(cx));
+        self.open_dialog(d, window, cx);
     }
 
     fn remove_open_mod_do(&mut self, cx: &mut gpui::Context<Self>) {

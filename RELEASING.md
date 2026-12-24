@@ -5,11 +5,50 @@ How a version goes out, what stops it on the way, and what to do when one that w
 ## The path
 
 1. Both changelogs get a section for the new version, `CHANGELOG.md` and `CHANGELOG.ru.md`, covering
-   everything since the last tag. `test/release-contract.test.js` fails the pull request if the
+   everything since the last tag, in the shape described [below](#writing-the-changelog). `test/release-contract.test.js` fails the pull request if the
    version in `package.json` has no section or an empty one.
 2. The version in `package.json` goes up in the same pull request, which merges like any other.
 3. A maintainer tags the merged commit `vX.Y.Z` and pushes the tag. Nothing else starts a release,
    and the `gate` job refuses a tag on a commit that is not on main.
+
+## Writing the changelog
+
+The app's "What's new" window opens after every update and sizes each change by the heading it stands
+under. The same section goes on the release page, the site and Discord. `tools/changelog-format.js`
+checks it, and a section of another shape fails the pull request and the release.
+
+```markdown
+## 6.2.0
+
+### Highlights
+
+- **The one thing to know about this release.** What it does for you, in a sentence or two.
+- **The next most important.** Up to five in all.
+
+### New
+
+- **A smaller new thing.** What it does.
+
+### Fixed
+
+- **What works again** and what went wrong before.
+```
+
+| Heading | In Russian | In the window |
+|---|---|---|
+| `### Highlights` | `### Главное` | Cards. The first item is the largest, across the whole window |
+| `### New` | `### Новое` | Rows in two columns, with a bold title |
+| `### Fixed` | `### Исправлено` | Small print in two columns |
+
+- Only these three headings, in this order. Leave out the ones with nothing under them, but `New` needs
+  `Highlights` above it.
+- One to five highlights, the most important first. A fix that many people waited for belongs there too.
+- Every item starts with bold. Under `Highlights` it is a title that ends with a full stop, and the
+  explanation follows it.
+- Both files list the same changes in the same order: the check compares the headings and the number of items.
+- A paragraph about the update as a whole can stand above the first heading.
+
+## What the tag starts
 
 The tag starts `.github/workflows/release.yml`:
 

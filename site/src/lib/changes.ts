@@ -36,7 +36,7 @@ export interface Release {
   html: string;
   /** the language the notes are in: a Russian page falls back to English for a missing section */
   lang: Lang;
-  /** its ### headings as plain text, the ones about something new first: an older release
+  /** its highlights, or its ### headings as plain text, the ones about something new first: an older release
       folded on the page is summed up by them */
   topics: string[];
 }
@@ -45,6 +45,9 @@ export interface Release {
 const ROUTINE = /^(fixed|fixes|thanks|smaller things|исправлено|спасибо|по мелочи)$/i;
 
 export function topicsOf(md: string): string[] {
+  // a section with highlights is summed up by them (RELEASING.md, "Writing the changelog")
+  const main = /^### (?:Highlights|Главное)\s*\n([\s\S]*?)(?=^### |$(?![\s\S]))/m.exec(md);
+  if (main) return [...main[1].matchAll(/^- \*\*([^*]+?)[.!?]?\*\*/gm)].map((m) => m[1]);
   const all = [...md.matchAll(/^###\s+(.+)$/gm)].map((m) => m[1].replace(/\*\*|`/g, '').trim());
   return [...all.filter((h) => !ROUTINE.test(h)), ...all.filter((h) => ROUTINE.test(h))];
 }

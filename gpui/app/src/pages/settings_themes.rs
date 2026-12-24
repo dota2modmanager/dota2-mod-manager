@@ -211,6 +211,7 @@ pub fn parse_theme(text: &str) -> Result<CustomTheme, String> {
         trim_stops: None,
         trim_pan: 14.,
         btn: None,
+        btn_stops: None,
         btn_angle: 135.,
         glow: None,
         bg_glow: None,
@@ -304,6 +305,7 @@ fn theme_card(id: &str, name: String, p: Palette, on: bool, cx: &mut Context<She
             .child(div().h(px(2.)).w_full().bg(alpha(p.secondary, 0.60)))
     };
     let btn_pill = div().w(relative(0.44)).h(px(9.)).rounded(px(5.)).map(|d| match p.btn {
+        _ if p.btn_stops.is_some() => d.flex().children(p.btn_stops.into_iter().flat_map(|s| crate::theme_fx::strips(s, true))),
         Some((a, b)) => d.bg(linear_gradient(135., linear_color_stop(a, 0.), linear_color_stop(b, 1.))),
         None => d.bg(p.primary),
     });
@@ -355,16 +357,18 @@ fn theme_card(id: &str, name: String, p: Palette, on: bool, cx: &mut Context<She
         .bg(surface_hover())
         .border_color(if on { primary() } else { border() })
         .hover(move |st| st.border_color(alpha(p.primary, 0.55)).shadow(vec![shadow_of(gpui::rgba(0x00000047), 0., 6., 18.)]))
+        .relative()
         .child(look)
+        // over the picture: beside the name it cut the longest one
+        .when(on, |d| d.child(div().absolute().top(px(14.)).right(px(14.)).rounded_full().bg(p.surface).child(icon("check_circle", 18.).text_color(p.primary))))
         .child(
             div()
                 .flex()
                 .items_center()
-                .gap(px(8.))
+                .gap(px(6.))
                 .min_w_0()
                 .child(dots)
-                .child(div().flex_1().min_w_0().truncate().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).child(name))
-                .when(on, |d| d.child(icon("check_circle", 16.).text_color(primary()))),
+                .child(div().flex_1().min_w_0().truncate().text_size(px(12.)).font_weight(FontWeight::SEMIBOLD).child(name)),
         )
         .on_click(cx.listener(move |this, _, _, cx| this.wear_theme(id_owned.clone(), cx)))
         .into_any_element()

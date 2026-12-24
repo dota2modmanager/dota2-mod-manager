@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use super::profile::{grid_cols_fill, grid_cols_fit};
 use super::widgets::{btn, Btn, Size};
+use crate::feel::Lit;
 use crate::data::{format_count, ModCard};
 use crate::i18n::{lang, number, Lang};
 use crate::icons::{icon, icon_filled};
@@ -404,7 +405,7 @@ impl Shell {
                 _ => border(),
             })
             .cursor_pointer()
-            .hover(|s| s.bg(surface_hover()).border_color(border_strong()))
+            .lit(surface_hover(), Some(border_strong()))
             .on_click(cx.listener(move |this, _, _, cx| {
                 if let Some(card) = &open_card {
                     this.open_mod(card.clone(), cx);
@@ -469,7 +470,7 @@ impl Shell {
             )
             .child(
                 div().flex_1().flex().flex_col().gap(px(5.)).pt(px(11.)).px(px(14.)).pb(px(13.))
-                    .child(div().font_weight(FontWeight::BOLD).text_size(px(14.5)).line_height(px(19.)).line_clamp(2).child(name))
+                    .child(div().font_weight(FontWeight::BOLD).text_size(px(14.5)).line_height(px(19.)).line_clamp(2).text_ellipsis().child(name))
                     .child(
                         div().mt_auto().flex().items_center().gap_2().text_size(px(11.5)).text_color(faint())
                             .children(cat_label.map(|c| div().min_w_0().truncate().child(c)))

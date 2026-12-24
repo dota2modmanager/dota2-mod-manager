@@ -12,7 +12,6 @@ use super::lib_folder::{folder_banners, folder_model, FolderAction, FolderModel}
 use super::widgets::{btn, Btn, Size};
 use crate::chrome::ToastKind;
 use crate::data::TagKind;
-use crate::dialog::Dialog;
 use crate::i18n::plural;
 use crate::icons::icon;
 use crate::theme::*;
@@ -466,7 +465,7 @@ impl Shell {
         if ids.is_empty() {
             return;
         }
-        let d = Dialog::confirm(L!("Удалить отозванные моды ({0})?", ids.len()), L!("Удалить"), true, move |this, cx| {
+        let d = self.removal_dialog(L!("Удалить отозванные моды ({0})?", ids.len()), &ids.clone(), L!("Удалить"), move |this, cx| {
             this.call("mods:removeMany", vec![json!(ids.clone())], cx, |this, r, cx| {
                 match r {
                     Err(e) => this.toast(e, ToastKind::Error, cx),

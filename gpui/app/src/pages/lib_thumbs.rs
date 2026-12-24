@@ -244,6 +244,10 @@ impl Shell {
         if matches!(self.previews.slots.get(&format!("chain:{key}")), None | Some(Slot::Loading)) {
             return None;
         }
+        if self.items.is_none() && !self.items_loading && !self.lib.items_asked {
+            self.lib.items_asked = true;
+            self.load_items(cx);
+        }
         let id = crate::items_data::hero_id_of(hero, self.items.as_ref()?)?;
         self.portrait(&id, cx)
     }

@@ -8,6 +8,7 @@ use std::ops::Range;
 use gpui::{div, prelude::*, px, rgba, AnyElement, Context, FontStyle, FontWeight, HighlightStyle, InteractiveText, SharedString, StyledText, UnderlineStyle};
 use serde_json::Value;
 
+use crate::feel::Lit;
 use crate::data::ModCard;
 use crate::i18n::{lang, Lang};
 use crate::icons::icon;
@@ -499,10 +500,10 @@ impl Shell {
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(if open { text() } else { muted() })
                                 .cursor_pointer()
-                                .hover(|s| s.text_color(text()).bg(state_hover()))
+                                .hover(|s| s.text_color(text())).lit(state_hover(), None)
                                 .child(icon(&head_icon, 18.).flex_none().text_color(primary()))
                                 .child(div().flex_1().min_w_0().truncate().child(label))
-                                .child(icon(if open { "expand_less" } else { "expand_more" }, 18.).flex_none())
+                                .child(super::widgets::chevron(open, 0., 2., 18., if open { text() } else { muted() }))
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     if !this.mod_info.guides_open.remove(&toggle_id) {
                                         this.mod_info.guides_open.insert(toggle_id.clone());

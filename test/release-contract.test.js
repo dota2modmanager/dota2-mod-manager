@@ -19,6 +19,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
+const { changelogProblems } = require('../tools/changelog-format.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -38,6 +39,26 @@ test('the version in package.json has a section in both changelogs', () => {
   const v = version();
   assert.ok(sections('CHANGELOG.md').includes(v), `CHANGELOG.md has no "## ${v}"`);
   assert.ok(sections('CHANGELOG.ru.md').includes(v), `CHANGELOG.ru.md has no "## ${v}"`);
+});
+
+test('every section since 6.1.0 has the shape the "What\'s new" window reads', () => {
+  const wrong = sections('CHANGELOG.md').flatMap((v) => changelogProblems(read, v));
+  assert.deepEqual(wrong, [], `RELEASING.md, "Writing the changelog":\n${wrong.join('\n')}`);
+});
+
+test('a changelog section of another shape is told apart', () => {
+  const both = (en, ru) => (file) => `# x\n\n## 6.2.0\n\n${file === 'CHANGELOG.md' ? en : ru}\n`;
+  const ru = '### Главное\n\n- **Раз.** Два.\n\n### Исправлено\n\n- **Три** работает.';
+  const wrong = (en) => changelogProblems(both(en, ru), '6.2.0').join('\n');
+  assert.equal(wrong('Words.\n\n### Highlights\n\n- **One.** Two\n  lines.\n\n### Fixed\n\n- **Three** works.'), '');
+  assert.match(wrong('### Fixed\n\n- **Three** works.\n\n### Highlights\n\n- **One.** Two.'), /in the order/);
+  assert.match(wrong('### New\n\n- **One.** Two.'), /without "Highlights"/);
+  assert.match(wrong('### Map\n\n- **One.** Two.'), /heading "Map"/);
+  assert.match(wrong('### Highlights\n\n- One.'), /without \*\*bold\*\*/);
+  assert.match(wrong('### Highlights\n\n- **One** two.'), /"\*\*Title\.\*\*/);
+  assert.match(wrong(`### Highlights\n\n${'- **One.** Two.\n'.repeat(6)}`), /at most 5/);
+  assert.match(wrong('### Highlights\n\n- **One.** Two.'), /different changes/);
+  assert.deepEqual(changelogProblems(both('- a', '- b').bind(null), '6.0.0'), [], 'an older section stays as it was');
 });
 
 test('the two changelogs describe the same set of versions, in the same order', () => {

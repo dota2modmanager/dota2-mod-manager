@@ -290,7 +290,7 @@ impl Shell {
             .text_color(muted())
             .cursor_pointer()
             .hover(|s| s.text_color(text()))
-            .child(icon(if open { "expand_less" } else { "expand_more" }, 16.))
+            .child(super::widgets::chevron(open, 0., 2., 16., muted()))
             .child(L!("Что внутри"))
             .on_click(cx.listener(move |this, _, _, cx| {
                 if !this.preset_ui.inside_open.remove(&toggle_id) {
@@ -442,7 +442,7 @@ impl Shell {
                     .text_size(px(11.5))
                     .text_color(muted())
                     .line_height(gpui::relative(1.3))
-                    .line_clamp(2)
+                    .line_clamp(2).text_ellipsis()
                     .when(item.absent, |d| d.line_through())
                     .child(item.name.clone()),
             )

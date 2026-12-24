@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use super::creator::{field, input_box, is_sending, takes_video, Draft};
 use super::creator_model::*;
 use super::widgets::{btn, fchip, Btn, Choice, Size};
+use crate::feel::Lit;
 use crate::icons::icon;
 use crate::theme::*;
 use crate::{Shell, L};
@@ -183,7 +184,7 @@ impl Shell {
                     .border_1()
                     .border_color(if on { primary() } else { border() })
                     .bg(if on { primary_dim() } else { surface() })
-                    .hover(|s| s.bg(surface_hover()))
+                    .lit(surface_hover(), None)
                     .on_click(cx.listener(move |this, _, _, cx| this.creator_go(i, cx)))
                     .child(if filled && !on { icon("check", 14.).text_color(installed()).into_any_element() } else { div().text_size(px(12.)).font_weight(FontWeight::BOLD).child((i + 1).to_string()).into_any_element() })
                     .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).child(step_label(i))),
@@ -287,7 +288,7 @@ impl Shell {
                     .border_dashed()
                     .border_color(if done { alpha(installed(), 0.5) } else { border_strong() })
                     .when(busy, |b| b.opacity(0.5))
-                    .when(!busy, |b| b.cursor_pointer().hover(|s| s.bg(surface_hover())).on_click(cx.listener(move |this, _, _, cx| this.creator_attach(did.clone(), i, picture, cx))))
+                    .when(!busy, |b| b.cursor_pointer().lit(surface_hover(), None).on_click(cx.listener(move |this, _, _, cx| this.creator_attach(did.clone(), i, picture, cx))))
                     .child(match img {
                         Some(i) => div().w_full().h(px(90.)).rounded(px(6.)).overflow_hidden().child(i).into_any_element(),
                         None => icon(ic, 26.).text_color(if done { installed() } else { primary() }).into_any_element(),
@@ -583,7 +584,7 @@ impl Shell {
                 .border_dashed()
                 .border_color(if done { alpha(installed(), 0.5) } else { border_strong() })
                 .when(busy, |b| b.opacity(0.5))
-                .when(!busy, |b| b.cursor_pointer().hover(|s| s.bg(surface_hover())).on_click(cx.listener(move |this, _, _, cx| this.creator_attach(did.clone(), 0, picture, cx))))
+                .when(!busy, |b| b.cursor_pointer().lit(surface_hover(), None).on_click(cx.listener(move |this, _, _, cx| this.creator_attach(did.clone(), 0, picture, cx))))
                 .child(icon(ic, 26.).text_color(if done { installed() } else { primary() }))
                 .child(div().font_weight(FontWeight::BOLD).text_size(px(13.)).child(title))
                 .child(div().text_size(px(11.5)).text_color(muted()).child(sub))

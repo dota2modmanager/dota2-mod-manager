@@ -14,8 +14,8 @@ use super::lib_data::BuiltBy;
 use super::person::{is_my_author, lookup_key, same_name};
 use super::studio::StudioTool;
 use super::studio_arcana::set_static;
-use super::widgets::{btn, fchip, seg_button, seg_group, sep, toolbar, view_title, Btn, Choice, Size};
-use super::RAIL_W;
+use super::widgets::{btn, fchip, seg_button, seg_group, sep, toolbar, view_title, Btn, Choice, Part, Size};
+use crate::feel::Lit;
 use crate::data::{format_count, CatalogData, ModCard};
 use crate::hands::{Mark, Named};
 use crate::i18n::plural;
@@ -369,7 +369,7 @@ impl Shell {
             }
         };
         let main = self.under_banners(screen, cx);
-        div().flex_1().flex().min_w_0().child(self.rail(cx)).child(div().id("gripRail").w(px(6.)).h_full().flex_none().hover(|s| s.bg(primary_dim()))).child(main)
+        div().flex_1().flex().min_w_0().child(self.rail(cx)).child(self.panel_grip(crate::panels::Bar::Rail, cx)).child(main)
     }
 
     /// The toolbar's author, kept for the next category and the next start.
@@ -510,7 +510,7 @@ impl Shell {
                 .font_weight(FontWeight::SEMIBOLD)
                 .whitespace_nowrap()
                 .cursor_pointer()
-                .hover(|s| s.bg(if following { primary_dim() } else { surface_hover() }).border_color(if following { primary() } else { border_strong() }))
+                .lit(if following { primary_dim() } else { surface_hover() }, Some(if following { primary() } else { border_strong() }))
                 .child(if following { icon_filled("notifications_active", 16.) } else { icon("notifications", 16.) })
                 .child(if following { L!("Ты подписан") } else { L!("Подписаться") })
                 .when(followers > 0, |d| {
@@ -564,7 +564,7 @@ impl Shell {
                 .font_weight(FontWeight::SEMIBOLD)
                 .cursor_pointer()
                 .when(on, |d| d.text_color(primary()))
-                .when(!on, |d| d.text_color(muted()).hover(|s| s.bg(surface()).text_color(text())))
+                .when(!on, |d| d.text_color(muted()).hover(|s| s.text_color(text())).lit(surface(), None))
                 .child(icon(ic, 17.).text_color(if fav { rgba(0xff6b8aff) } else if on { primary() } else { faint() }))
                 .child(div().flex_1().min_w_0().truncate().child(label))
                 .when_some(count.filter(|n| *n > 0), |d, n| d.child(div().text_size(px(10.5)).text_color(faint()).child(n.to_string())))
@@ -572,7 +572,7 @@ impl Shell {
         };
         let mut rail = div()
             .id("catRail")
-            .w(px(RAIL_W))
+            .w(px(crate::panels::rail_w()))
             .flex_none()
             .h_full()
             .overflow_y_scroll()
@@ -633,7 +633,7 @@ impl Shell {
                     .hover(|s| s.text_color(muted()))
                     .child(crate::i18n::tr(section).to_uppercase())
                     .when(folded, |d| d.child(div().text_size(px(10.5)).child(present.len().to_string())))
-                    .child(div().ml_auto().child(icon(if folded { "chevron_right" } else { "expand_more" }, 16.)))
+                    .child(div().ml_auto().child(super::widgets::chevron(!folded, -1., 0., 16., faint())))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.motion.folds.pressed(&key);
                         if !this.cat.folded.remove(&key) {
@@ -680,7 +680,7 @@ impl Shell {
 
     /// Columns of a grid in the space left of the rail, and a card's width there.
     fn grid_geometry(&self, window: &Window) -> (usize, f32) {
-        let avail = f32::from(window.viewport_size().width) - RAIL_W - 6. - 52. - 9.;
+        let avail = f32::from(window.viewport_size().width) - crate::panels::rail_w() - 6. - 52. - 9.;
         let cols = (((avail + GAP) / (CARD_MIN + GAP)).floor() as usize).max(1);
         let w = (avail - GAP * (cols as f32 - 1.)) / cols as f32;
         (cols, w)
@@ -694,7 +694,7 @@ impl Shell {
         let recent_count = cards.len();
         let (cols, _) = self.grid_geometry(window);
         // horizontal strip width and scrollbar geometry (base.css ::-webkit-scrollbar, catalog.css .recent-row)
-        let est_view_w = (f32::from(window.viewport_size().width) - RAIL_W - 6. - 52.).max(1.);
+        let est_view_w = (f32::from(window.viewport_size().width) - crate::panels::rail_w() - 6. - 52.).max(1.);
         let measured_view_w = f32::from(self.cat.recent_scroll.bounds().size.width);
         let view_w = if measured_view_w > 1. { measured_view_w } else { est_view_w };
         let est_content_w = if recent_count > 0 {
@@ -720,6 +720,7 @@ impl Shell {
                 .cursor_pointer()
                 .child(
                     div()
+                        .id("recentThumb")
                         .absolute()
                         .top_0()
                         .left(px(thumb_left))
@@ -727,7 +728,7 @@ impl Shell {
                         .h_full()
                         .rounded(px(5.))
                         .bg(rgba(0xffffff1a))
-                        .hover(|s| s.bg(rgba(0xffffff2e))),
+                        .lit(rgba(0xffffff2e), None),
                 )
                 .child(self.pad("recent-scroll", cx, move |this, [x, _], _done, _| {
                     let measured_vw = f32::from(this.cat.recent_scroll.bounds().size.width);
@@ -1111,7 +1112,7 @@ impl Shell {
                             .font_weight(FontWeight::BOLD)
                             .text_size(px(14.5))
                             .line_height(px(19.))
-                            .line_clamp(2)
+                            .line_clamp(2).text_ellipsis()
                             .child(title),
                     )
                     .child(
@@ -1574,14 +1575,14 @@ impl Shell {
     fn hero_layout_toggle(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let list = self.cat.hero_list || !self.cat.hero.is_empty();
         seg_group()
-            .child(seg_button("layoutGrid", "grid_view", L!("Сеткой героев"), !list).on_click(cx.listener(|this, _, _, cx| {
+            .child(seg_button("layoutGrid", "grid_view", L!("Сеткой героев"), !list, Part::First).on_click(cx.listener(|this, _, _, cx| {
                 this.kept.set(kept::HERO_LIST, json!(false));
                 this.cat.hero_list = false;
                 this.cat.hero.clear();
                 cx.notify();
             })))
             .child(div().w(px(1.)).bg(border()))
-            .child(seg_button("layoutList", "view_agenda", L!("Все моды списком"), list).on_click(cx.listener(|this, _, _, cx| {
+            .child(seg_button("layoutList", "view_agenda", L!("Все моды списком"), list, Part::Last).on_click(cx.listener(|this, _, _, cx| {
                 this.kept.set(kept::HERO_LIST, json!(true));
                 this.cat.hero_list = true;
                 this.cat.hero.clear();
@@ -1690,7 +1691,7 @@ impl Shell {
 
     /// `.hero-grid`: wide tiles, minmax(132px, 1fr), the count in the corner and the name under.
     fn hero_flat(&mut self, tiles: Vec<HeroTile>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let avail = f32::from(window.viewport_size().width) - RAIL_W - 6. - 52. - 9.;
+        let avail = f32::from(window.viewport_size().width) - crate::panels::rail_w() - 6. - 52. - 9.;
         let cols = (((avail + 8.) / (132. + 8.)).floor() as u16).max(1);
         let entrance = self.hero_tiles_in();
         let tiles: Vec<AnyElement> = tiles
@@ -1724,7 +1725,7 @@ impl Shell {
                             .child(t.count.to_string()),
                     )
                     .when(t.installed, |d| d.child(div().absolute().top(px(4.)).left(px(4.)).child(icon_filled("check_circle", 16.).text_color(installed_c()))))
-                    .child(hero_name(name, false))
+                    .child(hero_name(name))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.cat.hero = t.hero.clone();
                         cx.notify();
@@ -1789,12 +1790,10 @@ impl Shell {
                     };
                     let picked = HeroTile { hero: t.hero.clone(), id: t.id.clone(), attr: t.attr, count: t.count, installed: t.installed, held: t.held, art: None };
                     let pick = pick.clone();
-                    let group = SharedString::from(format!("hub-{}", t.hero));
                     let i = drawn;
                     drawn += 1;
                     hero_tile_frame(t, 2. / 3., RADIUS_XS, choosing)
                         .enters(entrance, i)
-                        .group(group.clone())
                         .when(t.installed, |d| {
                             // builder.css `.hub-tile.held`: the same frame and tick gone grey
                             let held = mix(installed_c(), 0.28, alpha(faint(), 0.3));
@@ -1802,7 +1801,7 @@ impl Shell {
                         })
                         .child(div().absolute().size_full().child(art))
                         .when(t.installed, |d| d.child(div().absolute().top(px(1.)).left(px(1.)).child(icon_filled("check_circle", 16.).text_color(if t.held { super::items::held_colour() } else { installed_c() }))))
-                        .child(hero_name(t.hero.clone(), true).invisible().group_hover(group, |s| s.visible()))
+                        .child(hub_name(t.hero.clone()))
                         .on_click(cx.listener(move |this, _, _, cx| pick(this, &picked, cx)))
                         .into_any_element()
                 })
@@ -1885,24 +1884,50 @@ fn hero_tile_frame(t: &HeroTile, ratio: f32, radius: f32, choosing: bool) -> gpu
         })
 }
 
-/// `.hero-name`: white on a dark fade at the tile's foot; centred and wrapping in the columns.
-fn hero_name(name: String, hub: bool) -> gpui::Div {
+/// `.hero-name`: white on a dark fade at the tile's foot.
+fn hero_name(name: String) -> gpui::Div {
     div()
         .absolute()
         .left_0()
         .right_0()
         .bottom_0()
-        .pt(px(if hub { 12. } else { 14. }))
-        .px(px(if hub { 4. } else { 7. }))
+        .pt(px(14.))
+        .px(px(7.))
         .pb(px(4.))
         .bg(linear_gradient(0., linear_color_stop(rgba(0x000000d9), 0.), linear_color_stop(rgba(0x00000000), 1.)))
-        .text_size(px(if hub { TEXT_XS } else { 11.5 }))
+        .text_size(px(11.5))
         .line_height(relative_h(1.2))
         .font_weight(FontWeight::BOLD)
         .text_color(white())
-        .when(hub, |d| d.text_center())
-        .when(!hub, |d| d.truncate())
+        .truncate()
         .child(name)
+}
+
+/// The name of the hero under the pointer. A portrait in the columns is some fifty pixels wide and
+/// most names are longer, so the name stands under it on one line, over what is there.
+fn hub_name(name: String) -> crate::feel::Felt {
+    crate::feel::felt("name", move |t| {
+        let over = div().absolute().top_0().left_0().size_full();
+        if t == 0. {
+            return over.into_any_element();
+        }
+        let word = div()
+            .px(px(10.))
+            .py(px(4.))
+            .rounded_full()
+            .border_1()
+            .border_color(alpha(primary(), 0.6))
+            .bg(surface_solid())
+            .shadow(vec![shadow_of(shadow_ink(0.6), 0., 6., 18.)])
+            .text_size(px(TEXT_SM))
+            .line_height(relative_h(1.2))
+            .font_weight(FontWeight::BOLD)
+            .text_color(text())
+            .whitespace_nowrap()
+            .child(name);
+        let foot = div().absolute().left(px(-90.)).right(px(-90.)).bottom(px(-22. - 6. * (1. - t))).flex().justify_center().opacity(t).child(word);
+        over.child(gpui::deferred(foot)).into_any_element()
+    })
 }
 
 fn relative_h(r: f32) -> gpui::DefiniteLength {

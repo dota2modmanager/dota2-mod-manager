@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 
 use super::profile::grid_cols_fill;
 use super::widgets::{btn, Btn, Size};
+use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::i18n::{self, Lang};
 use crate::icons::icon;
@@ -175,7 +176,7 @@ impl Shell {
             .text_color(muted())
             .when(!enabled, |d| d.opacity(0.4))
             .when(enabled, |d| {
-                d.cursor_pointer().hover(|s| s.bg(surface_hover()).text_color(text())).on_click(cx.listener(move |this, _, _, cx| click(this, cx)))
+                d.cursor_pointer().hover(|s| s.text_color(text())).lit(surface_hover(), None).on_click(cx.listener(move |this, _, _, cx| click(this, cx)))
             })
             .child(icon(glyph, 15.))
     }
@@ -238,7 +239,7 @@ impl Shell {
                 .bg(if mine_on { alpha(primary(), 0.14) } else { surface() })
                 .text_color(if mine_on { text() } else { muted() })
                 .cursor_pointer()
-                .hover(|s| s.border_color(border_strong()).text_color(text()))
+                .hover(|s| s.text_color(text())).lit(gpui::rgba(0), Some(border_strong()))
                 .child(div().size(px(48.)).flex().items_center().justify_center().child(icon("person", 32.)))
                 .child(div().w_full().text_center().truncate().text_size(px(TEXT_XS)).child(L!("Моя")))
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -269,7 +270,7 @@ impl Shell {
                     .bg(if on { alpha(primary(), 0.14) } else { surface() })
                     .text_color(if on { text() } else { muted() })
                     .cursor_pointer()
-                    .hover(|s| s.border_color(border_strong()).text_color(text()))
+                    .hover(|s| s.text_color(text())).lit(gpui::rgba(0), Some(border_strong()))
                     .child(match pic {
                         Some(pic) => img(pic).size(px(48.)).object_fit(ObjectFit::Contain).into_any_element(),
                         None => div().size(px(48.)).flex().items_center().justify_center().child(icon("military_tech", 32.)).into_any_element(),
