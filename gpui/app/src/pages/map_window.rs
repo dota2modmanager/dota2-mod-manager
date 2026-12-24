@@ -540,6 +540,8 @@ impl Shell {
             MapKind::Map => self.map_side(cx),
             MapKind::Optimize => self.opt_side(cx),
         };
+        let m = &self.studio.map;
+        let from_catalog = kind == MapKind::Map && (m.terrain.is_some() || m.mod_tree.is_some());
         let body = div()
             .flex()
             .gap(px(16.))
@@ -548,12 +550,19 @@ impl Shell {
                 div()
                     .w(px(stage_w))
                     .h_full()
+                    .relative()
                     .rounded(px(RADIUS_SM))
                     .overflow_hidden()
                     .bg(bg_elev())
                     .border_1()
                     .border_color(border())
-                    .child(stage),
+                    .child(stage)
+                    // the map beside a picked landscape did not change, and nothing said why
+                    .when(from_catalog, |d| {
+                        d.child(div().absolute().left_0().right_0().bottom(px(12.)).flex().justify_center().px(px(16.)).child(
+                            div().px(px(12.)).py(px(6.)).rounded(px(RADIUS_SM)).bg(alpha(gpui::rgb(0x000000), 0.72)).text_color(gpui::white()).text_size(px(TEXT_SM)).child(L!("3D рисует ландшафт и деревья игры. Моды из каталога увидишь в Доте")),
+                        ))
+                    }),
             )
             .child(
                 div()
