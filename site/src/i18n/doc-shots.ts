@@ -1,12 +1,12 @@
 /**
  * Which picture of the app goes in which guide, and what it says, in both languages.
  *
- * The pictures are site/public/guides/<shot>-<lang>.webp, taken by the app itself in the sandbox
- * (npm run guide-shots, tools/guide-shots.mjs): a Russian guide shows the Russian window. Each one
+ * The pictures are site/public/guides/<shot>-<lang>.webp, taken from the app's window in the
+ * sandbox (gpui/tools/live/ui/ui.py): a Russian guide shows the Russian window. Each one
  * goes into the section `after` names, under that section's steps, or its first paragraph when it
  * has no steps, so it sits where the text says what to press. The guides' own text stays as it is.
  */
-export type ShotName = 'builder' | 'workshop' | 'effects' | 'hud' | 'mod-window' | 'my-mods' | 'game-files' | 'item-table-confirm' | 'terrains' | 'announcers' | 'tools' | 'cosmetics';
+export type ShotName = 'home' | 'builder' | 'workshop' | 'effects' | 'hud' | 'mod-window' | 'my-mods' | 'game-files' | 'item-table-confirm' | 'terrains' | 'announcers' | 'tools' | 'cosmetics';
 
 export interface DocShot {
   /** the h2 id of the section it belongs to */
@@ -16,6 +16,16 @@ export interface DocShot {
 }
 
 export const docShots: Record<string, DocShot[]> = {
+  features: [
+    {
+      after: 'home', shot: 'home',
+      caption: { en: 'Home: the sections, the new mods and the version.', ru: 'Главная: разделы, новые моды и версия.' },
+    },
+    {
+      after: 'workshop', shot: 'workshop',
+      caption: { en: 'Fourteen cards, one for each tool.', ru: 'Четырнадцать карточек, по одной на инструмент.' },
+    },
+  ],
   builder: [
     {
       after: 'what', shot: 'builder',
@@ -25,7 +35,7 @@ export const docShots: Record<string, DocShot[]> = {
   workshop: [
     {
       after: 'what', shot: 'workshop',
-      caption: { en: 'The Workshop, grouped by what each tool changes in the game.', ru: 'Мастерская: инструменты разложены по тому, что они меняют в игре.' },
+      caption: { en: 'The Workshop: each card shows what its tool changes in the game.', ru: 'Мастерская: на каждой карточке видно, что инструмент меняет в игре.' },
     },
     {
       after: 'effects', shot: 'effects',

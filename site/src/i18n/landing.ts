@@ -97,6 +97,7 @@ export interface Landing {
   shotEffects: string;
   shotHud: string;
   shotLibrary: string;
+  shotHome: string;
   shotLabels: [string, string, string, string, string, string];
   /** Accessible name for the tab list that switches between the screenshots. */
   shotsTablist: string;
@@ -218,11 +219,12 @@ export const landing: Record<'en' | 'ru', Landing> = {
     shotsTitle: 'What it looks like',
     shotCatalog: 'The catalog: every mod in the community collection, sorted the way its authors sorted it.',
     shotLibrary: 'Your mods: switch one off before a match, back on after. The app says when one mod is covering another.',
+    shotHome: 'Home: the way into each section, new mods and what changed in this version.',
     shotBuilder: 'The item builder: any item from the game on any hero, in a live 3D preview.',
     shotWorkshop: 'The Workshop: tools that build mods from your own game files.',
     shotEffects: 'The effect editor: change any ability or effect and watch it play.',
     shotHud: 'The HUD editor: move, resize, tint or hide panels on a plan of your screen.',
-    shotLabels: ['Catalog', 'Item builder', 'Workshop', 'Effects', 'HUD', 'My mods'],
+    shotLabels: ['Catalog', 'Item builder', 'Workshop', 'Effects', 'HUD', 'My mods', 'Home'],
     shotsTablist: 'Screens of the app',
 
     huntComplete: 'You found all of them. The site is wearing every palette at once.',
@@ -232,11 +234,11 @@ export const landing: Record<'en' | 'ru', Landing> = {
     makeLead: 'The Workshop and the item builder make mods from your own game files. Pick what you want and the app builds it, with no Source 2 tools to learn. <a href="~/docs/workshop/">Everything in the Workshop</a>.',
     make: [
       ['Any item on any hero', 'Sets, arcanas and single items from the game, with a live 3D preview. Hero items install as plain files. <a href="~/docs/builder/">The item builder</a>.', 'items'],
-      ['Effect editor', 'Size, count, lifetime, speed and colour for any of the game\'s 82,000 effects, or a whole ability at once.', 'effects'],
-      ['HUD editor', 'A plan of your screen with eleven panels. Drag, resize, tint, fade or hide them.', 'hud'],
+      ['Effects editor', 'Size, count, lifetime, speed and colour for any of the game\'s 82,000 effects, or a whole ability at once.', 'effects'],
+      ['HUD editor', 'A plan of your screen with fourteen panels. Drag, resize, tint, fade or hide them.', 'hud'],
       ['Hero recolour', 'The body, the weapon and the effects in your own colours, part by part.', 'paint'],
-      ['Item colours', 'Arcanas in any of the game\'s prismatic gems or a colour of your own.', 'colors'],
-      ['The map', 'Towers from any event, trees from any season, and a map with the decor taken off.', 'towers'],
+      ['Item colours', 'Terrorblade\'s and Techies\' arcanas in any of the game\'s prismatic gems or a colour of your own.', 'colors'],
+      ['The map', 'Your own terrain, weather, trees and towers, and a map with the extras taken off for FPS.', 'map'],
       ['Menu background', 'A picture, a GIF or a video in place of the main menu.', 'background'],
       ['Ability sounds', 'Your own file instead of the game\'s sound, or on top of it.', 'sounds'],
       ['Rank and hero grids', 'A medal and hero levels only you see, and grids built from this patch\'s win and pick rates.', 'rank'],
@@ -377,11 +379,12 @@ export const landing: Record<'en' | 'ru', Landing> = {
     shotsTitle: 'Как это выглядит',
     shotCatalog: 'Каталог: все моды и скины из коллекции D2PFX, в том порядке, в котором это разложили её авторы.',
     shotLibrary: 'Мои моды: выключил перед каткой, включил после. Приложение говорит, когда один мод перекрывает другой.',
+    shotHome: 'Главная: входы в разделы, новые моды и что поменялось в версии.',
     shotBuilder: 'Конструктор предметов: любой предмет из игры на любого героя, в живом 3D-просмотре.',
     shotWorkshop: 'Мастерская: инструменты, которые собирают моды из файлов твоей игры.',
     shotEffects: 'Редактор эффектов: меняй любую способность или эффект и смотри, как они играют.',
     shotHud: 'Редактор HUD: двигай, меняй размер, подкрашивай и скрывай панели на плане экрана.',
-    shotLabels: ['Каталог', 'Конструктор', 'Мастерская', 'Эффекты', 'HUD', 'Мои моды'],
+    shotLabels: ['Каталог', 'Конструктор', 'Мастерская', 'Эффекты', 'HUD', 'Мои моды', 'Главная'],
     shotsTablist: 'Экраны приложения',
 
     huntComplete: 'Ты нашёл всех. Сайт надел все палитры разом.',
@@ -392,10 +395,10 @@ export const landing: Record<'en' | 'ru', Landing> = {
     make: [
       ['Любой предмет на любого героя', 'Сеты, арканы и отдельные предметы из игры с живым 3D-просмотром. Предметы героев ставятся обычными файлами. <a href="~/docs/builder/">Конструктор предметов</a>.', 'items'],
       ['Редактор эффектов', 'Размер, количество, время жизни, скорость и цвет любого из 82 000 эффектов игры или целой способности.', 'effects'],
-      ['Редактор HUD', 'План твоего экрана с одиннадцатью панелями. Двигай, меняй размер, подкрашивай, делай прозрачнее или скрывай.', 'hud'],
+      ['Редактор HUD', 'План твоего экрана с четырнадцатью панелями. Двигай, меняй размер, подкрашивай, делай прозрачнее или скрывай.', 'hud'],
       ['Перекраска героя', 'Тело, оружие и эффекты в свои цвета, по частям.', 'paint'],
-      ['Цвета предметов', 'Арканы в любом призматическом геме игры или в своём цвете.', 'colors'],
-      ['Карта', 'Башни любого события, деревья любого сезона и карта без декора.', 'towers'],
+      ['Цвета предметов', 'Арканы Террорблейда и Течиса в любом призматическом самоцвете игры или в своём цвете.', 'colors'],
+      ['Карта', 'Свой ландшафт, погода, деревья и башни и карта без лишнего ради FPS.', 'map'],
       ['Фон меню', 'Картинка, GIF или видео вместо главного меню.', 'background'],
       ['Звуки способностей', 'Твой файл вместо звука игры или поверх него.', 'sounds'],
       ['Ранг и сетки героев', 'Медаль и уровни героев, которые видишь только ты, и сетки по винрейту и пикам этого патча.', 'rank'],

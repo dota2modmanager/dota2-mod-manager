@@ -81,21 +81,25 @@ const en: Record<Slug, Doc> = {
 
   workshop: {
     slug: 'workshop',
-    title: 'Dota 2 modding tools: effect editor, HUD editor, hero recolour, map',
+    title: 'Dota 2 modding tools: effects editor, HUD editor, map, sounds',
     h1: 'The Workshop: edit the game without Source 2 tools',
     description:
-      'Change any Dota 2 effect, move HUD panels, recolour a hero, swap towers and trees, set your own menu background and ability sounds, all built from your own game files.',
+      'Change any Dota 2 effect, move HUD panels, build your own map, set your own cursor, portraits, menu background, music and sounds, all built from your own game files.',
     lead: 'The Workshop builds mods out of your own game files. You move sliders and pick colours, the app does the decompiling and packing, and the result lands in My mods like any other mod.',
-    card: 'The effect editor, the HUD editor, hero recolours, the map, the menu background, sounds and the rest.',
-    updated: '2026-11-07',
+    card: 'The effects editor, the HUD editor, the map, portraits, icons, the cursor, sounds, music and the rest.',
+    updated: '2026-12-24',
     blocks: [
       { k: 'h2', t: 'What is in it', id: 'what' },
       {
         k: 'p',
-        t: 'The tools are grouped by what they change in the game: the hero, item colours, effects, the map and the interface. Each tile says what is on right now.',
+        t: 'One screen of fourteen cards, each a picture of what its tool changes: maps, portraits, icons, medals, cursors. Point at a card to read what the tool does and click to open it. A green dot on a card says that something of its is on right now.',
+      },
+      {
+        k: 'p',
+        t: 'To dress a hero, repaint one or colour an item, go to Items. <a href="~/docs/features/">Where each function lives</a>.',
       },
 
-      { k: 'h2', t: 'Effect editor', id: 'effects' },
+      { k: 'h2', t: 'Effects editor', id: 'effects' },
       {
         k: 'p',
         t: 'Open any of the game\'s 82,000 effects through a hero, an ability, an item or a search by name, then change its size, count, lifetime, speed and colour. An ability opens as one effect with all its files changing together, and a checkbox adds the versions from items, such as an arcana\'s. The picture plays the changed effect after each edit. Edited effects rebuild themselves after a Dota update.',
@@ -104,27 +108,26 @@ const en: Record<Slug, Doc> = {
       { k: 'h2', t: 'HUD editor', id: 'hud' },
       {
         k: 'p',
-        t: 'A plan of your screen with eleven of the game\'s panels on it. Drag a panel, nudge it by a pixel with the arrow keys, resize it, tint it, fade it or hide it. A moved minimap or bottom bar keeps its place when you mirror the HUD in the game\'s settings.',
-      },
-
-      { k: 'h2', t: 'Hero', id: 'hero' },
-      {
-        k: 'list',
-        items: [
-          '<b><a href="~/docs/builder/">Item builder.</a></b> Any item from the game on any hero, with a 3D preview.',
-          '<b>Hero recolour.</b> The body, the weapon and the effects in your own colours, part by part.',
-          '<b>Item colours.</b> Arcanas in any of the game\'s prismatic gems or a colour of your own, on the model and on its effects.',
-          '<b>Your own ability sound.</b> Your file instead of the game\'s sound, or on top of it.',
-        ],
+        t: 'A plan of your screen with fourteen of the game\'s panels on it. Drag a panel, nudge it by a pixel with the arrow keys, resize it, tint it, fade it or hide it. A moved minimap or bottom bar keeps its place when you mirror the HUD in the game\'s settings.',
       },
 
       { k: 'h2', t: 'Map', id: 'map' },
       {
         k: 'list',
         items: [
-          '<b>Towers.</b> Towers from any event, different ones for Radiant and Dire.',
-          '<b>Trees.</b> Trees from any season, different ones on each side.',
-          '<b>Map without decor.</b> Grass, flowers, rocks and litter taken off the map, so the game reads cleaner.',
+          '<b>Own map.</b> Terrain, weather, trees and towers put together in 3D, with a different set for Radiant and Dire.',
+          '<b>Map optimization.</b> Plants, stones, lights and effects taken off the map you have on, for more FPS.',
+        ],
+      },
+
+      { k: 'h2', t: 'Heroes and sound', id: 'hero' },
+      {
+        k: 'list',
+        items: [
+          '<b>Hero portraits.</b> Your picture and clip for a hero in the hero picker.',
+          '<b>Ability icons.</b> Icons from a hero\'s arcanas, styles and sets.',
+          '<b>Your own sounds.</b> Abilities, pings, runes and match found: your file instead of the game\'s sound, or on top of it.',
+          '<b>Your own music.</b> Your songs in the menu and in a match, with some kept for fights and for Roshan.',
         ],
       },
 
@@ -132,25 +135,37 @@ const en: Record<Slug, Doc> = {
       {
         k: 'list',
         items: [
-          '<b>Menu background.</b> A picture, a GIF or a video in place of the main menu.',
+          '<b>Main menu background.</b> A picture, a GIF or a video in place of the main menu\'s.',
+          '<b>Own cursor.</b> A cursor set from the game, or your own pictures.',
           '<b>Rank and hero levels.</b> A medal and Dota Plus levels of your choice on your screen. Only you see them.',
           '<b>Hero grids.</b> Heroes by win rate, by attribute and by pick rate this patch.',
+          '<b>What you see in a match.</b> Hero looks, wards and couriers, Dota Plus and the chat emoticons, in one window.',
         ],
       },
 
-      { k: 'h2', t: 'Your own mods', id: 'own' },
+      { k: 'h2', t: 'For mod authors', id: 'own' },
       {
         k: 'list',
         items: [
-          '<b>Author\'s desk.</b> Package your mod to the catalog\'s rules: styles, cover and the rest.',
-          '<b><a href="~/docs/own-mods/">Install your own VPK.</a></b> From a file, an archive or a folder.',
-          '<b><a href="~/docs/ai-mods/">Mods with AI.</a></b> Describe the mod and an AI assistant builds it from the game\'s files.',
+          '<b>Author\'s desk.</b> Package your mod to the catalog\'s rules, with styles and a cover, and send it to the catalog.',
+        ],
+      },
+
+      { k: 'h2', t: 'In Items and My mods', id: 'elsewhere' },
+      {
+        k: 'list',
+        items: [
+          '<b><a href="~/docs/builder/">Hero builder.</a></b> Items. Any item from the game on any hero, with a 3D preview.',
+          '<b><a href="~/docs/features/#paint">Hero recolour.</a></b> Items: open a hero and press Recolour. The body, the weapon and the effects in your own colours, part by part.',
+          '<b><a href="~/docs/features/#colors">Item colours.</a></b> Items: the Gems tab of an item that has one, such as Terrorblade\'s arcana.',
+          '<b><a href="~/docs/own-mods/">Your own VPK.</a></b> My mods: Import VPK or Import folder.',
+          '<b><a href="~/docs/ai-mods/">Mods with AI.</a></b> On this site: describe the mod and an AI assistant builds it from the game\'s files.',
         ],
       },
       {
         k: 'faq',
         items: [
-          ['Do I need Valve\'s Workshop Tools?', 'Not to start: the app fetches what a tool needs the first time you open it.'],
+          ['Do I need Valve\'s Workshop Tools?', 'For one thing: the low-poly ground in Own map. The app has a compiler of its own for sounds, effects and the HUD.'],
           ['Does any of this give an advantage?', 'No. The tools change how the game looks on your screen. <a href="~/docs/safe/">What the app does and does not touch</a>.'],
         ],
       },
@@ -233,18 +248,22 @@ const ru: Record<Slug, Doc> = {
 
   workshop: {
     slug: 'workshop',
-    title: 'Инструменты для модов Dota 2: редактор эффектов, HUD, перекраска героя, карта',
+    title: 'Инструменты для модов Dota 2: редактор эффектов, HUD, карта, звуки',
     h1: 'Мастерская: правь игру без инструментов Source 2',
     description:
-      'Меняй любой эффект Доты 2, двигай панели HUD, перекрашивай героя, ставь другие башни и деревья, свой фон меню и звуки способностей. Всё собирается из файлов твоей игры.',
+      'Меняй любой эффект Доты 2, двигай панели HUD, собери свою карту, поставь свой курсор, портреты, фон меню, музыку и звуки. Всё собирается из файлов твоей игры.',
     lead: 'Мастерская собирает моды из файлов твоей игры. Ты двигаешь ползунки и выбираешь цвета, приложение само декомпилирует и упаковывает, а результат попадает в «Мои моды», как любой другой мод.',
-    card: 'Редактор эффектов, редактор HUD, перекраска героя, карта, фон меню, звуки и остальное.',
-    updated: '2026-11-07',
+    card: 'Редактор эффектов, редактор интерфейса, карта, портреты, иконки, курсор, звуки, музыка и остальное.',
+    updated: '2026-12-24',
     blocks: [
       { k: 'h2', t: 'Что внутри', id: 'what' },
       {
         k: 'p',
-        t: 'Инструменты разложены по тому, что они меняют в игре: герой, цвета предметов, эффекты, карта и интерфейс. На каждой плитке написано, что сейчас включено.',
+        t: 'Один экран, четырнадцать карточек, на каждой нарисовано, что меняет её инструмент: карты, портреты, иконки, медали, курсоры. Наведи мышь, чтобы прочитать, что он делает, и нажми, чтобы открыть. Зелёная точка на карточке значит, что сейчас что-то стоит.',
+      },
+      {
+        k: 'p',
+        t: 'Одеть героя, перекрасить его или покрасить предмет можно в «Предметах». <a href="~/docs/features/">Где лежит каждая функция</a>.',
       },
 
       { k: 'h2', t: 'Редактор эффектов', id: 'effects' },
@@ -253,30 +272,29 @@ const ru: Record<Slug, Doc> = {
         t: 'Открой любой из 82 000 эффектов игры через героя, способность, предмет или поиск по названию и поменяй размер, количество, время жизни, скорость и цвет. Способность открывается как один эффект, все её файлы меняются вместе, а галочка добавляет версии из предметов, например из арканы. Картинка проигрывает изменённый эффект после каждой правки. После обновления Доты правленые эффекты пересобираются сами.',
       },
 
-      { k: 'h2', t: 'Редактор HUD', id: 'hud' },
+      { k: 'h2', t: 'Редактор интерфейса', id: 'hud' },
       {
         k: 'p',
-        t: 'План твоего экрана с одиннадцатью панелями игры. Панель можно перетащить, сдвинуть стрелками на пиксель, изменить размер, подкрасить, сделать прозрачнее или скрыть. Сдвинутая миникарта или нижняя панель остаются на месте, если отзеркалить HUD в настройках игры.',
-      },
-
-      { k: 'h2', t: 'Герой', id: 'hero' },
-      {
-        k: 'list',
-        items: [
-          '<b><a href="~/docs/builder/">Конструктор предметов.</a></b> Любой предмет из игры на любого героя, с 3D-просмотром.',
-          '<b>Перекраска героя.</b> Тело, оружие и эффекты в свои цвета, по частям.',
-          '<b>Цвета предметов.</b> Арканы в любом призматическом геме игры или в своём цвете, на модели и на эффектах.',
-          '<b>Свои звуки.</b> Способности героев, найденный матч, пинги, руны: твой файл вместо звука игры или поверх него.',
-        ],
+        t: 'План твоего экрана с четырнадцатью панелями игры. Панель можно перетащить, сдвинуть стрелками на пиксель, изменить размер, подкрасить, сделать прозрачнее или скрыть. Сдвинутая миникарта или нижняя панель остаются на месте, если отзеркалить HUD в настройках игры.',
       },
 
       { k: 'h2', t: 'Карта', id: 'map' },
       {
         k: 'list',
         items: [
-          '<b>Башни.</b> Башни любого события, свои у Света и у Тьмы.',
-          '<b>Деревья.</b> Деревья любого сезона, свои на каждой стороне.',
-          '<b>Карта без декора.</b> Трава, цветы, камни и мусор убраны с карты: чище видно.',
+          '<b>Своя карта.</b> Ландшафт, погода, деревья и башни собираются в 3D, у Света и Тьмы наборы свои.',
+          '<b>Оптимизация карты.</b> Убирает растения, камни, свет и эффекты с карты, которая стоит, ради FPS.',
+        ],
+      },
+
+      { k: 'h2', t: 'Герои и звук', id: 'hero' },
+      {
+        k: 'list',
+        items: [
+          '<b>Портреты героев.</b> Своя картинка и свой ролик героя в выборе героя.',
+          '<b>Иконки способностей.</b> Иконки от арканы, стиля или набора этого героя.',
+          '<b>Свои звуки.</b> Способности, пинги, руны, найденный матч: твой файл вместо звука игры или поверх него.',
+          '<b>Своя музыка.</b> Твои песни в меню и в матче, отдельные для драк и для Рошана.',
         ],
       },
 
@@ -285,24 +303,36 @@ const ru: Record<Slug, Doc> = {
         k: 'list',
         items: [
           '<b>Фон главного меню.</b> Картинка, GIF или видео вместо стандартного фона.',
+          '<b>Свой курсор.</b> Набор курсоров из игры или свои картинки.',
           '<b>Ранг и уровни героев.</b> Своя медаль и уровни Dota Plus на твоём экране. Видишь только ты.',
           '<b>Сетки героев.</b> Герои по проценту побед, по атрибутам и по частоте пиков этого патча.',
+          '<b>Что видно в матче.</b> Вид героев, варды и курьеры, Dota Plus и смайлики в одном окне.',
         ],
       },
 
-      { k: 'h2', t: 'Свои моды', id: 'own' },
+      { k: 'h2', t: 'Авторам модов', id: 'own' },
       {
         k: 'list',
         items: [
-          '<b>Кабинет автора.</b> Собери свой мод по правилам каталога: стили, обложка и остальное.',
-          '<b><a href="~/docs/own-mods/">Поставить свой VPK.</a></b> Из файла, архива или папки.',
-          '<b><a href="~/docs/ai-mods/">Моды с помощью ИИ.</a></b> Опиши мод словами, и ИИ-ассистент соберёт его из файлов игры.',
+          '<b>Кабинет автора.</b> Собери свой мод по правилам каталога, со стилями и обложкой, и отправь его в каталог.',
+        ],
+      },
+
+      { k: 'h2', t: 'В «Предметах» и «Моих модах»', id: 'elsewhere' },
+      {
+        k: 'list',
+        items: [
+          '<b><a href="~/docs/builder/">Конструктор героев.</a></b> «Предметы». Любой предмет из игры на любого героя, с 3D-просмотром.',
+          '<b><a href="~/docs/features/#paint">Перекраска героя.</a></b> «Предметы»: открой героя и нажми «Перекрасить». Тело, оружие и эффекты в свои цвета, по частям.',
+          '<b><a href="~/docs/features/#colors">Свой цвет предмета.</a></b> «Предметы»: вкладка «Самоцветы» у предметов, где она есть, например у арканы Террорблейда.',
+          '<b><a href="~/docs/own-mods/">Свой VPK.</a></b> «Мои моды»: «Импорт VPK» или «Импорт папки».',
+          '<b><a href="~/docs/ai-mods/">Моды с помощью ИИ.</a></b> На этом сайте: опиши мод словами, и ИИ-ассистент соберёт его из файлов игры.',
         ],
       },
       {
         k: 'faq',
         items: [
-          ['Нужны инструменты Valve?', 'Для начала нет: приложение скачает всё нужное, когда ты в первый раз откроешь инструмент.'],
+          ['Нужны инструменты Valve?', 'Для одного: для лоу-поли земли в «Своей карте». Звуки, эффекты и интерфейс приложение собирает своим компилятором.'],
           ['Это даёт преимущество в игре?', 'Нет. Инструменты меняют только картинку на твоём экране. <a href="~/docs/safe/">Что приложение трогает, а что нет</a>.'],
         ],
       },

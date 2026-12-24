@@ -117,7 +117,7 @@ const topHeroes = [...heroes]
   .slice(0, 12)
   .map((h) => ({ ...h, pic: heroPicture(h)!.src }));
 
-const captions = [c.shotCatalog, c.shotBuilder, c.shotWorkshop, c.shotEffects, c.shotHud, c.shotLibrary];
+const captions = [c.shotCatalog, c.shotBuilder, c.shotWorkshop, c.shotEffects, c.shotHud, c.shotLibrary, c.shotHome];
 const shots = shotNames.map((name, i) => ({ src: shotUrl(lang, name), caption: captions[i], label: c.shotLabels[i], alt: shotAlt[lang][name] }));
 
 const finderLead = c.finderLead.replace('{mods}', nf.format(stats.mods)).replace('{word}', word(stats.mods, c.statWords[0]));

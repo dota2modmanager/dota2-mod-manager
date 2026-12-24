@@ -16,11 +16,11 @@ import type { Doc } from './docs.ts';
 
 type Slug = 'creators';
 
-const SHOTS = ['catalog', 'my-mods', 'builder', 'workshop', 'effects', 'hud'] as const;
+const SHOTS = ['catalog', 'my-mods', 'builder', 'workshop', 'effects', 'hud', 'home'] as const;
 const shot = (name: string, lang: 'en' | 'ru') => `/screenshots/dota-2-mod-manager-${name}-${lang}.webp`;
 const shotNames: Record<'en' | 'ru', Record<(typeof SHOTS)[number], string>> = {
-  en: { catalog: 'Catalog', 'my-mods': 'My mods', builder: 'Builder', workshop: 'Workshop', effects: 'Effects', hud: 'HUD' },
-  ru: { catalog: 'Каталог', 'my-mods': 'Мои моды', builder: 'Конструктор', workshop: 'Мастерская', effects: 'Эффекты', hud: 'Интерфейс' },
+  en: { catalog: 'Catalog', 'my-mods': 'My mods', builder: 'Builder', workshop: 'Workshop', effects: 'Effects', hud: 'HUD', home: 'Home' },
+  ru: { catalog: 'Каталог', 'my-mods': 'Мои моды', builder: 'Конструктор', workshop: 'Мастерская', effects: 'Эффекты', hud: 'Интерфейс', home: 'Главная' },
 };
 const shotLinks = (lang: 'en' | 'ru') =>
   SHOTS.map((s) => `<a href="${shot(s, 'en')}">${shotNames[lang][s]}</a> (<a href="${shot(s, 'ru')}">ru</a>)`).join(', ');
