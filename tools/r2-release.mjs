@@ -41,6 +41,9 @@ const { channelHeads, mirrorExpectation, mirrorDrift, feedVersion } = require('.
 
 const REPO = 'dota2modmanager/dota2-mod-manager';
 const MIRROR = 'https://cdn.dota2modmanager.com/updates/';
+// The names stay the same from release to release, and with no word about it the CDN hands out the old
+// installer for four hours beside the new latest.yml: the app refuses it by its hash (6.4.0).
+const CACHE = 'public, max-age=60';
 const args = process.argv.slice(2);
 const dry = args.includes('--dry');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -148,7 +151,7 @@ async function publish(plan, releases) {
       if (u.retarget) body = Buffer.from(retargetFeed(body.toString('utf-8')), 'utf-8');
       // and a Rust copy's feed for the mirror's own copies, -beta ones for a beta
       if (u.json) body = Buffer.from(retargetJson(body.toString('utf-8'), u.json), 'utf-8');
-      if (!dry) await retry(`upload ${u.name}`, () => r2.put(key, body, u.type));
+      if (!dry) await retry(`upload ${u.name}`, () => r2.put(key, body, u.type, CACHE));
       uploaded.add(key);
       console.log(`${dry ? 'would upload' : 'uploaded'} ${key} from v${u.version} (${(body.length / 1024 ** 2).toFixed(1)} MB)`);
     } catch (err) {
