@@ -9,7 +9,7 @@ name: Fingerprints
 # (dota-watch.yml) holds against what a new build changed. Same downloads again.
 #
 # And patch-impact.json, the same comparison kept as data for the app: per recent Dota build, the
-# catalog mods whose files it changed (tools/patch-impact.mjs). The app holds each build against
+# catalog mods whose files it changed (`mm-ci patch-impact`). The app holds each build against
 # the catalog's upload date and warns in the mod's window before anybody installs an old mod. It is made here,
 # not in dota-watch.yml, because this is the job that already writes to catalog-data.
 #
@@ -116,7 +116,7 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node tools/patch-impact.mjs --catalog mod-paths.json --state data/patch-impact.json --out patch-impact.json
+        run: gpui/target/release/mm-ci patch-impact --catalog mod-paths.json --state data/patch-impact.json --out patch-impact.json
 
       - name: Save the fingerprint checkpoint
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6

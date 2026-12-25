@@ -3,7 +3,7 @@
 //! installed mod, from the player's own disk; this says it of every catalog mod, from the
 //! repository's comparison of each Dota build with the one before it.
 //!
-//! `patch-impact.json` on the catalog-data branch (tools/ops/patch-impact.mjs) holds, per recent
+//! `patch-impact.json` on the catalog-data branch (`mm-ci patch-impact`) holds, per recent
 //! build, which catalog mods replace files that build changed or removed. It holds no verdict:
 //! whether the mod is older than the build is decided here, against the date the catalog gives
 //! the mod's upload. An author who rebuilds after the patch clears the mark the moment the catalog

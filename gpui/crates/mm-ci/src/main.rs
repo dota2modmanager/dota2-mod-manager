@@ -19,6 +19,7 @@ macro_rules! tell {
 
 mod bases;
 mod commands;
+mod dota_watch;
 mod fuzz;
 mod game;
 mod game_check;
@@ -46,6 +47,9 @@ for a person, answers in text:
   fuzz                         broken files thrown at the archive readers
   arcana-bases-manifest <checkout> <key.pem>
   pack-arcana-vpks [name...]
+  dota-diff [<from>] [<to>] [--mods ...] [--json]
+  dota-watch [--dry] [--catalog <file>] [<from> [<to>]]
+  patch-impact [--catalog <file>] [--state <file>] [--out <file>] [--dry]
 
 for tools/, answers in JSON:
   fingerprint        stdin: one VPK path (or {\"files\":[{\"name\",\"path\"}]}) a line; a JSON line each
@@ -74,6 +78,9 @@ fn by_hand(args: &[String], out: Out) -> Option<Result<u8, String>> {
         "pick-audit" => pick_audit::run(rest, out),
         "game-check" => game_check::run(rest, out),
         "fuzz" => fuzz::run(rest, out),
+        "dota-diff" => dota_watch::diff_io::run(rest, out),
+        "dota-watch" => dota_watch::watch::run(rest, out),
+        "patch-impact" => dota_watch::patch_impact::run(rest, out),
         _ => return None,
     })
 }

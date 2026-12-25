@@ -399,11 +399,11 @@ which commits every Dota build as text within the hour: `steam.inf` with the bui
 game's binaries. Build 6946 renamed a search-path key in a public commit there the same hour;
 this project heard about it from a Discord announcement that evening.
 
-- `tools/dota-diff.mjs` (`npm run dota:diff`) compares two builds. It leads with what the app's
+- `gpui/crates/mm-ci/src/dota_watch/` (`npm run dota:diff`, `mm-ci dota-diff`) compares two builds. It leads with what the app's
   patch depends on: the search paths in `gameinfo.gi`, the search-path keys the engine reads
   (`engine2_strings.txt`), `gameinfo_branchspecific.gi` and the item table. Then the `pak01` diff
   by folder and by hero, and with `--mods`, which files of the given mods the update reached.
-- `.github/workflows/dota-watch.yml` runs `tools/dota-watch.mjs` twice an hour. A build the
+- `.github/workflows/dota-watch.yml` runs `mm-ci dota-watch` twice an hour. A build the
   [Dota updates](https://github.com/dota2modmanager/dota2-mod-manager/issues/225) issue has not
   reported becomes a comment there, and the issue body remembers the last one. A change to what
   the patch is built from also messages the maintainer on Discord.

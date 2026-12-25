@@ -252,8 +252,8 @@ GameTracking states no licence. Nothing from it is copied into this repository. 
 over the network, and the issue quotes counts, folder names and the few search-path lines that
 changed.
 
-*Check:* `tools/dota-diff.mjs`, `tools/dota-watch.mjs` and `.github/workflows/dota-watch.yml`
-are the only code that reads GameTracking, and nothing under `gpui/` asks it anything.
+*Check:* `gpui/crates/mm-ci/src/dota_watch/` and `.github/workflows/dota-watch.yml`
+are the only code that reads GameTracking, and nothing in `gpui/app/` or `gpui/crates/mm-core/` asks it anything.
 
 ### The source is mirrored, and the workflow does not name where
 
