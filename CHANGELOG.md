@@ -2,6 +2,31 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 6.5.0
+
+### Highlights
+
+- **The 3D preview looks like Dota's hero page.** Light, shadows, backdrop, pedestals, poses and the way a hero turns under
+  the mouse now follow the game. We checked it against photos of 129 heroes taken in Dota.
+- **Effects in the preview play by the game's rules.** Glow, smoke, trails, rays and the light an effect throws on the hero
+  are drawn as in Dota, and so are the effects many mods bring along.
+- **Heroes come in as they do in Dota.** Kez drops onto the stand and Void Spirit steps out of his portal. Beastmaster's
+  boar, Warlock's golem and the other summons stand beside their heroes.
+- **Items keep all their parts and effects.** With the item table off, some picks reached the game without their effects,
+  their pedestal or half of the hero. They are complete now, and your picks are rebuilt after the update.
+
+### Fixed
+
+- **Effects in the wrong colour** with the item table off: Sven's Vigil Triumph glowed white, Troll Warlord's axes lost
+  their blue and Ursa's feather turned yellow. They have the item's own colours.
+- **Flames of a transformation on the hero himself.** Effects made for Lycan's wolf, Undying's golem and Dragon Knight's
+  dragon stay on that form.
+- **Items in the colour of another style** with the item table off, among them King of Vipers and Razor's arcana whip.
+- **Tiny's looks** change his body at each of his sizes.
+- **Pedestals of Drow Ranger, Pudge and Rubick** in their arcanas, and of Crystal Maiden in hers, show up in the game.
+- **Cards in "Ability icons"** are no longer flattened for heroes with many abilities.
+- **Updates from our own server**, for those who cannot reach GitHub, arrive minutes after a release. They used to take up to four hours.
+
 ## 6.4.0
 
 ### Highlights
