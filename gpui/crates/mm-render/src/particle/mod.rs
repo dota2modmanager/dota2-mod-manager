@@ -751,6 +751,18 @@ mod tests {
     }
 
     #[test]
+    fn a_number_read_from_a_point_never_given_is_nothing() {
+        // the place of the effect is far from the middle of the world, and no number of anyone's
+        let scale = json!({ "_class": "C_INIT_InitFloat", "m_nOutputField": 3, "m_nSetMethod": "PARTICLE_SET_SCALE_INITIAL_VALUE",
+            "m_InputValue": { "m_nType": "PF_TYPE_CONTROL_POINT_COMPONENT", "m_nControlPoint": 26 },
+            "m_flOpStrength": { "m_nType": "PF_TYPE_CONTROL_POINT_COMPONENT", "m_nControlPoint": 26 } });
+        let mut effect = effect(one_shot(json!({ "m_flConstantRadius": 5.0, "m_Initializers": [scale] })));
+        effect.world.points.insert(0, Place { at: V3 { x: 70.0, y: 0.0, z: 0.0 }, ..Default::default() });
+        effect.update(0.1);
+        assert_eq!(effect.systems().next().unwrap().1.particles[0].now.radius, 5.0);
+    }
+
+    #[test]
     fn a_pinned_particle_holds_until_it_is_pulled_too_far() {
         let held = |reach: f64| {
             let pin = json!({ "_class": "C_OP_PinParticleToCP", "m_nControlPointNumber": 3,

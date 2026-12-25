@@ -26,7 +26,7 @@ pub const EMPTY_MODEL: &str = "models/development/invisiblebox.vmdl";
 pub const PARTICLE_BASE: &str =
     "particles/econ/items/arc_warden/arc_warden_ti9_immortal/arc_warden_ti9_wraith_prj_model.vpcf_c";
 /// The control point setup the event asks for by name: the particle at the hero's feet.
-const CONFIG: &str = "mm_pedestal";
+pub const CONFIG: &str = "mm_pedestal";
 /// How much longer than its clip a pedestal stays, so the next pass of the clip takes over.
 const OVERLAP: f64 = 0.15;
 /// Pedestal models face away from where a hero looks: turned round to face the camera with it.

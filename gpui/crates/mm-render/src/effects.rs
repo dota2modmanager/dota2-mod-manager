@@ -242,8 +242,81 @@ struct Running {
     active: bool,
     /// Taken away, near or not.
     off: bool,
+    /// The moment of a clip that starts it; None for one that is there all along.
+    cue: Option<Waiting>,
     /// Whether it has run since it was made or came back into view, so it is not seen starting.
     warm: bool,
+}
+
+/// A moment of a clip of the one who wears an effect.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Moment {
+    pub clip: String,
+    /// Seconds into the clip.
+    pub at: f32,
+    /// How long the clip is, for one that goes round.
+    pub round: Option<f32>,
+    /// Seconds into the clip when the effect ends, if the clip says so.
+    pub until: Option<f32>,
+    /// The effect ends when the clip does.
+    pub ends: bool,
+}
+
+/// What a wearer plays now, and how long it has.
+pub(crate) type Playing<'a> = Option<(&'a str, f32)>;
+
+impl Moment {
+    /// How many times it has come by now, while its clip plays.
+    fn come(&self, now: Playing) -> Option<i64> {
+        let (_, seconds) = now.filter(|(clip, _)| *clip == self.clip)?;
+        let since = seconds - self.at;
+        Some(match self.round.filter(|r| *r > 0.0) {
+            _ if since < 0.0 => 0,
+            Some(round) => 1 + (since / round) as i64,
+            None => 1,
+        })
+    }
+}
+
+impl Moment {
+    /// Whether the clip is where it stops the effect.
+    fn past(&self, now: Playing) -> bool {
+        let Some((_, seconds)) = now.filter(|(clip, _)| *clip == self.clip) else { return false };
+        let within = self.round.filter(|r| *r > 0.0).map_or(seconds, |r| seconds % r);
+        self.until.is_some_and(|until| within >= until)
+    }
+}
+
+/// An effect kept for its moment.
+struct Waiting {
+    moment: Moment,
+    /// How many times the moment had come at the last look; None while another clip played.
+    come: Option<i64>,
+    def: Value,
+    lengths: HashMap<String, Vec<f64>>,
+}
+
+impl Running {
+    /// Starts it when its moment comes, and ends it with its clip if it is to end so.
+    fn hear(&mut self, plays: &[Playing]) {
+        let Some(cue) = &mut self.cue else { return };
+        let now = plays.get(self.by).copied().flatten();
+        let come = cue.moment.come(now);
+        let before = std::mem::replace(&mut cue.come, come);
+        if come.is_some_and(|n| n > 0 && before.unwrap_or(0) != n) {
+            let mut fresh = Effect::read(&cue.def, &|t| cue.lengths.get(t).cloned().unwrap_or_default(), 1);
+            fresh.world.camera = self.effect.world.camera;
+            std::mem::swap(&mut fresh.world.body, &mut self.effect.world.body);
+            for (new, old) in fresh.world.nodes.iter_mut().zip(&mut self.effect.world.nodes) {
+                new.model_sampler = old.model_sampler.take();
+            }
+            self.effect = fresh;
+            self.drivers.iter_mut().chain(self.children.iter_mut().flat_map(|c| &mut c.1)).for_each(|d| d.fixed = None);
+            self.active = true;
+        } else if (come.is_none() && before.is_some() && cue.moment.ends) || cue.moment.past(now) {
+            self.effect.stop();
+        }
+    }
 }
 
 /// The effects of everything worn.
@@ -376,10 +449,11 @@ pub(crate) fn fitted(
 
 impl Effects {
     /// `planned` says who wears each effect, the hero 0; `body` makes the hero's model as it was
-    /// made. With `split` the children of an item's effect have control points of their own.
+    /// made. `moments` says of each what starts it, nothing for one there all along. With `split` the children of an item's effect have control points of their own.
     pub fn read(
         files: &Files,
         planned: &[(usize, &PlannedFx)],
+        moments: &[Option<Moment>],
         body: &dyn Fn(usize, &Value) -> Body,
         wearer_models: &[&str],
         split: bool,
@@ -396,7 +470,11 @@ impl Effects {
         };
         let mut out = Effects::default();
         for (i, (by, fx)) in planned.iter().enumerate() {
-            let mut effect = Effect::read(&fx.def, &|texture| sheet(texture).lengths(), i as u64 + 1);
+            let asked: RefCell<HashMap<String, Vec<f64>>> = RefCell::default();
+            let lengths = |texture: &str| {
+                asked.borrow_mut().entry(texture.to_string()).or_insert_with(|| sheet(texture).lengths()).clone()
+            };
+            let mut effect = Effect::read(&fx.def, &lengths, i as u64 + 1);
             effect.world.body = body(*by, &fx.def);
             let count = effect.systems().count();
             let root_drivers = if count > 0 { drivers(effect.tree(0)) } else { Vec::new() };
@@ -469,9 +547,16 @@ impl Effects {
             let children = if split && *by > 0 { (1..count).map(own).collect() } else { Vec::new() };
             let drivers = root_drivers;
             let gem = fx.def["path"].as_str().and_then(|path| gem_point(gems, path));
-            let (placed, marks, active, off, warm) = (None, HashMap::new(), true, false, true);
-            let running =
-                Running { effect, by: *by, drivers, children, cards, flocks, cables, blobs, gem, placed, marks, active, off, warm };
+            let cue = moments.get(i).cloned().flatten().map(|moment| Waiting {
+                moment,
+                come: None,
+                def: fx.def.clone(),
+                lengths: asked.into_inner(),
+            });
+            let (placed, marks, active, off, warm) = (None, HashMap::new(), cue.is_none(), false, true);
+            let running = Running {
+                effect, by: *by, drivers, children, cards, flocks, cables, blobs, gem, placed, marks, active, off, cue, warm,
+            };
             out.running.push(running);
         }
         out
@@ -660,12 +745,16 @@ impl Effects {
 
     /// Goes on by a time. `stands` are everyone's bones on the stage, the hero's first, and `root` is
     /// where the hero's origin is.
-    pub fn update(&mut self, seconds: f64, all: &Wearers, stands: &[Vec<Rows>], root: &Rows) {
+    pub(crate) fn update(&mut self, seconds: f64, all: &Wearers, stands: &[Vec<Rows>], root: &Rows, plays: &[Playing]) {
         let origin = place(root);
         let angle = f64::from(root[4]).atan2(f64::from(root[0]));
         let by = (angle - self.turned + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
         self.turned = angle;
         for r in &mut self.running {
+            r.hear(plays);
+            if !r.active {
+                continue;
+            }
             if by != 0.0 {
                 r.effect.turn_stage(by);
             }
@@ -824,5 +913,22 @@ impl Effects {
             }
             Ok(())
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_moment_comes_once_each_time_the_clip_goes_round() {
+        let round = Moment { clip: "stand".into(), at: 1.0, round: Some(4.0), until: Some(3.0), ends: true };
+        let at = |t: f32| round.come(Some(("stand", t)));
+        assert_eq!([at(0.5), at(1.0), at(4.5), at(5.5)], [Some(0), Some(1), Some(1), Some(2)]);
+        assert_eq!(round.come(Some(("rare", 2.0))), None);
+        let past = |t: f32| round.past(Some(("stand", t)));
+        assert_eq!([past(2.9), past(3.5), past(5.0)], [false, true, false]);
+        let once = Moment { round: None, ..round.clone() };
+        assert_eq!(once.come(Some(("stand", 50.0))), Some(1));
     }
 }

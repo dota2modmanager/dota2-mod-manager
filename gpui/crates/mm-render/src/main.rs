@@ -33,7 +33,7 @@ type AnyError = Box<dyn std::error::Error>;
 
 const USAGE: &str = "mm-render replay <folder> <out.png> [--until <event>] [--size WxH] [--light <0..1>]
 mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--item <model.vmdl>] [--effect <file.vpcf>] ...
-mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--spin <radians>] [--above <degrees>] [--pick <slot>=<item>[+<effect>]] [--mod <pak>] ...
+mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--spin <radians>] [--above <degrees>] [--pick <slot>=<item>[+<effect>]] [--mod <pak>] ... [--without <effect>] ... [--clip <name>|entrance|rare]
 mm-render prop <game folder> <model.vmdl> <out.png> [--turn <radians>] [--at <seconds>] [--effect <file.vpcf>]
 mm-render bench <game folder> <npc_dota_hero_...> [--pick <slot>=<item>[+<effect>]] [--mod <pak>] [--size WxH]
 mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]
@@ -94,6 +94,8 @@ fn hero(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
 fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyError> {
     let (mut slots, mut gems, mut seconds, mut mods) = (Vec::new(), Vec::new(), 0.0, Vec::new());
     let (mut everyone, mut spin, mut above) = (false, 0.0f32, 0.0f32);
+    let mut without: Vec<String> = Vec::new();
+    let mut clip: Option<String> = None;
     let short = name.trim_start_matches("npc_dota_hero_");
     for pair in rest.chunks(2) {
         match pair {
@@ -110,6 +112,10 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
             // his other forms and his creatures too
             ["--beside", v] => everyone = *v == "all",
             ["--mod", v] => mods.push(Index::open(Path::new(v))?),
+            // the effects whose path has this in it are left out: which of them draws a spot
+            // he plays this clip of his; `entrance` is the one he comes onto the page with
+            ["--clip", v] => clip = Some(v.to_string()),
+            ["--without", v] => without.push(v.to_string()),
             ["--gem", v] => {
                 let (set, hex) = v.split_once('=').ok_or(USAGE)?;
                 let [_, r, g, b] = u32::from_str_radix(hex, 16)?.to_be_bytes();
@@ -139,7 +145,14 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
     let viewport = [0.0, 0.0, width as f32, height as f32];
     let gpu = Arc::new(Gpu::open()?);
     let (pixels, draws, images) = with_gems(&files, &gems, |files| {
-        let dress = dress(&plan, &near, files, &gems);
+        let mut dress = dress(&plan, &near, files, &gems);
+        match clip.as_deref() {
+            Some("entrance") => dress.hero.clip = mm_core::model_loadout::Turns::first(&plan.turns.entrances).map(String::from),
+            Some("rare") => dress.hero.clip = mm_core::model_loadout::Turns::first(&plan.turns.rares).map(String::from),
+            Some(name) => dress.hero.clip = Some(name.into()),
+            None => {}
+        }
+        dress.effects.retain(|f| !without.iter().any(|w| f.def["path"].as_str().is_some_and(|p| p.contains(w))));
         println!("{} items, {} effects", dress.items.len(), dress.effects.len());
         if spin != 0.0 || above != 0.0 {
             let mut viewer = Viewer::open(gpu.clone(), files, &mut Library::default(), &dress)?;
@@ -158,6 +171,13 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
             }
             let shot = Shot { clip: None, seconds, turn: spin, passed: 0.0, camera, width, height };
             return Ok((viewer.frame(&shot)?, viewer.draws(), 0));
+        }
+        println!("hero: {} skin {} clip {:?}", dress.hero.model, dress.hero.look, dress.hero.clip);
+        for item in &dress.items {
+            println!("item: {} skin {} hidden {:?}", item.model, item.look, item.hidden);
+        }
+        for model in mm_render::loadout::Dressed::read(files, &dress)?.missing {
+            println!("not read: {model}");
         }
         for fx in &dress.effects {
             println!("part {}: {}", fx.part, fx.def["path"].as_str().unwrap_or("?"));

@@ -97,7 +97,7 @@ pub(crate) fn add(files: &Files, scene: Scene, list: &Value) -> Result<(Scene, M
         groups.push(e["group"].as_str().unwrap_or_default().to_string());
     }
     let worn: Vec<(usize, &PlannedFx)> = planned.iter().map(|p| (0, p)).collect();
-    let mut effects = Effects::read(files, &worn, &|_, _| Body::default(), &[], false, &[]);
+    let mut effects = Effects::read(files, &worn, &[], &|_, _| Body::default(), &[], false, &[]);
     for (i, (at, marks)) in places.into_iter().enumerate() {
         effects.place_at(i, at, marks);
     }

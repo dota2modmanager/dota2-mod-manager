@@ -19,13 +19,20 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 use crate::kv::latin1;
-use crate::kv3::Node;
+use crate::kv3::{Block, Node};
 
 /// A sequence's name and every activity it answers to, the ACT_ one and its modifiers.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Sequence {
     pub name: String,
     pub acts: Vec<String>,
+    /// How often it is picked among those of the same activities.
+    pub weight: f64,
+}
+
+fn weight(kv: &Block, acts: Option<&Node>) -> f64 {
+    let of = items(acts).first().and_then(|a| a.get("m_nWeight")).and_then(|w| kv.number_of(w));
+    of.filter(|w| *w > 0.0).unwrap_or(1.0)
 }
 
 fn text(n: Option<&Node>) -> String {
@@ -36,23 +43,25 @@ fn items(n: Option<&Node>) -> &[Node] {
     n.map_or(&[], Node::items)
 }
 
-fn sequences_from_tree(root: &Node) -> Vec<Sequence> {
-    items(root.get("m_localS1SeqDescArray"))
+fn sequences_from_tree(kv: &Block) -> Vec<Sequence> {
+    items(kv.root.get("m_localS1SeqDescArray"))
         .iter()
         .map(|d| Sequence {
             name: text(d.get("m_sName")),
             acts: items(d.get("m_activityArray")).iter().map(|a| text(a.get("m_name"))).filter(|a| !a.is_empty()).collect(),
+            weight: weight(kv, d.get("m_activityArray")),
         })
         .filter(|s| !s.name.is_empty())
         .collect()
 }
 
-fn clip_sequences_from_tree(root: &Node) -> Vec<Sequence> {
-    items(root.get("m_animArray"))
+fn clip_sequences_from_tree(kv: &Block) -> Vec<Sequence> {
+    items(kv.root.get("m_animArray"))
         .iter()
         .map(|a| Sequence {
             name: text(a.get("m_name")),
             acts: items(a.get("m_activityArray")).iter().map(|x| text(x.get("m_name"))).filter(|s| !s.is_empty()).collect(),
+            weight: weight(kv, a.get("m_activityArray")),
         })
         .filter(|s| !s.name.is_empty() && !s.acts.is_empty())
         .collect()
@@ -66,7 +75,7 @@ pub fn model_sequences(model: Option<&[u8]>) -> Vec<Sequence> {
             Ok(data) => crate::kv3::read(data).ok()?,
             Err(_) => crate::ntro::read_data(model).ok()?,
         };
-        Some(sequences_from_tree(&kv.root))
+        Some(sequences_from_tree(&kv))
     };
     read().unwrap_or_default()
 }
@@ -108,7 +117,7 @@ fn external_group_sequences(read: &dyn Fn(&str) -> Option<Vec<u8>>, model: &[u8]
         for anim_path in items(g.root.get("m_localHAnimArray")).iter().map(|n| text(Some(n))).filter(|s| !s.is_empty()) {
             if let Some(ab) = read(&format!("{anim_path}_c")) {
                 if let Ok(akv) = crate::ntro::read_data(&ab) {
-                    out.extend(clip_sequences_from_tree(&akv.root));
+                    out.extend(clip_sequences_from_tree(&akv));
                 }
             }
         }
@@ -258,6 +267,8 @@ pub fn motion_list(seqs: &[Sequence], modifiers: &[String], of_items: &HashSet<S
 
 const LOADOUT: &str = "ACT_DOTA_LOADOUT";
 const IDLE: &str = "ACT_DOTA_IDLE";
+const SPAWN: &str = "ACT_DOTA_SPAWN";
+const RARE_LOADOUT: &str = "ACT_DOTA_LOADOUT_RARE";
 
 /// The plain idle: the sequence named "idle", else an idle with no modifier ("arcana_idle_anim").
 pub fn idle_sequence(seqs: &[Sequence]) -> Option<String> {
@@ -297,6 +308,70 @@ pub fn loadout_sequence(seqs: &[Sequence], modifiers: &[String]) -> Option<Strin
         .or_else(|| loadouts.iter().find(|(_, m)| m.is_empty()))
         .or(loadouts.first())
         .map(|(n, _)| n.clone())
+}
+
+/// A clip of the page, and how often it comes up among those it stands for.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Turn {
+    pub name: String,
+    pub weight: f64,
+}
+
+/// What a hero does on the page of the game, one after another: he comes in by one of `entrances`,
+/// stands by `stands`, and between two of those there may be one of `rares`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Turns {
+    pub entrances: Vec<Turn>,
+    pub stands: Vec<Turn>,
+    pub rares: Vec<Turn>,
+}
+
+/// How often one of `rares` is played where a stand would be: the game's `rare_loadout_anim_chance`.
+pub const RARE: f64 = 0.1;
+
+impl Turns {
+    /// The clips of a model whose stance, by what is worn, is `stand`.
+    pub fn of(seqs: &[Sequence], modifiers: &[String], stand: Option<&str>) -> Turns {
+        let worn: HashSet<String> = modifiers.iter().map(|m| m.to_lowercase()).collect();
+        let mods = |s: &Sequence| {
+            let own = s.acts.iter().skip(1).map(|a| a.to_lowercase()).filter(|a| a != "loadout");
+            own.collect::<std::collections::BTreeSet<_>>()
+        };
+        let turn = |s: &Sequence| Turn { name: s.name.clone(), weight: s.weight };
+        // the sequences of an activity that ask for the most of what is worn, and for nothing else
+        let of = |act: &str, marked: bool| {
+            let fits = |s: &&Sequence| {
+                s.acts.first().is_some_and(|a| a == act)
+                    && (!marked || s.acts.iter().any(|a| a.eq_ignore_ascii_case("loadout")))
+                    && mods(s).iter().all(|m| worn.contains(m))
+            };
+            let all: Vec<_> = seqs.iter().filter(fits).collect();
+            let most = all.iter().map(|s| mods(s).len()).max();
+            all.into_iter().filter(|s| Some(mods(s).len()) == most).map(turn).collect::<Vec<_>>()
+        };
+        let stance = stand.and_then(|name| seqs.iter().find(|s| s.name == name));
+        let alike = |s: &&Sequence| stance.is_some_and(|x| x.acts.first() == s.acts.first() && mods(x) == mods(s));
+        Turns {
+            entrances: of(SPAWN, true),
+            stands: seqs.iter().filter(alike).map(turn).collect(),
+            rares: of(RARE_LOADOUT, false),
+        }
+    }
+
+    /// The likeliest of a list, the first of several.
+    pub fn first(of: &[Turn]) -> Option<&str> {
+        of.iter().fold(None, |b: Option<&Turn>, t| b.filter(|b| b.weight >= t.weight).or(Some(t))).map(|t| &*t.name)
+    }
+}
+
+/// One of the list by its weights, `dice` from 0 to 1, one not included.
+pub fn drawn<T>(of: &[T], weight: impl Fn(&T) -> f64, dice: f64) -> Option<&T> {
+    let mut left = dice * of.iter().map(&weight).sum::<f64>();
+    let found = of.iter().find(|t| {
+        left -= weight(t);
+        left < 0.0
+    });
+    found.or(of.last())
 }
 
 /// What a wearable does on its own while the hero stands: its loadout, else its idle, else a clip
@@ -340,7 +415,33 @@ mod tests {
     use super::*;
 
     fn seq(name: &str, acts: &[&str]) -> Sequence {
-        Sequence { name: name.into(), acts: acts.iter().map(|a| a.to_string()).collect() }
+        Sequence { name: name.into(), acts: acts.iter().map(|a| a.to_string()).collect(), weight: 1.0 }
+    }
+
+    #[test]
+    fn he_comes_in_and_stands_as_on_the_page_of_the_game() {
+        let mut seqs = [
+            seq("spawn", &[SPAWN]),
+            seq("roar", &[LOADOUT]),
+            seq("stand", &[LOADOUT]),
+            seq("front", &[LOADOUT, "front_page"]),
+            seq("look", &[RARE_LOADOUT]),
+            seq("aeons_look", &[RARE_LOADOUT, "aeons"]),
+            seq("aeons_in", &[SPAWN, "loadout", "aeons"]),
+            seq("in", &[SPAWN, "loadout"]),
+            seq("alt_in", &[SPAWN, "loadout"]),
+        ];
+        seqs[2].weight = 5.0;
+        let names = |of: &[Turn]| of.iter().map(|t| t.name.clone()).collect::<Vec<_>>();
+        let plain = Turns::of(&seqs, &[], Some("roar"));
+        assert_eq!(names(&plain.entrances), ["in", "alt_in"], "the spawn of a match is not it");
+        assert_eq!(names(&plain.stands), ["roar", "stand"]);
+        assert_eq!(names(&plain.rares), ["look"]);
+        assert_eq!((Turns::first(&plain.stands), Turns::first(&plain.entrances)), (Some("stand"), Some("in")));
+        let worn = Turns::of(&seqs, &["Aeons".into()], Some("roar"));
+        assert_eq!((names(&worn.entrances), names(&worn.rares)), (vec!["aeons_in".into()], vec!["aeons_look".into()]));
+        let at = |dice| drawn(&plain.stands, |t| t.weight, dice).map(|t| &*t.name);
+        assert_eq!((at(0.1), at(0.2), at(0.99)), (Some("roar"), Some("stand"), Some("stand")));
     }
 
     #[test]
