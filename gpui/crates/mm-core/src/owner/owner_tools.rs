@@ -462,7 +462,7 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
         }
         "paint:install" => {
             let (hero, colors, label, items) = (a(0), a(1), a(2), a(3));
-            compiled_install(
+            let out = compiled_install(
                 o,
                 |c, _log| {
                     let svc = crate::hero_paint_service::HeroPaintService::new(c.game(), lang()).with_art(&c.user_data);
@@ -496,7 +496,12 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
                     let Core { installer, library, .. } = c;
                     b.svc.install_vp(installer, library, &b.hero, b.build, false, log)
                 },
-            )
+            );
+            // the table says the effects' colours over the painted files; not waited for, the bar tells
+            if crate::build_undo::paints_table(&out["record"], &o.core().settings) {
+                drop(o.refresh_schema_in_background());
+            }
+            out
         }
         _ => json!({ "error": format!("no handler for {channel}") }),
     }

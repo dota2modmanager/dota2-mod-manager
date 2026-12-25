@@ -26,6 +26,14 @@ pub fn touches_schema(rec: &Value) -> bool {
         || crate::arcana_bases::is_window_record(rec)
 }
 
+/// Whether a paint's colours go into the item table, which is built again when it changes: the table is
+/// on and the paint has a colour for an item.
+pub fn paints_table(rec: &Value, settings: &Settings) -> bool {
+    let layers = rec["generated"]["layers"].as_object().filter(|_| rec["generated"]["paint"].is_string());
+    layers.is_some_and(|l| l.keys().any(|k| k.starts_with("item:")))
+        && settings.get("schemaPatch").is_some_and(crate::js::truthy)
+}
+
 fn files_of(rec: &Value) -> Vec<LibFile> {
     rec.get("files")
         .and_then(Value::as_array)

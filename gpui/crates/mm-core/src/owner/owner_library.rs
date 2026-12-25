@@ -6,7 +6,7 @@
 
 use serde_json::{json, Value};
 
-use crate::build_undo::touches_schema;
+use crate::build_undo::{paints_table, touches_schema};
 use crate::file_tx::FileTx;
 use crate::i18n::t;
 use crate::installer::Installer;
@@ -192,6 +192,7 @@ fn set_enabled(o: &Owner, id: &Value, enabled: bool) -> Value {
         let _ = c.settings.set("wardRings", json!(enabled));
     }
     bushes_follow(&mut c, bushes);
+    let table = touches_schema(&rec) || paints_table(&rec, &c.settings);
     drop(c);
     match replaced {
         Ok((replaced, backgrounds)) => {
@@ -199,7 +200,7 @@ fn set_enabled(o: &Owner, id: &Value, enabled: bool) -> Value {
                 count_enabled(o, &rec);
             }
             // not waited for: the switch stood still for the whole build; the bar says how far it is
-            if touches_schema(&rec) {
+            if table {
                 drop(o.refresh_schema_in_background());
             }
             json!({ "ok": true, "replaced": replaced, "replacedBackgrounds": backgrounds })
@@ -235,7 +236,7 @@ fn batch(
             match one(&mut c, &rec) {
                 None => {}
                 Some(Ok(())) => {
-                    schema |= touches_schema(&rec);
+                    schema |= touches_schema(&rec) || paints_table(&rec, &c.settings);
                     done += 1;
                 }
                 Some(Err(e)) => errors.push(format!("{}: {e}", name_of(&rec))),
@@ -322,8 +323,9 @@ fn remove(o: &Owner, id: &Value) -> Value {
         let mut c = o.core();
         let Some(rec) = c.library.find(id).cloned() else { return not_found() };
         let bushes = crate::map_decor::hides_bushes(&c.library);
-        let Core { installer, library, .. } = &mut *c;
-        let res = remove_one(installer, library, &rec).map(|()| touches_schema(&rec));
+        let Core { installer, library, settings, .. } = &mut *c;
+        let res = remove_one(installer, library, &rec)
+            .map(|()| touches_schema(&rec) || paints_table(&rec, settings));
         if res.is_ok() && crate::ward_rings::is_record(&rec) {
             let _ = c.settings.set("wardRings", json!(false));
         }

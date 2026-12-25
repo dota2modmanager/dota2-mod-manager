@@ -13,7 +13,7 @@ use crate::material::{ConstantBlock, Frame, Material, Program, TextureFrom};
 use crate::model::{Field, Mesh, MeshDraw, Model, VertexBuffer};
 use crate::pose::Rows;
 use crate::scene::{Attribute, Binding, Draw, Image, Resource, Sampler, Scene, Shader, Shadow, Shape, State, Stream};
-use crate::spirv::Interface;
+use crate::spirv::{blooming, Interface};
 use crate::stage::{Stage, SHADOW_SIDE};
 use crate::texture;
 use crate::vcs::Input;
@@ -289,6 +289,12 @@ fn floats(values: &[f32]) -> Vec<u8> {
     values.iter().flat_map(|v| v.to_le_bytes()).collect()
 }
 
+/// Keeps what is drawn over a surface a second time from sinking into it.
+const OVER_ITSELF: [f32; 2] = [-1.0, -0.5];
+
+/// The constant buffers whose expressions may change per frame.
+type Updates = Vec<(usize, ConstantBlock)>;
+
 /// The `TEXCOORD` that carries the instance's number.
 const INSTANCE_FIELD: u32 = 13;
 
@@ -370,7 +376,7 @@ impl Assembly<'_> {
     /// Everything solid drawn so far, from the `first` on, throws a shadow.
     fn cast(&mut self, first: usize, dark: Dark) {
         let side = SHADOW_SIDE as f32;
-        let solid = self.scene.draws[first..].iter().filter(|d| d.state.blend.is_none());
+        let solid = self.scene.draws[first..].iter().filter(|d| d.state.blend.is_none() && !d.glow);
         let draws: Vec<Draw> = solid
             .map(|d| {
                 let mut d = d.clone();
@@ -418,13 +424,16 @@ impl Assembly<'_> {
         mesh: &Mesh,
         packed: bool,
         dynamic: bool,
+        forward: bool,
     ) -> Result<(Stages, State)> {
         let shaders = self.library.shaders(material.shader(), self.files)?;
         let on = |name: &str, value: usize| (name.to_string(), value as i64);
         let frame = Frame {
             switches: vec![
-                on("S_MODE_FORWARD", 1),
+                on("S_MODE_FORWARD", usize::from(forward)),
+                on("S_MODE_DEFERRED", usize::from(!forward)),
                 on("S_SHADER_QUALITY", 1),
+                on("D_NORMAL_MAP", 1),
                 on("D_GLOBAL_LIGHT_SHADOWS", usize::from(self.scene.shadow.is_some())),
                 on("D_FORCE_FOG_IN_FORWARD", 1),
                 on("D_BLEND_WEIGHT_COUNT", mesh.weights),
@@ -494,7 +503,7 @@ impl Assembly<'_> {
         }
         let fields = || buffers.iter().flat_map(|b| &b.0.fields);
         let packed = fields().any(|f| f.semantic.eq_ignore_ascii_case("NORMAL") && f.dxgi == 42);
-        let ([(vertex, vertex_block), (pixel, pixel_block)], state) = self.stages(&material, mesh, packed, dynamic)?;
+        let ([(vertex, vertex_block), (pixel, pixel_block)], state) = self.stages(&material, mesh, packed, dynamic, true)?;
         let sides = [Interface::read(&vertex.spirv), Interface::read(&pixel.spirv)];
 
         let attributes =
@@ -525,6 +534,7 @@ impl Assembly<'_> {
         };
         let index_buffer = self.buffer(bytes.to_vec());
 
+        let given = bindings.clone();
         let mut updates = Vec::new();
         for (set, program, block, side) in
             [(VERTEX, &vertex, vertex_block, &sides[0]), (PIXEL, &pixel, pixel_block, &sides[1])]
@@ -547,10 +557,54 @@ impl Assembly<'_> {
             glow: false,
         };
         let again = self.lit(&material, &ready);
+        let layout: Vec<_> = buffers.iter().map(|b| b.0).collect();
+        // without its glow the part is still worth drawing
+        let glows = match blooms(&material) && ready.state.blend.is_none() {
+            true => self.glows(&material, mesh, (&layout, packed, dynamic), given, &ready).unwrap_or_default(),
+            false => Default::default(),
+        };
+        updates.extend(glows.1);
         self.stand_on(&material, &ready);
         self.scene.draws.push(ready);
         self.scene.draws.extend(again);
+        self.scene.draws.extend(glows.0);
         Ok(updates)
+    }
+
+    /// What of a material blooms. The game keeps that in the G-buffer, so it comes of the shader's variant
+    /// that fills it; the colour a material shifts there tints the bloom alone, not the lit surface.
+    fn glows(
+        &mut self,
+        material: &Material,
+        mesh: &Mesh,
+        (layout, packed, dynamic): (&[&VertexBuffer], bool, bool),
+        mut bindings: Vec<Binding>,
+        lit: &Draw,
+    ) -> Result<(Vec<Draw>, Updates)> {
+        let ([(vertex, vertex_block), (pixel, pixel_block)], state) =
+            self.stages(material, mesh, packed, dynamic, false)?;
+        let sides = [Interface::read(&vertex.spirv), Interface::read(&pixel.spirv)];
+        let attributes = attributes(&vertex, &sides[0], layout, mesh.face.is_some())?;
+        let mut updates = Vec::new();
+        for (set, program, block, side) in
+            [(VERTEX, &vertex, vertex_block, &sides[0]), (PIXEL, &pixel, pixel_block, &sides[1])]
+        {
+            if let (Some(buffer), Some(block)) = (self.bind(&mut bindings, set, program, side)?, block) {
+                updates.push((buffer, block));
+            }
+        }
+        let vertex_shader = self.shader(&vertex, &sides[0]);
+        let Some(spirv) = blooming(&pixel.spirv) else { return Ok((vec![], vec![])) };
+        let glow = Draw {
+            vertex_shader,
+            pixel_shader: self.shader(&Program { spirv, ..pixel.clone() }, &sides[1]),
+            attributes,
+            bindings,
+            state: State { depth_write: false, blend: None, depth_bias: OVER_ITSELF, ..state },
+            glow: true,
+            ..lit.clone()
+        };
+        Ok((vec![glow], updates))
     }
 
     fn bind(&mut self, out: &mut Vec<Binding>, own: u32, program: &Program, side: &Interface) -> Result<Option<usize>> {
@@ -616,6 +670,16 @@ impl Assembly<'_> {
         self.pictures.insert(key, i);
         Ok(i)
     }
+}
+
+/// Whether a material has a glow of its own round it, past what it draws.
+fn blooms(material: &Material) -> bool {
+    let named = match material.shader() {
+        "hero" => "g_flBloomScale",
+        "global_lit_simple" => "g_flSpecularBloom",
+        _ => return false,
+    };
+    material.float(named) > 0.0
 }
 
 /// The number of each vertex of a draw, from its first: they run on from one buffer of the mesh to

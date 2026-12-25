@@ -495,6 +495,12 @@ impl SchemaService {
             return Ok(Making::Superseded);
         }
         crate::schema::roshan_paint::keep_look(&base.0, &mut list)?;
+        let colors = crate::hero_paint_service::HeroPaintService::effect_colors(&base.0, records)?;
+        for p in list.iter_mut().filter(|_| !colors.is_empty()) {
+            if let Some(block) = crate::particle_points::painted_block(&p.block, &colors)? {
+                p.block = block;
+            }
+        }
         let patches: Vec<Patch> =
             list.iter().map(|p| Patch { id: p.id.clone(), block: p.block.clone(), source: p.source.clone() }).collect();
         let mut assets: Vec<&[crate::vpk::Entry]> = list.iter().map(|p| p.assets.as_slice()).collect();
