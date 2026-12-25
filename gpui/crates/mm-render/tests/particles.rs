@@ -24,7 +24,7 @@ fn effects(index: &Index) -> BTreeSet<String> {
         if item.prefab != "wearable" && item.prefab != "default_item" {
             continue;
         }
-        all.extend(item_particles(&text[item.start..item.end]));
+        all.extend(item_particles(&text[item.start..item.end], 0.0));
         if !item.model.is_empty() {
             all.extend(on_model(&item.model));
         }

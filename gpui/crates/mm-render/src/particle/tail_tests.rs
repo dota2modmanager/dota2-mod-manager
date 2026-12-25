@@ -861,6 +861,19 @@ fn a_point_is_set_from_the_one_named_unless_none_is_said() {
     assert!(run(json!({ "m_nType": "PT_TYPE_INVALID" })).far(v3(0.0, 0.0, 5.0)) < 1e-5);
 }
 
+/// The glow along the bolt of Drow Ranger's crossbow lay across it: 70 units back from the tip is a way
+/// the tip has, not the stage.
+#[test]
+fn a_point_set_from_another_turns_with_it() {
+    let mut e = effect(one_shot(json!({ "m_PreEmissionOperators": [{
+        "_class": "C_OP_SetSingleControlPointPosition", "m_nCP1": 0, "m_vecCP1Pos": [-70.0, 0.0, 0.0], "m_nHeadLocation": 1,
+    }] })));
+    let turn = Quat::about(v3(0.0, 0.0, 1.0), std::f64::consts::FRAC_PI_2);
+    e.world.points.insert(1, Place { at: v3(1.0, 2.0, 0.0), turn });
+    e.update(0.05);
+    assert!(e.world.nodes[0].particles[0].now.pos.far(v3(1.0, -68.0, 0.0)) < 1e-5);
+}
+
 #[test]
 fn instantaneous_emitter_max_emitted_per_frame_spreads_burst() {
     let mut e = effect(one_shot(json!({

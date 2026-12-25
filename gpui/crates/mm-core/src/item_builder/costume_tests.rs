@@ -98,7 +98,7 @@ fn an_item_is_worn_in_the_material_set_of_its_style() {
         let copy = &p.assets.asset_copies[0];
         let AssetCopy::Path { skin: worn, .. } = copy else { panic!("{copy:?}") };
         assert_eq!(worn.unwrap_or(0), skin, "the model of {first} {picked:?}");
-        let parts = crate::item_files::pick_parts(&p.block, None, false).unwrap();
+        let parts = crate::item_files::pick_parts(&p.block, None, false, 0.0).unwrap();
         assert_eq!(parts.skin, skin as f64, "the block of {first} {picked:?}");
     }
 }
