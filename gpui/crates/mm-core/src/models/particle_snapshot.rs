@@ -136,6 +136,8 @@ pub fn snapshot_points(file: &[u8], data: &Value) -> Result<Vec<Value>, String> 
     let bytes = unpack(resource::data(file, "SNAP", 0).map_err(|e| e.to_string())?)?;
     let (mut offset, mut position, mut skin, mut color, mut normal, mut alpha, mut radius) =
         (0i64, -1i64, -1i64, -1i64, -1i64, -1i64, -1i64);
+    // older ones name one bone for each point instead of four with weights
+    let mut hitbox = -1i64;
     let mut fields: Vec<(u32, i64, i64, bool)> = Vec::new();
     for attribute in attributes {
         let ty = attribute.get("type").and_then(Value::as_str).unwrap_or("");
@@ -158,6 +160,9 @@ pub fn snapshot_points(file: &[u8], data: &Value) -> Result<Vec<Value>, String> 
         }
         if ty == "skinning" {
             skin = offset;
+        }
+        if ty == "string" && name == Some("hitbox") {
+            hitbox = offset;
         }
         if let Some(id) = name.and_then(field_id) {
             fields.push((id, offset, width, ty == "int"));
@@ -185,6 +190,11 @@ pub fn snapshot_points(file: &[u8], data: &Value) -> Result<Vec<Value>, String> 
                     weights.push(json!([name, json_number(weight)]));
                 }
             }
+        }
+        if weights.is_empty() && hitbox >= 0 {
+            let at = i32_at(&bytes, hitbox + i * 4)? as i64;
+            let name = usize::try_from(at).ok().and_then(|a| names.get(a)).and_then(Value::as_str);
+            weights.extend(name.filter(|n| !n.is_empty()).map(|name| json!([name, 1])));
         }
         let mut point = Map::new();
         if color >= 0 {
@@ -255,4 +265,28 @@ pub fn snapshot_points(file: &[u8], data: &Value) -> Result<Vec<Value>, String> 
         out.push(Value::Object(point));
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_point_of_an_older_snapshot_is_held_by_the_bone_of_its_hitbox() {
+        let mut snap = Vec::new();
+        [7.0f32, 0.0, 0.0, 9.0, 0.0, 0.0].iter().for_each(|v| snap.extend(v.to_le_bytes()));
+        [1i32, -1].iter().for_each(|v| snap.extend(v.to_le_bytes()));
+        let mut block = (0x8000_0000 | snap.len() as u32).to_le_bytes().to_vec();
+        block.extend(snap);
+        let empty = [16u32, 12, 8, 0].map(u32::to_le_bytes).concat();
+        let file = crate::models::model_merge::with_blocks(&empty, &[("SNAP".into(), block)]);
+        let data = json!({
+            "num_particles": 2,
+            "string_list": ["root", "blade"],
+            "attributes": [{ "name": "position", "type": "float3" }, { "name": "hitbox", "type": "string" }],
+        });
+        let points = snapshot_points(&file, &data).unwrap();
+        assert_eq!(points[0]["weights"], json!([["blade", 1]]));
+        assert_eq!(points[1]["weights"], json!([]));
+    }
 }

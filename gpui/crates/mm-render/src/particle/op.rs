@@ -847,8 +847,7 @@ pub fn read(d: Def) -> Option<Op> {
             })
         }
         // screen/occlusion visibility and snapshot-only normal locks have no effect on a standing hero preview
-        "C_OP_NormalLock"
-        | "C_OP_RemapSpeed"
+        "C_OP_RemapSpeed"
         | "C_OP_DecayOffscreen"
         | "C_OP_RemapVisibilityScalar"
         | "C_OP_RemapCPVisibilityToScalar" => Box::new(|_, _| false),

@@ -942,3 +942,32 @@ fn what_is_locked_to_the_hero_turns_with_him_once() {
         }
     }
 }
+
+#[test]
+fn a_rigid_particle_is_put_on_its_point_and_a_skinned_one_only_follows_it() {
+    let run = |class: &str| {
+        let mut def = one_shot(json!({
+            "m_Initializers": [
+                { "_class": "C_INIT_InitSkinnedPositionFromCPSnapshot", "m_nSnapshotControlPointNumber": 6 },
+                { "_class": "C_INIT_PositionOffset", "m_OffsetMin": [5, 0, 0], "m_OffsetMax": [5, 0, 0] },
+            ],
+            "m_Operators": [{ "_class": class }],
+        }));
+        def["snapshots"] = json!({ "6": [{ "position": [10.0, 0.0, 0.0] }] });
+        let mut e = effect(def);
+        (0..3).for_each(|_| e.update(0.05));
+        e.world.nodes[0].particles[0].now.pos.x
+    };
+    assert_eq!((run("C_OP_SnapshotRigidSkinToBones"), run("C_OP_SnapshotSkinToBones")), (10.0, 15.0));
+}
+
+#[test]
+fn a_normal_turns_with_its_control_point() {
+    let mut e = effect(one_shot(json!({ "m_ConstantNormal": [1, 0, 0], "m_Operators": [{ "_class": "C_OP_NormalLock" }] })));
+    e.world.points.insert(0, Place::default());
+    (0..2).for_each(|_| e.update(0.05));
+    let quarter = Quat::about(v3(0.0, 0.0, 1.0), std::f64::consts::FRAC_PI_2);
+    e.world.points.insert(0, Place { turn: quarter, ..Default::default() });
+    e.update(0.05);
+    assert!(e.world.nodes[0].particles[0].now.normal.far(v3(0.0, 1.0, 0.0)) < 1e-6);
+}

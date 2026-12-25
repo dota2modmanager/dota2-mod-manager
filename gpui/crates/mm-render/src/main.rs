@@ -152,7 +152,15 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
             Some(name) => dress.hero.clip = Some(name.into()),
             None => {}
         }
-        dress.effects.retain(|f| !without.iter().any(|w| f.def["path"].as_str().is_some_and(|p| p.contains(w))));
+        let named = |def: &serde_json::Value| without.iter().any(|w| def["path"].as_str().is_some_and(|p| p.contains(w)));
+        fn prune(def: &mut serde_json::Value, named: &dyn Fn(&serde_json::Value) -> bool) {
+            if let Some(children) = def["children"].as_array_mut() {
+                children.retain(|c| !named(c));
+                children.iter_mut().for_each(|c| prune(c, named));
+            }
+        }
+        dress.effects.retain(|f| !named(&f.def));
+        dress.effects.iter_mut().for_each(|f| prune(&mut f.def, &named));
         println!("{} items, {} effects", dress.items.len(), dress.effects.len());
         if spin != 0.0 || above != 0.0 {
             let mut viewer = Viewer::open(gpu.clone(), files, &mut Library::default(), &dress)?;
@@ -163,7 +171,7 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
             camera.angles[0] += above;
             let front = camera.axes()[0];
             camera.position = std::array::from_fn(|k| middle[k] - front[k] * far);
-            let step = 1.0 / 30.0;
+            let step = 1.0 / 60.0;
             let frames = ((seconds / step) as usize).max(30);
             for i in 0..frames {
                 let turn = spin * (i as f32 / (frames - 1) as f32 - (1.0 - 30.0 / frames as f32)).max(0.0) / (30.0 / frames as f32);

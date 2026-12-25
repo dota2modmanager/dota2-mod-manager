@@ -509,6 +509,8 @@ pub struct Node {
     pub seed: i64,
     /// it waits for its parent to play it
     pub waits: bool,
+    /// its emitters have given all they had
+    pub spent: bool,
     pub stopped: bool,
     /// when its last act began, if it has one
     pub ended: Option<f64>,
@@ -628,11 +630,20 @@ impl World {
     /// Plays a system and all under it from the beginning.
     pub fn play(&mut self, system: usize) {
         let node = &mut self.nodes[system];
-        (node.waits, node.stopped, node.ended) = (false, false, None);
+        (node.waits, node.spent, node.stopped, node.ended) = (false, false, false, None);
         (node.start, node.rewind) = (node.age, true);
         for child in node.children.clone() {
-            self.play(child);
+            // one that waits has a parent of its own to play it
+            if !self.nodes[child].waits {
+                self.play(child);
+            }
         }
+    }
+
+    /// Nothing is left of a system and all under it, and nothing more will come until it is played.
+    pub fn over(&self, system: usize) -> bool {
+        let node = &self.nodes[system];
+        node.waits || node.spent && node.particles.is_empty() && node.children.iter().all(|&c| self.over(c))
     }
 
     fn lineage(&self, node: usize) -> impl Iterator<Item = &Node> {

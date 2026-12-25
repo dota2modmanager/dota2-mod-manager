@@ -208,8 +208,9 @@ impl Layer {
             let [u, v] = l.offset.each_ref().map(|o| of(&o.by));
             let [wide, high] = l.scale.each_ref().map(|n| Some(of(n)).filter(|v| *v != 0.0).unwrap_or(1.0));
             put(vertex, 80 + i * 16, &[u, v, wide, high]);
-            // a sheet takes the number of the turn for the pace of its frames, 0 for its own
-            let turn = if l.sheet.is_empty() { of(&l.rotation.by).to_radians() } else { 0.0 };
+            // a sheet is not turned: the number is the pace of its frames, 0 for the renderer's
+            let turn = of(&l.rotation.by);
+            let turn = if l.sheet.is_empty() { turn.to_radians() } else { turn };
             put(vertex, if i == 0 { 76 } else { 160 + (i - 1) * 4 }, &[turn]);
             if !l.sheet.is_empty() {
                 put(vertex, 184 + i * 8, &[(row as f32 + 0.5) / tall as f32, l.sheet.len() as f32]);
@@ -236,6 +237,24 @@ mod tests {
     fn read(renderer: &Value) -> Vec<Layer> {
         let reading = Reading::default();
         layers(&Def { map: renderer.as_object().unwrap(), reading: &reading }, false)
+    }
+
+    #[test]
+    fn a_picture_is_turned_and_a_sheet_is_paced_by_the_same_number() {
+        let mut one = read(&json!({ "m_vecTexturesInput": [
+            { "m_hTexture": "a.vtex", "m_TextureControls": { "m_flFinalTextureUVRotation": 90.0 } }] }));
+        let told = |layers: &[Layer]| {
+            let mut world = crate::particle::state::World::new(1);
+            world.nodes.push(Default::default());
+            let s = Scope { world: &mut world, me: 0, dt: 0.05, strength: 1.0 };
+            let (mut pixel, mut vertex) = (vec![0; 512], vec![0; 512]);
+            Layer::constants(layers, &s, 3, false, &mut pixel, &mut vertex);
+            f32::from_le_bytes(vertex[76..80].try_into().unwrap())
+        };
+        assert_eq!(told(&one), std::f32::consts::FRAC_PI_2);
+        let frame = json!({ "time": 1.0, "uv": [0.0, 0.0, 1.0, 1.0] });
+        one[0].sheet = Sheet::read(&json!([{ "id": 0, "clamp": false, "frames": [frame] }]));
+        assert_eq!(told(&one), 90.0);
     }
 
     #[test]

@@ -48,7 +48,13 @@ pub fn read(d: Def) -> Option<Op> {
                     let Hold::Snapshot(snapshot, i) = &p.hold else { continue };
                     let to = s.on_snapshot_with(snapshot, *i, plain, rigid);
                     let normal = normals.then(|| s.on_snapshot_normal(snapshot, *i, plain, rigid)).flatten();
-                    let by = last.get(&p.born).map_or(ZERO, |from| (to - turn.turn(*from)) * (grip(p) * s.strength));
+                    // a rigid one is put where its point is, whatever moved it from there; the other
+                    // goes as far as the point went
+                    let by = match last.get(&p.born) {
+                        _ if rigid => to - p.now.pos,
+                        Some(from) => (to - turn.turn(*from)) * (grip(p) * s.strength),
+                        None => ZERO,
+                    };
                     seen.insert(p.born, to);
                     p.now.pos += by;
                     p.now.prev += by * trail;
@@ -60,6 +66,7 @@ pub fn read(d: Def) -> Option<Op> {
                 false
             })
         }
+        "C_OP_NormalLock" => normal_lock(d),
         "C_OP_LockToBone" => lock_to_bone(d),
         "C_OP_MoveToHitbox" => {
             let on = OnModel::read(d);
@@ -545,6 +552,22 @@ fn position_lock(d: Def) -> Op {
             } else {
                 p.shift((now.at - before.at) * k);
             }
+        }
+        false
+    })
+}
+
+/// A particle's normal turns with its control point.
+fn normal_lock(d: Def) -> Op {
+    let point = d.int("m_nControlPointNumber", 0);
+    let (mut last, mut faced) = (None, Quat::default());
+    Box::new(move |ps, s| {
+        let now = s.point(point).turn;
+        let turn = s.world.turned_since(std::mem::replace(&mut faced, s.world.facing));
+        let before = last.replace(now).map_or(now, |b| turn.then(b));
+        if before != now {
+            let by = now.then(before.back());
+            ps.iter_mut().for_each(|p| p.now.normal = p.now.normal.lerp(by.turn(p.now.normal), share(p, s.dt)));
         }
         false
     })

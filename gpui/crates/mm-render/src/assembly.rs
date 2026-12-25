@@ -36,6 +36,8 @@ const SHARED: u32 = 15;
 const ZERO_AT: u32 = 16;
 const WHITE_AT: u32 = 32;
 const SHARED_SIZE: u32 = 48;
+/// The picture a shader asks the game's code for to see what is drawn behind.
+const BEHIND: &str = "FrameBufferCopyTexture";
 /// The stream of a vertex's number in its mesh, for a mesh with a face.
 const NUMBERS: u32 = 14;
 /// Where a pixel shader looks for the picture of the light, and where for the layer's switches.
@@ -266,9 +268,11 @@ pub fn assemble(
 }
 
 /// What lets light through goes over what is behind it, so all of the solid has to be there before it.
-/// It leaves no depth of its own, and a solid part drawn later would cover it.
+/// It leaves no depth of its own, and a solid part drawn later would cover it. A solid part that bends
+/// what is behind it (the glass of Ethereal Blade) comes between the two.
 fn solid_first(draws: &mut [Draw]) {
-    draws.sort_by_key(|d| d.state.blend.is_some());
+    let bends = |d: &Draw| d.bindings.iter().any(|b| b.resource == Resource::Behind);
+    draws.sort_by_key(|d| (d.state.blend.is_some(), bends(d)));
 }
 
 fn floats(values: &[f32]) -> Vec<u8> {
@@ -554,6 +558,10 @@ impl Assembly<'_> {
                 continue;
             }
             let slot = program.textures.iter().find(|t| (t.set, t.binding) == (set, binding));
+            if slot.is_some_and(|t| matches!(&t.from, TextureFrom::Code(name) if name == BEHIND)) {
+                out.push(Binding { set, binding, resource: Resource::Behind });
+                continue;
+            }
             let image = match slot.map(|t| (&t.from, t.srgb)) {
                 Some((TextureFrom::File(name, _), srgb)) if self.has(name, srgb) => self.picture(name, srgb)?,
                 // a mod can name a texture an update took out of the game
@@ -668,7 +676,8 @@ mod tests {
             glow: false,
         };
         let mut draws = [draw(1, Some(over)), draw(2, None), draw(3, Some(over)), draw(4, None)];
+        draws[1].bindings.push(Binding { set: 0, binding: 0, resource: Resource::Behind });
         solid_first(&mut draws);
-        assert_eq!(draws.map(|d| d.index_count), [2, 4, 1, 3]);
+        assert_eq!(draws.map(|d| d.index_count), [4, 2, 1, 3]);
     }
 }

@@ -312,6 +312,7 @@ impl Machine {
             }
             s.world.nodes[s.me].alive = ps.len();
         }
+        s.world.nodes[s.me].spent = self.emitters.iter().all(|e| e.run.done());
         for part in &mut self.work {
             let Some(k) = part.now(s) else { continue };
             match &mut part.run {
@@ -616,6 +617,26 @@ mod tests {
 
     fn alive(effect: &Effect) -> Vec<usize> {
         effect.systems().map(|(_, node)| node.particles.len()).collect()
+    }
+
+    #[test]
+    fn a_child_plays_again_only_when_it_is_over() {
+        let trigger = json!({ "_class": "C_OP_RepeatedTriggerChildGroup", "m_flClusterRefireTime": 0.1 });
+        let flow = |lasts: f64| json!({ "_class": "C_OP_ContinuousEmitter", "m_flEmitRate": 10, "m_flEmissionDuration": lasts });
+        // one ends with its emitter and its last particle, one goes on for good
+        for (lasts, again) in [(0.3, true), (0.0, false)] {
+            let mut parent = one_shot(json!({ "m_PreEmissionOperators": [trigger] }));
+            parent["children"] = json!([one_shot(json!({
+                "m_nGroupID": 1, "m_flConstantLifespan": 0.2, "m_Emitters": [flow(lasts)], "m_Operators": [{ "_class": "C_OP_Decay" }],
+            }))]);
+            let mut effect = effect(parent);
+            effect.update(0.1);
+            let first = effect.world.nodes[1].start;
+            (0..4).for_each(|_| effect.update(0.1));
+            assert_eq!(effect.world.nodes[1].start, first);
+            (0..8).for_each(|_| effect.update(0.1));
+            assert_eq!(effect.world.nodes[1].start > first, again);
+        }
     }
 
     #[test]
