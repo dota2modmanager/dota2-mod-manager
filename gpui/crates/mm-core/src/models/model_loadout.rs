@@ -270,12 +270,17 @@ const IDLE: &str = "ACT_DOTA_IDLE";
 const SPAWN: &str = "ACT_DOTA_SPAWN";
 const RARE_LOADOUT: &str = "ACT_DOTA_LOADOUT_RARE";
 
-/// The plain idle: the sequence named "idle", else an idle with no modifier ("arcana_idle_anim").
-pub fn idle_sequence(seqs: &[Sequence]) -> Option<String> {
-    seqs.iter()
-        .find(|s| s.name == "idle")
-        .or_else(|| seqs.iter().find(|s| s.acts.len() == 1 && s.acts[0] == IDLE))
-        .map(|s| s.name.clone())
+/// The idle for what is worn: of the clips the game picks from by its idle activity, the one that asks
+/// for the most of `modifiers` and for nothing else. A clip only named "idle" comes after them, for it
+/// may be the pose of a statue (Morphling, Lone Druid).
+pub fn idle_sequence(seqs: &[Sequence], modifiers: &[String]) -> Option<String> {
+    let own = |s: &Sequence| s.acts.iter().filter(|a| !a.starts_with("ACT_")).count();
+    let fits = |s: &&Sequence| {
+        let mut asks = s.acts.iter().filter(|a| !a.starts_with("ACT_"));
+        s.acts.iter().any(|a| a == IDLE) && asks.all(|a| modifiers.iter().any(|m| m.eq_ignore_ascii_case(a)))
+    };
+    let best = seqs.iter().filter(fits).rev().max_by_key(|s| (own(s), s.name == "idle"));
+    best.or_else(|| seqs.iter().find(|s| s.name == "idle")).map(|s| s.name.clone())
 }
 
 /// The loadout sequence for what the hero wears (the worn items' activity modifiers), or None
@@ -387,7 +392,7 @@ pub fn wearable_clip(seqs: &[Sequence]) -> Option<String> {
     let plain: Vec<Sequence> =
         seqs.iter().filter(|s| !re(&BIND, r"(?i)bind_?pose|^@").is_match(&s.name)).cloned().collect();
     loadout_sequence(&plain, &[])
-        .or_else(|| idle_sequence(&plain))
+        .or_else(|| idle_sequence(&plain, &[]))
         .or_else(|| plain.iter().find(|s| re(&STAND, r"(?i)idle|loadout").is_match(&s.name)).map(|s| s.name.clone()))
 }
 
@@ -446,6 +451,17 @@ mod tests {
         assert_eq!((names(&worn.entrances), names(&worn.rares)), (vec!["aeons_in".into()], vec!["aeons_look".into()]));
         let at = |dice| drawn(&plain.stands, |t| t.weight, dice).map(|t| &*t.name);
         assert_eq!((at(0.1), at(0.2), at(0.99)), (Some("roar"), Some("stand"), Some("stand")));
+    }
+
+    #[test]
+    fn the_idle_is_the_game_s_and_not_the_pose_of_a_statue() {
+        let statue = "ACT_DOTA_IDLE_STATUE";
+        let seqs = [seq("idle_anim", &[IDLE]), seq("tears_idle", &[IDLE, "tears"]), seq("idle", &[statue])];
+        assert_eq!(idle_sequence(&seqs, &[]).as_deref(), Some("idle_anim"));
+        assert_eq!(idle_sequence(&seqs, &["Tears".into()]).as_deref(), Some("tears_idle"));
+        assert_eq!(idle_sequence(&seqs[2..], &[]).as_deref(), Some("idle"));
+        let two = [seq("other", &[IDLE]), seq("idle", &[IDLE]), seq("hurt", &[IDLE, "injured"])];
+        assert_eq!(idle_sequence(&two, &[]).as_deref(), Some("idle"));
     }
 
     #[test]

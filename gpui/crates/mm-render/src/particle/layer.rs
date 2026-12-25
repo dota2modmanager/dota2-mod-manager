@@ -151,8 +151,8 @@ fn layer(input: Option<Def>, texture: Texture, raw: bool) -> Layer {
         scale: ["m_flFinalTextureScaleU", "m_flFinalTextureScaleV"].map(|key| number(controls, key, 1.0)),
         scale_source: from("m_nPerParticleScale"),
         rotation: scaled("m_flFinalTextureUVRotation", 0.0, "m_nPerParticleRotation"),
-        zoom: scaled("m_flZoomScale", 0.0, "m_nPerParticleZoom"),
-        distortion: scaled("m_flDistortion", 0.0, "m_nPerParticleDistortion"),
+        zoom: scaled("m_flZoomScale", 1.0, "m_nPerParticleZoom"),
+        distortion: scaled("m_flDistortion", 1.0, "m_nPerParticleDistortion"),
     }
 }
 

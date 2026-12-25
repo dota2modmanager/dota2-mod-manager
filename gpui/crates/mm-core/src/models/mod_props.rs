@@ -240,7 +240,7 @@ pub fn models_for<'a>(
 /// animations in files of their own, which `read` finds.
 pub fn clip_of(read: &dyn Fn(&str) -> Option<Vec<u8>>, model: Option<&[u8]>) -> Option<String> {
     let seqs = all_sequences(read, model);
-    idle_sequence(&seqs).or_else(|| seqs.first().map(|s| s.name.clone()))
+    idle_sequence(&seqs, &[]).or_else(|| seqs.first().map(|s| s.name.clone()))
 }
 
 #[cfg(test)]

@@ -448,7 +448,7 @@ pub fn beside(
 /// What a companion stands in: its loadout, else its idle.
 fn stance(read: &dyn Fn(&str) -> Option<Vec<u8>>, file: Option<&[u8]>) -> Option<String> {
     let seqs = loadout::all_sequences(read, file);
-    loadout::loadout_sequence(&seqs, &[]).or_else(|| loadout::idle_sequence(&seqs))
+    loadout::loadout_sequence(&seqs, &[]).or_else(|| loadout::idle_sequence(&seqs, &[]))
 }
 
 /// Each companion exported with its stance and dressed in its materials, side by side; one that

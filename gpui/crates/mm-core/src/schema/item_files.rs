@@ -249,6 +249,15 @@ fn on_body_alone(block: &[u8], own: Option<&str>, unplaced: bool) -> Result<bool
     Ok(own.is_none() && !unplaced && model.is_empty())
 }
 
+/// The compiled path of the form a pick dresses instead of the hero (Lycan's wolf, Undying's golem,
+/// Dragon Knight's dragon), lowercased. The effects such an item makes in a match are the form's: its
+/// items mark those of the hero page with `spawn_in_loadout_only`.
+pub fn form_of(block: &[u8]) -> Result<Option<String>, KvError> {
+    let mods = modifiers(block)?;
+    let asset = of_type(&mods, "hero_model_change").find_map(|f| truthy(f.get("asset")).cloned());
+    Ok(asset.map(|a| compiled(&normalize_asset_path(&a)).to_lowercase()))
+}
+
 /// The compiled paths of the free mount models the hero wears (a rider's beast), lowercased: a
 /// courier's effect goes on them as on the body.
 fn stock_mounts(table: &[u8], hero: &str) -> Result<Vec<String>, KvError> {
@@ -438,6 +447,8 @@ pub fn item_files(
     let mut hero_fx: IndexMap<String, Vec<String>> = IndexMap::new();
     // the effects of a pick with no stock path (a body arcana), by hero: they go on the body alone
     let mut body_fx: IndexMap<String, Vec<String>> = IndexMap::new();
+    // the effects of a pick that dresses another form of the hero, by the form's path
+    let mut form_fx: IndexMap<String, Vec<String>> = IndexMap::new();
     // the stock paths an item sewn into its body left with nothing to draw
     let mut emptied: HashSet<String> = HashSet::new();
     // the arcana level each hero wears
@@ -503,6 +514,27 @@ pub fn item_files(
         });
         if !systems.is_empty() && (nothing || on_body_alone(&patch.block, pick_own, patch.unplaced == Some(true)).map_err(e)?) {
             what.retain(|w| w != "its effect");
+            // the pick's block went without the file swaps, so its own entry says which form it dresses
+            if table.is_none() {
+                table = read(crate::schema::SCHEMA_REL);
+            }
+            let entry = match (&table, &patch.item_id) {
+                (Some(t), Some(id)) => {
+                    crate::schema_merge::items_by_id(t).map_err(e)?.find(t, id).map_err(e)?.map(|(s, end)| &t[s..end])
+                }
+                _ => None,
+            };
+            if let Some(form) = form_of(entry.unwrap_or(&patch.block)).map_err(e)? {
+                let list = form_fx.entry(form).or_default();
+                let of_form = |s: &&String| !(added_all.contains(&s.to_lowercase()) && crate::item_in_body::on_hero(s));
+                for s in systems.iter().filter(of_form) {
+                    if !list.contains(s) {
+                        list.push(s.clone());
+                    }
+                }
+                let own: HashSet<String> = list.iter().cloned().collect();
+                systems.retain(|s| !own.contains(s));
+            }
             for hero in crate::item_builder_slots::item_heroes(&patch.block, 0).map_err(e)? {
                 let list = body_fx.entry(hero).or_default();
                 for s in &systems {
@@ -774,9 +806,11 @@ pub fn item_files(
             }
         }
     }
-    // a body arcana's own effects on the body
-    for (hero, systems) in &body_fx {
-        let at = body_path(read, hero)?;
+    // a body arcana's own effects on the body, and a form's on the form
+    let on_bodies = body_fx.iter().filter(|(_, s)| !s.is_empty()).map(|(hero, s)| Ok((hero, body_path(read, hero)?, s)));
+    let on_forms = form_fx.iter().map(|(at, s)| Ok((at, at.clone(), s)));
+    for found in on_bodies.chain(on_forms).collect::<Vec<Result<_, String>>>() {
+        let (hero, at, systems) = found?;
         let Some(model) = current(&entries, &at) else { continue };
         let refs: Vec<&str> = systems.iter().map(String::as_str).collect();
         match crate::model_particles::with_more_particles(&model, &refs) {
@@ -809,6 +843,19 @@ mod tests {
         assert!(!on_body_alone(wearable, Some("models/heroes/x/x_head.vmdl_c"), false).unwrap());
         // a model the slot has no place for is reported as such, not moved to the body
         assert!(!on_body_alone(body_arcana, None, true).unwrap());
+    }
+
+    #[test]
+    fn an_item_of_another_form_says_which() {
+        let of = |ty: &str| {
+            let block = format!(
+                "\"18252\"\n{{\n\t\"visuals\"\n\t{{\n\t\t\"asset_modifier0\"\n\t\t{{\n\t\t\t\"type\"\t\"{ty}\"\n\
+\t\t\t\"asset\"\t\"models/heroes/lycan/lycan_wolf.vmdl\"\n\t\t}}\n\t}}\n}}"
+            );
+            form_of(block.as_bytes()).unwrap()
+        };
+        assert_eq!(of("hero_model_change").as_deref(), Some("models/heroes/lycan/lycan_wolf.vmdl_c"));
+        assert_eq!(of("entity_model"), None);
     }
 
     /// Axe Unleashed's torso and fists are the game's empty model with effects on it, 2026-12-25.

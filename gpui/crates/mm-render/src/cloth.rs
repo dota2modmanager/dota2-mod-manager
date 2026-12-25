@@ -297,7 +297,7 @@ impl Reader<'_> {
         if !four.is_empty() {
             return four;
         }
-        self.read("m_Rods", |r| {
+        let rods = self.read("m_Rods", |r| {
             let nodes = items(r.get("nNode"));
             Some(vec![Rod {
                 nodes: [self.node(nodes.first())?, self.node(nodes.get(1))?],
@@ -306,7 +306,21 @@ impl Reader<'_> {
                 weight: self.float(r, "flWeight0"),
                 relax: self.float(r, "flRelaxationFactor"),
             }])
-        })
+        });
+        if !rods.is_empty() {
+            return rods;
+        }
+        // the lock on Slark's helmet hangs by one stiff four-cornered piece and no rod: rods between all
+        // its corners keep it as stiff
+        let free = self.numbers("m_NodeInvMasses");
+        let pieces = self.read("m_Quads", |q| {
+            let nodes: Vec<usize> = items(q.get("nNode")).iter().map(|n| self.node(Some(n))).collect::<Option<_>>()?;
+            let shape: Vec<[f32; 4]> =
+                items(q.get("vShape")).iter().map(|v| floats(self.kv, Some(v))).collect::<Option<_>>()?;
+            Some(stiff(nodes.try_into().ok()?, &shape.try_into().ok()?, &free))
+        });
+        // the rods of one list are worked out together, and these share nodes
+        pieces.into_iter().flatten().map(|rod| vec![rod]).collect()
     }
 
     /// The list starts with where each rope ends in it.
@@ -343,6 +357,19 @@ impl Reader<'_> {
 }
 
 /// The eight numbers of a transform: position, scale, turn.
+/// Rods between all corners of a piece, each as long as the piece is made; `free` is how easy each node
+/// is to move, 0 for one that does not.
+fn stiff(nodes: [usize; 4], shape: &[[f32; 4]; 4], free: &[f32]) -> Vec<Rod> {
+    let ease = |i: usize| free.get(nodes[i]).copied().unwrap_or(0.0);
+    let pairs = (0..4).flat_map(|i| (i + 1..4).map(move |j| (i, j)));
+    let moving = pairs.filter(|&(i, j)| nodes[i] != nodes[j] && ease(i) + ease(j) > 0.0);
+    let rod = |(i, j): (usize, usize)| {
+        let long = length(std::array::from_fn(|k| shape[i][k] - shape[j][k]));
+        Rod { nodes: [nodes[i], nodes[j]], least: long, most: long, weight: ease(i) / (ease(i) + ease(j)), relax: 1.0 }
+    };
+    moving.map(rod).collect()
+}
+
 fn stand(v: [f32; 8]) -> Stand {
     Stand { position: [v[0], v[1], v[2]], scale: v[3], rotation: [v[4], v[5], v[6], v[7]] }
 }
@@ -897,6 +924,16 @@ mod tests {
         near(place(&stands[0]), [0.0, 0.0, 50.0]);
         near(place(&stands[1]), [0.0, 0.0, 40.0]);
         near(place(&stands[2]), [0.0, 0.0, 35.0]);
+    }
+
+    #[test]
+    fn a_piece_with_no_rods_hangs_by_its_corners() {
+        let shape = [[-9.0, 0.0, 0.0, 0.0], [9.0, 0.0, 0.0, 0.0], [9.0, 36.0, 0.0, 0.5], [-9.0, 36.0, 0.0, 0.5]];
+        let rods = stiff([0, 1, 2, 3], &shape, &[0.0, 0.0, 0.01, 0.01]);
+        assert_eq!(rods.len(), 5, "none between the two that do not move");
+        let side = rods.iter().find(|r| r.nodes == [1, 2]).unwrap();
+        assert_eq!((side.least, side.most, side.weight), (36.0, 36.0, 0.0));
+        assert_eq!(rods.iter().find(|r| r.nodes == [2, 3]).unwrap().weight, 0.5);
     }
 
     #[test]
