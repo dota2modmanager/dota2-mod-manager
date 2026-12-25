@@ -109,7 +109,7 @@ impl Carved {
         };
         let last = (clip.frames - 1) as f64;
         let frame = sample_frame(frame, last, force_loop || seq.looping || clip.looping);
-        playing(&self.model.bones, Playing { motions, clip, seconds: frame / clip.fps })
+        playing(&self.model.bones, Playing { motions, clip, seconds: frame / clip.fps, over: None })
     }
 }
 
@@ -811,8 +811,8 @@ mod tests {
 
         let mut motions = Animations::default();
         motions.sequences = vec![
-            Sequence { name: "s0".into(), activities: vec![], looping: false, clips: vec![] },
-            Sequence { name: "s1".into(), activities: vec![], looping: false, clips: vec![] },
+            Sequence { name: "s0".into(), activities: vec![], looping: false, clips: vec![], fades: [0.2; 2] },
+            Sequence { name: "s1".into(), activities: vec![], looping: false, clips: vec![], fades: [0.2; 2] },
         ];
         let dummy = Rc::new(Carved { motions, ..Carved::default() });
         let reading = Reading::default();
@@ -864,8 +864,8 @@ mod tests {
         };
         let mut motions = Animations::default();
         motions.sequences = vec![
-            crate::animation::Sequence { name: "bind".into(), activities: vec![], looping: true, clips: vec![] },
-            crate::animation::Sequence { name: "idle_a".into(), activities: vec![], looping: true, clips: vec![] },
+            crate::animation::Sequence { name: "bind".into(), activities: vec![], looping: true, clips: vec![], fades: [0.2; 2] },
+            crate::animation::Sequence { name: "idle_a".into(), activities: vec![], looping: true, clips: vec![], fades: [0.2; 2] },
         ];
         let carved = Rc::new(Carved::from_model(model, motions).unwrap());
         let raw = json!({ "m_ModelList": [{ "m_model": "models/test.vmdl" }], "m_flAnimationRate": 10.0 });

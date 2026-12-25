@@ -426,20 +426,20 @@ fn rank(slot: &str) -> usize {
     HOST_ORDER.iter().position(|s| *s == slot).unwrap_or(HOST_ORDER.len())
 }
 
-/// The keys the hero's loadout portrait is looked up by, first found wins: its body's model, the
-/// persona it wears (a persona has its own camera, light and pedestal: "npc_dota_hero_pudge_persona1"),
-/// then the hero.
+/// The keys the hero's loadout portrait is looked up by, first found wins: the persona it wears (a
+/// persona has its own camera, light and pedestal: "npc_dota_hero_pudge_persona1"), then the hero.
+/// The file has entries for the arcanas' bodies too, and the page does not look at them: Zeus,
+/// Windranger and Crystal Maiden in theirs stand under the hero's own camera (photos of 2026-12-25).
 pub fn portrait_keys(
     text: &[u8],
     layout: Option<&PersonaLayout>,
     equipped: &[serde_json::Value],
-    body: &str,
     hero: &str,
 ) -> Vec<String> {
     let worn = |p: &&SchemaItem| equipped.iter().any(|r| r.get("itemId").is_some_and(|i| crate::js::string(i) == p.id));
     let persona =
         layout.and_then(|l| l.personas.iter().find(worn)).map(|p| format!("{hero}_persona{}", persona_number(text, p)));
-    [Some(body.to_string()), persona, Some(hero.to_string())].into_iter().flatten().collect()
+    [persona, Some(hero.to_string())].into_iter().flatten().collect()
 }
 
 /// The persona an item turns the hero into (its "persona" asset's number), 1 when it names none.

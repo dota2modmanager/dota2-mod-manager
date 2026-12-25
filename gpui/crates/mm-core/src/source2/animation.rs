@@ -33,9 +33,15 @@ pub struct Sequence {
     pub looping: bool,
     /// The clips it blends, by the place in `Animations::clips`. A plain sequence has one.
     pub clips: Vec<usize>,
+    /// How long it takes to come in over the sequence before it and to go out under the next, in
+    /// seconds.
+    pub fades: [f32; 2],
 }
 
-#[derive(Debug, Clone, PartialEq)]
+/// What Valve's compiler writes for a sequence that does not say.
+const FADES: [f32; 2] = [0.2, 0.2];
+
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Clip {
     pub name: String,
     pub fps: f32,
@@ -88,6 +94,17 @@ pub struct Stand {
     /// x, y, z, w.
     pub rotation: [f32; 4],
     pub scale: f32,
+}
+
+impl Stand {
+    /// Part of the way to another stand.
+    pub fn toward(&self, to: &Stand, part: f32) -> Stand {
+        Stand {
+            position: std::array::from_fn(|i| self.position[i] + (to.position[i] - self.position[i]) * part),
+            rotation: between(self.rotation, to.rotation, part),
+            scale: self.scale + (to.scale - self.scale) * part,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -343,6 +360,7 @@ impl Animations {
                         activities: acts,
                         looping: parsed.looping,
                         clips: vec![idx],
+                        fades: FADES,
                     });
                 }
             }
@@ -379,12 +397,22 @@ impl Animations {
                     .iter()
                     .filter_map(clip)
                     .collect(),
+                fades: ["m_flFadeInTime", "m_flFadeOutTime"].map(|k| {
+                    let time = s.get("m_transition").and_then(|t| number(seq, t.get(k)));
+                    time.map_or(FADES[0], |t| t as f32)
+                }),
             })
             .collect()
     }
 
     pub fn clip(&self, name: &str) -> Option<&Clip> {
         self.clips.iter().find(|c| c.name.eq_ignore_ascii_case(name))
+    }
+
+    /// How long the clip's sequence takes to come in and to go out, in seconds.
+    pub fn fades(&self, clip: &Clip) -> [f32; 2] {
+        let of = |s: &&Sequence| s.clips.first().and_then(|c| self.clips.get(*c)).is_some_and(|c| c.name == clip.name);
+        self.sequences.iter().find(of).map_or(FADES, |s| s.fades)
     }
 
     /// The frame a moment of the clip falls on, in seconds from its start, and how far it is past it.
@@ -427,11 +455,7 @@ impl Animations {
         let next = self.frame(clip, frame + 1);
         now.into_iter()
             .zip(next)
-            .map(|(a, b)| Stand {
-                position: std::array::from_fn(|i| a.position[i] + (b.position[i] - a.position[i]) * part),
-                rotation: between(a.rotation, b.rotation, part),
-                scale: a.scale + (b.scale - a.scale) * part,
-            })
+            .map(|(a, b)| a.toward(&b, part))
             .collect()
     }
 

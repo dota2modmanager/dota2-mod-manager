@@ -578,7 +578,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
     let clip = loadout::Turns::first(&turns.stands).map(String::from).or(clip);
     let idle = loadout::idle_sequence(&seqs, &modifiers).filter(|s| !s.is_empty()).unwrap_or_else(|| IDLE.into());
     let script = read(&format!("scripts/npc/heroes/{hero}.txt"));
-    let keys = crate::item_builder_slots::portrait_keys(text, layouts.get(&short), &equipped, &body, &hero);
+    let keys = crate::item_builder_slots::portrait_keys(text, layouts.get(&short), &equipped, &hero);
     let portraits = crate::hero_showcase::portraits(read, &keys);
     let mut stage = crate::hero_showcase::hero_stage(portraits.as_deref(), script.as_deref(), &keys);
     stage["backdrop"] = crate::hero_backdrop::of(read, &hero);
