@@ -104,7 +104,7 @@ impl Emitter {
             "C_OP_NoiseEmitter" => Kind::Noise {
                 scale: d.number("m_flNoiseScale", 0.1),
                 low: d.number("m_flOutputMin", 0.0),
-                high: d.number("m_flOutputMax", 100.0),
+                high: d.number("m_flOutputMax", 0.0),
                 offset: d.num("m_flOffset", 0.0),
                 flow: Flow::read(d, 1.0),
             },

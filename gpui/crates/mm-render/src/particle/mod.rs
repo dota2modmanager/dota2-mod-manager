@@ -957,9 +957,9 @@ mod tests {
         let smooth_p = run(false, false);
         assert!((smooth_p.now.pos.x - 13.0).abs() < 1e-6, "smooth blends 0.7*10 + 0.3*20: {:?}", smooth_p.now.pos);
 
-        // m_bIgnoreDt keeps per-step displacement equal to normal speed regardless of dt
+        // m_bIgnoreDt makes it the way of one step of the game, however long ours is
         let fast_trail = run(true, true);
-        assert!(((fast_trail.now.pos - fast_trail.now.prev).y - 20.0).abs() < 1e-5);
+        assert!((fast_trail.velocity.y - 2400.0).abs() < 1e-5);
     }
 
     #[test]

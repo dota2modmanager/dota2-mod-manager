@@ -437,7 +437,7 @@ pub fn read(d: Def) -> Option<Op> {
         "C_OP_RotateVector" => {
             let (a, b) = (d.vec("m_vecRotAxisMin", UP), d.vec("m_vecRotAxisMax", UP));
             let rates = (d.num("m_flRotRateMin", 180.0), d.num("m_flRotRateMax", 180.0));
-            let (out, unit) = (out(field::NORMAL), d.flag("m_bNormalize", false));
+            let (out, unit) = (out(field::NORMAL), d.flag("m_bNormalize", true));
             each(move |p, s| {
                 let axis = a.lerp(b, hash(p.born, 61)).unit();
                 let by = own(p, rates, 62).to_radians() * s.dt * s.strength;
@@ -460,7 +460,7 @@ pub fn read(d: Def) -> Option<Op> {
         }
         "C_OP_SetFloatAttributeToVectorExpression" => {
             let (a, b) = (d.vector("m_vInput1", ZERO), d.vector("m_vInput2", ZERO));
-            let (out, how) = (d.field("m_nOutputField", field::FLOAT), d.text("m_nExpression").to_string());
+            let (out, how) = (d.field("m_nOutputField", field::RADIUS), d.text("m_nExpression").to_string());
             each(move |p, s| {
                 let (a, b) = (a.get(p, s), b.get(p, s));
                 let v = match how.as_str() {
@@ -524,8 +524,8 @@ pub fn read(d: Def) -> Option<Op> {
             })
         }
         "C_OP_DifferencePreviousParticle" => {
-            let (from, out) = (d.field("m_nFieldInput", field::RADIUS), out(field::RADIUS));
-            let (a, b) = pair(d, "m_flInputMin", "m_flInputMax", 1.0);
+            let (from, out) = (d.field("m_nFieldInput", field::POSITION), out(field::RADIUS));
+            let (a, b) = pair(d, "m_flInputMin", "m_flInputMax", 128.0);
             let (low, high) = pair(d, "m_flOutputMin", "m_flOutputMax", 1.0);
             let (method, within) = (d.method(), d.flag("m_bActiveRange", false));
             Box::new(move |ps, s| {
@@ -609,7 +609,7 @@ pub fn read(d: Def) -> Option<Op> {
             each(move |p, s| p.now.put(out, s.point(point).forward() * scale))
         }
         "C_OP_RemapDirectionToCPToVector" => {
-            let (point, out) = (d.int("m_nCP", 0), out(field::NORMAL));
+            let (point, out) = (d.int("m_nCP", 0), out(field::POSITION));
             let (scale, unit) = (d.num("m_flScale", 1.0), d.flag("m_bNormalize", false));
             each(move |p, s| {
                 let v = s.point(point).at - p.now.pos;
@@ -648,7 +648,7 @@ pub fn read(d: Def) -> Option<Op> {
             })
         }
         "C_OP_RemapCPVelocityToVector" => {
-            let (point, out) = (d.int("m_nControlPoint", 0), out(field::NORMAL));
+            let (point, out) = (d.int("m_nControlPoint", 0), out(field::POSITION));
             let (scale, unit) = (d.num("m_flScale", 1.0), d.flag("m_bNormalize", false));
             each(move |p, s| {
                 let v = s.world.velocities.get(&point).copied().unwrap_or(ZERO);
@@ -662,7 +662,7 @@ pub fn read(d: Def) -> Option<Op> {
         "C_OP_CalculateVectorAttribute" => calc_vector(d),
         "C_OP_RemapCrossProductOfTwoVectorsToVector" => {
             let (a, b) = (d.vector("m_InputVec1", ZERO), d.vector("m_InputVec2", ZERO));
-            let (out, unit) = (out(field::NORMAL), d.flag("m_bNormalize", true));
+            let (out, unit) = (out(field::POSITION), d.flag("m_bNormalize", false));
             each(move |p, s| {
                 let v = a.get(p, s).cross(b.get(p, s));
                 p.now.put(out, if unit && v.squared() > 0.0 { v.unit() } else { v });
@@ -700,7 +700,7 @@ pub fn read(d: Def) -> Option<Op> {
                     .collect()
             };
             let (ins, outs) = (names("m_inNames"), names("m_outNames"));
-            let (at, prop) = (d.num("m_flRemapTime", 0.0), d.flag("m_bProportional", false));
+            let (at, prop) = (d.num("m_flRemapTime", 1.0), d.flag("m_bProportional", false));
             each(move |p, _| {
                 if p.seq_remapped || (if prop { p.part() } else { p.age }) < at {
                     return;
@@ -717,10 +717,10 @@ pub fn read(d: Def) -> Option<Op> {
             })
         }
         "C_OP_RemapScalarOnceTimed" => {
-            let (from, out) = (d.field("m_nFieldInput", field::RADIUS), out(field::RADIUS));
+            let (from, out) = (d.field("m_nFieldInput", field::ALPHA), out(field::RADIUS));
             let (a, b) = pair(d, "m_flInputMin", "m_flInputMax", 1.0);
             let (low, high) = pair(d, "m_flOutputMin", "m_flOutputMax", 1.0);
-            let (at, prop) = (d.num("m_flRemapTime", 0.0), d.flag("m_bProportional", false));
+            let (at, prop) = (d.num("m_flRemapTime", 1.0), d.flag("m_bProportional", false));
             let mut done: HashSet<i64> = HashSet::new();
             each(move |p, _| {
                 if (if prop { p.part() } else { p.age }) < at || !done.insert(p.born) {
@@ -1036,7 +1036,7 @@ pub fn scalar(how: &str, a: f64, b: f64) -> f64 {
 }
 
 fn scalar_expression(d: Def) -> Op {
-    let (a, b) = (d.number("m_flInput1", 1.0), d.number("m_flInput2", 0.0));
+    let (a, b) = (d.number("m_flInput1", 0.0), d.number("m_flInput2", 0.0));
     let (out, method) = (d.field("m_nOutputField", field::RADIUS), d.method());
     let how = d.text("m_nExpression").trim_start_matches("SCALAR_EXPRESSION_").to_string();
     each(move |p, s| {

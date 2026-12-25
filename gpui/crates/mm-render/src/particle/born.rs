@@ -2,7 +2,7 @@
 
 use super::init::Init;
 use super::math::{bias, hash, lerp, part, saturate, v3, Quat, FORWARD, ONE, UP, V3};
-use super::state::{field, Hold, HitBox, Particle, Scope};
+use super::state::{field, GAME_STEP, Hold, HitBox, Particle, Scope};
 use super::value::{along, Def, Number, Path, Vector};
 
 pub const ZERO: V3 = V3 { x: 0.0, y: 0.0, z: 0.0 };
@@ -137,10 +137,8 @@ pub fn on_snapshot(d: Def) -> Init {
                 }
                 if has_normal_vel {
                     let mut speed = s.between(vmin, vmax);
-                    // match C_INIT_VelocityRadialRandom.m_bIgnoreDelta so trails with m_bIgnoreDT keep unit length
-                    let step = if s.node().before > 0.0 { s.node().before } else { s.dt };
-                    if ignore_dt && step > 0.0 {
-                        speed /= step;
+                    if ignore_dt {
+                        speed /= GAME_STEP;
                     }
                     p.velocity += n * speed;
                 }
@@ -187,7 +185,7 @@ pub fn from_snapshot(d: Def) -> Init {
 
 /// A point in a box of the hitbox set it names, else on a joint, lifted to a height.
 pub fn at_height(d: Def) -> Init {
-    let point = d.int("m_nHeightCP", 1);
+    let point = d.int("m_nHeightCP", -1);
     let (height, scale) = (d.number("m_flDesiredHeight", 0.0), d.vector("m_vecHitBoxScale", ONE));
     let set = Some(d.text("m_HitboxSetName")).filter(|n| !n.is_empty()).unwrap_or("default").to_lowercase();
     let lift = d.flag("m_bForceZ", false);
@@ -263,7 +261,7 @@ pub fn sequential_path(d: Def) -> Init {
 
 pub fn epitrochoid(d: Def, point: i32) -> Init {
     let (c1, c2) = (d.int("m_nComponent1", 0), d.int("m_nComponent2", 1));
-    let (density, off) = (d.number("m_flParticleDensity", 0.1), d.number("m_flOffset", 4.0));
+    let (density, off) = (d.number("m_flParticleDensity", 10.0), d.number("m_flOffset", 4.0));
     let (r1, r2) = (d.number("m_flRadius1", 40.0), d.number("m_flRadius2", 24.0));
     let [by_count, local, existing] =
         ["m_bUseCount", "m_bUseLocalCoords", "m_bOffsetExistingPos"].map(|k| d.flag(k, false));
@@ -349,7 +347,7 @@ impl OnModel {
     pub fn read(d: Def) -> OnModel {
         let set = Some(d.text("m_HitboxSetName")).filter(|n| !n.is_empty()).unwrap_or("default").to_lowercase();
         let bias = d.vec("m_vecDirectionBias", ZERO);
-        let tries = d.int("m_nForceInModel", 1).clamp(1, 64) as usize;
+        let tries = d.int("m_nForceInModel", 0).clamp(1, 64) as usize;
         OnModel {
             set: if d.flag("m_bUseMesh", false) { super::state::MESH_SET.into() } else { set },
             scale: d.vector("m_vecHitBoxScale", ONE),
@@ -527,7 +525,7 @@ pub fn on_grid(d: Def) -> Init {
     let counts = ["m_nXCount", "m_nYCount", "m_nZCount"].map(|k| d.number(k, 1.0));
     let spacing = ["m_nXSpacing", "m_nYSpacing", "m_nZSpacing"].map(|k| d.number(k, 0.0));
     let (cp, local, center) =
-        (d.int("m_nControlPointNumber", 0), d.flag("m_bLocalSpace", false), d.flag("m_bCenter", true));
+        (d.int("m_nControlPointNumber", 0), d.flag("m_bLocalSpace", true), d.flag("m_bCenter", true));
     Box::new(move |p, s| {
         let [nx, ny, nz] = [0, 1, 2].map(|i| {
             let v = counts[i].get(p, s);

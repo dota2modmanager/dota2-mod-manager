@@ -282,16 +282,20 @@ pub fn idle_sequence(seqs: &[Sequence]) -> Option<String> {
 /// for a model that has none.
 pub fn loadout_sequence(seqs: &[Sequence], modifiers: &[String]) -> Option<String> {
     let worn: HashSet<String> = modifiers.iter().map(|m| m.to_lowercase()).collect();
-    let mods =
-        |s: &Sequence| s.acts.iter().filter(|a| !a.starts_with("ACT_")).map(|a| a.to_lowercase()).collect::<Vec<_>>();
+    // the page itself sets "loadout", so a clip that asks for it asks for nothing that is worn: Zeus with
+    // his Lightning Weapon stands by "lightning loadout"
+    let mods = |s: &Sequence| {
+        let own = s.acts.iter().filter(|a| !a.starts_with("ACT_")).map(|a| a.to_lowercase());
+        own.filter(|a| a != "loadout").collect::<Vec<_>>()
+    };
     let mut loadouts: Vec<(String, Vec<String>)> =
         seqs.iter().filter(|s| s.acts.iter().any(|a| a == LOADOUT)).map(|s| (s.name.clone(), mods(s))).collect();
     // a body of its own (Crystal Maiden's arcana) writes its loadout as an idle with the "loadout" modifier
     if loadouts.is_empty() {
         loadouts = seqs
             .iter()
-            .filter(|s| s.acts.iter().any(|a| a == IDLE) && mods(s).iter().any(|m| m == "loadout"))
-            .map(|s| (s.name.clone(), mods(s).into_iter().filter(|m| m != "loadout").collect()))
+            .filter(|s| s.acts.iter().any(|a| a == IDLE) && s.acts.iter().any(|a| a.eq_ignore_ascii_case("loadout")))
+            .map(|s| (s.name.clone(), mods(s)))
             .collect();
     }
     // a hero's debut film (Kez's kez_debut_anim_idle) is a loadout too, and walks off the stage:
@@ -442,6 +446,13 @@ mod tests {
         assert_eq!((names(&worn.entrances), names(&worn.rares)), (vec!["aeons_in".into()], vec!["aeons_look".into()]));
         let at = |dice| drawn(&plain.stands, |t| t.weight, dice).map(|t| &*t.name);
         assert_eq!((at(0.1), at(0.2), at(0.99)), (Some("roar"), Some("stand"), Some("stand")));
+    }
+
+    #[test]
+    fn a_stance_that_also_asks_for_the_page_is_the_worn_item_s() {
+        let seqs = [seq("main", &[LOADOUT]), seq("lightning", &[LOADOUT, "lightning", "loadout"])];
+        assert_eq!(loadout_sequence(&seqs, &["lightning".into()]).as_deref(), Some("lightning"));
+        assert_eq!(loadout_sequence(&seqs, &[]).as_deref(), Some("main"));
     }
 
     #[test]

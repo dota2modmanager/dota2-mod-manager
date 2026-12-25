@@ -712,7 +712,8 @@ pub struct Path {
 impl Path {
     pub fn read(d: Def) -> Path {
         let empty = Map::new();
-        let p = d.inner("m_PathParams").unwrap_or(Def { map: &empty, reading: d.reading });
+        // the constraint to a path spells it out
+        let p = d.inner("m_PathParams").or_else(|| d.inner("m_PathParameters")).unwrap_or(Def { map: &empty, reading: d.reading });
         Path {
             start: p.int("m_nStartControlPointNumber", 0),
             end: p.int("m_nEndControlPointNumber", 0),

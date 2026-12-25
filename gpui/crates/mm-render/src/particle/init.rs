@@ -7,7 +7,7 @@ use super::born::{
 };
 use super::math::{hash, lerp, perlin, perlin3, remap, saturate, v3, value_noise, Quat, FORWARD, ONE, UP, V3};
 use super::op;
-use super::state::{field, Particle, Scope};
+use super::state::{field, GAME_STEP, Particle, Scope};
 use super::value::{along, Def, Method, Number, Path};
 
 pub type Init = Box<dyn FnMut(&mut Particle, &mut Scope)>;
@@ -138,8 +138,7 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
                     v = s.point(point).turn.turn(v);
                 }
                 // so far in a step and not in a second
-                let step = if s.node().before > 0.0 { s.node().before } else { s.dt };
-                p.velocity += if each_step && step > 0.0 { v * (1.0 / step) } else { v };
+                p.velocity += if each_step { v * (1.0 / GAME_STEP) } else { v };
             })
         }
         "C_INIT_RandomSequence" => random_sequence(d, field::SEQUENCE),
@@ -350,8 +349,8 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
             let each_step = d.flag("m_bIgnoreDelta", false);
             Box::new(move |p, s| {
                 let mut speed = s.between(v0.get(p, s), v1.get(p, s));
-                if each_step && s.dt > 0.0 {
-                    speed /= s.dt;
+                if each_step {
+                    speed /= GAME_STEP;
                 }
                 p.velocity += (p.now.pos - s.point(plain).at).unit() * speed * scale.get(p, s);
             })
@@ -422,7 +421,7 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
         "C_INIT_InitialVelocityFromHitbox" => velocity_from_hitbox(d),
         "C_INIT_CreateOnGrid" => on_grid(d),
         "C_INIT_LifespanFromVelocity" => {
-            let max_trace = d.num("m_flMaxTraceLength", 1000.0).max(0.0);
+            let max_trace = d.num("m_flMaxTraceLength", 1024.0).max(0.0);
             Box::new(move |p, _| {
                 if p.velocity.z < -1e-4 && p.now.pos.z > GROUND {
                     let t = (p.now.pos.z - GROUND) / -p.velocity.z;
@@ -502,7 +501,7 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
         "C_INIT_CreateSpiralSphere" => {
             // the field was renamed and took an input
             let n = d.number("m_flDensity", d.num("m_nDensity", 1.0));
-            let (by_count, r) = (d.flag("m_bUseParticleCount", false), d.number("m_flInitialRadius", 1.0));
+            let (by_count, r) = (d.flag("m_bUseParticleCount", false), d.number("m_flInitialRadius", 0.0));
             let (v0, v1) = (d.num("m_flInitialSpeedMin", 0.0), d.num("m_flInitialSpeedMax", 0.0));
             Box::new(move |p, s| {
                 // points spread evenly over a ball along a golden spiral

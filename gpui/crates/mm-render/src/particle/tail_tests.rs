@@ -971,3 +971,36 @@ fn a_normal_turns_with_its_control_point() {
     e.update(0.05);
     assert!(e.world.nodes[0].particles[0].now.normal.far(v3(0.0, 1.0, 0.0)) < 1e-6);
 }
+
+#[test]
+fn a_constraint_to_a_path_goes_between_the_points_its_file_names() {
+    let mut e = effect(one_shot(json!({
+        "m_Constraints": [{
+            "_class": "C_OP_ConstrainDistanceToPath",
+            "m_flMaxDistance0": 0.0,
+            "m_flTravelTime": 1.0,
+            "m_PathParameters": { "m_nStartControlPointNumber": 1, "m_nEndControlPointNumber": 3 },
+        }],
+    })));
+    e.world.points.insert(1, Place { at: v3(0.0, 7.0, 0.0), ..Default::default() });
+    e.world.points.insert(3, Place { at: v3(0.0, 7.0, 40.0), ..Default::default() });
+    (0..3).for_each(|_| e.update(0.05));
+    let at = e.world.nodes[0].particles[0].now.pos;
+    assert!((at.y - 7.0).abs() < 1e-6 && at.z > 0.0, "{at:?}");
+}
+
+#[test]
+fn a_local_pull_turns_with_the_first_control_point_unless_its_file_names_another() {
+    let run = |more: Value| {
+        let mut force = json!({ "_class": "C_OP_LocalAccelerationForce", "m_vecAccel": [100, 0, 0] });
+        force.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let mut e = effect(one_shot(json!({ "m_Operators": [{ "_class": "C_OP_BasicMovement" }], "m_ForceGenerators": [force] })));
+        let quarter = Quat::about(v3(0.0, 0.0, 1.0), std::f64::consts::FRAC_PI_2);
+        e.world.points.insert(0, Place { turn: quarter, ..Default::default() });
+        (0..4).for_each(|_| e.update(0.05));
+        e.world.nodes[0].particles[0].now.pos
+    };
+    let (named, plain) = (run(json!({ "m_nCP": -1 })), run(json!({})));
+    assert!(named.x > 0.1 && named.y.abs() < 1e-6, "{named:?}");
+    assert!(plain.y > 0.1 && plain.x.abs() < 1e-6, "{plain:?}");
+}
