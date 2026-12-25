@@ -1,6 +1,6 @@
 # What the computer plays, recorded for a while: WASAPI loopback on the default output device,
 # written as a 16-bit mono WAV at the device's rate. The bench hears the game with it
-# (tools/dota-bench/hear.mjs). Stops after -Seconds, or earlier when -Stop names a file that appears.
+# (gpui/crates/mm-ci/src/dota_bench/hear.rs). Stops after -Seconds, or earlier when -Stop names a file that appears.
 param([string]$Out, [double]$Seconds = 60, [string]$Stop = '')
 Add-Type @"
 using System; using System.IO; using System.Runtime.InteropServices; using System.Threading;
