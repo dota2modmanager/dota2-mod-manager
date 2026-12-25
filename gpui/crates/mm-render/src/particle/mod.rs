@@ -678,7 +678,7 @@ mod tests {
             let mut effect = effect(one_shot(json!({ "m_PreEmissionOperators": [sets] })));
             let mut seen = || {
                 effect.update(0.1);
-                effect.world.points[&5].at.x
+                effect.world.nodes[0].own[&5].at.x
             };
             (seen(), seen())
         };

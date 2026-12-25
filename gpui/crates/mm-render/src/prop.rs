@@ -162,7 +162,7 @@ mod tests {
     use crate::model::Field;
 
     #[test]
-    fn a_camera_sees_the_whole_cubefrom_the_front() {
+    fn a_camera_sees_the_whole_box_from_the_front() {
         let c = around([[-50.0, -50.0, 0.0], [50.0, 50.0, 400.0]]);
         let away = (c.position[0].powi(2) + (c.position[2] - 200.0).powi(2)).sqrt();
         assert!((away - 50.0) * (FOV / 2.0).to_radians().tan() >= 200.0);
