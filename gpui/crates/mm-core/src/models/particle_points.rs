@@ -34,6 +34,18 @@ pub fn points_of(visuals: &[u8]) -> Result<Vec<(String, Point)>, String> {
     Ok(preview_control_points(visuals)?.into_iter().map(|(at, index, value)| (format!("{at}_c"), (index, value))).collect())
 }
 
+/// The same points with their colours moved to the chosen one. Nothing in the table says which points are
+/// colours: a colour is written in bytes and has more than one part, a switch ("1 0 0") or a size
+/// ("100 0 0") has not.
+pub fn painted(points: &[Point], target: [f64; 3]) -> Vec<Point> {
+    let color = |v: &[f64; 3]| {
+        let within = v.iter().all(|c| (0.0..=255.0).contains(c)) && v.iter().any(|c| *c >= 32.0);
+        within && v.iter().filter(|c| **c > 0.0).count() > 1
+    };
+    let moved = |v: [f64; 3]| if color(&v) { crate::recolor::shade(v, target, None) } else { v };
+    points.iter().map(|(index, v)| (*index, moved(*v))).collect()
+}
+
 /// An effect's file with these points set in each of its configurations.
 pub fn with_points(file: &[u8], points: &[Point]) -> Result<Vec<u8>, String> {
     let data = crate::resource::data_block(file).map_err(|e| e.to_string())?;
@@ -63,6 +75,17 @@ pub fn with_points(file: &[u8], points: &[Point]) -> Result<Vec<u8>, String> {
 mod tests {
     use super::*;
     use crate::kv3::Block;
+
+    #[test]
+    fn a_painted_effect_takes_the_colour_and_keeps_its_switches() {
+        // Sven's Vigil Triumph in blue, with a switch and a size as other items write them
+        let own = [(1, [58.0, 118.0, 255.0]), (2, [1.0, 0.0, 0.0]), (26, [100.0, 0.0, 0.0]), (26, [1.0, 1.5, 1.0])];
+        let red = painted(&own, [255.0, 0.0, 0.0]);
+        assert_eq!(red[1..], own[1..]);
+        let (index, [r, g, b]) = red[0];
+        assert_eq!((index, r, g == b), (1, 255.0, true));
+        assert!(g < 80.0, "{g}");
+    }
 
     fn list(items: Vec<Node>) -> Node {
         Node::new(Value::Array { items, element: None, ty: 0 })
