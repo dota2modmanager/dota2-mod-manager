@@ -118,14 +118,15 @@ fn unique(it: impl Iterator<Item = String>) -> Vec<String> {
 }
 
 /// What a pick's block asks of its files: its effects, material set and motions, and what it asks
-/// that a file cannot say.
-pub fn pick_parts(block: &[u8], own: Option<&str>, unplaced: bool) -> Result<Parts, KvError> {
+/// that a file cannot say. `level` is the arcana level its hero wears, 0 without an arcana.
+pub fn pick_parts(block: &[u8], own: Option<&str>, unplaced: bool, level: f64) -> Result<Parts, KvError> {
     let mods = modifiers(block)?;
     let words = |ty: &str| unique(of_type(&mods, ty).filter_map(|f| truthy(f.get("modifier")).cloned()));
     // not an effect only the item's showcase has: written into the model it would play in the match too
     let systems = unique(
         of_type(&mods, "particle_create")
             .filter(|f| f.get("spawn_in_loadout_only").map(String::as_str) != Some("1"))
+            .filter(|f| crate::particle_spec::of_arcana_level(f.get("required_arcana_level").map(String::as_str), level))
             .filter_map(|f| truthy(f.get("modifier")).cloned()),
     );
     // an effect of the item's own takes its points into its file (particle_points.rs)
@@ -468,8 +469,6 @@ pub fn item_files(
     let mut form_fx: IndexMap<String, Vec<String>> = IndexMap::new();
     // the stock paths an item sewn into its body left with nothing to draw
     let mut emptied: HashSet<String> = HashSet::new();
-    // the arcana level each hero wears
-    let mut levels: IndexMap<String, f64> = IndexMap::new();
     let mut table: Option<Vec<u8>> = None;
     let mut unplaced: Vec<Unplaced> = Vec::new();
     // the sprite sheet, portraits and soundevents of the item picks alone, in place of the table's copy
@@ -480,10 +479,25 @@ pub fn item_files(
     // a body or a model the picks did not bring is the arcana base's where it has one, then the game's
     let under: HashMap<String, Vec<u8>> =
         beneath.iter().map(|en| (en.path().to_lowercase(), en.data.to_vec())).collect();
+    // the arcana level each hero wears, by the whole outfit: an effect of a piece may be for one level
+    let mut levels: IndexMap<String, f64> = IndexMap::new();
+    for patch in list.iter().filter(|p| p.item == Some(true)) {
+        let level = arcana_level(&patch.block).map_err(e)?;
+        if level > 0.0 {
+            for hero in crate::item_builder_slots::item_heroes(&patch.block, 0).map_err(e)? {
+                let worn = levels.entry(hero).or_default();
+                *worn = worn.max(level);
+            }
+        }
+    }
+    let level_of = |block: &[u8]| -> Result<f64, String> {
+        let heroes = crate::item_builder_slots::item_heroes(block, 0).map_err(e)?;
+        Ok(heroes.iter().filter_map(|h| levels.get(h)).fold(0.0, |a, b| a.max(*b)))
+    };
     // what the picks set on their own effects, by the effect's compiled path
     let mut points: IndexMap<String, Vec<Point>> = IndexMap::new();
     for patch in list.iter().filter(|p| p.item == Some(true)) {
-        let drawn = pick_parts(&patch.block, None, false).map_err(e)?.systems;
+        let drawn = pick_parts(&patch.block, None, false, level_of(&patch.block)?).map_err(e)?.systems;
         let drawn: Vec<String> = drawn.iter().map(|s| compiled(&normalize_asset_path(s).to_lowercase())).collect();
         for (at, point) in points_of(&visuals_of(&patch.block).map_err(e)?)? {
             if drawn.contains(&at) {
@@ -508,15 +522,9 @@ pub fn item_files(
             continue;
         }
         let pick_own = patch.own.as_deref().filter(|o| !o.is_empty());
-        let level = arcana_level(&patch.block).map_err(e)?;
-        if level > 0.0 {
-            for hero in crate::item_builder_slots::item_heroes(&patch.block, 0).map_err(e)? {
-                let worn = levels.entry(hero).or_default();
-                *worn = worn.max(level);
-            }
-        }
+        let level = level_of(&patch.block)?;
         let Parts { mut systems, mut skin, mut motions, mut groups, mut extras, left: mut what } =
-            pick_parts(&patch.block, pick_own, patch.unplaced == Some(true)).map_err(e)?;
+            pick_parts(&patch.block, pick_own, patch.unplaced == Some(true), level).map_err(e)?;
         // an arcana with its base here is the base's files, made with the arcana's material, motions
         // and paired effects in them: its block in items_game is not taken apart on top of them.
         // The effects it hangs on the hero are in the table alone, so those still go on.

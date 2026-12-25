@@ -218,18 +218,25 @@ fn particle_path_re() -> &'static Regex {
 
 /// The particle_create systems an item block brings as it is installed, for its first style: the
 /// effects the pack writes into its model, so not the ones only the game's own showcase plays.
-pub fn item_particles(block: &[u8]) -> Vec<String> {
-    particles_but(block, b"1")
+/// `level` is the arcana level its hero wears, 0 without an arcana.
+pub fn item_particles(block: &[u8], level: f64) -> Vec<String> {
+    particles_but(block, b"1", level)
+}
+
+/// Whether an effect made for one arcana level ("required_arcana_level") plays at `level`: the bracers of
+/// Earthshaker have one glow for his own arms and another for his arcana's.
+pub fn of_arcana_level(required: Option<&str>, level: f64) -> bool {
+    required.is_none_or(|v| v.trim().is_empty() || v.trim().parse() == Ok(level))
 }
 
 /// The systems an item block the game itself wears brings on the hero page.
-pub fn showcase_particles(block: &[u8]) -> Vec<String> {
-    particles_but(block, b"2")
+pub fn showcase_particles(block: &[u8], level: f64) -> Vec<String> {
+    particles_but(block, b"2", level)
 }
 
 /// The particle_create systems of a block, but the ones whose `spawn_in_loadout_only` is `not`:
 /// 1 is an effect of the showcase alone, 2 one of the match alone.
-fn particles_but(block: &[u8], not: &[u8]) -> Vec<String> {
+fn particles_but(block: &[u8], not: &[u8], level: f64) -> Vec<String> {
     let mut out = Vec::new();
     for m in modifier_re().captures_iter(block) {
         let body = m.get(1).unwrap().as_bytes();
@@ -249,7 +256,7 @@ fn particles_but(block: &[u8], not: &[u8]) -> Vec<String> {
             || field(body, "flying_courier_only") == Some(b"1")
             || field(body, "spawn_in_alternate_loadout_only") == Some(b"1")
             || field(body, "spawn_in_loadout_only") == Some(not)
-            || field(body, "required_arcana_level").is_some_and(|v| !v.is_empty())
+            || !of_arcana_level(field(body, "required_arcana_level").and_then(|v| std::str::from_utf8(v).ok()), level)
         {
             continue;
         }
@@ -490,6 +497,16 @@ pub fn model_hitbox_sets_with(model: Option<&[u8]>, read: &mut dyn FnMut(&str) -
 mod tests {
     use super::*;
 
+    #[test]
+    fn an_effect_of_an_arcana_level_plays_at_that_level() {
+        let row = |path: &str, level: &str| {
+            format!(r#""asset_modifier" {{ "type" "particle_create" "modifier" "particles/{path}.vpcf" {level} }}"#)
+        };
+        let block = row("own", r#""required_arcana_level" "0""#) + &row("arcana", r#""required_arcana_level" "1""#) + &row("any", "");
+        assert_eq!(item_particles(block.as_bytes(), 0.0), ["particles/own.vpcf", "particles/any.vpcf"]);
+        assert_eq!(item_particles(block.as_bytes(), 1.0), ["particles/arcana.vpcf", "particles/any.vpcf"]);
+    }
+
     /// Tiny's effects name his size: all four at once wrapped him in the clouds of the largest.
     #[test]
     fn effects_of_another_size_of_the_hero_are_left_out() {
@@ -497,8 +514,8 @@ mod tests {
             format!(r#""asset_modifier" {{ "type" "particle_create" "modifier" "particles/{path}.vpcf" "required_model_variant" "{variant}" }}"#)
         };
         let block = row("small", "0") + &row("large", "1");
-        assert_eq!(showcase_particles(block.as_bytes()), ["particles/small.vpcf"]);
-        assert_eq!(item_particles(block.as_bytes()), ["particles/small.vpcf"]);
+        assert_eq!(showcase_particles(block.as_bytes(), 0.0), ["particles/small.vpcf"]);
+        assert_eq!(item_particles(block.as_bytes(), 0.0), ["particles/small.vpcf"]);
     }
     use crate::kv3::Value as Kv;
     use indexmap::IndexMap;
@@ -608,9 +625,9 @@ mod tests {
 		\"spawn_in_loadout_only\"		\"1\"
 	}
 }";
-        assert_eq!(showcase_particles(block), vec!["particles/a/feet.vpcf"]);
+        assert_eq!(showcase_particles(block, 0.0), vec!["particles/a/feet.vpcf"]);
         // an effect of the showcase alone is not installed
-        assert!(item_particles(block).is_empty());
+        assert!(item_particles(block, 0.0).is_empty());
     }
 
     /// One child on several blades: its own file names the points of the first, each parent its blade's.

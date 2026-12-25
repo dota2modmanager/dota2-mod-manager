@@ -366,7 +366,7 @@ fn swaps(text: &[u8], slots: &[Value], library: &[Value], persona: bool) -> Resu
             replacements: picks::preview_particle_replacements(&visuals, false).unwrap_or_default(),
             place: None,
         };
-        let fx = crate::particle_spec::item_particles(&visuals);
+        let fx = crate::particle_spec::item_particles(&visuals, 0.0);
         let mut some = false;
         for m in picks::modifiers(&visuals)? {
             let of = m.get("asset").map(|a| norm(a)).unwrap_or_default();
@@ -525,7 +525,7 @@ pub fn beside(
     let known = crate::schema::places_of(text).map_err(|e| e.to_string())?;
     let effects = |id: &str| {
         let visuals = known.get(id).and_then(|&(start, _)| crate::item_builder::item_visuals(text, start).ok()?);
-        visuals.map(|v| crate::particle_spec::showcase_particles(&v)).unwrap_or_default()
+        visuals.map(|v| crate::particle_spec::showcase_particles(&v, 0.0)).unwrap_or_default()
     };
     let mut all = on_page(places(&entry.unwrap_or_default()), &mut list, &mut swaps, &units, &effects);
     all.extend(changed(list, swaps, &units));

@@ -168,6 +168,21 @@ pub struct Game<'a> {
     pub paths: &'a dyn Fn() -> Vec<String>,
 }
 
+/// The arcana level the items worn in `slots` give the hero; some effects are for one of them alone.
+fn worn_level(text: &[u8], places: &std::collections::HashMap<String, (usize, usize)>, equipped: &[Value], slots: &[Value]) -> R<f64> {
+    let mut level = 0.0f64;
+    for worn in equipped.iter().filter(|w| slots.iter().any(|s| s.get("slot") == w.get("slot"))) {
+        let Some(&(start, _)) = places.get(&js_str(worn.get("itemId"))) else { continue };
+        let Some(visuals) = crate::item_builder::item_visuals(text, start).map_err(err)?.filter(|v| !v.is_empty()) else {
+            continue;
+        };
+        let style = worn.get("effectId").and_then(Value::as_str).map_or(0, crate::item_builder_styles::style_of);
+        let styled = crate::item_builder_styles::with_style(&visuals, style).map_err(err)?.0;
+        level = level.max(picks::worn_extras(&latin1(&styled))["arcana"].as_f64().unwrap_or(0.0));
+    }
+    Ok(level)
+}
+
 /// What the preview shows of `name` in `slots`, with the library's installed cosmetics worn where the slots pick nothing.
 pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Value], log: &dyn Fn(&str)) -> R<Plan> {
     let hero = if name.starts_with("npc_dota_hero_") { name.to_string() } else { format!("npc_dota_hero_{name}") };
@@ -201,6 +216,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
         .cloned()
         .collect();
     let equipped = picks::preview_equipment(text, &installed, slots)?;
+    let level = worn_level(text, &places, &equipped, slots)?;
     let slots = picks::persona_preview_slots(text, &hero, &picks::with_stock_slots(text, &hero, slots)?, &equipped)?;
     let crown = picks::monkey_king_crown(text, &hero, &equipped)?;
     let crown = (!crown.is_null()).then(|| Found {
@@ -233,7 +249,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
         // a pick is put on as the model of the stock item, which the game goes on wearing with its effects
         let stock_fx = match &stock_item {
             Some(f) if rec_id.as_ref().is_some_and(|id| *id != f.id) => {
-                crate::particle_spec::showcase_particles(&text[f.start..f.end])
+                crate::particle_spec::showcase_particles(&text[f.start..f.end], level)
             }
             _ => vec![],
         };
@@ -340,9 +356,9 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
         };
         // the game's own item plays what its page shows, a pick what its files carry
         let mut roots = if rec.is_some() {
-            crate::particle_spec::item_particles(&fx_source)
+            crate::particle_spec::item_particles(&fx_source, level)
         } else {
-            crate::particle_spec::showcase_particles(&fx_source)
+            crate::particle_spec::showcase_particles(&fx_source, level)
         };
         let mut added: Vec<String> = (picked.iter().filter_map(|p| p["added"].as_array()).flatten())
             .filter_map(Value::as_str)

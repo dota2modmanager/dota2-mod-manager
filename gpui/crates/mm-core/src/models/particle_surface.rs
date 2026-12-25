@@ -155,8 +155,9 @@ fn to_surface(number: &dyn Fn(&Node) -> Option<f64>, root: &mut Node, set: &str)
 
 /// A system launched by the hero's body for an item sewn into it, as dota-studio's tester build
 /// does it: a point of the item's (`renamed`, the names it had) goes by its new name `prefix` +
-/// name, the item (`self`) and the hero (`parent`) are both the body now, and nothing hands the
-/// parent's points down to it. Whether anything changed.
+/// name, and the item (`self`) and the hero (`parent`) are both the body now. The operators stay:
+/// `C_OP_SetParentControlPointsToChildCP` hands the system's points to its children, and without it
+/// each of them played at the hero's feet (Night Stalker's fists). Whether anything changed.
 fn on_body(root: &mut Node, renamed: &HashSet<String>, prefix: &str) -> bool {
     let mut any = false;
     if let Some(Node { value: Value::Array { items: configs, .. }, .. }) = root.get_mut("m_controlPointConfigurations")
@@ -179,11 +180,6 @@ fn on_body(root: &mut Node, renamed: &HashSet<String>, prefix: &str) -> bool {
                 }
             }
         }
-    }
-    if let Some(Node { value: Value::Array { items, .. }, .. }) = root.get_mut("m_PreEmissionOperators") {
-        let before = items.len();
-        items.retain(|op| class_of(op) != "C_OP_SetParentControlPointsToChildCP");
-        any |= items.len() != before;
     }
     any
 }
@@ -370,7 +366,8 @@ mod tests {
             .collect();
         // the item's point by its new name; the hero's points stay the hero's, and the hero is the body
         assert_eq!(seen, [("mm_ab12_attach_attack1", "self"), ("attach_hitloc", "self"), ("attach_attack1", "self")]);
-        assert_eq!(classes(&root, "m_PreEmissionOperators"), ["C_OP_Decay"]);
+        // what hands the points to the children stays, or they play at the hero's feet
+        assert_eq!(classes(&root, "m_PreEmissionOperators"), ["C_OP_SetParentControlPointsToChildCP", "C_OP_Decay"]);
         // nothing of the item's and no parent: nothing to change
         let mut plain = object(vec![("m_controlPointConfigurations", list(vec![]))]);
         assert!(!on_body(&mut plain, &renamed, "mm_ab12_"));
