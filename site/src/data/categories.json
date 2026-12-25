@@ -3,6 +3,14 @@
     {
       "id": "backgrounds",
       "mods": [
+        {"name":"Ambient 20","styleLabel":null,"group":null,"image":{"src":"/mods/ambient-20.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1798170988},
+        {"name":"Ambient 37","styleLabel":null,"group":null,"image":{"src":"/mods/ambient-37.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1798170988},
+        {"name":"Ambient 48","styleLabel":null,"group":null,"image":{"src":"/mods/ambient-48.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1798170988},
+        {"name":"Ambient 50","styleLabel":null,"group":null,"image":{"src":"/mods/ambient-50.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1798170988},
+        {"name":"Forest V2","styleLabel":"1","group":null,"image":{"src":"/mods/forest-v2-1.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1798170988},
+        {"name":"Forest V2","styleLabel":"2","group":null,"image":{"src":"/mods/forest-v2-2.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1798170988},
+        {"name":"Stephansdom","styleLabel":null,"group":null,"image":{"src":"/mods/stephansdom.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1798170988},
+        {"name":"Tokyo Ghoul City","styleLabel":null,"group":null,"image":{"src":"/mods/tokyo-ghoul-city.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1798170988},
         {"name":"Ambient","styleLabel":null,"group":null,"image":{"src":"/mods/ambient.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1797944432},
         {"name":"Ambient 11","styleLabel":null,"group":null,"image":{"src":"/mods/ambient-11.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1797944432},
         {"name":"Ambient 23","styleLabel":null,"group":null,"image":{"src":"/mods/ambient-23.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1797944432},
@@ -3955,6 +3963,16 @@
     {
       "id": "hero-sounds",
       "mods": [
+        {
+          "name": "Largo Ult A Ya Ebu Y Ne Potey",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/largo-ult-a-ya-ebu-y-ne-potey.webp","width":854,"height":480},
+          "author": "Шарбек Гульвижинов",
+          "authorUrl": null,
+          "date": 1798170988
+        },
+        {"name":"Pudge Chotkiy Voice Pack","styleLabel":null,"group":null,"image":{"src":"/mods/pudge-chotkiy-voice-pack.webp","width":854,"height":480},"author":"Golubets","authorUrl":null,"date":1798170988},
         {"name":"Alchemist Leavemsg","styleLabel":null,"group":null,"image":{"src":"/mods/alchemist-leavemsg.webp","width":854,"height":480},"author":"Шарбек Гульвижинов","authorUrl":null,"date":1797880241},
         {"name":"Enigma Black Hole Sun","styleLabel":null,"group":null,"image":{"src":"/mods/enigma-black-hole-sun.webp","width":854,"height":480},"author":"aemeare","authorUrl":null,"date":1797880241},
         {

@@ -1,6 +1,6 @@
 {
   "heroes": 154,
-  "mods": 2597,
+  "mods": 2600,
   "byHero": {
     "abaddon": {
       "name": "Abaddon",
@@ -310,6 +310,7 @@
         {"name":"Brewmaster Loaded Prospects","categoryId":"heroes","styleLabel":null,"slots":["back","misc","arms","shoulder","weapon"]},
         {"name":"Brewmaster Military Saint","categoryId":"heroes","styleLabel":null,"slots":["back","misc","arms","shoulder","weapon","head"]},
         {"name":"Brewmaster Snowdrift Pirat","categoryId":"heroes","styleLabel":null,"slots":["back","misc","arms","shoulder","weapon"]},
+        {"name":"Brewmaster The Four Ronin","categoryId":"heroes","styleLabel":null,"slots":["back","misc","arms","shoulder","weapon"]},
         {"name":"Brewmaster Turtle Rider","categoryId":"heroes","styleLabel":null,"slots":["shoulder","arms","back","misc","weapon","head"]},
         {"name":"Brewmaster Wilding Tiger","categoryId":"heroes","styleLabel":null,"slots":["back","misc","arms","head","shoulder","weapon"]},
         {"name":"Brewmaster Zhu Bajie","categoryId":"heroes","styleLabel":null,"slots":["shoulder","back","arms","weapon","misc","offhand","head"]},
@@ -1220,6 +1221,7 @@
         {"name":"Kez Nanami Yachiyo Kai","categoryId":"heroes","styleLabel":null,"slots":["arms","belt","misc","head","offhand","shoulder","weapon","back"]},
         {"name":"Kez Peacock","categoryId":"heroes","styleLabel":null,"slots":["belt","head","offhand","shoulder","weapon","arms"]},
         {"name":"Kez Ronin Rooster","categoryId":"heroes","styleLabel":null,"slots":["offhand","weapon","belt","shoulder","head","misc","tail","arms"]},
+        {"name":"Kez Samurai Katana","categoryId":"heroes","styleLabel":null,"slots":[]},
         {"name":"Kez Tensura","categoryId":"heroes","styleLabel":null,"slots":["weapon"]},
         {"name":"Kez The Feathered Monk","categoryId":"heroes","styleLabel":null,"slots":["offhand","weapon","shoulder","head","belt"]},
         {"name":"Kez Wrath of the Sun","categoryId":"heroes","styleLabel":null,"slots":["belt","head","offhand","misc","shoulder","weapon"]},
@@ -1697,6 +1699,7 @@
         {"name":"Morphling Greed of raging depths","categoryId":"heroes","styleLabel":null,"slots":["misc","arms","back","shoulder","head"]},
         {"name":"Morphling Green Immortal","categoryId":"heroes","styleLabel":null,"slots":["head","weapon"]},
         {"name":"Morphling Immortal Electro Gem","categoryId":"heroes","styleLabel":null,"slots":[]},
+        {"name":"Morphling Lowpoly Morpling","categoryId":"heroes","styleLabel":null,"slots":[]},
         {"name":"Morphling Megalodon","categoryId":"heroes","styleLabel":null,"slots":[]},
         {"name":"Morphling Sakura","categoryId":"heroes","styleLabel":null,"slots":["back","head","misc","shoulder","weapon"]},
         {"name":"Morphling Shotgun Chicken Gun","categoryId":"heroes","styleLabel":null,"slots":["misc","head","back","arms","tail","shoulder","weapon"]},
