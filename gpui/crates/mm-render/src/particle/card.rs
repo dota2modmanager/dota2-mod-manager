@@ -484,7 +484,9 @@ impl Card {
         // the game holds the size on the screen of sprites only
         let held = if matches!(self.kind, Kind::Sprite(_)) { 1.0 } else { 0.0 };
         put(&mut vertex, 32, &[self.edge_on[0] as f32, self.edge_on[1] as f32, held, 1.0]);
-        put(&mut vertex, 48, &[0.0, 1.0, 0.0, 1.0]);
+        // a rope says where along the picture each of its ends is, a trail shows the whole of it
+        let told = if self.kind == Kind::Trail { 0.0 } else { 1.0 };
+        put(&mut vertex, 48, &[0.0, 1.0, 0.0, told]);
         put(&mut vertex, 176, &[WIDTH as f32, 1.0 / tall.max(1) as f32]);
         Layer::constants(&self.layers, s, tall, self.linear, &mut pixel, &mut vertex);
         put(&mut pixel, 144, &[of(&self.desaturation)]);
@@ -709,6 +711,18 @@ mod tests {
 
     fn f32_at(bytes: &[u8], offset: usize) -> f32 {
         f32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap())
+    }
+
+    #[test]
+    fn a_trail_shows_the_whole_of_its_picture() {
+        let told = |class: &str| {
+            let card = card_of(json!({ "_class": class }));
+            let mut world = World::new(1);
+            world.nodes.push(Default::default());
+            let scope = Scope { world: &mut world, me: 0, dt: 0.05, strength: 1.0 };
+            f32_at(&card.constants(&scope, 1).1, 60)
+        };
+        assert_eq!(["C_OP_RenderTrails", "C_OP_RenderRopes"].map(told), [0.0, 1.0]);
     }
 
     #[test]

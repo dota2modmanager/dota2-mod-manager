@@ -48,18 +48,7 @@ pub fn stock_files_kept(
     heroes: &[String],
     taken: &HashSet<String>,
 ) -> Result<StockFiles, String> {
-    let key = format!("{game}|{}|{}", crc32fast::hash(text), heroes.join(","));
-    let held = KEPT.lock().unwrap_or_else(|e| e.into_inner()).as_ref().filter(|k| k.0 == key).map(|k| k.1.clone());
-    let whole = match held {
-        Some(whole) => whole,
-        None => {
-            // the old answer first: two of them do not fit well
-            let_go();
-            let made = Arc::new(stock_files(text, read, heroes, &HashSet::new())?);
-            *KEPT.lock().unwrap_or_else(|e| e.into_inner()) = Some((key, made.clone()));
-            made
-        }
-    };
+    let made = kept_in(&KEPT, game, text, read, heroes, taken);
     let asked = ASKED.fetch_add(1, Ordering::SeqCst) + 1;
     let _ = std::thread::Builder::new().name("stock-files-idle".into()).spawn(move || {
         std::thread::sleep(KEEP);
@@ -67,6 +56,29 @@ pub fn stock_files_kept(
             let_go();
         }
     });
+    made
+}
+
+fn kept_in(
+    place: &Mutex<Kept>,
+    game: &str,
+    text: &[u8],
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    heroes: &[String],
+    taken: &HashSet<String>,
+) -> Result<StockFiles, String> {
+    let key = format!("{game}|{}|{}", crc32fast::hash(text), heroes.join(","));
+    let held = place.lock().unwrap_or_else(|e| e.into_inner()).as_ref().filter(|k| k.0 == key).map(|k| k.1.clone());
+    let whole = match held {
+        Some(whole) => whole,
+        None => {
+            // the old answer first: two of them do not fit well
+            *place.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            let made = Arc::new(stock_files(text, read, heroes, &HashSet::new())?);
+            *place.lock().unwrap_or_else(|e| e.into_inner()) = Some((key, made.clone()));
+            made
+        }
+    };
     Ok(StockFiles {
         entries: whole.entries.iter().filter(|e| !taken.contains(&e.path().to_lowercase())).cloned().collect(),
         ..*whole

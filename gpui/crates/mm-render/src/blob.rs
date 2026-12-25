@@ -78,7 +78,7 @@ impl Blob {
         }
         let draw = a.scene.draws.len();
         a.draw(&mesh, &part, &self.material, common, &[0])?;
-        let made = &mut a.scene.draws[draw];
+        let Some(made) = a.scene.draws.get_mut(draw) else { return Ok(()) };
         made.instances = 0;
         self.spot = Some(Spot { draw, corners: made.streams[0].buffer, indices: made.index_buffer, room });
         Ok(())

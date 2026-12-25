@@ -191,6 +191,59 @@ pub struct Beside {
     /// The item's effects on it, and the ones it has in place of the model's own.
     pub fx: Vec<String>,
     pub replacements: IndexMap<String, String>,
+    /// The place the game's hero page gives this creature, for the few it shows.
+    pub place: Option<Place>,
+}
+
+impl Beside {
+    /// Whether it is there without being asked for: the game's page shows it, or an item is it.
+    pub fn shown(&self) -> bool {
+        self.picked || self.place.is_some()
+    }
+}
+
+/// Where a creature stands on the hero page: units of the game from the hero, Source's angles.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Place {
+    pub position: [f32; 3],
+    pub angles: [f32; 3],
+    pub scale: f32,
+}
+
+/// A field of three numbers.
+fn three(v: Option<&String>) -> Option<[f32; 3]> {
+    let n: Vec<f32> = v?.split_whitespace().filter_map(|n| n.parse().ok()).collect();
+    <[f32; 3]>::try_from(n).ok()
+}
+
+/// Where the hero himself goes when the page shows a creature of his next to him, out of his entry
+/// in the portraits file.
+pub fn aside(entry: &HashMap<String, String>) -> Option<Place> {
+    Some(Place {
+        position: three(entry.get("SummonPosition"))?,
+        angles: three(entry.get("SummonAngles")).unwrap_or_default(),
+        scale: entry.get("SummonScale").and_then(|s| s.parse().ok()).unwrap_or(1.0),
+    })
+}
+
+/// The creatures the hero page shows and their places ("summons" of the same entry), by the name
+/// of the unit.
+fn places(entry: &HashMap<String, String>) -> Vec<(String, Place)> {
+    let mut out: Vec<_> = entry
+        .iter()
+        .filter_map(|(k, at)| {
+            let unit = k.strip_prefix("summons/")?.strip_suffix("/Position")?;
+            let get = |key: &str| entry.get(&format!("summons/{unit}/{key}"));
+            let place = Place {
+                position: three(Some(at))?,
+                angles: three(get("Angles")).unwrap_or_default(),
+                scale: get("Scale").and_then(|s| s.parse().ok()).unwrap_or(1.0),
+            };
+            Some((norm(unit), place))
+        })
+        .collect();
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    out
 }
 
 /// What an item makes of one of the hero's forms or creatures.
@@ -234,6 +287,7 @@ fn swaps(text: &[u8], slots: &[Value], library: &[Value], persona: bool) -> Resu
             picked: summon || own.is_none(),
             fx,
             replacements: picks::preview_particle_replacements(&visuals, false).unwrap_or_default(),
+            place: None,
         };
         let fx = crate::particle_spec::item_particles(&visuals);
         let mut some = false;
@@ -259,17 +313,39 @@ fn swaps(text: &[u8], slots: &[Value], library: &[Value], persona: bool) -> Resu
     Ok(out)
 }
 
-/// The model of each unit, by its name.
-fn unit_models(units: &[u8]) -> HashMap<String, String> {
+/// What the script of the units says of one.
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Unit {
+    model: String,
+    /// The item it always has on, by its number: the flames of Warlock's golem.
+    wearable: Option<String>,
+    /// Its size on the hero page beside the page's own number: LoadoutScale, else ModelScale.
+    scale: Option<f32>,
+    loadout_scale: Option<f32>,
+}
+
+/// Each unit, by its name.
+fn unit_models(units: &[u8]) -> IndexMap<String, Unit> {
     static LINE: OnceLock<Regex> = OnceLock::new();
     let line = LINE.get_or_init(|| Regex::new(r#"^\s*"([^"]+)"(?:\s+"([^"]*)")?"#).unwrap());
-    let (mut out, mut depth, mut unit) = (HashMap::new(), 0, String::new());
+    let (mut out, mut depth, mut unit) = (IndexMap::<String, Unit>::new(), 0, String::new());
     for l in units.split(|b| *b == b'\n') {
         let word = |i| line.captures(l).and_then(|c| Some(norm(&String::from_utf8_lossy(c.get(i)?.as_bytes()))));
         match (depth, word(1), word(2)) {
             (1, Some(name), None) => unit = name,
             (2, Some(key), Some(model)) if key == "model" => {
-                out.entry(unit.clone()).or_insert(model);
+                let own = out.entry(unit.clone()).or_default();
+                if own.model.is_empty() {
+                    own.model = model;
+                }
+            }
+            (2, Some(key), Some(value)) if ["wearable", "modelscale", "loadoutscale"].contains(&key.as_str()) => {
+                let own = out.entry(unit.clone()).or_default();
+                match key.as_str() {
+                    "wearable" => own.wearable = own.wearable.take().or(Some(value)),
+                    "modelscale" => own.scale = own.scale.or(value.parse().ok()),
+                    _ => own.loadout_scale = own.loadout_scale.or(value.parse().ok()),
+                }
             }
             _ => {}
         }
@@ -284,10 +360,10 @@ fn unit_models(units: &[u8]) -> HashMap<String, String> {
 }
 
 /// The creatures in the looks the items give them, those an item was chosen for first.
-fn changed(mut list: Vec<(String, bool)>, swaps: Vec<Swap>, units: &HashMap<String, String>) -> Vec<Beside> {
+fn changed(mut list: Vec<(String, bool)>, swaps: Vec<Swap>, units: &IndexMap<String, Unit>) -> Vec<Beside> {
     let mut out: Vec<Beside> = Vec::new();
     for Swap { of, to } in swaps {
-        let stock = units.get(&of).unwrap_or(&of);
+        let stock = units.get(&of).map_or(&of, |u| &u.model);
         let at = match of.is_empty() {
             true => list.iter().position(|(_, unit)| *unit),
             false => list.iter().position(|(m, _)| m == stock),
@@ -300,6 +376,35 @@ fn changed(mut list: Vec<(String, bool)>, swaps: Vec<Swap>, units: &HashMap<Stri
     out.extend(list.into_iter().map(|(model, _)| Beside { model, ..Beside::default() }));
     out.sort_by_key(|b| !b.picked);
     out.truncate(MOST);
+    out
+}
+
+/// The creatures of the hero page in the looks the items give them, taken out of `list` and `swaps`.
+fn on_page(
+    page: Vec<(String, Place)>,
+    list: &mut Vec<(String, bool)>,
+    swaps: &mut Vec<Swap>,
+    units: &IndexMap<String, Unit>,
+    worn: &dyn Fn(&str) -> Vec<String>,
+) -> Vec<Beside> {
+    let mut out = Vec::new();
+    for (name, mut place) in page {
+        // "npc_dota_shadow_shaman_ward" is there by its levels alone, "..._ward_1"
+        let known = units.get_key_value(&name).or_else(|| units.iter().find(|(k, _)| k.starts_with(&name)));
+        let Some((of, unit)) = known.filter(|(_, u)| !u.model.is_empty()) else { continue };
+        list.retain(|(m, _)| *m != unit.model);
+        place.scale *= unit.loadout_scale.or(unit.scale).unwrap_or(1.0);
+        let swap = swaps.iter().position(|s| s.of == *of || s.of == name);
+        let own = || Beside {
+            model: unit.model.clone(),
+            fx: unit.wearable.as_deref().map(worn).unwrap_or_default(),
+            ..Beside::default()
+        };
+        let to = swap.map(|at| swaps.remove(at).to).unwrap_or_else(own);
+        // the same look for its other levels
+        swaps.retain(|s| s.to.model != to.model);
+        out.push(Beside { place: Some(place), ..to });
+    }
     out
 }
 
@@ -317,9 +422,18 @@ pub fn beside(
     let folder = |m: &str| m.rsplit_once('/').map(|(f, _)| f.to_string());
     let persona = plan.body.starts_with("models/heroes/") && folder(&plan.body) != folder(&own);
     let worn: Vec<String> = plan.parts.iter().map(|x| x.model.clone()).collect();
-    let list = found(game.read, game.has, hero, &plan.body, &worn);
+    let mut list = found(game.read, game.has, hero, &plan.body, &worn);
     let units = unit_models(&(game.read)("scripts/npc/npc_units.txt").unwrap_or_default());
-    let all = changed(list, swaps(text, slots, library, persona)?, &units);
+    let mut swaps = swaps(text, slots, library, persona)?;
+    let portraits = crate::hero_showcase::portraits(game.read, &plan.portrait_keys);
+    let entry = portraits.and_then(|p| crate::hero_showcase::showcase_entry(&p, &plan.portrait_keys));
+    let known = crate::schema::places_of(text).map_err(|e| e.to_string())?;
+    let effects = |id: &str| {
+        let visuals = known.get(id).and_then(|&(start, _)| crate::item_builder::item_visuals(text, start).ok()?);
+        visuals.map(|v| crate::particle_spec::showcase_particles(&v)).unwrap_or_default()
+    };
+    let mut all = on_page(places(&entry.unwrap_or_default()), &mut list, &mut swaps, &units, &effects);
+    all.extend(changed(list, swaps, &units));
     let file = |m: &str| (game.read)(&format!("{m}_c"));
     Ok(all
         .into_iter()
@@ -445,13 +559,14 @@ mod tests {
 
     #[test]
     fn a_unit_is_known_by_its_model() {
-        let units = b"\"DOTAUnits\"\n{\n\t\"Version\"\t\"1\"\n\t// a golem\n\t\"npc_golem\"\n\t{\n\t\t\"Model\"\t\"models/Golem.vmdl\"\n\t\t\"Wear\"\n\t\t{\n\t\t\t\"Model\"\t\"models/hat.vmdl\"\n\t\t}\n\t}\n}\n";
-        assert_eq!(unit_models(units), HashMap::from([("npc_golem".into(), "models/golem.vmdl".into())]));
+        let units = b"\"DOTAUnits\"\n{\n\t\"Version\"\t\"1\"\n\t// a golem\n\t\"npc_golem\"\n\t{\n\t\t\"Model\"\t\"models/Golem.vmdl\"\n\t\t\"wearable\"\t\"8362\"\n\t\t\"ModelScale\"\t\"0.8\"\n\t\t\"Wear\"\n\t\t{\n\t\t\t\"Model\"\t\"models/hat.vmdl\"\n\t\t}\n\t}\n}\n";
+        let golem = Unit { model: "models/golem.vmdl".into(), wearable: Some("8362".into()), scale: Some(0.8), loadout_scale: None };
+        assert_eq!(unit_models(units), IndexMap::from([("npc_golem".into(), golem)]));
     }
 
     #[test]
     fn a_chosen_creature_takes_the_place_of_its_own_unit_and_comes_first() {
-        let units = HashMap::from([("npc_bear".to_string(), "bear.vmdl".to_string())]);
+        let units = IndexMap::from([("npc_bear".to_string(), Unit { model: "bear.vmdl".into(), ..Unit::default() })]);
         let list = || vec![("form.vmdl".to_string(), false), ("bear.vmdl".to_string(), true)];
         let swap = |of: &str, to: &str, picked| Swap { of: of.into(), to: creature(to, picked) };
         let got = changed(list(), vec![swap("npc_bear", "panda.vmdl", true)], &units);
@@ -462,5 +577,31 @@ mod tests {
         // an arcana changes the form he turns into, but is not that form
         let got = changed(list(), vec![swap("form.vmdl", "demon.vmdl", false), swap("npc_x", "x.vmdl", false)], &units);
         assert_eq!(got, [creature("demon.vmdl", false), creature("bear.vmdl", false)]);
+    }
+
+    #[test]
+    fn the_creatures_of_the_page_stand_in_its_places_as_the_items_make_them() {
+        let entry = |of: &str| {
+            HashMap::from([
+                (format!("summons/{of}/Position"), "45.5 -46 0.0".to_string()),
+                (format!("summons/{of}/Angles"), "-0.0 175 0".to_string()),
+                (format!("summons/{of}/Scale"), "0.5".to_string()),
+            ])
+        };
+        let place = Place { position: [45.5, -46.0, 0.0], angles: [0.0, 175.0, 0.0], scale: 0.4 };
+        let ward = Unit { model: "ward.vmdl".into(), wearable: Some("7".into()), scale: Some(0.8), loadout_scale: None };
+        let units = IndexMap::from([("npc_ward_1".to_string(), ward)]);
+        let worn = |id: &str| vec![format!("{id}.vpcf")];
+        let page = || places(&entry("npc_ward"));
+        // the page names the ward without its level
+        let mut list = vec![("ward.vmdl".to_string(), true), ("form.vmdl".to_string(), false)];
+        let got = on_page(page(), &mut list, &mut vec![], &units, &worn);
+        let own = Beside { fx: vec!["7.vpcf".into()], place: Some(place), ..creature("ward.vmdl", false) };
+        assert_eq!((got, list), (vec![own], vec![("form.vmdl".to_string(), false)]));
+        // the items' look for all its levels is one ward
+        let swap = |of: &str| Swap { of: of.into(), to: creature("snake.vmdl", true) };
+        let mut swaps = vec![swap("npc_ward_1"), swap("npc_ward_2")];
+        let got = on_page(page(), &mut vec![], &mut swaps, &units, &worn);
+        assert_eq!((got, swaps), (vec![Beside { place: Some(place), ..creature("snake.vmdl", true) }], vec![]));
     }
 }

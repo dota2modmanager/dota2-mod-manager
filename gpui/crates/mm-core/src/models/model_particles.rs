@@ -59,7 +59,7 @@ pub fn key_value_particles(text: &str) -> Vec<Listed> {
     let row = ROW.get_or_init(|| Regex::new(r"\{([^{}]*)\}").unwrap());
     let name = NAME.get_or_init(|| {
         Regex::new(&format!(
-            r#"(?i)(?-u:\b)name{WS}*={WS}*(?:resource{WS}*:{WS}*)?"(particles/[A-Za-z0-9_/.\-]+\.vpcf)""#
+            r#"(?i)(?-u:\b)name{WS}*={WS}*(?:resource{WS}*:{WS}*)?"([^"\r\n]+\.vpcf)""#
         ))
         .unwrap()
     });
@@ -245,6 +245,12 @@ mod tests {
         let none = key_values_without_particles(&out, &["particles/units/heroes/hero_x/x_ambient.vpcf"]);
         assert!(key_value_particles(&none).is_empty());
         assert!(none.contains("other = 1"));
+    }
+
+    #[test]
+    fn a_system_in_a_folder_of_the_mods_own_is_listed_too() {
+        let text = BODY.replace("particles/units/heroes", "some_mod/Particles");
+        assert_eq!(key_value_particles(&text)[0].path, "some_mod/particles/hero_x/x_ambient.vpcf");
     }
 
     #[test]

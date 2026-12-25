@@ -133,7 +133,8 @@ pub fn set_preview_ask(ask: PedestalAsk) {
 }
 
 /// The 3D preview's stage with the pedestal the build sews for `hero` (`stage.pedestal`; with none
-/// of its own the game's base one, and none, the window's own stand, when the base is hidden)
+/// of its own the one the game's page gives him, which `stage` comes with: the base one for most,
+/// none for those who fly; and none when the base is hidden)
 /// and its height (`stage.pedestalLift`, the game's units): the one
 /// chosen, else the one a pick worn (`slots` as the preview asks) brings in its style.
 pub fn stage_pedestal(
@@ -172,9 +173,10 @@ pub fn stage_pedestal(
         Some(m) => Some(m.clone()),
         None => worn()?,
     };
-    // none of its own: the one the game puts under every hero, unless the person hid it
+    // none of its own: the one the game puts under him, unless the person hid it
     let lift = if own.is_some() { ask.lifts.get(&short).copied().unwrap_or(0.0) } else { 0.0 };
-    let own = own.or_else(|| (!ask.hide_base).then(|| BASE_PEDESTAL.to_string()));
+    let page = || stage["pedestal"].as_str().filter(|m| !(ask.hide_base && *m == BASE_PEDESTAL)).map(String::from);
+    let own = own.or_else(page);
     stage["pedestalLift"] = serde_json::json!(lift);
     stage["pedestal"] = own.map_or(Value::Null, Value::String);
     Ok(())

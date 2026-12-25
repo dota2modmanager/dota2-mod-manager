@@ -12,9 +12,9 @@ use crate::library::Library;
 use crate::material::{ConstantBlock, Frame, Material, Program, TextureFrom};
 use crate::model::{Field, Mesh, MeshDraw, Model, VertexBuffer};
 use crate::pose::Rows;
-use crate::scene::{Attribute, Binding, Draw, Image, Resource, Sampler, Scene, Shader, Shape, State, Stream};
+use crate::scene::{Attribute, Binding, Draw, Image, Resource, Sampler, Scene, Shader, Shadow, Shape, State, Stream};
 use crate::spirv::Interface;
-use crate::stage::Stage;
+use crate::stage::{Stage, SHADOW_SIDE};
 use crate::texture;
 use crate::vcs::Input;
 use crate::{Error, Result};
@@ -38,6 +38,13 @@ const WHITE_AT: u32 = 32;
 const SHARED_SIZE: u32 = 48;
 /// The stream of a vertex's number in its mesh, for a mesh with a face.
 const NUMBERS: u32 = 14;
+/// Where a pixel shader looks for the picture of the light, and where for the layer's switches.
+const SHADOWS: u32 = 32;
+
+/// How far the light's picture is pushed from the light, so that nothing darkens itself: the constant part
+/// and the one that grows with the slope. The game's `r_dota_slopescaledepthbias`.
+const SHADOW_BIAS: [f32; 2] = [0.0, 4.5];
+const LAYER: u32 = 2;
 /// Where the vertex shader looks for the faces, in its own set.
 const FACES: u32 = 33;
 
@@ -47,6 +54,8 @@ pub const VIEW_BUFFER: usize = 1;
 pub const BONES_BUFFER: usize = 3;
 /// Where the page's mask is over the picture (`backdrop::fade`).
 pub const FADE_BUFFER: usize = 5;
+/// The light's camera, there only in a scene with shadows.
+pub const LAMP_BUFFER: usize = 6;
 /// The picture that does too: the faces of all figures, as `faces` gives it.
 pub const FACES_IMAGE: usize = 0;
 
@@ -209,7 +218,8 @@ pub fn assemble(
     });
     let view = stage.view([size.0 as f32, size.1 as f32], viewport, sheet, 0.0);
     // the third is the layer's: its first number turns shadows on
-    for (binding, bytes) in [stage.light(), view, floats(&[0.0, 0.0, 0.0, 1.0])].into_iter().enumerate() {
+    let shadows = f32::from(u8::from(stage.shadows));
+    for (binding, bytes) in [stage.light(), view, floats(&[shadows, 0.0, 0.0, 1.0])].into_iter().enumerate() {
         let buffer = a.buffer(bytes);
         a.common.push(Binding { set: FRAME, binding: binding as u32, resource: Resource::Uniform(buffer) });
     }
@@ -230,6 +240,7 @@ pub fn assemble(
     // behind everyone, and after the buffers the frames look for by their numbers
     let home = &stage.camera;
     a.buffer(fade(home, home, [viewport[2], viewport[3]]));
+    let dark = stage.view_of_lamp(sheet, 0.0).map(|view| a.shadows(view));
     let behind = backdrop.map(|b| (b.soft, a.backdrop(b)));
     let first = a.scene.draws.len();
     for (i, (figure, mesh)) in shown.into_iter().enumerate() {
@@ -244,6 +255,9 @@ pub fn assemble(
         }
     }
     solid_first(&mut a.scene.draws[first..]);
+    if let Some(dark) = dark {
+        a.cast(first, dark);
+    }
     effects.assemble(&mut a);
     if let Some((true, behind)) = behind {
         a.fade(behind);
@@ -320,7 +334,47 @@ pub(crate) fn pixel(format: vk::Format, bytes: [u8; 4], shape: Shape) -> Image {
     Image { format, shape, width: 1, height: 1, mips: vec![bytes.repeat(shape.layers() as usize)] }
 }
 
+/// What a draw into the light's picture has in place of its own bindings: the camera, the layer, and a
+/// picture where it would read the one being drawn.
+type Dark = [(u32, Resource); 3];
+
 impl Assembly<'_> {
+    /// The light's picture, still empty.
+    fn shadows(&mut self, view: Vec<u8>) -> Dark {
+        let format = vk::Format::D32_SFLOAT;
+        let camera = self.buffer(view);
+        debug_assert_eq!(camera, LAMP_BUFFER);
+        let layer = self.buffer(floats(&[0.0, 0.0, 0.0, 1.0]));
+        let image = self.image(Image { format, shape: Shape::Flat, width: SHADOW_SIDE, height: SHADOW_SIDE, mips: vec![vec![]] });
+        self.common.push(Binding { set: FRAME, binding: SHADOWS, resource: Resource::Image { image, format, opaque: false } });
+        self.scene.shadow = Some(Shadow { image, draws: vec![] });
+        let light = self.image(pixel(format, 1f32.to_le_bytes(), Shape::Flat));
+        let light = Resource::Image { image: light, format, opaque: false };
+        [(VIEW_BUFFER as u32, Resource::Uniform(camera)), (LAYER, Resource::Uniform(layer)), (SHADOWS, light)]
+    }
+
+    /// Everything solid drawn so far, from the `first` on, throws a shadow.
+    fn cast(&mut self, first: usize, dark: Dark) {
+        let side = SHADOW_SIDE as f32;
+        let solid = self.scene.draws[first..].iter().filter(|d| d.state.blend.is_none());
+        let draws: Vec<Draw> = solid
+            .map(|d| {
+                let mut d = d.clone();
+                d.state.viewport = [0.0, 0.0, side, side];
+                d.state.depth_bias = SHADOW_BIAS;
+                for b in d.bindings.iter_mut().filter(|b| b.set == FRAME) {
+                    if let Some((_, other)) = dark.iter().find(|(at, _)| *at == b.binding) {
+                        b.resource = *other;
+                    }
+                }
+                d
+            })
+            .collect();
+        if let Some(shadow) = &mut self.scene.shadow {
+            shadow.draws = draws;
+        }
+    }
+
     pub fn buffer(&mut self, bytes: Vec<u8>) -> usize {
         self.scene.buffers.push(bytes);
         self.scene.buffers.len() - 1
@@ -356,6 +410,8 @@ impl Assembly<'_> {
         let frame = Frame {
             switches: vec![
                 on("S_MODE_FORWARD", 1),
+                on("S_SHADER_QUALITY", 1),
+                on("D_GLOBAL_LIGHT_SHADOWS", usize::from(self.scene.shadow.is_some())),
                 on("D_FORCE_FOG_IN_FORWARD", 1),
                 on("D_BLEND_WEIGHT_COUNT", mesh.weights),
                 on("D_MORPH", usize::from(mesh.face.is_some())),
@@ -411,6 +467,9 @@ impl Assembly<'_> {
     ) -> Result<Vec<(usize, ConstantBlock)>> {
         let Some(file) = (self.files.game)(&format!("{material}_c")) else { return lacking("no such file") };
         let material = Material::read(&file)?;
+        if !self.library.shaders(material.shader(), self.files)?.in_scene {
+            return Ok(Vec::new());
+        }
         let mut buffers = Vec::new();
         for &(i, at) in &draw.vertex_buffers {
             let Some(b) = mesh.vertex_buffers.get(i) else { return lacking("no vertices") };
@@ -501,8 +560,10 @@ impl Assembly<'_> {
                     let bytes = color.map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8);
                     self.image(pixel(vk::Format::R8G8B8A8_UNORM, bytes, shape))
                 }
-                // no shadow falls in the loadout: the game gives a map of one pixel, all light
-                _ if set == FRAME => self.image(pixel(vk::Format::D32_SFLOAT, 1f32.to_le_bytes(), shape)),
+                // where no shadow falls the game gives a map of one pixel, all light
+                _ if (set, binding) == (FRAME, SHADOWS) => self.image(pixel(vk::Format::D32_SFLOAT, 1f32.to_le_bytes(), shape)),
+                // and no cloud passes over a hero: the shaders read two of the numbers of that picture
+                _ if set == FRAME => self.image(pixel(vk::Format::R8G8B8A8_UNORM, [255; 4], shape)),
                 _ => self.image(pixel(vk::Format::R8G8B8A8_UNORM, [0; 4], shape)),
             };
             let format = self.scene.images[image].format;

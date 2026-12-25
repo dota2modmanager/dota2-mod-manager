@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use futures::channel::{mpsc::channel as channel_of_beats, oneshot};
 use futures::StreamExt;
 use gpui::{canvas, div, img, prelude::*, px, AnyElement, Context, FocusHandle, FontWeight, MouseButton, ObjectFit, RenderImage, Window};
+use mm_core::hero_companions::Beside;
 use mm_render::gems::Gem;
 use mm_render::map::MapShot;
 use serde_json::{json, Value};
@@ -463,13 +464,14 @@ impl Workshop {
                 let on = if paint.is_none() { owner_preview3d::paint_on(owner, hero) } else { None };
                 let owner_preview3d::StagedHero { plan: staged, beside: mut all, pak } =
                     owner_preview3d::staged_for(owner, hero, slots)?;
-                let some = !all.is_empty();
+                // those of the game's own page stay, the button is for the rest
+                let some = all.iter().any(|b| b.place.is_none());
                 match beside {
                     Some(true) => {}
-                    Some(false) => all.clear(),
-                    None => all.retain(|b| b.picked),
+                    Some(false) => all.retain(|b| b.place.is_some()),
+                    None => all.retain(Beside::shown),
                 }
-                stand = some.then_some(!all.is_empty());
+                stand = some.then(|| all.iter().any(|b| b.place.is_none()));
                 (plan, gems, near) = (Some(staged), set, all);
                 read = Box::new(move |p| {
                     let painted = on.as_ref().and_then(|on| on.read(p).ok().flatten());
@@ -531,7 +533,7 @@ impl Workshop {
             models,
             empty: viewer.is_empty(),
             beside: stand,
-            apart: !near.is_empty() || plan.is_none(),
+            apart: near.iter().any(|b| b.place.is_none()) || plan.is_none(),
             map: false,
         };
         log::info!(

@@ -239,6 +239,10 @@ fn particles_but(block: &[u8], not: &[u8]) -> Vec<String> {
         if field(body, "style").is_some_and(|s| !s.is_empty() && s != b"0") {
             continue;
         }
+        // those of another body of the hero: Tiny grown by his ultimate, Night Stalker at night
+        if field(body, "required_model_variant").is_some_and(|v| !v.is_empty() && v != b"0") {
+            continue;
+        }
         // `spawn_in_alternate_loadout_only` systems belong to the loadout's alternate view
         // (Terrorblade's demon form), not the hero page the preview shows.
         if field(body, "dire_only") == Some(b"1")
@@ -485,6 +489,17 @@ pub fn model_hitbox_sets_with(model: Option<&[u8]>, read: &mut dyn FnMut(&str) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Tiny's effects name his size: all four at once wrapped him in the clouds of the largest.
+    #[test]
+    fn effects_of_another_size_of_the_hero_are_left_out() {
+        let row = |path: &str, variant: &str| {
+            format!(r#""asset_modifier" {{ "type" "particle_create" "modifier" "particles/{path}.vpcf" "required_model_variant" "{variant}" }}"#)
+        };
+        let block = row("small", "0") + &row("large", "1");
+        assert_eq!(showcase_particles(block.as_bytes()), ["particles/small.vpcf"]);
+        assert_eq!(item_particles(block.as_bytes()), ["particles/small.vpcf"]);
+    }
     use crate::kv3::Value as Kv;
     use indexmap::IndexMap;
 

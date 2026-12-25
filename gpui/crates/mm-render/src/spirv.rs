@@ -73,9 +73,33 @@ impl Interface {
     }
 }
 
+/// The three ways a pixel shader leaves a pixel out.
+const LEFT_OUT: [u32; 3] = [252, 4416, 5380];
+
+/// Whether a pixel shader ever leaves a pixel out, as those of leaves and hair do.
+pub fn discards(words: &[u32]) -> bool {
+    let mut at = 5;
+    while let Some(&head) = words.get(at) {
+        if LEFT_OUT.contains(&(head & 0xffff)) {
+            return true;
+        }
+        at += ((head >> 16) as usize).max(1);
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_shader_that_leaves_pixels_out_is_told_by_its_code_not_its_numbers() {
+        let start = [0x0723_0203, 0x0001_0500, 0, 99, 0];
+        // a constant that happens to hold the number of the operation
+        let plain = [&start[..], &[4 << 16 | 43, 7, 8, 1 << 16 | 252]].concat();
+        assert!(!discards(&plain));
+        assert!(discards(&[&plain[..], &[1 << 16 | 252]].concat()));
+    }
 
     #[test]
     fn a_shader_tells_its_inputs_and_pictures() {

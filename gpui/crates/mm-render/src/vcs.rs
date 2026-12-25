@@ -240,6 +240,17 @@ pub fn features(file: &[u8]) -> Result<Vec<String>> {
     Ok(all.into_iter().map(|c| c.name).collect())
 }
 
+/// Whether the shader draws things that stand in the scene: one for the whole screen (the fog of war,
+/// a blur) has the mode `Default` alone, and the game shows nothing where a mesh is given it. Mods
+/// take things off the map so: every material of theirs becomes an empty one of `dota_fow.vfx`.
+pub fn in_scene(file: &[u8]) -> Result<bool> {
+    let data = resource::data_block(file).map_err(|e| Error::Shader(e.to_string()))?;
+    let kv = kv3::read(data).map_err(|e| Error::Shader(format!("{e:?}")))?;
+    let root = Fields { kv: &kv, node: &kv.root };
+    let modes: Vec<&str> = root.list("m_modeArray")?.map(|m| m.text("m_szName")).collect();
+    Ok(modes.is_empty() || modes.iter().any(|m| matches!(*m, "DotaForward" | "Depth")))
+}
+
 /// The states of a shader's variants out of its `_psrs.vcs`, a file of them alone.
 pub fn states(file: &[u8]) -> Result<States> {
     let data = resource::data_block(file).map_err(|e| Error::Shader(e.to_string()))?;
@@ -262,6 +273,21 @@ mod tests {
         let d = find_dictionary(&dll, 626_914_146).unwrap();
         assert_eq!((d.len(), d[8]), (DICTIONARY_SIZE, 626_914_146u32 as u8));
         assert!(find_dictionary(&dll, 6).is_none());
+    }
+
+    /// On the player's own files: a mod gives the fish of Tidehunter's diving helmet the shader of
+    /// the fog of war, and drawn as a mesh it filled the whole picture with white.
+    #[test]
+    fn a_shader_for_the_whole_screen_is_told_from_one_of_the_scene() {
+        let Ok(game) = std::env::var("MM_TEST_GAME") else { return };
+        let pak = mm_core::vpk::Index::open(&std::path::Path::new(&game).join("dota/shaders_vulkan_dir.vpk")).unwrap();
+        let of = |name| in_scene(&pak.read(&format!("shaders/vfx/{name}_vulkan_50_features.vcs")).unwrap().unwrap()).unwrap();
+        for name in ["hero", "global_lit_simple", "spritecard", "cables", "refract", "crystal"] {
+            assert!(of(name), "{name}");
+        }
+        for name in ["dota_fow", "blur_cs"] {
+            assert!(!of(name), "{name}");
+        }
     }
 
     #[test]

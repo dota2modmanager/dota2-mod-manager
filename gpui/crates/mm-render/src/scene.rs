@@ -13,6 +13,16 @@ pub struct Scene {
     pub samplers: Vec<Sampler>,
     pub shaders: Vec<Shader>,
     pub draws: Vec<Draw>,
+    /// What is drawn from the light before each frame; None leaves the scene without shadows.
+    pub shadow: Option<Shadow>,
+}
+
+/// The picture of how far from the light the nearest thing lies.
+#[derive(Debug)]
+pub struct Shadow {
+    /// Its place among the pictures of the scene: a square depth picture with no contents of its own.
+    pub image: usize,
+    pub draws: Vec<Draw>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]

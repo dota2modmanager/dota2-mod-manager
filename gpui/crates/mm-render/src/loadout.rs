@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use ash::vk;
-use mm_core::hero_companions::Beside;
+use mm_core::hero_companions::{aside, Beside, Place};
 use mm_core::hero_preview::{fx_plan, Plan};
 use mm_core::hero_preview_fx::{hung, preview_particles, FxPart, FxPlan, PlannedFx};
 use mm_core::hero_showcase::{hero_stage, portraits, showcase_entry};
@@ -43,6 +43,8 @@ pub struct Worn {
     pub clip: Option<String>,
     /// It is not on the hero but stands next to him, a creature of his own.
     pub beside: bool,
+    /// Its own place on the stage, the one the hero page gives a creature.
+    pub place: Option<Place>,
 }
 
 /// What stands on the page, by name.
@@ -61,6 +63,8 @@ pub struct Dress {
     pub ground: Vec<PlannedFx>,
     /// How much larger than its model the hero is.
     pub scale: f32,
+    /// Where he stands, when a creature of the page has the middle.
+    pub place: Option<Place>,
     /// The camera goes where everything is in sight, whatever the stage says.
     pub fit: bool,
     pub stage: Stage,
@@ -75,31 +79,39 @@ pub fn dress(plan: &Plan, beside: &[Beside], files: &Files, gems: &[Gem]) -> Dre
         look: skin.max(0.0) as usize,
         hidden: Some(hidden.to_vec()),
         clip,
-        beside: false,
+        ..Worn::default()
     };
-    let near = |b: &Beside| Worn { model: b.model.clone(), clip: b.clip.clone(), beside: true, ..Worn::default() };
+    let near = |b: &Beside| Worn {
+        model: b.model.clone(),
+        clip: b.clip.clone(),
+        beside: b.place.is_none(),
+        place: b.place,
+        ..Worn::default()
+    };
     let mut fx = fx_plan(plan, files.game);
     // the particles of the game's own creatures wait for what their ability tells them, and without it
     // Lycan's spirit wolf covers him in gold: an item's only
     let part = |b: &Beside| FxPart {
-        model: if b.picked { b.model.clone() } else { String::new() },
+        model: if b.shown() { b.model.clone() } else { String::new() },
         fx: b.fx.clone(),
         replacements: Some(b.replacements.clone()),
         ..FxPart::default()
     };
     fx.parts.extend(beside.iter().map(part));
-    let (pedestal, stage) = (pedestal(&plan.stage), Stage::read(&entry.unwrap_or_default()));
+    let entry = entry.unwrap_or_default();
+    let (pedestal, stage) = (pedestal(&plan.stage), Stage::read(&entry));
     Dress {
         // those who are not on the game's page stand where its mask would hide them
-        backdrop: Some(Backdrop::read(&plan.stage["backdrop"], files.game, beside.iter().all(|b| b.picked))),
+        backdrop: Some(Backdrop::read(&plan.stage["backdrop"], files.game, beside.iter().all(Beside::shown))),
         // an effect that cannot be planned is not worth the hero
         effects: preview_particles(&fx, None).unwrap_or_default(),
         gems: gems.to_vec(),
         hero: worn(&plan.body, plan.body_skin, &plan.hidden, plan.clip.clone().or_else(|| Some(plan.idle.clone()))),
         items: plan.parts.iter().map(|p| worn(&p.model, p.skin, &p.hidden, p.clip.clone())).chain(beside.iter().map(near)).collect(),
-        ground: pedestal.as_deref().map(|p| ground(files, p, &stage)).unwrap_or_default(),
+        ground: ground(files, pedestal.as_deref(), &stage),
         pedestal,
         scale: scale(&plan.stage),
+        place: beside.iter().any(|b| b.place.is_some()).then(|| aside(&entry)).flatten(),
         fit: false,
         stage,
     }
@@ -167,6 +179,7 @@ impl Loadout<'_> {
             pedestal: pedestal(&around),
             ground: vec![],
             scale: scale(&around),
+            place: None,
             fit: false,
             stage: Stage::read(&entry),
         })
@@ -260,7 +273,21 @@ struct Body {
     /// A material of its own that only marks where its particles go.
     stand_in: Option<&'static str>,
     /// How far to the side it stands, for one that is not worn.
-    place: Option<f32>,
+    place: Option<Rows>,
+}
+
+/// The rows that put a creature in its place on the page.
+fn stood(at: &Place) -> Rows {
+    let [(sp, cp), (sy, cy), (sr, cr)] = at.angles.map(|a| a.to_radians().sin_cos());
+    let turn = [
+        [cp * cy, sr * sp * cy - cr * sy, cr * sp * cy + sr * sy],
+        [cp * sy, sr * sp * sy + cr * cy, cr * sp * sy - sr * cy],
+        [-sp, sr * cp, cr * cp],
+    ];
+    std::array::from_fn(|i| match i % 4 {
+        3 => at.position[i / 4],
+        k => turn[i / 4][k] * at.scale,
+    })
 }
 
 impl Body {
@@ -288,7 +315,7 @@ impl Body {
             motions: Animations::read_with(&file, files.game).map_err(wrong)?.into_iter().chain(others).collect(),
             worn: worn.clone(),
             stand_in: None,
-            place: worn.beside.then_some(0.0),
+            place: worn.place.as_ref().map(stood).or(worn.beside.then_some(STILL)),
         })
     }
 
@@ -372,18 +399,18 @@ fn stand_in(dress: &Dress) -> Option<&'static str> {
     (io && dress.effects.iter().any(path)).then_some("io_color")
 }
 
-/// The specks in the light over the hero. The map of the page (dota_hud_loadout_2022) plays
-/// dota_hud_loadout_pedestal, which also has beams of light, but a captured frame of the game
-/// draws the specks alone, so the beams stay out here too.
-const SPECKS: &str = "particles/ui/dota_hud_loadout_godrays_dust.vpcf";
+/// The beams of light over the hero and the specks in them. The map of the page
+/// (dota_hud_loadout_2022) plays dota_hud_loadout_pedestal, which has nothing but these.
+const RAYS: &str = "particles/ui/dota_hud_loadout_godrays.vpcf";
 
 /// The particles of the page: those a pedestal's model names, the fog on the usual one and the fire
-/// of an arcana's, then the specks of the map. The page gives the fog and the specks its hero's
+/// of an arcana's, then the rays of the map. The page gives the fog and the rays its hero's
 /// colours, as a point.
-fn ground(files: &Files, pedestal: &str, stage: &Stage) -> Vec<PlannedFx> {
+fn ground(files: &Files, pedestal: Option<&str>, stage: &Stage) -> Vec<PlannedFx> {
     let mut read = |path: &str| (files.game)(path);
     let mut out = Vec::new();
-    for l in model_particle_entries(read(&format!("{pedestal}_c")).as_deref()) {
+    let model = pedestal.and_then(|p| read(&format!("{p}_c")));
+    for l in model_particle_entries(model.as_deref()) {
         if let Some(def) = particle_def(&mut read, &l.path, &mut 64, 0, &HashMap::new()) {
             let mut def = bind_item_particle(&def, None, &l.config);
             if l.path.ends_with("_groundfog.vpcf") {
@@ -392,12 +419,12 @@ fn ground(files: &Files, pedestal: &str, stage: &Stage) -> Vec<PlannedFx> {
             out.push(PlannedFx { part: -1, def });
         }
     }
-    for h in model_hung_particles(read(&format!("{pedestal}_c")).as_deref()) {
+    for h in model_hung_particles(model.as_deref()) {
         if let Some(def) = particle_def(&mut read, &h.path, &mut 64, 0, &HashMap::new()) {
             out.push(PlannedFx { part: -1, def: hung(&def, &h.place) });
         }
     }
-    if let Some(mut def) = particle_def(&mut read, SPECKS, &mut 64, 0, &HashMap::new()) {
+    if let Some(mut def) = particle_def(&mut read, RAYS, &mut 64, 0, &HashMap::new()) {
         colour(&mut def, stage.rays);
         out.push(PlannedFx { part: -1, def });
     }
@@ -423,7 +450,8 @@ pub struct Dressed {
     pedestal: Option<Body>,
     /// How much wider the pedestal is than its model, for all who stand next to the hero to have a floor.
     floor: f32,
-    scale: f32,
+    /// Where he stands on the stage, in his size.
+    root: Rows,
     pub stage: Stage,
     /// Items left out, because their models could not be read.
     pub missing: Vec<String>,
@@ -449,6 +477,7 @@ impl Dressed {
         }
         let mut hero = Body::read(files, &dress.hero)?;
         hero.stand_in = stand_in(dress);
+        let at = dress.place.unwrap_or(Place { position: [0.0; 3], angles: [0.0; 3], scale: 1.0 });
         let mut read = Dressed {
             hero,
             items,
@@ -456,7 +485,7 @@ impl Dressed {
             placed,
             pedestal: pedestal.map(|w| Body::read(files, &w)).next().transpose()?,
             floor: 1.0,
-            scale: dress.scale,
+            root: stood(&Place { scale: at.scale * dress.scale, ..at }),
             stage: dress.stage.clone(),
         };
         read.set_apart();
@@ -466,13 +495,13 @@ impl Dressed {
     /// Finds room for those who stand next to the hero, in turn on his left and his right with a gap
     /// of a quarter of his width, and moves the camera back until everyone is in sight.
     fn set_apart(&mut self) {
-        if self.items.iter().all(|i| i.place.is_none()) {
+        if !self.items.iter().any(|i| i.worn.beside) {
             return;
         }
         let stands = self.stands(None, 0.0, |_, _, _| {});
         let reach = |beside: bool, i: usize| {
             let body = if i == 0 { &self.hero } else { &self.items[i - 1] };
-            (body.place.is_some() == beside).then(|| bounds(&[body.figure(&stands[i], &STILL, &[])])).flatten()
+            (body.worn.beside == beside).then(|| bounds(&[body.figure(&stands[i], &STILL, &[])])).flatten()
         };
         let both = |a: Option<Box3>, b: Box3| widened(widened(a, b[0], 0.0), b[1], 0.0);
         let Some(own) = (0..stands.len()).filter_map(|i| reach(false, i)).fold(None, both) else { return };
@@ -492,7 +521,7 @@ impl Dressed {
             };
             least[1] += by;
             most[1] += by;
-            self.items[i].place = Some(by);
+            self.items[i].place = Some([1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, by, 0.0, 0.0, 1.0, 0.0]);
             all = both(Some(all), [least, most]).unwrap_or(all);
         }
         self.stage.camera = withdrawn(&self.stage.camera, all);
@@ -584,14 +613,13 @@ impl Dressed {
         mut swung: impl FnMut(usize, &Body, &mut Vec<Rows>),
     ) -> Vec<Vec<Rows>> {
         let hero = &self.hero;
-        let size = STILL.map(|v| v * self.scale);
-        let mut own = hero.alone(hero.playing(clip, seconds), &size);
+        let mut own = hero.alone(hero.playing(clip, seconds), &self.root);
         swung(0, hero, &mut own);
         let mut out = vec![own];
         for (i, item) in self.items.iter().enumerate() {
             let now = item.playing(None, seconds);
             let mut own = match item.place {
-                Some(by) => item.alone(now, &[1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, by, 0.0, 0.0, 1.0, 0.0]),
+                Some(place) => item.alone(now, &place),
                 None => worn(&item.model.bones, &hero.model.bones, &out[0], now),
             };
             swung(i + 1, item, &mut own);

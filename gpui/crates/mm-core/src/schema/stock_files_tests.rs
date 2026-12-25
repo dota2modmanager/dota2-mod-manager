@@ -93,6 +93,8 @@ fn only_the_asked_heroes_and_not_what_the_picks_fill() {
 
 #[test]
 fn the_kept_answer_is_the_same_as_one_made_anew_and_only_for_its_own_question() {
+    // a place of its own: the tests beside this one build items too, and take the shared one
+    let place = Mutex::new(None);
     let asked = std::cell::Cell::new(0);
     let counting = |p: &str| {
         asked.set(asked.get() + 1);
@@ -101,7 +103,7 @@ fn the_kept_answer_is_the_same_as_one_made_anew_and_only_for_its_own_question() 
     let of = |game: &str, heroes: &[&str], taken: &[&str]| {
         let heroes: Vec<String> = heroes.iter().map(|h| h.to_string()).collect();
         let taken: HashSet<String> = taken.iter().map(|t| t.to_string()).collect();
-        let made = stock_files_kept(game, TABLE.as_bytes(), &counting, &heroes, &taken).unwrap();
+        let made = kept_in(&place, game, TABLE.as_bytes(), &counting, &heroes, &taken).unwrap();
         made.entries.iter().map(|e| (e.path().to_lowercase(), e.data.to_vec())).collect::<HashMap<_, _>>()
     };
     let flame = "particles/econ/items/axe/paid_flame.vpcf_c";

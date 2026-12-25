@@ -17,7 +17,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
-use mm_core::hero_companions::beside;
+use mm_core::hero_companions::{beside, Beside};
 use mm_core::hero_preview::Game;
 use mm_core::hero_preview_staged::staged;
 use mm_core::vpk::Index;
@@ -133,7 +133,7 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
     let (plan, _) = staged(&text, &all, &[], name, &slots, &|line| eprintln!("{line}"))?;
     let mut near = beside(&text, &all, &[], name, &slots, &plan)?;
     if !everyone {
-        near.retain(|b| b.picked);
+        near.retain(Beside::shown);
     }
     let (width, height) = (1920, 1020);
     let viewport = [0.0, 0.0, width as f32, height as f32];

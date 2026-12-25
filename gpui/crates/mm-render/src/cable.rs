@@ -169,7 +169,8 @@ impl Cable {
         let numbers: Vec<u32> = (0..room as u32).collect();
         let draw = a.scene.draws.len();
         let constants = a.draw_dynamic(&mesh, &part, &self.material, common, &numbers)?;
-        a.scene.draws[draw].instances = 0;
+        let Some(made) = a.scene.draws.get_mut(draw) else { return Ok(()) };
+        made.instances = 0;
         self.spot = Some(Spot { draw, points, stretches, constants, room });
         Ok(())
     }
