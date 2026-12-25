@@ -9,16 +9,18 @@
  * Two sources. The catalog comes from the same mods.json the app reads, so the site and the
  * app can never disagree. Downloads and releases come from the GitHub API.
  *
- * On downloads, only the installer counts. Every release also carries a feed (latest.json, and
- * latest.yml up to 4.7.1), which the app fetches on every update check, and up to 3.x a
- * .blockmap for differential updates: summing all assets gives 70,022 where 19,227 people actually downloaded the thing. The inflated figure
- * is the more flattering one, which is exactly why it is not the one used.
+ * On downloads, only the program counts: the Windows installer, the portable copy, the Linux
+ * packages and the Mac images (isBuild in downloads.ts). A release also carries the feeds the
+ * installed copies read on every update check, signatures and checksums. On 2026-12-25 all files
+ * together gave 2.4 million, and the builds among them 826 thousand. The inflated figure is the
+ * more flattering one, which is exactly why it is not the one used.
  *
  * A static site's number is "as of the last build" no matter what, so the fallback below is
  * not a different kind of thing from a fetched one, only older. It is what an offline build
  * prints, and it is rounded down rather than up.
  */
 
+import { buildDownloads } from './downloads.ts';
 import { githubHeaders } from './github.ts';
 
 const CATALOG = 'https://raw.githubusercontent.com/h6rd/Dota2PornFxWeb/main/assets/data/mods.json';
@@ -29,7 +31,7 @@ export interface SiteStats {
   mods: number;
   categories: number;
   releases: number;
-  /** Installer downloads across every release. */
+  /** Downloads of the program across every release, on all three systems. */
   downloads: number;
   /** Category id -> how many mods are in it. */
   byCategory: Record<string, number>;
@@ -93,14 +95,18 @@ async function catalogCounts() {
 }
 
 async function releaseCounts() {
-  const res = await fetch(RELEASES, { headers: githubHeaders() });
-  if (!res.ok) throw new Error(`releases ${res.status}`);
-  const list = await res.json();
-  if (!Array.isArray(list) || !list.length) throw new Error('releases: empty');
-  const downloads = list
-    .flatMap((r: any) => r.assets ?? [])
-    .filter((a: any) => a.name?.toLowerCase().endsWith('.exe'))
-    .reduce((n: number, a: any) => n + (a.download_count ?? 0), 0);
+  // GitHub answers a hundred at a time, and there are more releases than that
+  const list: any[] = [];
+  for (let page = 1; page <= 20; page++) {
+    const res = await fetch(`${RELEASES}&page=${page}`, { headers: githubHeaders() });
+    if (!res.ok) throw new Error(`releases ${res.status}`);
+    const some = await res.json();
+    if (!Array.isArray(some)) throw new Error('releases: not a list');
+    list.push(...some);
+    if (some.length < 100) break;
+  }
+  if (!list.length) throw new Error('releases: empty');
+  const downloads = buildDownloads(list);
   // the Mac images are a release of their own ("mac-v6.4.0"), out some time after the version's other files
   const versions = list.filter((r: any) => !String(r?.tag_name ?? '').startsWith('mac-'));
   const mac = list.find((r: any) => String(r?.tag_name ?? '').startsWith('mac-'));
