@@ -21,7 +21,7 @@
     "tower-looks": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- tower-looks",
     "trees": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- trees",
     "fuzz": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- fuzz",
-    "rollback": "node tools/rollback.mjs",
+    "rollback": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- rollback",
     "docs": "node tools/gen-doc-facts.js && node tools/gen-incidents.js",
     "aur": "node tools/gen-aur.js",
     "modkit": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- modkit"

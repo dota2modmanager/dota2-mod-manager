@@ -95,7 +95,7 @@ pub fn toolchain_pins() -> Value {
     Value::Array(all)
 }
 
-/// The app's own rules for the signed config, for tools/rollback.mjs. Signing stays with the
+/// The app's own rules for the signed config, for tests and scripts. Signing stays with the
 /// caller: no private key comes here, only a signature to check against a public one.
 pub fn config_check(request: &Value) -> Result<Value, String> {
     let mut answer = Map::new();

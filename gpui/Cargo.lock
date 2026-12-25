@@ -3284,11 +3284,13 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "ed25519-dalek",
+ "getrandom 0.4.4",
  "indexmap",
  "mm-core",
  "serde_json",
  "sha1",
  "ureq",
+ "url",
  "windows-sys 0.101.0",
 ]
 

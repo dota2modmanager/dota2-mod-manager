@@ -6,7 +6,7 @@
 //! 2026 every copy logged "remote config not fetched: signature does not match".
 //!
 //! The fix for a failure here is almost never the test: sign the file
-//! (`CATALOG_KEY=... node tools/release/rollback.mjs sign`) or put back the bytes that were signed.
+//! (`CATALOG_KEY=... npm run rollback -- sign`) or put back the bytes that were signed.
 
 use mm_core::catalog_signature::verify;
 use mm_core::remote_config::CONFIG_PUBLIC_KEY;
