@@ -263,7 +263,9 @@ impl ArcanaService {
         let under: BTreeSet<String> = strings(params.get("under")).into_iter().collect();
         let set = params.get("set").and_then(Value::as_str).unwrap_or("");
         let color = rgb(color_of(params));
-        let skip = |p: &str| under.contains(p);
+        // Terrorblade's wings and blades have packs of their own, which this one lay over in Valve's blue
+        let beside: Vec<_> = strings(params.get("beside")).iter().filter_map(|s| recolor_set(s)).collect();
+        let skip = |p: &str| under.contains(p) || beside.iter().any(|s| crate::recolor::covers(s, p));
         if params.get("mode").and_then(Value::as_str) != Some("mod") {
             return build_recolor(&index, set, color, skip).map(|(vpk, _)| vpk);
         }
@@ -440,6 +442,9 @@ impl ArcanaService {
             params.insert("under".into(), u);
         }
         with_list(&mut params, "forms", forms);
+        if w.set == "terrorblade-arcana" && mode == "recolor" {
+            with_list(&mut params, "beside", vec!["terrorblade-span".into(), "terrorblade-scythes".into()]);
+        }
         Ok(InstallPlan { game: self.game.clone(), set: w.set, color: c, mode, params })
     }
 
@@ -537,5 +542,33 @@ impl ArcanaService {
             }
         }
         done
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// On the game's own files (MM_TEST_PAK01). Reported 2026-12-25: the wings had a pink of their
+    /// own, and the arcana's pack put Valve's blue over it.
+    #[test]
+    fn the_arcanas_colour_leaves_its_wings_and_blades_to_their_own_packs() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let game = std::path::Path::new(&pak).parent().and_then(|p| p.parent()).map(PathBuf::from);
+        let paths = |set: &str, beside: Vec<String>| -> BTreeSet<String> {
+            let mut params = Generated::new();
+            params.insert("set".into(), json!(set));
+            params.insert("color".into(), json!([255, 90, 170]));
+            params.insert("mode".into(), json!("recolor"));
+            with_list(&mut params, "beside", beside);
+            let vpk = ArcanaService::build_for(&game, &params, &mut |_| ()).unwrap();
+            crate::vpk::list_paths(&vpk).unwrap().into_iter().collect()
+        };
+        let both = ["terrorblade-span", "terrorblade-scythes"];
+        let arcana = paths("terrorblade-arcana", both.iter().map(|s| s.to_string()).collect());
+        assert!(!arcana.is_empty());
+        for set in both {
+            assert!(paths(set, vec![]).is_disjoint(&arcana), "{set}");
+        }
     }
 }

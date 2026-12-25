@@ -18,6 +18,7 @@ pub mod mod_look;
 pub mod mod_props;
 pub mod model_attachments;
 pub mod model_bodygroups;
+pub mod model_combine;
 pub mod model_cloth;
 pub mod model_glb;
 pub mod map_world_native;

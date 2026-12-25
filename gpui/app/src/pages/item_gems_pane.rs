@@ -13,7 +13,7 @@ use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::icons::icon;
 use crate::item_choice::option_of;
-use crate::item_gems::{Gem, Palette, Rgb, from_hex, gem_color, gem_of, gem_set_of, hsv, palette_from, rgb_of, to_hex};
+use crate::item_gems::{FOLLOWERS, Gem, Palette, Rgb, built_with, from_hex, gem_color, gem_of, gem_set_of, hsv, palette_from, rgb_of, to_hex};
 use crate::theme::*;
 use crate::{L, Shell};
 
@@ -60,17 +60,20 @@ impl Shell {
         .detach();
     }
 
-    /// The colour a set shows on this hero now, the choices not on yet counted as worn.
+    /// The sets of the items on this hero, the choices not on yet counted as worn.
+    fn gems_worn(&self, hero: &str) -> Vec<&'static str> {
+        let Some((d, h)) = self.items.as_ref().and_then(|d| Some((d, d.hero(hero)?))) else { return vec![] };
+        let of = |&i: &usize| {
+            let s = &d.slots[i];
+            gem_set_of(&option_of(s, &self.items_ui.drafts.of(s).item)?.name)
+        };
+        h.slots.iter().filter_map(of).collect()
+    }
+
+    /// The colour a set shows on this hero now.
     pub(super) fn gem_now(&self, hero: &str, set: &str) -> Rgb {
-        let worn = self.items.as_ref().and_then(|d| {
-            let mut names = d.hero(hero)?.slots.iter().filter_map(|&i| {
-                let s = &d.slots[i];
-                Some(option_of(s, &self.items_ui.drafts.of(s).item)?.name)
-            });
-            Some(names.any(|n| gem_set_of(&n) == Some("terrorblade-arcana")))
-        });
         let items = self.items_ui.gems.palette.as_ref().map_or(&[][..], |p| &p.items);
-        gem_color(set, items, &self.items_ui.gems.drafts, worn.unwrap_or(false))
+        gem_color(set, items, &self.items_ui.gems.drafts, self.gems_worn(hero).contains(&"terrorblade-arcana"))
     }
 
     /// The hex line typed into: a whole colour is taken as it is finished.
@@ -103,12 +106,23 @@ impl Shell {
     }
 
     /// `own`: the player has the item in the game, and only its effects are coloured.
-    fn save_gem(&mut self, set: &'static str, color: Rgb, own: bool, cx: &mut Context<Self>) {
-        let gems = &mut self.items_ui.gems;
-        let Some(item) = gems.palette.as_ref().and_then(|p| p.items.iter().find(|i| i.set == set)) else { return };
-        if gems.busy {
+    fn save_gem(&mut self, hero: &str, set: &'static str, color: Rgb, own: bool, cx: &mut Context<Self>) {
+        if self.items_ui.gems.busy {
             return;
         }
+        let items = self.items_ui.gems.palette.as_ref().map_or(&[][..], |p| &p.items);
+        let worn = if own { FOLLOWERS.to_vec() } else { self.gems_worn(hero) };
+        self.save_gems(built_with(set, color, items, &worn), own, cx);
+    }
+
+    /// The first of these, then the rest: one build at a time.
+    fn save_gems(&mut self, mut sets: Vec<(&'static str, Rgb)>, own: bool, cx: &mut Context<Self>) {
+        if sets.is_empty() {
+            return;
+        }
+        let (set, color) = sets.remove(0);
+        let gems = &mut self.items_ui.gems;
+        let Some(item) = gems.palette.as_ref().and_then(|p| p.items.iter().find(|i| i.set == set)) else { return };
         let kept = item.installed.as_ref().map(|(_, mode, _)| mode.clone()).filter(|_| !own);
         let mode = kept.unwrap_or_else(|| "recolor".into());
         gems.busy = true;
@@ -121,6 +135,9 @@ impl Shell {
                     let items = this.items_ui.gems.palette.as_mut().map(|p| &mut p.items);
                     if let Some(i) = items.and_then(|l| l.iter_mut().find(|i| i.set == set)) {
                         i.installed = Some((color, mode, on));
+                    }
+                    if !sets.is_empty() {
+                        return this.save_gems(sets, own, cx);
                     }
                     this.toast(L!("Цвет сохранён в «Моих модах»"), ToastKind::Info, cx);
                 }
@@ -180,6 +197,7 @@ impl Shell {
         });
         let cards: Vec<AnyElement> = std::iter::once(own).chain(rest).collect();
 
+        let (for_effects, for_all) = (hero.to_string(), hero.to_string());
         let ready = !busy && valid && available;
         let reset = btn("gemReset", Btn::Ghost, Size::Sm, None, L!("Сбросить изменения"))
             .when(busy, |d| d.opacity(0.45))
@@ -193,13 +211,13 @@ impl Shell {
         // for the item the player already has in the game: the model stays the game's own
         let effects = btn("gemOwnBtn", Btn::Ghost, Size::Sm, Some("auto_fix_high"), L!("Только эффекты"))
             .when(!ready, |d| d.opacity(0.45))
-            .when(ready, |d| d.on_click(cx.listener(move |this, _, _, cx| this.save_gem(set, color, true, cx))));
+            .when(ready, |d| d.on_click(cx.listener(move |this, _, _, cx| this.save_gem(&for_effects, set, color, true, cx))));
         let (ic, words) =
             if busy { ("hourglass_top", L!("Собираю…")) } else { ("palette", L!("Сохранить цвет")) };
         let save = btn("gemSave", Btn::Primary, Size::Md, Some(ic), words)
             .when(!(ready && equipped), |d| d.opacity(0.45))
             .when(ready && equipped, |d| {
-                d.on_click(cx.listener(move |this, _, _, cx| this.save_gem(set, color, false, cx)))
+                d.on_click(cx.listener(move |this, _, _, cx| this.save_gem(&for_all, set, color, false, cx)))
             });
         let words = L!("Надень предмет, чтобы увидеть цвет в 3D и сохранить его. Если он уже есть у тебя в игре, можно покрасить только его эффекты.");
         div()

@@ -104,7 +104,7 @@ pub use models::loadout_pedestal::CONFIG as SEWN_PEDESTAL;
 pub use models::model_bodygroups::hidden_meshes;
 pub(crate) use models::{
     courier_models, hero_particle_styles, hero_preview_picks,
-    loadout_pedestal, loadout_resources, mod_look, mod_props, model_attachments, model_bodygroups,
+    loadout_pedestal, loadout_resources, mod_look, mod_props, model_attachments, model_bodygroups, model_combine,
     map_world_native, model_cloth, model_glb, model_glb_native, model_merge, model_parts, model_scale, model_sequences, model_skin,
     model_snapshot_fallback, model_style_meshes, particle_snapshot, razor_crest_preview,
 };

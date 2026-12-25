@@ -458,6 +458,20 @@ fn stand_in(dress: &Dress) -> Option<&'static str> {
 /// (dota_hud_loadout_2022) plays dota_hud_loadout_pedestal, which has nothing but these.
 const RAYS: &str = "particles/ui/dota_hud_loadout_godrays.vpcf";
 
+/// A pedestal, which comes up with the hero and stands or stirs with him: the slabs under Earthshaker sink back
+/// into the floor by theirs.
+fn ground_worn(files: &Files, model: &str) -> Worn {
+    let moves = all_sequences(files.game, (files.game)(&format!("{model}_c")).as_deref());
+    let of = |act: &str| moves.iter().find(|s| s.acts.first().is_some_and(|a| a == act)).map(|s| s.name.clone());
+    Worn {
+        model: model.into(),
+        clip: wearable_clip(&moves),
+        entrance: of("ACT_DOTA_SPAWN"),
+        rare: of("ACT_DOTA_LOADOUT_RARE"),
+        ..Worn::default()
+    }
+}
+
 /// The particles of the page: those a pedestal's model names, the fog on the usual one and the fire
 /// of an arcana's, then the rays of the map. The page gives the fog and the rays its hero's
 /// colours, as a point.
@@ -515,7 +529,7 @@ pub struct Dressed {
 
 impl Dressed {
     pub fn read(files: &Files, dress: &Dress) -> Result<Dressed> {
-        let pedestal = dress.pedestal.iter().map(|p| Worn { model: p.clone(), ..Worn::default() });
+        let pedestal = dress.pedestal.iter().map(|p| ground_worn(files, p));
         let (mut items, mut missing, mut placed) = (vec![], vec![], vec![]);
         for item in &dress.items {
             match Body::read(files, item) {
@@ -777,7 +791,7 @@ impl Dressed {
                 cloth.bones(swing, stands, &body.model.bones, part);
             }
         });
-        let ground = self.pedestal.as_ref().map(|p| (p, resting(&p.model.bones)));
+        let ground = self.pedestal.as_ref().map(|p| (p, p.alone(p.playing(self.follows(p, clip), seconds), &STILL)));
         let mut out: Vec<_> = ground.iter().map(|(p, stands)| p.figure(stands, &turned, &[])).collect();
         let everyone = std::iter::once(&self.hero).chain(&self.items);
         let lead = self.hero.playing(clip, seconds);

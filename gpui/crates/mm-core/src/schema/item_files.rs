@@ -301,6 +301,9 @@ fn body_path(read: &dyn Fn(&str) -> Option<Vec<u8>>, hero: &str) -> Result<Strin
     })
 }
 
+/// In an item's visuals: the game does not sew it into the hero in a match (model_combine.rs).
+const KEPT_APART: &[u8] = b"\"skip_model_combine\"";
+
 /// A pick with an effect the person added, sewn into its hero's body (item_in_body.rs): the body's
 /// path and what sewing made, or None where the pick is not one hero's or its models do not join
 /// (it keeps the effect on itself then). The caller asks first whether the item has to stay a
@@ -399,7 +402,7 @@ fn unplaced_into(
     let item = made(&at).or_else(|| refit.and_then(|r| read(&compiled(r)))).or_else(|| read(&at));
     let Some(mut item) = item else { return Ok(None) };
     // an arcana's piece shows nothing until the game sets the level it is worn at
-    if crate::model_bodygroups::with_arcana_level(&item, 0.0)?.is_none() {
+    if crate::model_bodygroups::at_first_level(&item)? {
         let level = levels.get(hero).copied().filter(|l| *l > 0.0).unwrap_or(1.0);
         item = crate::model_bodygroups::with_arcana_level(&item, level)?.unwrap_or(item);
     }
@@ -817,6 +820,18 @@ pub fn item_files(
             }
         }
     }
+    // a piece of a hero who wears no arcana has its choices too, and shows its own default one
+    for patch in list.iter().filter(|p| p.item == Some(true)) {
+        let Some(at) = patch.own.as_deref().filter(|o| !o.is_empty()).map(str::to_lowercase) else { continue };
+        let heroes = crate::item_builder_slots::item_heroes(&patch.block, 0).map_err(e)?;
+        if heroes.iter().any(|h| levels.contains_key(h)) {
+            continue;
+        }
+        let Some(model) = entries.get(&at).filter(|_| at.ends_with(".vmdl_c")).map(|en| en.data.clone()) else { continue };
+        if let Ok(Some(m)) = crate::model_bodygroups::settled(&model) {
+            entries.insert(at.clone(), entry_at(&at, m.into()));
+        }
+    }
     for (at, groups) in &hidden {
         let shown = match current(&entries, at) {
             Some(model) => crate::model_bodygroups::with_bodygroups(&model, groups)?,
@@ -872,6 +887,21 @@ pub fn item_files(
         let p = en.path().to_lowercase();
         if !entries.contains_key(&p) {
             entries.insert(p, en.clone());
+        }
+    }
+    // the table keeps such an item out of the one model a match sews a hero into, and under a stock
+    // item's path it is sewn in: the body then says that every piece keeps a material of its own
+    let mut sewn = std::collections::BTreeSet::new();
+    for patch in list.iter().filter(|p| p.item == Some(true)) {
+        if patch.block.windows(KEPT_APART.len()).any(|w| w == KEPT_APART) {
+            sewn.extend(crate::item_builder_slots::item_heroes(&patch.block, 0).map_err(e)?);
+        }
+    }
+    for hero in &sewn {
+        let Ok(at) = body_path(read, hero) else { continue };
+        let Some(body) = current(&entries, &at) else { continue };
+        if let Ok(Some(m)) = crate::model_combine::with_own_materials(&body) {
+            entries.insert(at.clone(), entry_at(&at, m.into()));
         }
     }
     Ok(ItemFiles { entries: entries.into_values().collect(), left })
