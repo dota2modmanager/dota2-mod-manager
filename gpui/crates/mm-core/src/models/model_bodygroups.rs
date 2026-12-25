@@ -104,18 +104,80 @@ pub fn with_bodygroups(model: &[u8], groups: &IndexMap<String, f64>) -> Result<O
     Ok(Some(crate::resource::replace(model, "DATA", 0, &next).map_err(|x| e(&x))?))
 }
 
-/// The model showing by default the choice its "arcana" group takes at an arcana's `level` (a level
-/// past the last choice is the last), as the game sets it on every wearable of the hero. None: no
-/// such group, or it shows that choice already.
+const ARCANA: &str = "arcana";
+
+/// The model showing the choice its "arcana" group takes at an arcana's `level` (a level past the
+/// last choice is the last), as the game sets it on every wearable of the hero. None: no such group,
+/// or it shows that choice already.
+///
+/// A default alone holds on the loadout screen only: the one model a match sews a hero into
+/// (model_combine.rs) shows every choice at once, and Spectre's blue arcana had red hair over it. So
+/// the meshes of the level are made those of every choice, and the rest of none.
 pub fn with_arcana_level(model: &[u8], level: f64) -> Result<Option<Vec<u8>>, String> {
-    let e = |e: &dyn std::fmt::Display| e.to_string();
-    let kv = kv3::read(crate::resource::data_block(model).map_err(|x| e(&x))?).map_err(|x| e(&x))?;
-    let Some(last) = last_choice(&kv, "arcana") else { return Ok(None) };
-    let want = IndexMap::from([("arcana".to_string(), level.min(last))]);
-    if mask_with(&kv, &want) == default_mask(&kv) {
+    let kv = kv3::read(crate::resource::data_block(model).map_err(|x| x.to_string())?).map_err(|x| x.to_string())?;
+    let Some(last) = last_choice(&kv, ARCANA) else { return Ok(None) };
+    let want = IndexMap::from([(ARCANA.to_string(), level.min(last))]);
+    let led = if mask_with(&kv, &want) == default_mask(&kv) { None } else { with_bodygroups(model, &want)? };
+    Ok(settled(led.as_deref().unwrap_or(model))?.or(led))
+}
+
+/// Whether the model shows the first choice of its "arcana" group while no one sets it.
+pub fn at_first_level(model: &[u8]) -> Result<bool, String> {
+    let kv = kv3::read(crate::resource::data_block(model).map_err(|x| x.to_string())?).map_err(|x| x.to_string())?;
+    let first = IndexMap::from([(ARCANA.to_string(), 0.0)]);
+    Ok(last_choice(&kv, ARCANA).is_some() && mask_with(&kv, &first) == default_mask(&kv))
+}
+
+/// The model with the meshes its "arcana" group shows by default shown at every choice of it, and the
+/// others at none. None: no such group, they are so already, or the file has no room for it.
+pub fn settled(model: &[u8]) -> Result<Option<Vec<u8>>, String> {
+    let mut kv = kv3::read(crate::resource::data_block(model).map_err(|x| x.to_string())?).map_err(|x| x.to_string())?;
+    let Some(made) = default_mask(&kv) else { return Ok(None) };
+    let mut every = 0i128;
+    match kv.root.get("m_meshGroups").map(|n| &n.value) {
+        Some(Value::Array { items, .. }) if items.len() <= SAFE_BITS => {
+            for (bit, n) in items.iter().enumerate() {
+                let Some(c) = n.as_str().and_then(|s| choice().captures(s)) else { continue };
+                every |= if c[1].eq_ignore_ascii_case(ARCANA) { 1 << bit } else { 0 };
+            }
+        }
+        _ => return Ok(None),
+    }
+    let one = made & every;
+    let mut root = std::mem::replace(&mut kv.root, placeholder());
+    let mut changed = false;
+    let mut gone = Vec::new();
+    if let Some(Node { value: Value::Array { items, .. }, .. }) = root.get_mut("m_refMeshGroupMasks") {
+        for (i, n) in items.iter_mut().enumerate() {
+            let held = bits(&kv, n);
+            let next = if held & one != 0 { held | every } else { held & !every };
+            // one of every choice there is has bits past those of the choices
+            if held & every == 0 || next == held {
+                continue;
+            }
+            if !kv.set_number(n, next as f64).map_err(|x| x.to_string())? && !with_bytes(n, next) {
+                return Ok(None);
+            }
+            changed = true;
+            if next == 0 {
+                gone.push(i);
+            }
+        }
+    }
+    // the sewn model asks a mesh for its distances alone, so one of no choice is of no distance too
+    if let Some(Node { value: Value::Array { items, .. }, .. }) = root.get_mut("m_refLODGroupMasks") {
+        for i in gone {
+            if let Some(n) = items.get_mut(i) {
+                kv.set_number(n, 0.0).map_err(|x| x.to_string())?;
+            }
+        }
+    }
+    kv.root = root;
+    if !changed {
         return Ok(None);
     }
-    with_bodygroups(model, &want)
+    let next = kv3::write(&kv).map_err(|x| x.to_string())?;
+    Ok(Some(crate::resource::replace(model, "DATA", 0, &next).map_err(|x| x.to_string())?))
 }
 
 /// The number of a group's last choice; None when the model has no such group.
@@ -283,6 +345,16 @@ mod tests {
         let want = super::hidden_meshes(&head, &[("arcana".to_string(), 1.0)].into_iter().collect()).unwrap();
         assert_eq!(super::hidden_meshes(&first, &none).unwrap(), want);
         assert!(super::with_arcana_level(&first, 1.0).unwrap().is_none());
+        assert!(super::at_first_level(&head).unwrap() && !super::at_first_level(&first).unwrap());
+        // whatever choice the group is at, the crown of the level is the one drawn
+        for set in [0.0, 1.0, 2.0] {
+            let set = [("arcana".to_string(), set)].into_iter().collect();
+            assert_eq!(super::hidden_meshes(&first, &set).unwrap(), want);
+        }
+        // the model a match sews a hero into looks at the distances of a mesh, not at its choices
+        let kv = crate::kv3::read(crate::resource::data_block(&first).unwrap()).unwrap();
+        let far = kv.root.get("m_refLODGroupMasks").unwrap().items();
+        assert_eq!(far.iter().filter(|n| super::bits(&kv, n) == 0).count(), want.len());
         let past = super::with_arcana_level(&head, 99.0).unwrap().unwrap();
         assert_eq!(super::hidden_meshes(&past, &none).unwrap().len(), want.len());
         assert!(super::with_arcana_level(&read("models/heroes/mars/mars_shield.vmdl_c"), 1.0).unwrap().is_none());
