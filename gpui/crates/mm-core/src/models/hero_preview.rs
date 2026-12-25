@@ -423,8 +423,11 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
             .and_then(|r| truthy_str(r.get("name")))
             .or_else(|| stock.as_ref().and_then(|f| f.some("name")).map(String::from))
             .unwrap_or_default();
+        // what an item makes for another form of the hero is on that form, who stands beside him
+        let source = styled.as_ref().map_or(&fx_source, |s| &s.0);
+        let of_form = model.is_empty() && !source.is_empty() && !picks::dressed_forms(source)?.is_empty();
         if model.is_empty() || is_io || body_slot || norm(&model) == body {
-            body_fx.extend(fx);
+            body_fx.extend(fx.into_iter().filter(|_| !of_form));
         } else {
             let picked_reps: Option<IndexMap<String, String>> = picked
                 .as_ref()
@@ -552,12 +555,12 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
         if hero == "npc_dota_hero_wisp" {
             loadout::wearable_clip(&seqs)
         } else {
-            None
+            loadout::idle_sequence(&seqs, &modifiers)
         }
     });
     let turns = loadout::Turns::of(&seqs, &modifiers, clip.as_deref());
     let clip = loadout::Turns::first(&turns.stands).map(String::from).or(clip);
-    let idle = loadout::idle_sequence(&seqs).filter(|s| !s.is_empty()).unwrap_or_else(|| IDLE.into());
+    let idle = loadout::idle_sequence(&seqs, &modifiers).filter(|s| !s.is_empty()).unwrap_or_else(|| IDLE.into());
     let script = read(&format!("scripts/npc/heroes/{hero}.txt"));
     let keys = crate::item_builder_slots::portrait_keys(text, layouts.get(&short), &equipped, &body, &hero);
     let portraits = crate::hero_showcase::portraits(read, &keys);

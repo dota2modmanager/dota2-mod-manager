@@ -181,9 +181,9 @@ enum Mapping {
 impl Mapping {
     fn read(d: Def) -> Mapping {
         match d.text("m_nMapType") {
-            "PF_MAP_TYPE_MULT" => Mapping::Times(d.num("m_flMultFactor", 0.0)),
+            "PF_MAP_TYPE_MULT" => Mapping::Times(d.num("m_flMultFactor", 1.0)),
             "PF_MAP_TYPE_REMAP" | "PF_MAP_TYPE_REMAP_BIASED" => {
-                let [a, b, c, e] = ["m_flInput0", "m_flInput1", "m_flOutput0", "m_flOutput1"].map(|k| d.num(k, 0.0));
+                let [a, b, c, e] = [("m_flInput0", 0.0), ("m_flInput1", 1.0), ("m_flOutput0", 0.0), ("m_flOutput1", 1.0)].map(|(k, or)| d.num(k, or));
                 Mapping::Remap(if a > b { [b, a, e, c] } else { [a, b, c, e] })
             }
             "PF_MAP_TYPE_CURVE" => {
@@ -441,7 +441,7 @@ impl Number {
                 };
                 return Number(Kind::Random(Draw {
                     from: d.num("m_flRandomMin", 0.0),
-                    to: d.num("m_flRandomMax", 0.0),
+                    to: d.num("m_flRandomMax", 1.0),
                     varying: d.text("m_nRandomMode") == "PF_RANDOM_MODE_VARYING",
                     lean,
                     flips: d.flag("m_bHasRandomSignFlip", false),
@@ -509,7 +509,7 @@ impl Number {
                     kind,
                     turb,
                     modifier,
-                    turb_scale: d.num("m_flNoiseTurbulenceScale", 1.0),
+                    turb_scale: d.num("m_flNoiseTurbulenceScale", 1.25),
                     turb_mix: d.num("m_flNoiseTurbulenceMix", 0.5),
                 }))
             }
@@ -606,7 +606,7 @@ impl Vector {
             "PVEC_TYPE_LITERAL" => Way::Fixed(d.vec("m_vLiteralValue", zero)),
             "PVEC_TYPE_LITERAL_COLOR" => Way::Fixed(d.color("m_LiteralColor")),
             kind @ ("PVEC_TYPE_PARTICLE_VECTOR" | "PVEC_TYPE_PARTICLE_INITIAL_VECTOR") => Way::Attribute {
-                field: d.field("m_nVectorAttribute", field::POSITION),
+                field: d.field("m_nVectorAttribute", field::COLOR),
                 scale: d.vec("m_vVectorAttributeScale", ONE),
                 first: kind == "PVEC_TYPE_PARTICLE_INITIAL_VECTOR",
             },

@@ -190,6 +190,12 @@ pub fn other_form(block: &str, hero: &str, form: u64) -> bool {
     !forms.is_empty() && !forms.contains(&form.to_string())
 }
 
+/// The other forms of the hero that an item's visuals dress: Lycan's wolf, Undying's golem.
+pub fn dressed_forms(visuals: &[u8]) -> Result<Vec<String>, String> {
+    let of_form = |m: &IndexMap<String, String>| m.get("type").is_some_and(|t| t.eq_ignore_ascii_case("hero_model_change"));
+    Ok(modifiers(visuals)?.iter().filter(|m| of_form(m)).filter_map(|m| m.get("asset").cloned()).collect())
+}
+
 /// What an item wears besides its model, in the first style: second models, the body groups it sets,
 /// its arcana level, and the hero's size on the loadout ("hero_scale", by unit): the game reads a
 /// modifier's `LoadoutScale` there, else its `ModelScale` (client.dll 0x181d819d1), as it does a

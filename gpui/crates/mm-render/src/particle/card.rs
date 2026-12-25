@@ -423,7 +423,8 @@ impl Card {
         if far > 0.0 && far.is_finite() { at + way * (step / far) } else { at }
     }
 
-    /// Where a card is drawn: the camera bias takes it that far toward the camera, or away from it.
+    /// Where a sprite is drawn: the camera bias takes it that far toward the camera, or away from it. The
+    /// game hands the bias of a trail and of a rope to the probe alone (particles.dll, C_OP_RenderTrails).
     fn nearer(&self, at: V3, s: &Scope) -> V3 {
         let (by, way) = (self.visibility.camera_bias, s.world.camera - at);
         let far = way.length();
@@ -611,7 +612,7 @@ impl Card {
         if long <= 0.0 || wide <= 0.0 {
             return;
         }
-        let head = self.nearer(p.now.pos, s) - way * (long * t.shift);
+        let head = p.now.pos - way * (long * t.shift);
         let [first, last] = [0, 1].map(|i| wide * t.tapers[i].get(p, s).max(0.0));
         let points = [(2.0, last), (1.0, last), (0.0, first), (-1.0, first)]
             .map(|(i, wide)| (head + way * (long * i), wide));
@@ -648,7 +649,7 @@ impl Card {
         from -= from.trunc();
         let point = |p: &Particle| {
             let (_, vr) = self.visibility.scale(s);
-            (self.nearer(p.now.pos, s), p.now.radius * self.radius.get(p, s) * vr)
+            (p.now.pos, p.now.radius * self.radius.get(p, s) * vr)
         };
         let end = |p: &Particle| {
             let (va, _) = self.visibility.scale(s);
@@ -809,7 +810,7 @@ mod tests {
     }
 
     #[test]
-    fn camera_bias_moves_the_probe_and_the_card() {
+    fn camera_bias_moves_the_probe_and_a_sprite() {
         for class in ["C_OP_RenderSprites", "C_OP_RenderTrails", "C_OP_RenderRopes"] {
             let card = card_of(json!({
                 "_class": class,
@@ -833,7 +834,8 @@ mod tests {
             assert!(card.fill(&ps, &scope, &mut out) > 0, "{class}");
             // the first point of a line's piece that is drawn is its second
             let x = f32_at(&out, if class == "C_OP_RenderSprites" { 48 } else { 64 });
-            assert!((x - 7.5).abs() < 1e-3, "{class}: {x}");
+            let moved = if class == "C_OP_RenderSprites" { 7.5 } else { 0.0 };
+            assert!((x - moved).abs() < 1e-3, "{class}: {x}");
         }
     }
 

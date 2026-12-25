@@ -189,7 +189,7 @@ impl Loadout<'_> {
             turns: Turns::default(),
             swaps: HashMap::new(),
             hero: Worn {
-                clip: loadout_sequence(&own, &[]).or_else(|| idle_sequence(&own)),
+                clip: loadout_sequence(&own, &[]).or_else(|| idle_sequence(&own, &[])),
                 model: body,
                 ..Worn::default()
             },
