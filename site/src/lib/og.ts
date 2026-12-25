@@ -8,8 +8,8 @@
  */
 export type OgLang = 'en' | 'ru';
 
-/** ("ru", "/docs/install/") -> "/og/ru-docs-install.png"; the root is "home". */
+/** ("ru", "/docs/install/") -> "/og/ru-docs-install.jpg"; the root is "home". */
 export function ogPath(lang: OgLang, path: string): string {
   const slug = path.replace(/^\/+|\/+$/g, '').replace(/\//g, '-') || 'home';
-  return `/og/${lang}-${slug}.png`;
+  return `/og/${lang}-${slug}.jpg`;
 }

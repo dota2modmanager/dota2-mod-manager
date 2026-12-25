@@ -23,3 +23,8 @@ https://www.dota2modmanager.com/* https://dota2modmanager.com/:splat 301!
 /ru/mods/tcoaal-mach-v1/ /ru/catalog/ 301
 /mods/tcoaal-mach-v2/ /catalog/ 301
 /ru/mods/tcoaal-mach-v2/ /ru/catalog/ 301
+
+# The link-preview cards were PNGs until 2026-12-25 (tools/og.mjs). A chat or a search engine that
+# kept an old address gets the new card.
+/og.png /og/en-home.jpg 301
+/og/:card.png /og/:card.jpg 301

@@ -47,8 +47,8 @@ export interface HeroCopy {
 
 export const heroCopy: Record<'en' | 'ru', HeroCopy> = {
   en: {
-    indexTitle: 'Dota 2 mods by hero: skins for every hero',
-    indexH1: 'Dota 2 mods by hero',
+    indexTitle: 'Dota 2 custom skins and mods for every hero',
+    indexH1: 'Dota 2 skins and mods by hero',
     indexDescription:
       'Every Dota 2 hero with the skins and mods that exist for them, from the open D2PFX catalog. Pick a hero and see what is there, with previews.',
     indexLead:
@@ -57,14 +57,14 @@ export const heroCopy: Record<'en' | 'ru', HeroCopy> = {
     modsWord: ['mod', 'mods', 'mods'],
 
     title: '{hero} mods and skins for Dota 2',
-    h1: '{hero} mods for Dota 2',
+    h1: '{hero} skins and mods for Dota 2',
     description:
-      'Every {hero} skin and mod in the D2PFX catalog, with previews and what each one replaces. Free, and installed in one click.',
+      'Custom {hero} skins and mods from the D2PFX catalog, with previews and what each one replaces. Free, and installed in one click.',
     // English has no second name for a hero, so these are the same three strings.
     titleAka: '{hero} mods and skins for Dota 2',
-    h1Aka: '{hero} mods for Dota 2',
+    h1Aka: '{hero} skins and mods for Dota 2',
     descriptionAka:
-      'Every {hero} skin and mod in the D2PFX catalog, with previews and what each one replaces. Free, and installed in one click.',
+      'Custom {hero} skins and mods from the D2PFX catalog, with previews and what each one replaces. Free, and installed in one click.',
     aka: '',
     lead: 'What has been made for {hero}, what each one changes, and who made it.',
     intro:
@@ -81,8 +81,8 @@ export const heroCopy: Record<'en' | 'ru', HeroCopy> = {
   },
 
   ru: {
-    indexTitle: 'Моды на героев Доты 2: скины по каждому герою',
-    indexH1: 'Моды Доты 2 по героям',
+    indexTitle: 'Скины на героев Доты 2: кастомные скины и моды',
+    indexH1: 'Скины и моды Доты 2 по героям',
     indexDescription:
       'Все герои Доты 2 и скины, которые для них сделаны, из открытого каталога D2PFX. Выбери героя и посмотри, что есть, с превью.',
     indexLead:
@@ -91,13 +91,13 @@ export const heroCopy: Record<'en' | 'ru', HeroCopy> = {
     modsWord: ['мод', 'мода', 'модов'],
 
     title: 'Моды и скины на {hero} для Доты 2',
-    h1: 'Моды на {hero} в Доте 2',
+    h1: 'Скины и моды на {hero} в Доте 2',
     description:
-      'Все скины и моды на {hero} из каталога D2PFX: превью и что каждый мод заменяет. Бесплатно и в один клик.',
+      'Кастомные скины и моды на {hero} из каталога D2PFX: превью и что каждый мод заменяет. Бесплатно и в один клик.',
     titleAka: 'Моды на {ruAcc}: скины на {hero} для Доты 2',
-    h1Aka: 'Моды на {ruAcc} в Доте 2',
+    h1Aka: 'Скины и моды на {ruAcc} в Доте 2',
     descriptionAka:
-      'Все скины и моды на {ruAcc} ({hero}) из каталога D2PFX: превью и что каждый мод заменяет. Бесплатно и в один клик.',
+      'Кастомные скины и моды на {ruAcc} ({hero}) из каталога D2PFX: превью и что каждый мод заменяет. Бесплатно и в один клик.',
     aka: 'Его же пишут как {alts}.',
     lead: 'Что сделано на {ruAcc} ({hero}), что каждый мод меняет и кто его автор.',
     intro:

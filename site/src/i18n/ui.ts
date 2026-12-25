@@ -13,7 +13,6 @@ export const defaultLang: Lang = 'en';
 export const ui = {
   en: {
     'site.name': 'Dota 2 Mod Manager',
-    'site.tagline': 'Dota 2 mods, installed properly',
 
     'nav.docs': 'Docs',
     'nav.facts': 'Facts',
@@ -31,7 +30,9 @@ export const ui = {
     'search.empty': 'Nothing by that name. Try fewer letters, or the English name.',
     'search.all': 'All {n} mods it finds, in the catalog',
     'search.tip': 'Ctrl K or / opens this box from any page.',
-    'nav.heroes': 'Mods by hero',
+    'nav.heroes': 'Skins by hero',
+    'nav.skins': 'Custom skins',
+    'nav.publish': 'Upload your skin',
     'nav.catalog': 'Catalog',
     'nav.faq': 'FAQ',
     'nav.github': 'GitHub',
@@ -48,7 +49,7 @@ export const ui = {
     'nav.gift': 'Gift',
     'menu.gift': 'A minute of snow, a gift in the app',
 
-    'foot.about': 'A free desktop app that installs Dota 2 mods from the D2PFX catalog, and takes them back out.',
+    'foot.about': 'The modding platform for Dota 2: install custom skins and mods, make your own, share them with everyone. The catalog is D2PFX.',
     'foot.colMods': 'Mods',
     'foot.colLearn': 'Learn',
     'foot.colProject': 'Project',
@@ -59,11 +60,6 @@ export const ui = {
     'foot.winterOn': 'Winter is on. Turn it off',
     'foot.winterOff': 'Turn winter back on',
 
-    'hero.title': 'Dota 2 mods, installed properly',
-    'hero.lead': 'A free desktop app that installs skins, terrains, announcers and music from the community catalog, unlocks the cosmetics your account already owns, and lets you share a whole setup as one link.',
-    'hero.download': 'Download for Windows',
-    'hero.source': 'Source on GitHub',
-    'hero.free': 'Free, open source, no account needed.',
 
     'foot.built': 'Built by',
     'foot.nav': 'Site sections',
@@ -90,7 +86,6 @@ export const ui = {
   },
   ru: {
     'site.name': 'Dota 2 Mod Manager',
-    'site.tagline': 'Моды для Dota 2, поставленные по-человечески',
 
     'nav.docs': 'Документация',
     'nav.facts': 'Цифры и факты',
@@ -108,7 +103,9 @@ export const ui = {
     'search.empty': 'Ничего с таким названием. Попробуй меньше букв или английское имя.',
     'search.all': 'Все найденные моды в каталоге: {n}',
     'search.tip': 'Ctrl K или / открывает поиск с любой страницы.',
-    'nav.heroes': 'Моды по героям',
+    'nav.heroes': 'Скины по героям',
+    'nav.skins': 'Кастомные скины',
+    'nav.publish': 'Загрузить свой скин',
     'nav.catalog': 'Каталог',
     'nav.faq': 'Вопросы',
     'nav.github': 'GitHub',
@@ -125,7 +122,7 @@ export const ui = {
     'nav.gift': 'Подарок',
     'menu.gift': 'Минута снегопада — подарок в приложении',
 
-    'foot.about': 'Бесплатная программа: ставит моды для Доты 2 из каталога D2PFX и убирает их обратно.',
+    'foot.about': 'Моддинг-платформа для Доты 2: ставь кастомные скины и моды, делай свои и делись ими. Каталог: D2PFX.',
     'foot.colMods': 'Моды',
     'foot.colLearn': 'Разобраться',
     'foot.colProject': 'Проект',
@@ -136,11 +133,6 @@ export const ui = {
     'foot.winterOn': 'Зимний вид включён. Выключить',
     'foot.winterOff': 'Включить зимний вид обратно',
 
-    'hero.title': 'Моды для Dota 2, поставленные по-человечески',
-    'hero.lead': 'Бесплатная программа: ставит скины, ландшафты, комментаторов и музыку из общего каталога, открывает косметику, которая у тебя и так есть, и позволяет поделиться всей сборкой одной ссылкой.',
-    'hero.download': 'Скачать для Windows',
-    'hero.source': 'Исходники на GitHub',
-    'hero.free': 'Бесплатно, открытый код, без регистрации.',
 
     'foot.built': 'Сделал',
     'foot.nav': 'Разделы сайта',

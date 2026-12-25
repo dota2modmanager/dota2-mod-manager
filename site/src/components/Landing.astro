@@ -8,7 +8,7 @@
  * a sentence belongs.
  *
  * Then it answers a stranger's questions in the order they ask them: is my thing in there (the
- * search), what does the app look like (the window), what does it do (the tiles, each with a
+ * search), who else is here and what can I do with them (the platform), what does the app look like (the window), what does it do (the tiles, each with a
  * picture of what it claims), is there anything for my hero, why not just do it by hand, why
  * should I run an unsigned .exe, and the usual worries. The numbers are counted at build time
  * from the catalog and the releases API (src/lib/stats.ts); a checkable number is the only kind
@@ -29,6 +29,7 @@ import { categoryText } from '../i18n/categories';
 import { pathIn, type Lang } from '../i18n/ui';
 import { ruName } from '../i18n/hero-names';
 import { eventOn } from '../scripts/look';
+import { authors, authorPath } from '../lib/authors';
 
 interface Props { lang: Lang }
 const { lang } = Astro.props;
@@ -70,8 +71,8 @@ const heroCount = heroes.filter((h) => h.mods.length).length;
 const statTiles = [
   { n: stats.mods, label: c.statLabels[0].replace('{word}', word(stats.mods, c.statWords[0])) },
   { n: stats.downloads, label: c.statLabels[1].replace('{word}', word(stats.downloads, c.statWords[1])) },
-  { n: stats.releases, label: c.statLabels[2].replace('{word}', word(stats.releases, c.statWords[2])) },
   { n: heroCount, label: c.statHeroes.replace('{word}', word(heroCount, c.statHeroWords)) },
+  { n: authors.length, label: c.statAuthors.replace('{word}', word(authors.length, c.statAuthorWords)) },
 ];
 
 const trustFacts = c.trustFacts.map(([title, body]) => [
@@ -108,6 +109,10 @@ const demo = heroPics[0];
 const toggles = [firstOf(['terrains'])[0], heroPics[1], firstOf(['cursors', 'huds'])[0]].filter(Boolean);
 const fan = [firstOf(['couriers'])[0], firstOf(['wards'])[0], firstOf(['couriers'], 1)[0]].filter(Boolean);
 const shareSet = [heroPics[4], firstOf(['terrains'], 2)[0], heroPics[5]].filter(Boolean);
+/* The author on the profile tile: the one with the most mods, with three pictures of different kinds. */
+const star = authors.find((a) => a.mods.filter((m) => m.img).length >= 3);
+const starPics = star ? star.mods.filter((m) => m.img).slice(0, 3) : [];
+const liked = heroPics[1];
 const finalArt = [heroPics[2], firstOf(['terrains'], 1)[0], firstOf(['item-effects'])[0], heroPics[3]].filter(Boolean);
 
 /* The heroes with the most made for them, each shown by their newest render. */
@@ -150,6 +155,7 @@ const heroName = (name: string) => (lang === 'ru' ? ruName(name)?.nom ?? name : 
       <span class="t1">{c.heroTitle}</span>
       <span class="t2">{c.heroTitleAccent}</span>
     </h1>
+    <p class="hero-tag">{c.heroTag}</p>
     <p class="lead">{heroLead}</p>
 
     <div class="btn-row">
@@ -202,6 +208,62 @@ const heroName = (name: string) => (lang === 'ru' ? ruName(name)?.nom ?? name : 
       ))}
     </ul>
     <div class="finder-results" id="finderResults" data-lang={lang} data-empty={c.finderEmpty} aria-live="polite"></div>
+  </div>
+</section>
+
+<section id="platform">
+  <div class="wrap">
+    <h2 class="reveal">{c.platformTitle}</h2>
+    <p class="lead reveal" set:html={link(c.platformLead)} />
+    <div class="bento">
+      <article class="tile wide reveal">
+        <h3>{c.platform[0][0]}</h3>
+        <p set:html={link(c.platform[0][1])} />
+        <ol class="art pub-steps" aria-hidden="true">
+          {c.publishSteps.map((s, i) => <li class:list={{ done: i < 2, now: i === 2 }}><i><Icon name={i < 2 ? 'check' : 'layers'} size={18} /></i>{s}</li>)}
+        </ol>
+      </article>
+
+      <article class="tile wide reveal">
+        <h3>{c.platform[1][0]}</h3>
+        <p set:html={link(c.platform[1][1])} />
+        {star && (
+          <a class="art who" href={authorPath(lang, star.slug)} aria-label={star.name}>
+            <span class="who-head">
+              <b>{star.name}</b>
+              <small>{nf.format(star.mods.length)} {word(star.mods.length, c.authorCard.mods)}</small>
+              <em aria-hidden="true"><Icon name="plus" size={16} />{c.authorCard.follow}</em>
+            </span>
+            <span class="who-tabs" aria-hidden="true">{c.authorCard.tabs.map((t) => <span>{t}</span>)}</span>
+            <span class="who-pics">{starPics.map((m) => <img src={thumbOf(m.img!)} width="400" height="225" alt="" loading="lazy" decoding="async" />)}</span>
+          </a>
+        )}
+      </article>
+
+      <article class="tile span4 presets-tile reveal">
+        <h3>{c.platform[2][0]}</h3>
+        <p set:html={link(c.platform[2][1])} />
+        <img class="art presets-shot" src={`/platform/presets-${lang}.webp`} width="932" height="538" alt={c.presetsAlt} loading="lazy" decoding="async" />
+      </article>
+
+      <div class="tile-stack">
+        <article class="tile reveal">
+          <h3>{c.platform[3][0]}</h3>
+          <p>{c.platform[3][1]}</p>
+          {liked && (
+            <div class="art liked" aria-hidden="true">
+              <img src={thumbOf(liked.img!)} width="400" height="225" alt="" loading="lazy" decoding="async" />
+              <span><Icon name="heart" size={16} />{c.like}</span>
+              <span><Icon name="download" size={16} />{c.downloadsWord}</span>
+            </div>
+          )}
+        </article>
+        <article class="tile reveal">
+          <h3>{c.platform[4][0]}</h3>
+          <p>{c.platform[4][1]}</p>
+        </article>
+      </div>
+    </div>
   </div>
 </section>
 

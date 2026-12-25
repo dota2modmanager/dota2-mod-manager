@@ -560,6 +560,7 @@ section { padding: 56px 0; }
 }
 .hero h1 span { display: block; }
 .hero h1 .t2 { color: var(--primary); }
+.hero-tag { margin: 0 0 14px; font: 650 clamp(19px, 2.3vw, 28px)/1.25 var(--display); letter-spacing: -0.02em; color: var(--text); }
 .hero .lead { max-width: 52ch; color: var(--text-dim); margin-bottom: 30px; }
 .hero .btn-row { margin-bottom: 26px; }
 
@@ -692,7 +693,7 @@ section { padding: 56px 0; }
 .tile h3 a { color: inherit; text-decoration: none; }
 .tile h3 a:hover { color: var(--primary); }
 .make-all { margin: 24px 0 0; }
-.edges { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px 40px; margin-top: 32px; }
+.edges { display: grid; grid-template-columns: repeat(4, 1fr); gap: 32px 40px; margin-top: 32px; }
 .edge { border-top: 2px solid var(--primary); padding-top: 16px; }
 .edge h3 { margin: 0 0 8px; font-size: 20px; }
 .edge p { margin: 0; color: var(--text-dim); font-size: 15px; }
@@ -715,6 +716,43 @@ section { padding: 56px 0; }
 .ai-msg.bot span svg { color: var(--arcana); flex: none; }
 .ai-msg.bot code { font: 500 13px/1.4 var(--mono); color: var(--primary); }
 @media (max-width: 980px) { .tile.ai { grid-template-columns: 1fr; } }
+
+/* ---------- the landing: the platform ---------- */
+/* an upload's way to the catalog, three stops on one line */
+.pub-steps { list-style: none; padding: 22px 0 0; display: grid; grid-template-columns: repeat(3, 1fr); }
+.pub-steps li { position: relative; display: grid; justify-items: center; gap: 10px; font-size: 14px; font-weight: 600; text-align: center; color: var(--text-dim); }
+.pub-steps li + li::before { content: ''; position: absolute; top: 21px; right: calc(50% + 30px); width: calc(100% - 60px); height: 2px; background: var(--arcana); }
+.pub-steps i { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: #142400; background: var(--arcana); }
+.pub-steps .now { color: var(--text); }
+.pub-steps .now i { color: var(--on-primary); background: var(--primary); }
+.who { display: grid; gap: 12px; color: var(--text); }
+.tile .who { padding: 14px; margin-top: 22px; border-radius: var(--radius); background: var(--surface-low); border: 1px solid var(--border); }
+.who:hover { text-decoration: none; border-color: color-mix(in srgb, var(--primary) 45%, transparent); }
+.who-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.who-head b { font: 650 17px/1.25 var(--display); letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.who-head small { color: var(--text-faint); font-size: 13.5px; }
+.who-head em { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px 7px 10px; border-radius: 999px; font: 650 13.5px/1 var(--body); color: var(--on-primary); background: var(--primary); }
+.who-tabs { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13.5px; color: var(--text-faint); border-bottom: 1px solid var(--border); }
+.who-tabs span { padding-bottom: 8px; }
+.who-tabs span:first-child { color: var(--text); box-shadow: 0 2px 0 var(--primary); }
+.who-pics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.who-pics img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; }
+.presets-tile { padding-bottom: 0; }
+.tile .presets-shot { align-self: center; width: 100%; height: auto; margin-top: auto; padding-top: 22px; }
+.tile-stack { grid-column: span 2; display: grid; gap: 14px; }
+.tile-stack .tile { grid-column: auto; min-height: 0; }
+.liked { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.liked img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; }
+.liked span { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; font-size: 13.5px; font-weight: 600; color: var(--text-dim); background: var(--surface-low); border: 1px solid var(--border); }
+.liked span:first-of-type { color: var(--legendary); }
+@media (max-width: 980px) {
+  .presets-tile, .tile-stack { grid-column: 1 / -1; }
+  .tile-stack { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 640px) {
+  .presets-tile, .tile-stack { grid-column: auto; }
+  .tile-stack { grid-template-columns: 1fr; }
+}
 
 /* the install tile: a real catalog card that installs itself when it comes into view */
 .demo-card {

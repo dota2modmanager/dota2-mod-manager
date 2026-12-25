@@ -8,6 +8,8 @@
  */
 export interface ModPageCopy {
   titleHero: string;
+  /** the same for a whole look, which people search for as a skin */
+  titleSkin: string;
   titleKind: string;
   leadHero: string;
   leadHeroBy: string;
@@ -39,6 +41,7 @@ export interface ModPageCopy {
 export const modPage: Record<'en' | 'ru', ModPageCopy> = {
   en: {
     titleHero: '{mod}: a {hero} mod for Dota 2',
+    titleSkin: '{mod}: a {hero} skin for Dota 2',
     titleKind: '{mod}: a Dota 2 mod from {kind}',
     leadHero: 'A {hero} mod from the D2PFX catalog.',
     leadHeroBy: 'A {hero} mod by {author}, from the D2PFX catalog.',
@@ -53,10 +56,10 @@ export const modPage: Record<'en' | 'ru', ModPageCopy> = {
     inSet: '{n} {word} in your set.',
     openSet: 'Open the set in the catalog',
     note: 'The button opens the app if you have it.',
-    noteTouch: 'Mod Manager runs on Windows and Linux. Send yourself the link and open it on the computer.',
+    noteTouch: 'Mod Manager runs on Windows, Linux and macOS. Send yourself the link and open it on the computer.',
     noApp: 'No app yet?',
     download: 'Download Mod Manager',
-    downloadFor: 'for Windows or Linux.',
+    downloadFor: 'for Windows, Linux or macOS.',
     moreHero: 'More for {hero}',
     moreKind: 'More from {kind}',
     allHero: 'All {n} {word} for {hero}',
@@ -64,6 +67,7 @@ export const modPage: Record<'en' | 'ru', ModPageCopy> = {
   },
   ru: {
     titleHero: '{mod}: мод на {heroAcc} для Доты 2',
+    titleSkin: '{mod}: скин на {heroAcc} для Доты 2',
     titleKind: '{mod}: мод для Доты 2, раздел «{kind}»',
     leadHero: 'Мод на {heroAcc} из каталога D2PFX.',
     leadHeroBy: 'Мод на {heroAcc} от {author}, из каталога D2PFX.',
@@ -78,10 +82,10 @@ export const modPage: Record<'en' | 'ru', ModPageCopy> = {
     inSet: 'В наборе {n} {word}.',
     openSet: 'Открыть набор в каталоге',
     note: 'Кнопка откроет приложение, если оно у тебя стоит.',
-    noteTouch: 'Mod Manager работает на Windows и Linux. Скинь себе ссылку и открой её на компьютере.',
+    noteTouch: 'Mod Manager работает на Windows, Linux и macOS. Скинь себе ссылку и открой её на компьютере.',
     noApp: 'Ещё нет?',
     download: 'Скачай Mod Manager',
-    downloadFor: 'для Windows или Linux.',
+    downloadFor: 'для Windows, Linux или macOS.',
     moreHero: 'Ещё моды на {heroAcc}',
     moreKind: 'Ещё из раздела «{kind}»',
     allHero: 'Все {n} {word} на {heroAcc}',

@@ -32,7 +32,7 @@ let html = fs.readFileSync(SOURCE, 'utf-8');
 // one. Pointed at whichever host is serving the page, so a preview does not fetch from the
 // other one and fail for the same reason the page would have.
 const before = html;
-html = html.replaceAll('https://thefleece.github.io/dota2-mod-manager/og.png', `${SITE}/og.png`);
+html = html.replaceAll('https://thefleece.github.io/dota2-mod-manager/og.png', `${SITE}/og/en-home.jpg`);
 if (html === before) {
   console.log('preset page: no og:image to rewrite, check pages/p/index.html still has one');
 }

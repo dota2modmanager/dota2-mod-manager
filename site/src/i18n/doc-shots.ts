@@ -6,7 +6,7 @@
  * goes into the section `after` names, under that section's steps, or its first paragraph when it
  * has no steps, so it sits where the text says what to press. The guides' own text stays as it is.
  */
-export type ShotName = 'home' | 'builder' | 'workshop' | 'effects' | 'hud' | 'mod-window' | 'my-mods' | 'game-files' | 'item-table-confirm' | 'terrains' | 'announcers' | 'tools' | 'cosmetics';
+export type ShotName = 'home' | 'builder' | 'workshop' | 'effects' | 'hud' | 'mod-window' | 'my-mods' | 'game-files' | 'item-table-confirm' | 'terrains' | 'announcers' | 'tools' | 'cosmetics' | 'presets';
 
 export interface DocShot {
   /** the h2 id of the section it belongs to */
@@ -24,6 +24,10 @@ export const docShots: Record<string, DocShot[]> = {
     {
       after: 'workshop', shot: 'workshop',
       caption: { en: 'Fourteen cards, one for each tool.', ru: 'Четырнадцать карточек, по одной на инструмент.' },
+    },
+    {
+      after: 'presets', shot: 'presets',
+      caption: { en: 'Community presets, best rated first.', ru: 'Пресеты сообщества, сначала лучшие по оценке.' },
     },
   ],
   builder: [
@@ -54,6 +58,22 @@ export const docShots: Record<string, DocShot[]> = {
     {
       after: 'remove', shot: 'my-mods',
       caption: { en: 'My mods: the switch turns a mod off, Delete takes it out.', ru: '«Мои моды»: переключатель выключает мод, «Удалить» убирает его совсем.' },
+    },
+  ],
+  skins: [
+    {
+      after: 'install', shot: 'mod-window',
+      caption: { en: "A skin's window in the catalog, with the Install button.", ru: 'Окно скина в каталоге и кнопка «Установить».' },
+    },
+    {
+      after: 'items', shot: 'builder',
+      caption: { en: 'The item builder: the slots, the items for each, and the hero in 3D.', ru: 'Конструктор предметов: слоты, вещи для каждого и герой в 3D.' },
+    },
+  ],
+  publish: [
+    {
+      after: 'preset', shot: 'presets',
+      caption: { en: 'Community presets: what is inside, the votes and the Install button.', ru: 'Пресеты сообщества: состав, оценки и кнопка «Установить».' },
     },
   ],
   uninstall: [

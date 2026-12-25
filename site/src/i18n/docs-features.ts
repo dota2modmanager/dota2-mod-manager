@@ -252,7 +252,13 @@ export const featureDocs: Record<'en' | 'ru', { features: Doc }> = {
             ['Share', 'Share gives you a link. Whoever opens it gets the same setup, with any missing mods downloaded. A .d2mm file does the same offline.'],
           ],
         },
-        { k: 'p', t: 'Below your own presets are the community presets: sets other players published.' },
+        { k: 'p', t: 'Below your own presets are the community presets: whole setups other players published. Search them by name, author or a mod inside, see what each one holds, vote and install. To publish yours, right-click its card. <a href="~/docs/publish/#preset">Publishing a preset</a>.' },
+
+        { k: 'h2', t: 'Profile, likes and follows', id: 'profile' },
+        {
+          k: 'p',
+          t: 'Sign in with Discord and you get a profile with your mods, badges, links and presets. You can like mods, vote for presets and follow authors, and the app tells you when somebody you follow releases a mod. Installing and building work without signing in. <a href="~/docs/publish/#profile">Setting up an author profile</a>.',
+        },
 
         { k: 'h2', t: 'Settings', id: 'settings' },
         {
@@ -525,7 +531,13 @@ export const featureDocs: Record<'en' | 'ru', { features: Doc }> = {
             ['Поделись', '«Поделиться» даёт ссылку. Кто её откроет, получит такую же сборку, недостающие моды скачаются. То же самое без интернета делает файл .d2mm.'],
           ],
         },
-        { k: 'p', t: 'Под твоими пресетами есть пресеты сообщества: их публикуют другие игроки.' },
+        { k: 'p', t: 'Ниже своих лежат пресеты сообщества: готовые сборки, которые опубликовали другие игроки. Ищи по названию, автору или моду внутри, смотри состав, оценивай и ставь. Чтобы опубликовать свой, нажми правой кнопкой на его карточку. <a href="~/docs/publish/#preset">Как опубликовать пресет</a>.' },
+
+        { k: 'h2', t: 'Профиль, лайки и подписки', id: 'profile' },
+        {
+          k: 'p',
+          t: 'Войди через Discord, и у тебя будет профиль с модами, значками, ссылками и пресетами. Можно лайкать моды, оценивать пресеты и подписываться на авторов: приложение скажет, когда у них выйдет новый мод. Ставить и собирать моды можно и без входа. <a href="~/docs/publish/#profile">Как настроить профиль автора</a>.',
+        },
 
         { k: 'h2', t: 'Настройки', id: 'settings' },
         {
