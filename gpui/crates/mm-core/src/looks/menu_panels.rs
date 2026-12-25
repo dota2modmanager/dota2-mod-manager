@@ -90,9 +90,13 @@ fn attributes<'a>(n: &'a Node, name: &str, out: &mut Vec<(&'a Node, String)>) {
     }
 }
 
-fn tree(file: &[u8]) -> Result<Node, String> {
+fn block(file: &[u8]) -> Result<crate::kv3::Block, String> {
     let laco = crate::resource::data(file, "LaCo", 0).map_err(|e| e.0)?;
-    Ok(crate::kv3::read(laco).map_err(|e| e.0)?.root)
+    crate::kv3::read(laco).map_err(|e| e.0)
+}
+
+fn tree(file: &[u8]) -> Result<Node, String> {
+    Ok(block(file)?.root)
 }
 
 /// A token's words in the game's localization file.
@@ -257,10 +261,11 @@ fn with_column(home: &[u8], game: &[u8]) -> Result<Option<Vec<u8>>, String> {
     if !panels(&tree(home)?, "DOTAFrontpageContents").is_empty() {
         return Ok(None);
     }
-    let theirs = tree(game)?;
+    let theirs = block(game)?;
     let mut ids = Vec::new();
-    attributes(&theirs, "id", &mut ids);
-    let Some(column) = ids.iter().find(|(_, id)| id == "TodayPages").map(|(n, _)| (*n).clone()) else {
+    attributes(&theirs.root, "id", &mut ids);
+    // its line numbers point into the game's file, and it goes into another
+    let Some(column) = ids.iter().find(|(_, id)| id == "TodayPages").map(|(n, _)| theirs.detached(n)) else {
         return Ok(None);
     };
     rewrite(home, |root| {

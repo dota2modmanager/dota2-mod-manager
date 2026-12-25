@@ -980,6 +980,29 @@ mod tests {
     }
 
     #[test]
+    fn where_a_rigid_particle_was_is_said_from_itself() {
+        let run = |method: &str, rigid: bool| {
+            let mut def = one_shot(json!({
+                "m_nBehaviorVersion": 12,
+                "m_Initializers": [
+                    { "_class": "C_INIT_InitSkinnedPositionFromCPSnapshot", "m_bRigid": rigid },
+                    { "_class": "C_INIT_InitVec", "m_nOutputField": 2, "m_nSetMethod": method,
+                      "m_InputValue": { "m_nType": "PVEC_TYPE_LITERAL", "m_vLiteralValue": [0.0, 0.0, -1.0] } },
+                ],
+            }));
+            def["snapshots"] = json!({ "1": [{ "position": [0.0, 0.0, 150.0] }] });
+            let mut e = effect(def);
+            e.update(0.05);
+            let p = &e.world.nodes[0].particles[0];
+            (p.now.prev - p.now.pos).z
+        };
+        // Huskar's helmet had its lava run down to his feet
+        assert!((run("PARTICLE_SET_VALUE", true) + 1.0).abs() < 1e-6);
+        assert!((run("PARTICLE_SET_VALUE", false) + 151.0).abs() < 1e-6);
+        assert!((run("PARTICLE_SET_ADD_TO_INITIAL_VALUE", false) + 1.0).abs() < 1e-6);
+    }
+
+    #[test]
     fn instantaneous_emitter_scales_by_parent_particle_count() {
         let born = |parents: i32| {
             let mut parent = one_shot(json!({}));

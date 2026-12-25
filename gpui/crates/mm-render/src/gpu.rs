@@ -1,6 +1,7 @@
 //! The Vulkan device, and the memory and one-shot commands everything else asks it for.
 
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::Mutex;
 
 use ash::{khr, vk, Device, Entry, Instance};
 
@@ -17,10 +18,12 @@ pub struct Gpu {
     memory: vk::PhysicalDeviceMemoryProperties,
     alloc_count: AtomicUsize,
     alloc_bytes: AtomicU64,
-    instance: Instance,
-    // the loader has to outlive everything made through it
-    _entry: Entry,
 }
+
+/// The loader and the instance every device here is made of, kept until the program ends. Vulkan
+/// unloads the driver with its last instance, and a thread the driver or an overlay still had running
+/// then went on in code that was gone, which closed the app a moment after a 3D view did.
+static KEPT: Mutex<Option<(Entry, Instance)>> = Mutex::new(None);
 
 /// Vulkan as the system has it. macOS has none of its own: the app's bundle carries MoltenVK, which
 /// answers as a loader does, beside the program (`Contents/Frameworks`).
@@ -40,6 +43,24 @@ fn load() -> Result<Entry> {
 impl Gpu {
     /// The fastest device that can run the game's shaders.
     pub fn open() -> Result<Gpu> {
+        let mut kept = KEPT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((_, instance)) = &*kept {
+            // SAFETY: a kept instance is never destroyed, and neither is its loader.
+            if let Ok(gpu) = unsafe { Self::on(instance) } {
+                return Ok(gpu);
+            }
+            // a graphics card or a driver changed since: another instance sees it
+        }
+        let (entry, instance) = Self::instance()?;
+        // SAFETY: the instance is live, and destroyed only when nothing was made of it.
+        let gpu = unsafe { Self::on(&instance).inspect_err(|_| instance.destroy_instance(None)) }?;
+        if let Some(old) = kept.replace((entry, instance)) {
+            std::mem::forget(old);
+        }
+        Ok(gpu)
+    }
+
+    fn instance() -> Result<(Entry, Instance)> {
         let entry = load()?;
         // SAFETY: every pointer below is to a value that lives until the call returns.
         unsafe {
@@ -62,12 +83,12 @@ impl Gpu {
                     None,
                 )
                 .map_err(|e| Error::NoVulkan(e.to_string()))?;
-            Self::on(entry, instance.clone()).inspect_err(|_| instance.destroy_instance(None))
+            Ok((entry, instance))
         }
     }
 
-    /// SAFETY: `instance` is live and made by `entry`.
-    unsafe fn on(entry: Entry, instance: Instance) -> Result<Gpu> {
+    /// SAFETY: `instance` is live.
+    unsafe fn on(instance: &Instance) -> Result<Gpu> {
         let mut best: Option<(u32, vk::PhysicalDevice, u32, vk::PhysicalDeviceProperties, vk::PhysicalDeviceFeatures)> =
             None;
         for physical in instance.enumerate_physical_devices()? {
@@ -137,8 +158,6 @@ impl Gpu {
             alloc_count: AtomicUsize::new(0),
             alloc_bytes: AtomicU64::new(0),
             device,
-            instance,
-            _entry: entry,
         })
     }
 
@@ -222,7 +241,21 @@ impl Drop for Gpu {
         unsafe {
             self.device.destroy_command_pool(self.pool, None);
             self.device.destroy_device(None);
-            self.instance.destroy_instance(None);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Gpu, KEPT};
+
+    #[test]
+    fn the_driver_stays_when_the_last_view_closes() {
+        // no Vulkan where the checks run
+        let Ok(gpu) = Gpu::open() else { return };
+        let name = gpu.name.clone();
+        drop(gpu);
+        assert!(KEPT.lock().unwrap().is_some());
+        assert_eq!(Gpu::open().map(|g| g.name.clone()).ok(), Some(name));
     }
 }

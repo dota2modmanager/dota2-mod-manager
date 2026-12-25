@@ -97,7 +97,10 @@ impl<'a> Writer<'a> {
             Value::Number { ty, cell, raw, .. } => {
                 let bytes: Option<&[u8]> = match (raw, cell) {
                     (Some(r), _) => Some(r),
-                    (None, Some(c)) => Some(&self.kv.buffers[c.buffer as usize][c.range()]),
+                    (None, Some(c)) => match self.kv.buffers.get(c.buffer as usize).and_then(|b| b.get(c.range())) {
+                        None => return err("a number of another block"),
+                        there => there,
+                    },
                     _ => None,
                 };
                 match bytes {

@@ -97,10 +97,15 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
             Box::new(move |p, s| p.now.set(out, value.system(s)))
         }
         "C_INIT_InitVec" => {
-            let (out, value) = (d.field("m_nOutputField", field::COLOR), d.vector("m_InputValue", ZERO));
+            let (out, method) = (d.field("m_nOutputField", field::COLOR), d.method());
+            let (value, unit) = (d.vector("m_InputValue", ZERO), d.flag("m_bNormalizedOutput", false));
             Box::new(move |p, s| {
-                let v = value.get(p, s);
-                p.now.put(out, v);
+                let v = method.vector(p, out, value.get(p, s), s.dt);
+                let v = if unit { v.unit() } else { v };
+                // where a rigid particle was is said from itself: the game has it at zero until its point
+                // is put on the model (`C_OP_SnapshotRigidSkinToBones`)
+                let itself = out == field::PREVIOUS && p.from_itself && method == Method::Set;
+                p.now.put(out, if itself { p.now.pos + v } else { v });
             })
         }
         "C_INIT_RandomColor" | "C_INIT_ColorLitPerParticle" => {
