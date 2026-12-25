@@ -196,16 +196,23 @@ pub fn read(d: Def) -> Option<Op> {
         "C_OP_MovementRigidAttachToCP" => {
             let (by, part) = (d.int("m_nScaleControlPoint", -1), d.int("m_nScaleCPField", 0));
             let local = d.flag("m_bOffsetLocal", true);
+            let (from, to) = (d.field("m_nFieldInput", field::PREVIOUS), d.field("m_nFieldOutput", field::POSITION));
             each(move |p, s| {
                 let k = match part {
                     _ if by < 0 => 1.0,
                     0..=2 => s.point(by).at.at(part as usize),
                     _ => 0.0,
                 };
-                let at = *p.rigid.get_or_insert(p.now.prev) * k;
+                let at = match from {
+                    field::PREVIOUS => *p.rigid.get_or_insert(p.now.prev),
+                    _ => p.now.vector(from),
+                } * k;
                 let c = s.point(plain);
-                p.now.prev = p.now.pos;
-                p.now.pos = if local { c.out(at) } else { c.at + at };
+                // Morphling's blades hold both ends of a ray so: the place, then the one before it
+                if to == field::POSITION {
+                    p.now.prev = p.now.pos;
+                }
+                p.now.put(to, if local { c.out(at) } else { c.at + at });
             })
         }
         "C_OP_SetToCP" => {
@@ -826,6 +833,39 @@ mod tests {
         world.points.insert(0, Place { at: q.turn(at), turn: q });
         lock(&mut ps, &mut Scope { world: &mut world, me: 0, dt: 0.1, strength: 1.0 });
         assert!(ps[0].now.pos.far(q.turn(held)) < 1e-9, "{:?}", ps[0].now.pos);
+    }
+
+    #[test]
+    fn a_ray_is_held_by_both_its_ends() {
+        let reading = Default::default();
+        let sheet = Default::default();
+        let mut world = super::super::state::World::new(1);
+        world.nodes.push(Default::default());
+        let mut p = Particle::new(Default::default(), 0, 0.0);
+        let (at, end) = (super::super::math::v3(5.0, 0.0, 0.0), super::super::math::v3(-10.0, 0.0, 0.0));
+        p.put_at(at);
+        // Morphling's blades: out of the point by a scale of its own, then each end in a field of its own
+        for map in [
+            serde_json::json!({ "_class": "C_INIT_PositionWarp", "m_flPrevPosScale": -2.0 }),
+            serde_json::json!({ "_class": "C_INIT_SetRigidAttachment", "m_nFieldOutput": 15 }),
+            serde_json::json!({ "_class": "C_INIT_SetRigidAttachment", "m_nFieldInput": 2, "m_nFieldOutput": 17 }),
+        ] {
+            let mut run = super::super::init::read(Def { map: map.as_object().unwrap(), reading: &reading }, &sheet).unwrap();
+            run(&mut p, &mut Scope { world: &mut world, me: 0, dt: 0.1, strength: 1.0 });
+        }
+        assert!(p.now.pos.far(at) < 1e-9 && p.now.prev.far(end) < 1e-9, "{:?} {:?}", p.now.pos, p.now.prev);
+        let moved = super::super::math::v3(0.0, 100.0, 0.0);
+        world.points.insert(0, Place { at: moved, ..Place::default() });
+        let mut ps = vec![p];
+        for map in [
+            serde_json::json!({ "_class": "C_OP_MovementRigidAttachToCP", "m_nFieldInput": 15 }),
+            serde_json::json!({ "_class": "C_OP_MovementRigidAttachToCP", "m_nFieldInput": 17, "m_nFieldOutput": 2 }),
+        ] {
+            let mut run = read(Def { map: map.as_object().unwrap(), reading: &reading }).unwrap();
+            run(&mut ps, &mut Scope { world: &mut world, me: 0, dt: 0.1, strength: 1.0 });
+        }
+        assert!(ps[0].now.pos.far(at + moved) < 1e-9, "{:?}", ps[0].now.pos);
+        assert!(ps[0].now.prev.far(end + moved) < 1e-9, "{:?}", ps[0].now.prev);
     }
 
     #[test]

@@ -222,6 +222,8 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
             let scale = d.int("m_nScaleControlPointNumber", -1);
             let (time, start) = (d.num("m_flWarpTime", 0.0), d.num("m_flWarpStartTime", 0.0));
             let invert = d.flag("m_bInvertWarp", false);
+            // the place before goes the same way, by a scale of its own: a ray's length
+            let (before, part) = (d.num("m_flPrevPosScale", 1.0), d.int("m_nRadiusComponent", -1));
             Box::new(move |p, s| {
                 let (mut low, mut high) = (a.get(p, s), b.get(p, s));
                 if invert {
@@ -237,7 +239,16 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
                     low.lerp(high, saturate((p.now.created - start) / time))
                 };
                 let c = s.point(plain);
+                let step = Some(s.node().before).filter(|b| *b > 0.0).unwrap_or(s.dt);
+                let was = p.now.pos - p.velocity * step;
                 p.now.pos = c.out(c.inward(p.now.pos) * k);
+                p.now.prev = c.out(c.inward(was) * k * before);
+                if step > 0.0 {
+                    p.velocity = (p.now.pos - p.now.prev) * (1.0 / step);
+                }
+                if (0..=2).contains(&part) {
+                    p.now.radius *= k.at(part as usize);
+                }
             })
         }
         "C_INIT_PositionOffset" => {
@@ -456,9 +467,14 @@ pub fn read(d: Def, sheet: &Sheet) -> Option<Init> {
         }
         "C_INIT_SetRigidAttachment" => {
             let local = d.flag("m_bLocalSpace", true);
+            let (from, to) = (d.field("m_nFieldInput", field::POSITION), d.field("m_nFieldOutput", field::PREVIOUS));
             Box::new(move |p, s| {
-                let c = s.point(plain);
-                p.rigid = Some(if local { c.inward(p.now.pos) } else { p.now.pos - c.at });
+                let (c, at) = (s.point(plain), p.now.vector(from));
+                let at = if local { c.inward(at) } else { at - c.at };
+                match to {
+                    field::PREVIOUS => p.rigid = Some(at),
+                    _ => p.now.put(to, at),
+                }
             })
         }
         // the size of what is at a control point: the hero's own scale
