@@ -31,17 +31,18 @@ const en: Record<Slug, Doc> = {
     title: 'Making a video about Dota 2 Mod Manager: footage, script, answers',
     h1: 'Making a video about the app',
     description:
-      'For a review or a how-to video about Dota 2 Mod Manager: the app in four lines, what to record, a two-minute walkthrough, answers to the questions viewers ask, and links for the description.',
-    lead: 'Everything for a review or a how-to: what the app is in four lines, what to record, a two-minute walkthrough, and the answers to the questions your comments will ask.',
+      'For a review or a how-to video about Dota 2 Mod Manager: the app in five lines, what to record, a two-minute walkthrough, answers to the questions viewers ask, and links for the description.',
+    lead: 'Everything for a review or a how-to: what the app is in five lines, what to record, a two-minute walkthrough, and the answers to the questions your comments will ask.',
     card: 'What to record, a two-minute walkthrough and the answers to the comments, for anybody filming a review.',
     updated: '2026-12-04',
     blocks: [
-      { k: 'h2', t: 'The app in four lines', id: 'short' },
+      { k: 'h2', t: 'The app in five lines', id: 'short' },
       {
         k: 'list',
         items: [
-          'A free mod manager for Dota 2 on Windows and Linux. Terrains, announcers, effects, HUDs and item looks from a catalog of {mods} mods go on in a click and come off the same way.',
-          'Open source under GPL-3.0, every release built in public on GitHub. No account, no paid edition, nothing to unlock.',
+          'A free modding platform for Dota 2 on Windows, Linux and macOS. Terrains, announcers, effects, HUDs and item looks from a catalog of {mods} mods go on in a click and come off the same way.',
+          'Open source under GPL-3.0, every release built in public on GitHub. No account needed to install a mod, no paid edition, nothing to unlock.',
+          'You can make your own skins in the Workshop, upload them to the catalog, publish presets and follow authors.',
           'It puts mod files where the game reads them and runs nothing inside the game.',
           'The interface is in English, Russian and Simplified Chinese. The current version is {version}.',
         ],
@@ -107,17 +108,18 @@ const ru: Record<Slug, Doc> = {
     title: 'Видео про Dota 2 Mod Manager: материалы, сценарий, ответы',
     h1: 'Снимаешь видео про приложение',
     description:
-      'Для обзора или гайда про Dota 2 Mod Manager: приложение в четырёх строках, что записать, сценарий на две минуты, ответы на вопросы зрителей и ссылки для описания.',
-    lead: 'Всё для обзора или гайда: что это за приложение в четырёх строках, что записать, сценарий на две минуты и ответы на вопросы, которые зададут в комментариях.',
+      'Для обзора или гайда про Dota 2 Mod Manager: приложение в пяти строках, что записать, сценарий на две минуты, ответы на вопросы зрителей и ссылки для описания.',
+    lead: 'Всё для обзора или гайда: что это за приложение в пяти строках, что записать, сценарий на две минуты и ответы на вопросы, которые зададут в комментариях.',
     card: 'Что записать, сценарий на две минуты и ответы на комментарии для тех, кто снимает обзор.',
     updated: '2026-12-04',
     blocks: [
-      { k: 'h2', t: 'Приложение в четырёх строках', id: 'short' },
+      { k: 'h2', t: 'Приложение в пяти строках', id: 'short' },
       {
         k: 'list',
         items: [
-          'Бесплатный менеджер модов для Доты 2 на Windows и Linux. Террейны, аннонсеры, эффекты, интерфейсы и облики предметов из каталога на {mods} модов ставятся в один клик и так же снимаются.',
-          'Открытый код под GPL-3.0, каждый релиз собирается публично на GitHub. Без аккаунта, без платной версии, ничего не надо разблокировать.',
+          'Бесплатная моддинг-платформа для Доты 2 на Windows, Linux и macOS. Террейны, аннонсеры, эффекты, интерфейсы и облики предметов из каталога на {mods} модов ставятся в один клик и так же снимаются.',
+          'Открытый код под GPL-3.0, каждый релиз собирается публично на GitHub. Моды ставятся без аккаунта, без платной версии, ничего не надо разблокировать.',
+          'В нём можно делать свои скины в Мастерской, загружать их в каталог, публиковать пресеты и подписываться на авторов.',
           'Оно кладёт файлы модов туда, откуда их читает игра, и ничего не запускает внутри игры.',
           'Интерфейс на русском, английском и упрощённом китайском. Текущая версия {version}.',
         ],

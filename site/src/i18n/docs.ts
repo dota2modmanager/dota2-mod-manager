@@ -25,6 +25,7 @@ import { toolDocs } from './docs-tools.ts';
 import { featureDocs } from './docs-features.ts';
 import { rivalDocs } from './docs-rivals.ts';
 import { creatorDocs } from './docs-creators.ts';
+import { platformDocs } from './docs-platform.ts';
 
 export type Block =
   | { k: 'p'; t: string }
@@ -73,6 +74,8 @@ export interface DocsIndex {
  */
 export const docSlugs = [
   'install',
+  'skins',
+  'publish',
   'features',
   'uninstall',
   'builder',
@@ -101,17 +104,17 @@ type CoreSlug = 'install' | 'vpk' | 'safe' | 'cosmetics' | 'troubleshooting';
 
 export const docsIndex: Record<'en' | 'ru', DocsIndex> = {
   en: {
-    title: 'Dota 2 modding guides: install, terrains, VPK, cosmetics',
+    title: 'Dota 2 modding guides: skins, mods, uploading, VPK',
     h1: 'Guides',
     description:
-      'How Dota 2 mods work and how to install them on Windows: terrains, announcers, pak slots and load order, VPK files, free cosmetics, and what to do after a game patch.',
+      'How to install custom skins and mods in Dota 2, make your own and upload them: terrains, announcers, VPK files, load order, and what to do after a game patch.',
     lead: 'How Dota 2 modding actually works, written against the game as it is in 2026 rather than as it was when the tutorials on page one were published.',
   },
   ru: {
-    title: 'Гайды по модам для Доты 2: установка, VPK, косметика',
+    title: 'Гайды по модам и скинам для Доты 2: поставить, создать, загрузить',
     h1: 'Гайды по модам для Доты 2',
     description:
-      'Как устроены моды для Доты 2 и как их поставить: слоты pak и порядок загрузки, файлы VPK, терраины, аннонсеры, таблица предметов и что делать после патча.',
+      'Как поставить кастомные скины и моды в Доту 2, сделать свои и загрузить их: терраины, аннонсеры, файлы VPK, порядок загрузки и что делать после патча.',
     lead: 'Страницы о том, как моддинг Доты работает на самом деле. По игре образца 2026 года, а не той, при которой писались гайды из топа выдачи.',
   },
 };
@@ -145,7 +148,7 @@ const en: Record<CoreSlug, Doc> = {
         items: [
           [
             'Download and run the installer',
-            'Windows 10 or 11, no account. Windows will call the publisher unknown, because the installer carries no paid signature. Click <b>More info</b>, then <b>Run anyway</b>. <a href="~/docs/safe/">The reason it says that</a>.',
+            'No account needed. Windows will call the publisher unknown, because the installer carries no paid signature. Click <b>More info</b>, then <b>Run anyway</b>. <a href="~/docs/safe/">The reason it says that</a>.',
           ],
           [
             'Let it find Dota',
@@ -680,7 +683,7 @@ const ru: Record<CoreSlug, Doc> = {
         items: [
           [
             'Скачай и запусти установщик',
-            'Windows 10 или 11, без аккаунта. Windows назовёт издателя неизвестным: у установщика нет платной подписи. Жми <b>Подробнее</b>, потом <b>Выполнить в любом случае</b>. <a href="~/docs/safe/">Почему так</a>.',
+            'Аккаунт не нужен. Windows назовёт издателя неизвестным: у установщика нет платной подписи. Жми <b>Подробнее</b>, потом <b>Выполнить в любом случае</b>. <a href="~/docs/safe/">Почему так</a>.',
           ],
           [
             'Дай ему найти Доту',
@@ -1183,6 +1186,6 @@ const ru: Record<CoreSlug, Doc> = {
 };
 
 export const docs: Record<'en' | 'ru', Record<DocSlug, Doc>> = {
-  en: { ...en, ...moreDocs.en, ...toolDocs.en, ...featureDocs.en, ...rivalDocs.en, ...creatorDocs.en },
-  ru: { ...ru, ...moreDocs.ru, ...toolDocs.ru, ...featureDocs.ru, ...rivalDocs.ru, ...creatorDocs.ru },
+  en: { ...en, ...moreDocs.en, ...toolDocs.en, ...featureDocs.en, ...rivalDocs.en, ...creatorDocs.en, ...platformDocs.en },
+  ru: { ...ru, ...moreDocs.ru, ...toolDocs.ru, ...featureDocs.ru, ...rivalDocs.ru, ...creatorDocs.ru, ...platformDocs.ru },
 };

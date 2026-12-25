@@ -476,7 +476,7 @@ const en: Record<Slug, Doc> = {
         items: [
           ['Can I install a mod from a zip?', 'Yes. Archives from the catalog often come that way and the app unpacks them itself.'],
           ['Will my own mod survive a Dota patch?', 'The same as any other. A patch overwrites the files underneath, and the repair puts your archives back where they were.'],
-          ['Can I share a mod I made?', 'The catalog takes submissions, and its Discord is where that conversation happens.'],
+          ['Can I share a mod I made?', 'Yes, you can upload it to the catalog from the app. <a href="~/docs/publish/">How to upload your own skin or mod</a>.'],
         ],
       },
     ],
@@ -914,7 +914,7 @@ const en: Record<Slug, Doc> = {
           ['No source code', 'The original is GPL-3.0. Anyone may build on that code and even charge for a copy, but whoever hands you one has to give you its source too, under the same licence. No source means nobody can read what the program does, and its maker is breaking the licence it was built under.'],
           ['No word about where it came from', 'The licence also keeps the original authors\' notices in every copy. A launcher that calls itself new and names nothing it is built on hides the first thing you would want to know.'],
           ['It wants money', 'Dota 2 Mod Manager has never charged for anything. It has no subscription, no premium tier, no keys and no locked mods. A launcher asking you to pay for the same job is charging you for something free.'],
-          ['It wants a login or your data', 'Installing a mod means putting a file into your game folder. That takes no Steam login, no password, no phone number and no card. The one sign-in the original has is optional, happens on discord.com, and only puts your name on a setup you share.'],
+          ['It wants a login or your data', 'Installing a mod means putting a file into your game folder. That takes no Steam login, no password, no phone number and no card. The one sign-in the original has is optional and happens on discord.com. You need it for likes, follows, a profile and publishing.'],
         ],
       },
 
@@ -1021,7 +1021,7 @@ const en: Record<Slug, Doc> = {
         items: [
           '<b>Source:</b> GPL-3.0, the whole repository, every release tagged.',
           '<b>Builds:</b> GitHub Actions, workflow and logs public.',
-          '<b>Asks for:</b> the game folder. Signing in with Discord is optional and only puts your name on a setup you share.',
+          '<b>Asks for:</b> the game folder. Signing in with Discord is optional: it is for likes, follows, a profile and publishing.',
           '<b>Mods:</b> read live from the D2PFX catalog, {mods} of them. <a href="~/docs/catalog/">What that is</a>.',
           '<b>Collisions:</b> named on screen, with the load order editable from the same place.',
           '<b>Cost:</b> free, with nothing paid inside and no ads.',
@@ -1530,7 +1530,7 @@ const ru: Record<Slug, Doc> = {
         items: [
           ['Можно поставить мод из zip?', 'Да. Из каталога они часто приходят именно так, и программа распаковывает их сама.'],
           ['Мой мод переживёт патч Доты?', 'Так же, как любой другой. Патч переписывает файлы под ним, а восстановление возвращает архивы на место.'],
-          ['Можно поделиться модом, который я сделал?', 'Каталог принимает работы, а его Discord - место, где этот разговор происходит.'],
+          ['Можно поделиться модом, который я сделал?', 'Да, загрузи его в каталог прямо из приложения. <a href="~/docs/publish/">Как загрузить свой скин или мод</a>.'],
         ],
       },
     ],
@@ -2059,7 +2059,7 @@ const ru: Record<Slug, Doc> = {
 
       { k: 'h2', t: 'Таблица сравнения', id: 'table' },
       { k: 'table', head: ["","Dota 2 Mod Manager","Dota 2 Changer PRO","DOTA Mods Installer","Ulibka Launcher"], rows: [["Цена","Бесплатно, все моды","Приложение бесплатное, часть модов только с PREMIUM или VIP","Бесплатно, донат убирает рекламу","Бесплатно после подписки на их Telegram-каналы"],
-        ["Аккаунт","Не нужен. Discord по желанию, только чтобы подписать набор, которым делишься","Нужен аккаунт Dota 2 Changer","На сайте не сказано","Нужен Telegram, вход привязан к железу"],
+        ["Аккаунт","Не нужен. Discord по желанию: для лайков, подписок, профиля и публикации","Нужен аккаунт Dota 2 Changer","На сайте не сказано","Нужен Telegram, вход привязан к железу"],
         ["Исходный код","Открыт, GPL-3.0, сборка в публичном CI","Закрыт","Закрыт","Закрыт и обфусцирован"],
         ["Как меняет игру","Файлы рядом с игрой, снимаются одним кликом","VPK-пак, который он собирает и подключает","VPK-пак, который ты кладёшь сам","DLL, внедрённая в запущенную игру"],
         ["Моды","{mods} из каталога D2PFX, читаются вживую","19 000+ по их счёту","3 400+ по их счёту","Каталог D2PFX, 737 модов героев, когда мы смотрели"],
@@ -2075,7 +2075,7 @@ const ru: Record<Slug, Doc> = {
         items: [
           '<b>Исходники:</b> GPL-3.0, весь репозиторий, каждый релиз с тегом.',
           '<b>Сборка:</b> GitHub Actions, workflow и логи публичные.',
-          '<b>Просит:</b> папку игры. Вход через Discord необязателен и нужен только чтобы подписать своим ником сборку, которой делишься.',
+          '<b>Просит:</b> папку игры. Вход через Discord необязателен: он нужен для лайков, подписок, профиля и публикации.',
           '<b>Моды:</b> читаются вживую из каталога D2PFX, {mods} штук. <a href="~/docs/catalog/">Что это</a>.',
           '<b>Конфликты:</b> называются на экране, порядок загрузки правится там же.',
           '<b>Цена:</b> бесплатно, платного внутри нет, рекламы нет.',

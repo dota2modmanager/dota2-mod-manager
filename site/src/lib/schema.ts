@@ -74,9 +74,9 @@ export function softwareNode(lang: 'en' | 'ru', origin = 'https://dota2modmanage
     '@type': 'SoftwareApplication',
     '@id': `${origin}/#app`,
     name: 'Dota 2 Mod Manager',
-    alternateName: lang === 'ru' ? 'Менеджер модов для Dota 2' : 'Dota 2 Mods Manager',
+    alternateName: lang === 'ru' ? ['Менеджер модов для Dota 2', 'Моддинг-платформа для Dota 2'] : ['Dota 2 Mods Manager', 'The modding platform for Dota 2'],
     applicationCategory: 'GameApplication',
-    applicationSubCategory: lang === 'ru' ? 'Менеджер модов' : 'Mod manager',
+    applicationSubCategory: lang === 'ru' ? 'Моддинг-платформа' : 'Modding platform',
     operatingSystem: 'Windows 10, Windows 11, Linux, macOS 12',
     url,
     downloadUrl: 'https://github.com/dota2modmanager/dota2-mod-manager/releases/latest',
@@ -101,7 +101,7 @@ export function softwareNode(lang: 'en' | 'ru', origin = 'https://dota2modmanage
       height: SHOT_SIZE.height,
       encodingFormat: 'image/webp',
     })),
-    featureList: [...t.make, ...t.cards].map(([title]) => title),
+    featureList: [...t.platform, ...t.make, ...t.cards].map(([title]) => title),
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
     author: { '@id': author['@id'] },
     about: {
@@ -441,8 +441,8 @@ export function landingSchema(lang: 'en' | 'ru', origin = 'https://dota2modmanag
     name: 'Dota 2 Mod Manager',
     alternateName:
       lang === 'ru'
-        ? ['Менеджер модов для Dota 2', 'Мод-менеджер для Доты 2', 'D2MM']
-        : ['Dota 2 Mods Manager', 'D2MM'],
+        ? ['Менеджер модов для Dota 2', 'Мод-менеджер для Доты 2', 'Моддинг-платформа для Dota 2', 'D2MM']
+        : ['Dota 2 Mods Manager', 'The modding platform for Dota 2', 'D2MM'],
     url: `${origin}/`,
     inLanguage: lang,
     publisher: { '@id': author['@id'] },

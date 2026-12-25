@@ -46,7 +46,7 @@ export const facts: Record<'en' | 'ru', FactsPage> = {
       { k: 'h2', t: 'In one paragraph', id: 'short' },
       {
         k: 'p',
-        t: 'Dota 2 Mod Manager is a free app for {platformsShort} that installs cosmetic mods for Dota 2 in one click. The mods come from the open D2PFX catalog: {mods} of them across {categories} {categoriesWord}, added to by the community. The source is GPL-3.0 and public, releases are built by GitHub Actions, no account is needed, and the only data it sends is anonymous statistics and crash reports, both of which switch off. Version {version}, {releases} releases, {downloads} installer downloads.',
+        t: 'Dota 2 Mod Manager is a free modding platform for Dota 2, an app for {platformsShort}. You install custom skins and other cosmetic mods in one click, make your own in the Workshop, upload them to the catalog, publish presets and follow authors. The mods come from the open D2PFX catalog: {mods} of them across {categories} {categoriesWord}, added to by the community. The source is GPL-3.0 and public, releases are built by GitHub Actions, you need no account to install a mod, and the only data it sends is anonymous statistics and crash reports, both of which switch off. Version {version}, {releases} releases, {downloads} installer downloads.',
       },
 
       { k: 'h2', t: 'Numbers', id: 'numbers' },
@@ -62,7 +62,7 @@ export const facts: Record<'en' | 'ru', FactsPage> = {
           ['Releases', '{releases}'],
           ['Installer downloads', '{downloads}'],
           ['Interface languages', 'English, Russian and Simplified Chinese'],
-          ['Account', 'Not required'],
+          ['Account', 'Not needed to install or build. Likes, follows, a profile and publishing use a Discord sign-in'],
           ['Telemetry', 'Anonymous usage statistics and short crash reports, nothing that names you; each switches off in Settings → Privacy (4.7.1 and earlier send none)'],
           ['Updates', 'The app updates itself'],
         ],
@@ -113,6 +113,14 @@ export const facts: Record<'en' | 'ru', FactsPage> = {
             'Save what you have on as a preset, send one link, and the other side ends up with the same look. Presets also export to a file.',
           ],
           [
+            'Uploads your skins and mods to the catalog',
+            'A draft with pictures and up to three styles, moderation, a history with the moderators\' answers, and updates from the same window. <a href="~/docs/publish/">How it works</a>.',
+          ],
+          [
+            'Connects players and authors',
+            'Author profiles with works and badges, likes, follows, download counts, and presets the community publishes and votes for.',
+          ],
+          [
             'Survives Dota patches',
             'A game update overwrites the files mods depend on. The app puts them back, warns you when something needs attention, and writes to the game folder as one transaction: if a step fails, everything goes back.',
           ],
@@ -146,7 +154,7 @@ export const facts: Record<'en' | 'ru', FactsPage> = {
           '<b>Off is not delete.</b> A mod you switch off stays in your library.',
           '<b>It reads a live catalog.</b> New mods appear without an app update, because the catalog is not baked into the build.',
           '<b>It adopts what is already there.</b> Mods installed by hand or by another tool are recognised rather than trampled.',
-          '<b>No account, no ads, nothing that names you.</b> Anonymous statistics and crash reports switch off in Settings → Privacy. Signing in with Discord is optional and only puts your name on a setup you share. Installing a catalog mod adds one to its download count, and Settings can switch that off.',
+          '<b>No account, no ads, nothing that names you.</b> Anonymous statistics and crash reports switch off in Settings → Privacy. Signing in with Discord is optional: likes, follows, a profile and publishing need it. Installing a catalog mod adds one to its download count, and Settings can switch that off.',
           '<b>It does not ask for your Steam login.</b> Nothing that installs a file into a folder needs your account. Anything that asks for it is doing something else.',
           '<b>It runs next to Minify.</b> Not an alternative to it: Minify compiles mods where this installs them from a catalog, and the app is built to share a game with it - it stays out of the pak slots Minify writes, never touches its files, and says which of the two the game is reading. <a href="~/docs/compare/">The detail</a>.',
         ],
@@ -335,7 +343,7 @@ export const facts: Record<'en' | 'ru', FactsPage> = {
           '<b>Выключить не значит удалить.</b> Выключенный мод остаётся в библиотеке.',
           '<b>Читает живой каталог.</b> Новые моды появляются без обновления программы, потому что каталог не вшит в сборку.',
           '<b>Подхватывает то, что уже стоит.</b> Моды, поставленные руками или другой программой, узнаются, а не затираются.',
-          '<b>Без аккаунта и без рекламы.</b> Анонимная статистика и отчёты о падениях выключаются в Настройки → Приватность. Вход через Discord нужен только чтобы подписать своим ником сборку, которой делишься.',
+          '<b>Без аккаунта и без рекламы.</b> Анонимная статистика и отчёты о падениях выключаются в Настройки → Приватность. Вход через Discord нужен для лайков, подписок, профиля и публикации.',
           '<b>Не просит логин Steam.</b> Установке файла в папку твой аккаунт не нужен. Всё, что его просит, занимается чем-то другим.',
           '<b>Работает рядом с Minify.</b> Это не альтернатива ему: Minify компилирует моды, а мы ставим их из каталога, и приложение сделано так, чтобы делить игру с ним - не занимает слоты паков, в которые он пишет, его файлы не трогает и говорит, чью папку читает игра. <a href="~/docs/compare/">Подробности</a>.',
         ],

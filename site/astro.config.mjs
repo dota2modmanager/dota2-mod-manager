@@ -52,13 +52,13 @@ function cardText(lang, path) {
   if (path === '/') {
     return {
       title: 'Dota 2 Mod Manager',
-      caption: lang === 'ru' ? 'Менеджер модов и инструменты для модинга Доты 2' : 'The mod manager and modding toolkit for Dota 2',
+      caption: lang === 'ru' ? 'Моддинг-платформа для Доты 2: скины, моды и Мастерская' : 'The modding platform for Dota 2: custom skins, mods and a Workshop',
     };
   }
   if (path === '/docs/') return { title: docsIndex[lang].h1, caption: docsIndex[lang].description };
   if (path === '/facts/') return { title: facts[lang].h1, caption: facts[lang].description };
   if (path === '/heroes/') return { title: heroCopy[lang].indexH1, caption: heroCopy[lang].indexDescription };
-  if (path === '/catalog/') return { title: lang === 'ru' ? 'Каталог модов для Доты 2' : 'The Dota 2 mod catalog', caption: '' };
+  if (path === '/catalog/') return { title: lang === 'ru' ? 'Каталог модов и скинов для Доты 2' : 'The Dota 2 mod and skin catalog', caption: '' };
   const doc = docs[lang][path.split('/')[2]];
   return doc ? { title: doc.h1, caption: doc.description } : null;
 }

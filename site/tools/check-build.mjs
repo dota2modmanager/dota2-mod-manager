@@ -57,14 +57,14 @@ for (const [rel, text] of mustSay) {
 
 /* The cards. Every card under public/og/ is drawn for a page, so every one of them has to be some
    page's og:image. A card nobody points at means a page fell back to the front page's. */
-const cards = fs.readdirSync(path.join(site, 'public', 'og')).filter((f) => f.endsWith('.png'));
+const cards = fs.readdirSync(path.join(site, 'public', 'og')).filter((f) => f.endsWith('.jpg'));
 const used = new Set();
 let pages = 0;
 for (const rel of fs.readdirSync(dist, { recursive: true })) {
   if (!String(rel).endsWith('.html')) continue;
   pages++;
   const body = fs.readFileSync(path.join(dist, rel), 'utf-8');
-  const m = /<meta property="og:image" content="[^"]*\/og\/([^"/]+\.png)"/.exec(body);
+  const m = /<meta property="og:image" content="[^"]*\/og\/([^"/]+\.jpg)"/.exec(body);
   if (m) used.add(m[1]);
 }
 const unused = cards.filter((c) => !used.has(c));

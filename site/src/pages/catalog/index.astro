@@ -7,8 +7,8 @@ const jsonLd = catalogIndexSchema('en');
 ---
 
 <Base
-  title="The Dota 2 mod catalog: every kind of mod there is"
-  description="Terrains, trees, the river, shaders, cursors, fonts, menu backgrounds, sounds and creeps: every category of Dota 2 mod, with previews. Free."
+  title="Dota 2 mods and skins: the full catalog"
+  description="Free Dota 2 mods and custom skins with previews: heroes, couriers, wards, terrains, cursors, effects, menu backgrounds and sounds. Installed in one click."
   path="/catalog/"
 >
   {jsonLd.map((node) => <script type="application/ld+json" slot="head" set:html={JSON.stringify(node)} />)}

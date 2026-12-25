@@ -1,6 +1,7 @@
 ---
 import Base from '../../layouts/Base.astro';
 import Landing from '../../components/Landing.astro';
+import { siteStats } from '../../lib/stats';
 import { landingSchema } from '../../lib/schema';
 
 /*
@@ -9,15 +10,19 @@ import { landingSchema } from '../../lib/schema';
  * They did not before, and that was the whole reason this page was nowhere on the query
  * "дота 2 мод менеджер": across 5,333 words of Russian the site said "менеджер" three times
  * and never wrote "Дота" in a title, a heading or an alt at all. The brand stays first,
- * because the brand is what Google reads as the name of the site.
+ * because the brand is what Google reads as the name of the site. "Скины" joined on 2026-12-25: it is
+ * the commoner word for the same thing, and "мод-менеджер" stays, because this page ranks for it.
  */
-const description = 'Бесплатный менеджер модов и инструмент для моддинга Доты 2: 1000+ модов в один клик, любой предмет на любого героя с 3D-просмотром, редакторы эффектов и HUD, сборки ссылкой.';
+const { mods } = await siteStats();
+// rounded down to a hundred, so the line is true on the day after the build too
+const many = new Intl.NumberFormat('ru-RU').format(Math.floor(mods / 100) * 100);
+const description = `Моддинг-платформа и мод-менеджер для Доты 2: ${many}+ кастомных скинов и модов в один клик, Мастерская, чтобы создать свой скин, и загрузка в каталог. Бесплатно.`;
 
 const jsonLd = landingSchema('ru');
 ---
 
 <Base
-  title="Dota 2 Mod Manager - мод-менеджер для Доты 2: моды, конструктор предметов, инструменты"
+  title="Dota 2 Mod Manager - скины и моды для Доты 2, мод-менеджер"
   description={description}
   path="/"
 >

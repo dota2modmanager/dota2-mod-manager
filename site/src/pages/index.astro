@@ -1,9 +1,13 @@
 ---
 import Base from '../layouts/Base.astro';
 import Landing from '../components/Landing.astro';
+import { siteStats } from '../lib/stats';
 import { landingSchema } from '../lib/schema';
 
-const description = 'Free mod manager and modding toolkit for Dota 2: install 1000+ mods in one click, put any item on any hero with a 3D preview, edit effects and the HUD, share a setup as a link.';
+const { mods } = await siteStats();
+// rounded down to a hundred, so the line is true on the day after the build too
+const many = new Intl.NumberFormat('en-US').format(Math.floor(mods / 100) * 100);
+const description = `The modding platform for Dota 2: install ${many}+ custom skins and mods in one click, create your own in the Workshop, upload them and follow the authors. Free.`;
 
 // What the app is, in the vocabulary a search engine reads: the software, the site, and the
 // questions already answered further down the page.
@@ -11,7 +15,7 @@ const jsonLd = landingSchema('en');
 ---
 
 <Base
-  title="Dota 2 Mod Manager - mods, item builder and modding tools"
+  title="Dota 2 Mod Manager - custom skins and mods for Dota 2"
   description={description}
   path="/"
 >

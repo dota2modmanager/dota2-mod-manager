@@ -35,7 +35,7 @@ export function modText(lang: Lang, mod: CatalogMod) {
     /** the hero as the page shows them: Пудж on a Russian page */
     heroShown: hero ? (ru?.nom ?? hero.name) : null,
     kind,
-    title: put(hero ? c.titleHero : c.titleKind),
+    title: put(hero ? (mod.cat === 'heroes' ? c.titleSkin : c.titleHero) : c.titleKind),
     lead,
     description: `${lead} ${c.install}`,
     put,
