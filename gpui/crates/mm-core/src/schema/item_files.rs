@@ -12,6 +12,7 @@ use indexmap::{IndexMap, IndexSet};
 
 use crate::item_builder_assets::{hero_model_path, normalize_asset_path};
 use crate::kv::{self, latin1, KvError};
+use crate::particle_points::{points_of, with_points, Point};
 use crate::schema_build::{FilesShared, TablePatch};
 use crate::vpk::{entry_at, Entry};
 
@@ -63,6 +64,12 @@ fn of_type<'a>(mods: &'a [Fields], ty: &str) -> impl Iterator<Item = &'a Fields>
 
 fn truthy(v: Option<&String>) -> Option<&String> {
     v.filter(|s| !s.is_empty())
+}
+
+/// The points an item block of the game's sets on its effects in one of its styles, by the effect's file.
+pub fn points_in_style(block: &[u8], style: u64) -> Result<Vec<(String, Point)>, String> {
+    let visuals = visuals_of(block).map_err(|e| e.to_string())?;
+    points_of(&crate::item_builder_styles::with_style(&visuals, style).map_err(|e| e.to_string())?.0)
 }
 
 /// The visuals block alone.
@@ -118,8 +125,15 @@ pub fn pick_parts(block: &[u8], own: Option<&str>, unplaced: bool) -> Result<Par
             .filter(|f| f.get("spawn_in_loadout_only").map(String::as_str) != Some("1"))
             .filter_map(|f| truthy(f.get("modifier")).cloned()),
     );
+    // an effect of the item's own takes its points into its file (particle_points.rs)
+    let drawn: Vec<String> = systems.iter().map(|s| normalize_asset_path(s).to_lowercase()).collect();
+    let in_file = of_type(&mods, "particle_control_point")
+        .any(|f| drawn.contains(&normalize_asset_path(f.get("asset").map_or("", String::as_str)).to_lowercase()));
     let mut left = unique(mods.iter().filter_map(|f| {
         let ty = f.get("type").map(|t| t.to_lowercase()).unwrap_or_default();
+        if ty == "particle_control_point" && in_file {
+            return None;
+        }
         TABLE_ONLY.iter().find(|(k, _)| *k == ty).map(|(_, w)| w.to_string())
     }));
     if unplaced {
@@ -463,6 +477,24 @@ pub fn item_files(
     // a body or a model the picks did not bring is the arcana base's where it has one, then the game's
     let under: HashMap<String, Vec<u8>> =
         beneath.iter().map(|en| (en.path().to_lowercase(), en.data.to_vec())).collect();
+    // what the picks set on their own effects, by the effect's compiled path
+    let mut points: IndexMap<String, Vec<Point>> = IndexMap::new();
+    for patch in list.iter().filter(|p| p.item == Some(true)) {
+        let drawn = pick_parts(&patch.block, None, false).map_err(e)?.systems;
+        let drawn: Vec<String> = drawn.iter().map(|s| compiled(&normalize_asset_path(s).to_lowercase())).collect();
+        for (at, point) in points_of(&visuals_of(&patch.block).map_err(e)?)? {
+            if drawn.contains(&at) {
+                points.entry(at).or_default().push(point);
+            }
+        }
+    }
+    let game = read;
+    let read = |p: &str| {
+        let file = game(p)?;
+        let set = points.get(&p.to_lowercase()).and_then(|v| with_points(&file, v).ok());
+        Some(set.unwrap_or(file))
+    };
+    let read: &dyn Fn(&str) -> Option<Vec<u8>> = &read;
     for patch in list {
         let source = if patch.source.is_empty() { patch.id.clone() } else { patch.source.clone() };
         // a persona, worn through the table; what is not a pick at all, a mod's block, the caller counts itself
@@ -818,6 +850,11 @@ pub fn item_files(
                 entries.insert(at.clone(), entry_at(&at, m.into()));
             }
             None => left.push(LeftBehind { source: hero.clone(), what: vec!["its effect".into()] }),
+        }
+    }
+    for (at, set) in &points {
+        if let Some(made) = current(&entries, at).and_then(|file| with_points(&file, set).ok()) {
+            entries.insert(at.to_string(), entry_at(at, made.into()));
         }
     }
     for en in beneath {

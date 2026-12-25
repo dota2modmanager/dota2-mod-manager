@@ -31,6 +31,7 @@ use crate::i18n::t;
 use crate::icon_paint::widen_icon_layers;
 use crate::installer::Installer;
 use crate::library::Library;
+use crate::particle_points::{with_points, Point};
 use crate::paint_recipe::{parse_look, part_of, split_key, Recipe};
 use crate::recolor_layers::{
     hero_abilities, hero_layers, hero_model_folder, item_model_paths, model_color_textures, with_children, with_shares,
@@ -309,6 +310,27 @@ impl HeroPaintService {
         Ok(out)
     }
 
+    /// What the hero's picks set on their own effects, by the effect's file: a painted copy goes over the
+    /// one the picks' pak has, so it says the same.
+    fn points(lib: &Library, vanilla: &[u8], hero: &str) -> Result<IndexMap<String, Vec<Point>>, String> {
+        let prefix = format!("item:{hero}:");
+        let text = |r: &Value, key: &str| r.get(key).filter(|s| crate::js::truthy(s)).map(crate::js::string);
+        let mut out: IndexMap<String, Vec<Point>> = IndexMap::new();
+        for r in lib.list().iter().filter(|r| r["categoryId"].as_str() == Some("cosmetic")) {
+            let Some(id) = text(r, "itemId").filter(|_| text(r, "slot").is_some_and(|s| s.starts_with(&prefix))) else {
+                continue;
+            };
+            let found = crate::schema::find_item(vanilla, &id, None).map_err(|e| e.to_string())?;
+            if let Some((start, end)) = found.filter(|_| r.get("enabled") != Some(&Value::Bool(false))) {
+                let style = crate::item_builder_styles::style_of(&text(r, "effectId").unwrap_or_default());
+                for (at, point) in crate::item_files::points_in_style(&vanilla[start..end], style)? {
+                    out.entry(at).or_default().push(point);
+                }
+            }
+        }
+        Ok(out)
+    }
+
     pub(crate) fn layers(&self, lib: &Library, vanilla: &[u8], hero: &str, worn: &[String]) -> Result<Vec<RecolorLayer>, String> {
         Ok(self.layers_from(lib, vanilla, hero, worn)?.0)
     }
@@ -453,6 +475,7 @@ impl HeroPaintService {
         let index = self.pak01()?;
         let mut built = Built { entries: IndexMap::new(), compressed: Vec::new() };
         let (layers, from) = self.layers_from(lib, vanilla, hero, worn)?;
+        let points = Self::points(lib, vanilla, hero)?;
         let plans = self.file_paints(hero, &layers, colors);
         let with_mats: Vec<String> =
             plans.iter().filter(|(_, f)| f.recipe.has_mats()).map(|(p, _)| p.clone()).collect();
@@ -465,6 +488,7 @@ impl HeroPaintService {
                     let o = crate::recolor::Options { own: Some(true), ..Default::default() };
                     let (out, n) = crate::recolor::recolor_resource(&file, color, &o)?;
                     if n.changed > 0 {
+                        let out = points.get(&p).and_then(|v| with_points(&out, v).ok()).unwrap_or(out);
                         built.entries.insert(p.clone(), crate::vpk::entry_at(&p, out.into()));
                     }
                 } else if let Some(png) = crate::vtex::png_from_vtex(&file) {
