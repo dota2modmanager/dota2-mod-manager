@@ -1,164 +1,115 @@
 <div align="center">
 
-<img src=".github/banner.svg" alt="Dota 2 Mod Manager" width="900">
+<img src=".github/readme/banner.svg" alt="Dota 2 Mod Manager, the modding platform for Dota 2. Find a mod, build your own, see it in 3D, share it with everyone. Free and open source" width="100%">
 
 <p>
-  <img src="https://img.shields.io/badge/English-8b6ff0?style=for-the-badge&labelColor=8b6ff0&logoColor=white" alt="You are reading the English version">
-  <a href="README.ru.md"><img src="https://img.shields.io/badge/%D0%BF%D0%BE%E2%80%91%D1%80%D1%83%D1%81%D1%81%D0%BA%D0%B8-211f26?style=for-the-badge&labelColor=211f26" alt="Читать по-русски"></a>
+<a href="https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-Setup.exe"><img src=".github/readme/btn-windows.svg" alt="Download for Windows" height="42"></a>
+<a href="#install"><img src=".github/readme/btn-linux.svg" alt="Linux" height="42"></a>
+<a href="https://github.com/dota2modmanager/dota2-mod-manager/releases?q=mac-v&expanded=true"><img src=".github/readme/btn-mac.svg" alt="macOS" height="42"></a>
+<a href="https://dota2modmanager.com/"><img src=".github/readme/btn-site.svg" alt="Website" height="42"></a>
+<a href="https://discord.gg/PBvG8D9MxT"><img src=".github/readme/btn-discord.svg" alt="Discord" height="42"></a>
 </p>
 
 <p>
-  <a href="https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-Setup.exe">
-    <img src="https://img.shields.io/github/v/release/dota2modmanager/dota2-mod-manager?style=for-the-badge&color=8b6ff0&label=Download&logo=github&logoColor=white" alt="Download the latest release"></a>
-  <img src="https://img.shields.io/github/downloads/dota2modmanager/dota2-mod-manager/Dota-2-Mod-Manager-Setup.exe?style=for-the-badge&color=4f378b&label=Installs" alt="Installer downloads">
-  <img src="https://img.shields.io/badge/Windows%20%7C%20Linux%20%7C%20macOS-211f26?style=for-the-badge&logo=windows&logoColor=d0bcff" alt="Windows, Linux and macOS">
+<a href="https://github.com/dota2modmanager/dota2-mod-manager/releases/latest"><img src="https://img.shields.io/github/v/release/dota2modmanager/dota2-mod-manager?style=flat-square&label=version&labelColor=211f26&color=4f378b" alt="Latest version"></a>
+<img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fdota2modmanager.com%2Fdownloads.json&style=flat-square&label=downloads&labelColor=211f26&color=4f378b" alt="Downloads of the app for Windows, Linux and macOS">
+<img src="https://img.shields.io/badge/runs%20on-Windows%20%7C%20Linux%20%7C%20macOS-4f378b?style=flat-square&labelColor=211f26" alt="Runs on Windows, Linux and macOS">
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-c4b5fd?style=flat-square&labelColor=211f26" alt="License"></a>
 </p>
 
-<p>
-  <a href="https://github.com/dota2modmanager/dota2-mod-manager/actions/workflows/rust.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/dota2modmanager/dota2-mod-manager/rust.yml?branch=main&style=flat-square&label=tests&labelColor=211f26&color=2bffa3" alt="Test status"></a>
-  <a href="https://github.com/dota2modmanager/dota2-mod-manager/actions/workflows/codeql.yml">
-    <img src="https://img.shields.io/github/actions/workflow/status/dota2modmanager/dota2-mod-manager/codeql.yml?branch=main&style=flat-square&label=codeql&labelColor=211f26&color=2bffa3" alt="CodeQL status"></a>
-  <a href="https://scorecard.dev/viewer/?uri=github.com/dota2modmanager/dota2-mod-manager">
-    <img src="https://img.shields.io/ossf-scorecard/github.com/dota2modmanager/dota2-mod-manager?style=flat-square&label=openssf%20scorecard&labelColor=211f26" alt="OpenSSF Scorecard"></a>
-  <a href="https://www.bestpractices.dev/en/projects/14721">
-    <img src="https://img.shields.io/cii/level/14721?style=flat-square&label=openssf%20best%20practices&labelColor=211f26&color=2bffa3" alt="OpenSSF Best Practices silver badge"></a>
-  <a href="https://dota2modmanager.betteruptime.com">
-    <img src="https://uptime.betterstack.com/status-badges/v1/monitor/2y6jv.svg" alt="Update feed status"></a>
-  <img src="https://img.shields.io/github/last-commit/dota2modmanager/dota2-mod-manager?style=flat-square&label=last%20commit&labelColor=211f26&color=8b6ff0" alt="Last commit">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-c4b5fd?style=flat-square&labelColor=211f26" alt="License"></a>
-  <a href="https://dota2modmanager.com"><img src="https://img.shields.io/badge/site-dota2modmanager.com-c4b5fd?style=flat-square&labelColor=211f26" alt="Website"></a>
-  <a href="https://deepwiki.com/dota2modmanager/dota2-mod-manager"><img src="https://img.shields.io/badge/ask-DeepWiki-c4b5fd?style=flat-square&labelColor=211f26" alt="Ask DeepWiki about this repository"></a>
-  <a href="mailto:hello@dota2modmanager.com"><img src="https://img.shields.io/badge/email-hello%40dota2modmanager.com-c4b5fd?style=flat-square&labelColor=211f26" alt="Email: hello@dota2modmanager.com"></a>
-  <a href="https://discord.gg/PBvG8D9MxT"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fdiscord.com%2Fapi%2Fv10%2Finvites%2FPBvG8D9MxT%3Fwith_counts%3Dtrue&query=%24.approximate_presence_count&label=discord&suffix=%20online&style=flat-square&labelColor=211f26&color=5865f2&logo=discord&logoColor=white" alt="Discord: people online on the D2PFX catalog's server, where the app has its own channel"></a>
-  <a href="https://discord.gg/PBvG8D9MxT"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fdiscord.com%2Fapi%2Fv10%2Finvites%2FPBvG8D9MxT%3Fwith_counts%3Dtrue&query=%24.approximate_member_count&label=members&style=flat-square&labelColor=211f26&color=5865f2" alt="Discord: members of the D2PFX catalog's server"></a>
-</p>
-
-<p>
-  <b>
-  <a href="#what-it-does">What it does</a> &nbsp;·&nbsp;
-  <a href="#install">Install</a> &nbsp;·&nbsp;
-  <a href="#how-it-works">How it works</a> &nbsp;·&nbsp;
-  <a href="#alongside-dota2-minify">Alongside Minify</a> &nbsp;·&nbsp;
-  <a href="#documentation">Docs</a> &nbsp;·&nbsp;
-  <a href="#report-a-problem">Report a problem</a> &nbsp;·&nbsp;
-  <a href="#project-activity">Activity</a>
-  </b>
-</p>
-
-<img src="site/public/screenshots/dota-2-mod-manager-catalog-en.webp" alt="The catalog" width="100%">
+<p><b>English</b> &nbsp;|&nbsp; <a href="README.ru.md">Русский</a></p>
 
 </div>
 
+Find a mod in the community catalog or build your own, look at it in 3D, play with it and publish it
+for everyone else. Dota 2 Mod Manager is one free, open-source app for all of that.
+
+<p align="center">
+<picture>
+<source media="(prefers-reduced-motion: reduce)" srcset=".github/readme/demo-still.webp">
+<img src=".github/readme/demo.webp" alt="Juggernaut tries on four sets in the item builder, then Phantom Assassin is recoloured red, blue, green and purple" width="100%">
+</picture>
+</p>
+
 > [!WARNING]
-> **Copies of this app are going around.** Renamed builds of Dota 2 Mod Manager are handed out
-> and sold as other people's launchers, with no source code and no credit. The real one is free,
-> has no paid version and never asks for your Steam login. Do not trust a launcher that shows no
-> source code, names nobody it is built on, wants a subscription or a payment, or makes you sign
-> in. Get it only from [dota2modmanager.com](https://dota2modmanager.com) or this repository's
-> [releases](https://github.com/dota2modmanager/dota2-mod-manager/releases).
+> **Get the app only from [dota2modmanager.com](https://dota2modmanager.com) or this repository's
+> [releases](https://github.com/dota2modmanager/dota2-mod-manager/releases).** People hand out and sell
+> renamed copies of it. The real one is free, has no paid version and never asks for your Steam login.
 > [How to tell the real one](https://dota2modmanager.com/docs/copies/).
 
-> [!NOTE]
-> Not affiliated with Valve. Every mod here is client-side: nobody else sees them, and no other
-> player's game is touched. VPK mods and hero items from the builder never touch Dota's own files.
-> Looks for default items, item size and mods' effects need the item table, which asks once before
-> it edits them and reverts byte for byte.
+<h2><a name="what-it-does"></a><img src=".github/readme/head-what.svg" alt="One app for everything about mods" width="100%"></h2>
 
-> **Why not just copy the files yourself?** You can, and people do. What the app adds is
-> everything after that: switching a mod off before a match without deleting it, a weather effect
-> or a courier your account never bought drawn on your own screen, a setup you send as one link,
-> and a game that still works after a Dota patch.
+<p align="center">
+  <a href="https://dota2modmanager.com/catalog/"><img src=".github/readme/card-catalog.svg" alt="A catalog of 1000+ mods: install in one click, or publish your own" width="49%"></a>
+  <a href="https://dota2modmanager.com/docs/builder/"><img src=".github/readme/card-builder.svg" alt="Item builder with live 3D: any set, arcana or item on any hero" width="49%"></a>
+  <a href="https://dota2modmanager.com/docs/builder/"><img src=".github/readme/card-effects.svg" alt="Recolour heroes and spells: any colour for each part, effect and icon" width="49%"></a>
+  <a href="https://dota2modmanager.com/docs/workshop/"><img src=".github/readme/card-map.svg" alt="A map of your own: weather, trees, river and buildings, in 3D" width="49%"></a>
+  <a href="https://dota2modmanager.com/docs/features/"><img src=".github/readme/card-presets.svg" alt="Community presets: whole setups from other players, with likes" width="49%"></a>
+  <a href="https://dota2modmanager.com/docs/features/"><img src=".github/readme/card-author.svg" alt="Author profiles: your works, badges and followers on one page" width="49%"></a>
+</p>
 
+<table>
+<tr><td width="60" align="center"><img src=".github/readme/do-find.svg" alt="" width="38"></td><td width="100"><b>Find</b></td><td>1000+ mods in 41 categories from the <a href="https://github.com/h6rd/Dota2PornFxWeb">D2PFX</a> catalog, and whole setups from other players. Like what you use, follow the authors</td></tr>
+<tr><td width="60" align="center"><img src=".github/readme/do-create.svg" alt="" width="38"></td><td width="100"><b>Create</b></td><td>Put any item on any hero and recolour every part. Change spell effects, the map, the HUD, icons, sounds, the cursor and the menu. An <a href="#make-your-own-mods-with-ai">AI assistant</a> can build the rest</td></tr>
+<tr><td width="60" align="center"><img src=".github/readme/do-preview.svg" alt="" width="38"></td><td width="100"><b>Preview</b></td><td>Heroes, items, effects and the game's map in 3D, drawn with Dota's own shaders before anything goes into the game</td></tr>
+<tr><td width="60" align="center"><img src=".github/readme/do-publish.svg" alt="" width="38"></td><td width="100"><b>Publish</b></td><td>Send a mod to the catalog and update it from the same window. Publish a preset, or share it as one link</td></tr>
+<tr><td width="60" align="center"><img src=".github/readme/do-profile.svg" alt="" width="38"></td><td width="100"><b>Profile</b></td><td>Your mods, presets, badges, likes and followers on one page. You choose what it shows and to whom</td></tr>
+<tr><td width="60" align="center"><img src=".github/readme/do-play.svg" alt="" width="38"></td><td width="100"><b>Play</b></td><td>Switch mods off for a match and back on after. When a Dota update wipes something, the app puts it back</td></tr>
+</table>
+
+<p align="center">
+<a href="https://discord.gg/PBvG8D9MxT"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fdiscord.com%2Fapi%2Fv10%2Finvites%2FPBvG8D9MxT%3Fwith_counts%3Dtrue&query=%24.approximate_presence_count&label=discord&suffix=%20online&style=flat-square&labelColor=211f26&color=5865f2&logo=discord&logoColor=white" alt="Discord: people online on the D2PFX catalog's server, where the app has its own channel"></a>
+<a href="https://discord.gg/PBvG8D9MxT"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fdiscord.com%2Fapi%2Fv10%2Finvites%2FPBvG8D9MxT%3Fwith_counts%3Dtrue&query=%24.approximate_member_count&label=members&style=flat-square&labelColor=211f26&color=5865f2" alt="Discord: members of the D2PFX catalog's server"></a>
+<a href="https://dota2modmanager.com"><img src="https://img.shields.io/badge/site-dota2modmanager.com-c4b5fd?style=flat-square&labelColor=211f26" alt="Website"></a>
+</p>
+
+<details>
+<summary><b>More of what it does</b></summary>
 <br>
-
-## What it does
-
-The mod manager and modding toolkit for Dota 2: install mods from the community catalog, or build your own from the game's files.
 
 <table>
 <tr><td width="210"><b>The whole catalog</b></td><td>1000+ mods in 41 categories, read live from the <a href="https://github.com/h6rd/Dota2PornFxWeb">D2PFX</a> repository, so a mod added today installs today</td></tr>
-<tr><td><b>One click in, one click out</b></td><td>The app downloads it, picks a free pak slot and cleans up after itself. Categories that must load early get low slots by themselves</td></tr>
-<tr><td><b>Switch off, don't delete</b></td><td>Turn a mod off before a match and back on after. Your library stays, the game folder stays clean</td></tr>
-<tr><td><b>Any item on any hero</b></td><td>The item builder: sets, arcanas and single items from the game on any hero, with a live 3D preview. Hero items install as plain files. <a href="https://dota2modmanager.com/docs/builder/">The guide</a></td></tr>
-<tr><td><b>A Workshop of editors</b></td><td>Change any of the game's 82,000 effects, move and resize HUD panels, build your own map, set your own cursor, hero portraits, menu background, music and sounds. All built from your own game files. <a href="https://dota2modmanager.com/docs/workshop/">The guide</a></td></tr>
-<tr><td><b>Looks for the default items</b></td><td>Weather, couriers, wards, Roshan, Ancients, map effects, emblems, loading screens, announcers, mega-kills: the default item every account has is drawn as any other item in the game, on your screen and nobody else's. The list comes from the game's own item table, so anything Valve adds appears by itself</td></tr>
-<tr><td><b>It says when mods collide</b></td><td>Two mods carrying the same file cannot both win. The app names the file, says which mod the game loads it from, and lets you reorder</td></tr>
-<tr><td><b>Setups by link</b></td><td>Save what you run as a preset and send it in one message. The other side opens it and gets the same look</td></tr>
-<tr><td><b>It survives Dota patches</b></td><td>The app notices a game update when it lands and puts back what the patch wiped, without ever writing while Dota is running</td></tr>
-<tr><td><b>Make your own with AI</b></td><td>Describe a skin to Claude Code or another AI assistant and it builds the mod: effects, items, models, animations, sounds, icons. <a href="#make-your-own-mods-with-ai">One line sets it up</a></td></tr>
+<tr><td width="210"><b>One click in, one click out</b></td><td>The app downloads it, picks a free pak slot and cleans up after itself. Categories that must load early get low slots by themselves</td></tr>
+<tr><td width="210"><b>A Workshop of editors</b></td><td>Change any of the game's 82,000 effects, move and resize HUD panels, build your own map, set your own cursor, hero portraits, menu background, music and sounds. All built from your own game files. <a href="https://dota2modmanager.com/docs/workshop/">The guide</a></td></tr>
+<tr><td width="210"><b>Looks for the default items</b></td><td>Weather, couriers, wards, Roshan, Ancients, map effects, emblems, loading screens, announcers, mega-kills: the default item every account has is drawn as any other item in the game, on your screen and nobody else's. The list comes from the game's own item table, so anything Valve adds appears by itself</td></tr>
+<tr><td width="210"><b>It says when mods collide</b></td><td>Two mods carrying the same file cannot both win. The app names the file, says which mod the game loads it from, and lets you reorder</td></tr>
+<tr><td width="210"><b>An install list</b></td><td>Put mods aside while you browse and install them all at once. The list has its own search, because people were installing eighty mods one at a time</td></tr>
+<tr><td width="210"><b>Filters and search</b></td><td>Chips for what a mod changes, a dropdown for the item slot, a list of heroes, and one search across the whole catalog</td></tr>
+<tr><td width="210"><b>Fonts and cursors</b></td><td>Installed into the game files with a backup of the originals; removing them restores vanilla</td></tr>
+<tr><td width="210"><b>Combined packs</b></td><td>Merge several mods into one pak slot, and take them apart again</td></tr>
+<tr><td width="210"><b>Your own files</b></td><td>Import a <code>.vpk</code>, or adopt what somebody else's tool left in the folder. The app fingerprints it against the catalog and tells you what it is</td></tr>
+<tr><td width="210"><b>Auto-updates</b></td><td>The app checks GitHub Releases and installs new versions itself</td></tr>
+<tr><td width="210"><b>Windows, Linux and macOS</b></td><td>An installer and a portable build for Windows, a .deb, an .rpm and an AppImage for Linux, and images for Apple Silicon and Intel Macs. Steam is found wherever your distribution keeps it, flatpak included</td></tr>
+<tr><td width="210"><b>No account needed</b></td><td>The app sends anonymous usage statistics once a day and a short report when it crashes: no name, Discord ID, paths or names of your own mods, and both switch off in Settings → Privacy (4.7.1 and earlier send neither). Installing a catalog mod adds one to its download count, and that can be switched off too. Signing in with Discord is optional: likes, follows, a profile and publishing a preset need it</td></tr>
 </table>
 
-<details>
-<summary><b>And the rest</b></summary>
-<br>
-<table>
-<tr><td width="210"><b>An install list</b></td><td>Put mods aside while you browse and install them all at once. The list has its own search, because people were installing eighty mods one at a time</td></tr>
-<tr><td><b>Filters and search</b></td><td>Chips for what a mod changes, a dropdown for the item slot, a list of heroes, and one search across the whole catalog</td></tr>
-<tr><td><b>Fonts and cursors</b></td><td>Installed into the game files with a backup of the originals; removing them restores vanilla</td></tr>
-<tr><td><b>Combined packs</b></td><td>Merge several mods into one pak slot, and take them apart again</td></tr>
-<tr><td><b>Your own files</b></td><td>Import a <code>.vpk</code>, or adopt what somebody else's tool left in the folder. The app fingerprints it against the catalog and tells you what it is</td></tr>
-<tr><td><b>Auto-updates</b></td><td>The app checks GitHub Releases and installs new versions itself</td></tr>
-<tr><td><b>Windows and Linux</b></td><td>Both ship with every release: an installer and a portable build for Windows, an AppImage for Linux. Steam is found wherever your distribution keeps it, flatpak included</td></tr>
-<tr><td><b>No account, nothing that names you</b></td><td>The app sends anonymous usage statistics once a day and a short report when it crashes: no name, Discord ID, paths or names of your own mods, and both switch off in Settings → Privacy (4.7.1 and earlier send neither). Installing a catalog mod adds one to its download count, and that can be switched off too. Signing in with Discord is optional and only puts your name on a setup you share</td></tr>
-</table>
 </details>
 
-<div align="center">
-  <img src="site/public/screenshots/dota-2-mod-manager-builder-en.webp" alt="The item builder with a 3D preview" width="49%">
-  <img src="site/public/screenshots/dota-2-mod-manager-workshop-en.webp" alt="The Workshop" width="49%">
-  <img src="site/public/screenshots/dota-2-mod-manager-effects-en.webp" alt="The effect editor" width="49%">
-  <img src="site/public/screenshots/dota-2-mod-manager-my-mods-en.webp" alt="Installed mods, with the load order" width="49%">
-</div>
+> [!NOTE]
+> Not affiliated with Valve. Every mod is client-side: only you see it, and no other player's game is
+> touched. VPK mods and hero items never change Dota's own files. Looks for default items, item size and
+> mods' effects need the item table: the app asks once before it edits it and reverts it byte for byte.
 
+<h2><a name="install"></a><img src=".github/readme/head-install.svg" alt="Install" width="100%"></h2>
+
+1. Download **[Dota 2 Mod Manager Setup](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-Setup.exe)** and run it
+2. The app creates a shortcut, starts and finds Dota on its own
+3. Pick a mod and press Install. There are no launch options to set
+
+> [!IMPORTANT]
+> Windows will call the publisher unknown, because the installer has no paid signature. Click
+> **More info**, then **Run anyway**. A [public workflow](https://github.com/dota2modmanager/dota2-mod-manager/actions/workflows/release.yml)
+> builds every release from this source, and you can read the build log of the file you downloaded.
+
+<p align="center">
+<a href="https://scorecard.dev/viewer/?uri=github.com/dota2modmanager/dota2-mod-manager"><img src="https://img.shields.io/ossf-scorecard/github.com/dota2modmanager/dota2-mod-manager?style=flat-square&label=openssf%20scorecard&labelColor=211f26" alt="OpenSSF Scorecard"></a>
+<a href="https://www.bestpractices.dev/en/projects/14721"><img src="https://img.shields.io/cii/level/14721?style=flat-square&label=openssf%20best%20practices&labelColor=211f26&color=2bffa3" alt="OpenSSF Best Practices silver badge"></a>
+<a href="https://github.com/dota2modmanager/dota2-mod-manager/actions/workflows/codeql.yml"><img src="https://img.shields.io/github/actions/workflow/status/dota2modmanager/dota2-mod-manager/codeql.yml?branch=main&style=flat-square&label=codeql&labelColor=211f26&color=2bffa3" alt="CodeQL status"></a>
+</p>
+
+<details>
+<summary><b>Linux: .deb, .rpm and AppImage</b></summary>
 <br>
-
-## Make your own mods with AI
-
-The repository carries a skill for AI coding assistants: everything an assistant needs to build a
-Dota 2 mod from a description. Send this to Claude Code, Codex, Cursor or any agent that can run
-commands on your computer:
-
-```
-Set up Dota 2 modding for me: https://dota2modmanager.com/ai/setup.md
-```
-
-It clones this repository, installs the skill, checks which tools you have and asks before
-installing the rest. Then ask for what you want: "make Necrophos' spells blood red", "give me
-Terrorblade's arcana", "a Ghostface mask and a hooded cloak", "he should pull a knife on spawn".
-The assistant reads the game's files, compiles with Valve's Workshop Tools, checks the result with
-the mod doctor and hands you a VPK to drag into the app.
-
-In Claude Code it also installs as a plugin:
-
-```
-/plugin marketplace add dota2modmanager/dota2-mod-manager
-/plugin install dota2-modding@dota2modmanager
-```
-
-The skill lives in [skills/dota2-modding](skills/dota2-modding): `SKILL.md`, references for each
-kind of mod, helper scripts for Blender and Python, and the `mm-ci` commands (Rust) it drives.
-We wrote it down while building a full custom Necrophos set this way. The guide for people:
-[Make Dota 2 mods with AI](https://dota2modmanager.com/docs/ai-mods/).
-
-If you use the skill, tell us how it went. A report on what your assistant got stuck on, or a
-pull request that fixes `SKILL.md`, `SETUP.md` or a reference, is welcome: open an
-[issue](https://github.com/dota2modmanager/dota2-mod-manager/issues/new/choose) or a PR, whichever
-assistant you ran it with.
-
-<br>
-
-## Install
-
-> [!CAUTION]
-> Download the app only from the [releases page](https://github.com/dota2modmanager/dota2-mod-manager/releases)
-> or [dota2modmanager.com](https://dota2modmanager.com). A "Dota 2 Mod Manager" on Google Drive,
-> Mega or Telegram, or linked under a video, is a repack and has carried malware before.
-> [Unofficial copies](docs/UNOFFICIAL-COPIES.md) says how to check a file and report one.
-
-1. Download **[Dota 2 Mod Manager Setup](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-Setup.exe)** — direct link, always the latest version
-2. Run it. The app installs, creates a shortcut and starts
-3. It finds Dota on its own. No launch options, no Steam properties to edit
 
 **On Linux** pick the package for your distribution. Each carries everything the app needs and
 updates itself:
@@ -167,6 +118,12 @@ updates itself:
 - [.rpm](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager-x86_64.rpm) for Fedora and openSUSE: `sudo dnf install ./Dota-2-Mod-Manager-x86_64.rpm`
 - [AppImage](https://github.com/dota2modmanager/dota2-mod-manager/releases/latest/download/Dota-2-Mod-Manager.AppImage) for anything else: `chmod +x` it and run it.
 
+</details>
+
+<details>
+<summary><b>macOS: Apple Silicon and Intel</b></summary>
+<br>
+
 **On a Mac** open the [macOS builds](https://github.com/dota2modmanager/dota2-mod-manager/releases?q=mac-v&expanded=true) and take the
 newest .dmg: `arm64` for Apple Silicon (M1 and later), `x64` for an Intel Mac. They come out a little after the
 other systems' files. Drag the app into Applications. It is not notarized, so the first start needs **Open Anyway**
@@ -174,12 +131,17 @@ in System Settings → Privacy & Security. If macOS still refuses it or calls it
 `xattr -cr "/Applications/Dota 2 Mod Manager.app"` in Terminal and open it again. It does not update
 itself: it tells you when a new version is out and opens the release page.
 
-> [!IMPORTANT]
-> Windows will call the publisher unknown, because the installer carries no paid signature.
-> Click **More info**, then **Run anyway**. Every release is built from this source by a
-> [public workflow](https://github.com/dota2modmanager/dota2-mod-manager/actions/workflows/release.yml)
-> rather than uploaded from anybody's desktop, and the build log for the exact file you
-> downloaded is open to read.
+</details>
+
+<details>
+<summary><b>Check that your download is the real one</b></summary>
+<br>
+
+> [!CAUTION]
+> Download the app only from the [releases page](https://github.com/dota2modmanager/dota2-mod-manager/releases)
+> or [dota2modmanager.com](https://dota2modmanager.com). A "Dota 2 Mod Manager" on Google Drive,
+> Mega or Telegram, or linked under a video, is a repack and has carried malware before.
+> [Unofficial copies](docs/UNOFFICIAL-COPIES.md) says how to check a file and report one.
 
 Every file on a release is listed with its SHA-256 in `SHA256SUMS`, and the release workflow signs
 that list through Sigstore. To check that a download came out of that workflow, with the GitHub CLI:
@@ -198,15 +160,62 @@ On Windows without the GitHub CLI, `Get-FileHash Dota-2-Mod-Manager-Setup.exe` i
 the hash to compare with its line in `SHA256SUMS`. Releases published before this check existed
 have no `SHA256SUMS`.
 
+</details>
+
+<h2><a name="make-your-own-mods-with-ai"></a><img src=".github/readme/head-ai.svg" alt="Make your own mods with AI" width="100%"></h2>
+
+Describe a mod to Claude Code, Codex, Cursor or any agent that can run commands on your computer, and it
+builds the mod. Send it this line first:
+
+```
+Set up Dota 2 modding for me: https://dota2modmanager.com/ai/setup.md
+```
+
+Then ask: "make Necrophos' spells blood red", "give me Terrorblade's arcana", "he should pull a knife on
+spawn". The assistant reads the game's files, compiles with Valve's Workshop Tools, checks the result and
+hands you a VPK to drag into the app.
+
+<details>
+<summary><b>What it installs, and the plugin</b></summary>
 <br>
 
-## How it works
+The assistant clones this repository, installs the skill, checks which tools you have and asks before
+installing the rest.
 
-Nothing is injected into Dota's process, and no file of the game is opened while it runs.
+In Claude Code it also installs as a plugin:
+
+```
+/plugin marketplace add dota2modmanager/dota2-mod-manager
+/plugin install dota2-modding@dota2modmanager
+```
+
+The skill lives in [skills/dota2-modding](skills/dota2-modding): `SKILL.md`, references for each
+kind of mod, helper scripts for Blender and Python, and the `mm-ci` commands (Rust) it drives.
+We wrote it down while building a full custom Necrophos set this way. The guide for people:
+[Make Dota 2 mods with AI](https://dota2modmanager.com/docs/ai-mods/).
+
+If you use the skill, tell us how it went. A report on what your assistant got stuck on, or a
+pull request that fixes `SKILL.md`, `SETUP.md` or a reference, is welcome: open an
+[issue](https://github.com/dota2modmanager/dota2-mod-manager/issues/new/choose) or a PR, whichever
+assistant you ran it with.
+
+</details>
+
+<h2><a name="how-it-works"></a><img src=".github/readme/head-how.svg" alt="How it works" width="100%"></h2>
+
+Nothing is injected into Dota's process, and the app opens no file of the game while it runs.
+
+- Mods go into a folder Dota reads by itself, so your launch options stay as they are
+- Switching a mod off renames its file. The game skips it, and the file stays
+- If a step of an install fails, the app puts the folder back as it was
+- After a Dota update the app checks its own work and repairs what the patch wiped
+
+<details>
+<summary><b>Slots, load order and the files it changes</b></summary>
+<br>
 
 - Dota mounts **one** folder, named after its **voice** language. The app sets that language in
-  the game's own settings and installs there — **no launch option involved**, which is the part
-  worth reading twice. [Why that works](https://dota2modmanager.com/docs/language/)
+  the game's own settings and installs there, **with no launch option**. [Why that works](https://dota2modmanager.com/docs/language/)
 - VPK mods go in as `pakNN_dir.vpk`. Trees, river, shaders, hero effects and the other categories
   that must load first get `pak02` to `pak29`; everything else starts at `pak30`. `pak64` is the
   app's own notice text, and `pak65` to `pak67` are left to Minify.
@@ -229,22 +238,26 @@ Nothing is injected into Dota's process, and no file of the game is opened while
 Downloads live in `%APPDATA%/dota2-mod-manager/downloads`, the install manifest beside them.
 The full picture is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
-<br>
+</details>
 
-## Alongside Dota2 Minify
+<a name="alongside-dota2-minify"></a>
+
+<details>
+<summary><b>Alongside Dota2 Minify</b></summary>
+<br>
 
 [Dota2 Minify](https://github.com/Egezenn/dota2-minify) is a different kind of tool by a
 different author: it builds mods by patching the game where this installs finished ones from a
-catalog. **Run both.** This app installs into whichever folder the game will really mount —
-including the one Minify picked — never hands out the pak slots Minify writes, and leaves its
+catalog. **Run both.** This app installs into whichever folder the game will really mount,
+including the one Minify picked, never hands out the pak slots Minify writes, and leaves its
 files alone. Minify since v1.14rc7 checks ownership before clearing the map folder, so a terrain
 installed here survives its uninstall.
 
 [What Minify is, and how the two share a game](https://dota2modmanager.com/docs/minify/).
 
-<br>
+</details>
 
-## Documentation
+<h2><a name="documentation"></a><img src=".github/readme/head-docs.svg" alt="Guides" width="100%"></h2>
 
 | | |
 |---|---|
@@ -258,6 +271,13 @@ installed here survives its uninstall.
 | [Free cosmetics](https://dota2modmanager.com/docs/cosmetics/) | The item table, and what it can and cannot give you |
 | [After a Dota patch](https://dota2modmanager.com/docs/troubleshooting/) | What breaks, and what the app puts back |
 | [Make mods with AI](https://dota2modmanager.com/docs/ai-mods/) · [skills/dota2-modding](skills/dota2-modding) · [docs/item-mods.md](docs/item-mods.md) | The skill an assistant builds mods with, and how an item mod is built from the game's files |
+
+<details>
+<summary><b>For developers and the curious</b></summary>
+<br>
+
+| | |
+|---|---|
 | [Every fact, checkable](https://dota2modmanager.com/facts/) | Version, platforms, counts, and how to verify each one |
 | [docs/catalog-data.md](docs/catalog-data.md) | The whole mod catalog as one JSON file, field by field, for your own bot, site or script |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Which part owns which decision |
@@ -273,9 +293,26 @@ installed here survives its uninstall.
 | [ROADMAP.md](ROADMAP.md) | What is coming next, what comes later, and what this project will not do |
 | [CHANGELOG.md](CHANGELOG.md) · [CHANGELOG.ru.md](CHANGELOG.ru.md) | What changed in each release |
 
-<br>
+</details>
 
-## Report a problem
+<h2><a name="report-a-problem"></a><img src=".github/readme/head-help.svg" alt="Report a problem" width="100%"></h2>
+
+First update the app. If Dota was patched recently, open the app and let it repair the mods.
+
+<p align="center">
+<a href="https://github.com/dota2modmanager/dota2-mod-manager/issues/new?template=bug_report.yml"><img src=".github/readme/btn-bug.svg" alt="Report a bug" height="42"></a>
+<a href="https://github.com/dota2modmanager/dota2-mod-manager/issues/new?template=feature_request.yml"><img src=".github/readme/btn-idea.svg" alt="Suggest an idea" height="42"></a>
+<a href="https://discord.gg/PBvG8D9MxT"><img src=".github/readme/btn-ask.svg" alt="Ask on Discord" height="42"></a>
+</p>
+
+<p align="center">
+<a href="https://dota2modmanager.betteruptime.com"><img src="https://uptime.betterstack.com/status-badges/v1/monitor/2y6jv.svg" alt="Update feed status"></a>
+<a href="mailto:hello@dota2modmanager.com"><img src="https://img.shields.io/badge/email-hello%40dota2modmanager.com-c4b5fd?style=flat-square&labelColor=211f26" alt="Email: hello@dota2modmanager.com"></a>
+</p>
+
+<details>
+<summary><b>Every way to reach us</b></summary>
+<br>
 
 | | |
 |---|---|
@@ -283,19 +320,48 @@ installed here survives its uninstall.
 | [Feature request](https://github.com/dota2modmanager/dota2-mod-manager/issues/new?template=feature_request.yml) | An idea for how the app should work |
 | [Discussions](https://github.com/dota2modmanager/dota2-mod-manager/discussions) | Questions, setups worth showing, and anything that is not yet a bug |
 | [Discord](https://discord.gg/PBvG8D9MxT) | Quick help in the Mod Manager post under #utilities on the D2PFX catalog's server, and new versions in #mod-manager. The maintainer is there as Fleece, with the Dota 2 Mod Manager Dev role and this GitHub account linked on the profile. The server's [widget](https://discord.com/widget?id=1488030765429166163) lists who is online, no account needed |
-| [Security](SECURITY.md) | Vulnerabilities, privately — never a public issue |
+| [Security](SECURITY.md) | Vulnerabilities, privately, never in a public issue |
 | [hello@dota2modmanager.com](mailto:hello@dota2modmanager.com) | Anything that does not fit a public tracker: press, licensing, a company asking questions |
 
-Two things first: make sure you are on the latest version, and if Dota updated recently, open
-the app and let it put the patch back.
+</details>
 
-<br>
+<h2><a name="development"></a><img src=".github/readme/head-dev.svg" alt="Development" width="100%"></h2>
 
-## Project activity
+<p align="center">
+<a href="https://github.com/dota2modmanager/dota2-mod-manager/actions/workflows/rust.yml"><img src="https://img.shields.io/github/actions/workflow/status/dota2modmanager/dota2-mod-manager/rust.yml?branch=main&style=flat-square&label=tests&labelColor=211f26&color=2bffa3" alt="Test status"></a>
+<img src="https://img.shields.io/github/last-commit/dota2modmanager/dota2-mod-manager?style=flat-square&label=last%20commit&labelColor=211f26&color=8b6ff0" alt="Last commit">
+<a href="https://deepwiki.com/dota2modmanager/dota2-mod-manager"><img src="https://deepwiki.com/badge.svg" alt="Ask DeepWiki"></a>
+</p>
+
+```bash
+cd gpui
+cargo run -p mm-gpui      # run the app
+cargo test --workspace    # the program's tests
+cd ..
+npm install
+npm test                  # scripts and documents, no framework, no mocks library
+npm run sandbox:seed      # a throwaway game tree with real mods in it
+npm run start:sandbox     # the app against it, never your own game
+npm run dota:diff         # what changed between two Dota builds (6944 6952, or the last two)
+```
+
+The program is Rust, its window drawn with GPUI; Node 24 runs the scripts around it. Every release
+is produced by [`release.yml`](.github/workflows/release.yml) from the commit its tag names.
+
+**Open an issue before building anything larger than a fix.** It costs one message and saves the
+case where two people solve the same thing twice, or where the answer was "that is deliberate,
+and here is why". [CONTRIBUTING.md](CONTRIBUTING.md) has the rest;
+[AGENTS.md](AGENTS.md) is the same ground for anyone working with a coding assistant.
+
+<a name="project-activity"></a>
 
 <div align="center">
   <img src="https://dota2modmanager.com/activity.svg" alt="Commits per day over the last 60, split between work done by hand and work done by CI, with release days marked" width="100%">
 </div>
+
+<details>
+<summary><b>What CI runs, and when</b></summary>
+<br>
 
 Drawn from this repository's own `git log` when [the site](https://dota2modmanager.com) rebuilds,
 which it does daily and after every release. No third-party widget, so nobody reading this page
@@ -325,33 +391,11 @@ Nothing here commits back to `main`. Workflows that need to remember something b
 keep it in the Actions cache, or, for the weekly report, at the end of its own comment, because
 a bot commit per run is how a log stops being readable.
 
+</details>
+
+<details>
+<summary><b>Written with Claude Code</b></summary>
 <br>
-
-## Development
-
-```bash
-cd gpui
-cargo run -p mm-gpui      # run the app
-cargo test --workspace    # the program's tests
-cd ..
-npm install
-npm test                  # scripts and documents, no framework, no mocks library
-npm run sandbox:seed      # a throwaway game tree with real mods in it
-npm run start:sandbox     # the app against it, never your own game
-npm run dota:diff         # what changed between two Dota builds (6944 6952, or the last two)
-```
-
-The program is Rust, its window drawn with GPUI; Node 24 runs the scripts around it. Every release
-is produced by [`release.yml`](.github/workflows/release.yml) from the commit its tag names.
-
-**Open an issue before building anything larger than a fix.** It costs one message and saves the
-case where two people solve the same thing twice, or where the answer was "that is deliberate,
-and here is why". [CONTRIBUTING.md](CONTRIBUTING.md) has the rest;
-[AGENTS.md](AGENTS.md) is the same ground for anyone working with a coding assistant.
-
-<br>
-
-## Written with Claude Code
 
 This project has been written with [Claude Code](https://claude.com/claude-code) since its first
 commit on 20 July 2026, and still is. Commits carry a `Co-Authored-By` trailer saying so.
@@ -364,9 +408,11 @@ you can run yourself.
 Send a change written with an assistant and keep the trailer on it. [AGENTS.md](AGENTS.md) is
 what the project asks for in return.
 
-<br>
+</details>
 
-## What it is built on
+<details>
+<summary><b>What it is built on</b></summary>
+<br>
 
 Everything third-party the app ships or fetches, and the one outside source this repository's
 checks read, with the licence each comes under. The [NOTICE](NOTICE) file has the full text and
@@ -394,9 +440,9 @@ Valve's own `vpk.exe` is deliberately **not** here and must not be added: it is 
 a project that bundles it is not open source in the sense SignPath's terms mean. Reading and
 writing VPK archives is done by this repository's own code, which is why `gpui/crates/mm-core/src/formats/vpk.rs` exists.
 
-<br>
+</details>
 
-## Credits
+<h2><a name="credits"></a><img src=".github/readme/head-credits.svg" alt="Credits" width="100%"></h2>
 
 - **All mods, previews, guides and catalog data** come from the open-source
   [**D2PFX**](https://github.com/h6rd/Dota2PornFxWeb) repository by [h6rd](https://github.com/h6rd)
@@ -426,9 +472,7 @@ Every other page that links here, from the catalog's README to the projects buil
 code, is listed with dates in [MENTIONS.md](MENTIONS.md). The few the maintainer wrote are in a
 list of their own.
 
-<br>
-
-## License
+<h2><a name="license"></a><img src=".github/readme/head-license.svg" alt="License" width="100%"></h2>
 
 [GPL-3.0](LICENSE). Copyright (C) 2026 TheFleece.
 
