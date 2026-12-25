@@ -26,6 +26,7 @@ mod game;
 mod game_check;
 mod modkit;
 mod pick_audit;
+mod rollback;
 mod scripts;
 #[cfg(test)]
 mod tests;
@@ -47,6 +48,7 @@ for a person, answers in text:
   game-check <game folder>     what the game would load from a folder, and what is wrong with it
   dota-bench [flags]           a mod tried in the real game, with pictures and verdict.json
   fuzz                         broken files thrown at the archive readers
+  rollback <command>           edit and sign config/app.json
   arcana-bases-manifest <checkout> <key.pem>
   pack-arcana-vpks [name...]
   dota-diff [<from>] [<to>] [--mods ...] [--json]
@@ -80,6 +82,7 @@ fn by_hand(args: &[String], out: Out) -> Option<Result<u8, String>> {
         "game-check" => game_check::run(rest, out),
         "dota-bench" => dota_bench::run(rest, out),
         "fuzz" => fuzz::run(rest, out),
+        "rollback" => rollback::run(rest, out),
         "dota-diff" => dota_watch::diff_io::run(rest, out),
         "dota-watch" => dota_watch::watch::run(rest, out),
         "patch-impact" => dota_watch::patch_impact::run(rest, out),

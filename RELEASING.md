@@ -200,7 +200,7 @@ control how many more copies take it, and what the ones on it are told.
 reaches copies already on the broken version.
 
 **Stop the broken version doing damage, and tell its users why.** Every running copy fetches
-`config/app.json`, signed with a key that is not in this repository. `tools/rollback.mjs` writes that
+`config/app.json`, signed with a key that is not in this repository. `npm run rollback` writes that
 file, signs it and refuses the mistakes that matter under pressure:
 
 ```bash

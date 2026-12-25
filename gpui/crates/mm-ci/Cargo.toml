@@ -12,9 +12,11 @@ mm-core.workspace = true
 serde_json.workspace = true
 # signing the list of the arcana bases, and git's hash of a file
 ed25519-dalek = "3"
+getrandom = "0.4"
 sha1 = "0.11"
 indexmap = "2"
 ureq = { version = "3", default-features = false, features = ["native-tls", "gzip"] }
+url = "2"
 
 [dev-dependencies]
 base64 = "0.23"
