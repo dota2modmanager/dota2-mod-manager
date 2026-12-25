@@ -137,16 +137,19 @@ fn write_config(
         Some(path) => Some(sign::sign_for(&bytes, &read_key_file(path)?, pinned)?),
         None => None,
     };
+    let was = std::fs::read(config_path).map_err(|e| format!("{}: {e}", config_path.display()))?;
     std::fs::write(config_path, &bytes).map_err(|e| format!("{}: {e}", config_path.display()))?;
     if let Some(sig) = sig {
         let sig_path = sig_path_of(config_path);
-        std::fs::write(&sig_path, sig.as_bytes()).map_err(|e| {
-            format!(
-                "wrote {}, but failed to write {}: {e} (the config file was left as written)",
-                config_path.display(),
-                sig_path.display()
-            )
-        })?;
+        if let Err(e) = std::fs::write(&sig_path, sig.as_bytes()) {
+            // a new config beside the old signature is one every copy ignores: the old pair goes back
+            let config = config_path.display();
+            let back = match std::fs::write(config_path, &was) {
+                Ok(()) => format!("{config} is as it was"),
+                Err(e) => format!("{config} is changed and NOT signed, put it back by hand: {e}"),
+            };
+            return Err(format!("{}: {e}; {back}", sig_path.display()));
+        }
         tell!(out, "written and signed with the key the app pins");
     } else {
         tell!(out, "WRITTEN BUT NOT SIGNED. Every copy of the app ignores the file until it is:");

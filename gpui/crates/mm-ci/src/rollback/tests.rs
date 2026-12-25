@@ -470,13 +470,12 @@ fn cli_signs_refuses_wrong_key_and_leaves_first_file_on_sig_failure() {
     let parsed: Value = serde_json::from_slice(&written).unwrap();
     assert_eq!(parsed.as_object().unwrap().keys().next().map(String::as_str), Some("_readme"));
 
-    // if the second file (.sig) fails to write, say so and leave the first as written
+    // a signature that cannot be written: the config goes back too, or every copy would ignore it
     std::fs::remove_file(&sig).unwrap();
     std::fs::create_dir(&sig).unwrap();
     let err = run_cli(&["restore", "voice", "--file", cfg_s], TODAY, Some(&key_ok), Some(&pinned)).unwrap_err();
-    assert!(err.contains("failed to write") && err.contains("left as written"), "{err}");
-    let after: Value = serde_json::from_slice(&std::fs::read(&cfg).unwrap()).unwrap();
-    assert_eq!(after["features"], json!({}), "first file was left as written");
+    assert!(err.contains("app.json.sig") && err.contains("is as it was"), "{err}");
+    assert_eq!(std::fs::read(&cfg).unwrap(), written);
 
     // sign without key is refused; unsigned write warns; sign keeps raw bytes untouched
     std::fs::remove_dir(&sig).unwrap();
