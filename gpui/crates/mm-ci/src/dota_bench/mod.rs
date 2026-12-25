@@ -127,9 +127,11 @@ pub fn run(args: &[String], out: Out) -> Result<u8, String> {
             .filter(|s| !s.is_empty())
             .unwrap_or("russian");
         let placed = schema::install_mod(Path::new(&resolve(vpk_arg)), &game_path, lang)?;
-        tell!(out, "bench: mod in {}", placed.file.display());
-        out.flush().map_err(|e| e.to_string())?;
+        // the guard first: a line that cannot be written must not leave the mod in the game
+        let at = placed.file.display().to_string();
         guard.set_placed(placed);
+        tell!(out, "bench: mod in {at}");
+        out.flush().map_err(|e| e.to_string())?;
     }
 
     if let Some(table) = opts.text("schema") {
@@ -187,13 +189,17 @@ pub fn run(args: &[String], out: Out) -> Result<u8, String> {
     };
 
     let result = run_session(&cfg, &guard, out);
-    guard.finish(out);
+    let cleaned = guard.finish(out);
     match result {
+        Err(e) => match cleaned {
+            Ok(()) => Err(e),
+            Err(left) => Err(format!("{e}\n{left}")),
+        },
+        Ok(_) if cleaned.is_err() => cleaned.map(|()| 1),
         Ok(Some(shots)) => {
             tell!(out, "bench: {shots} pictures in {}", out_dir.display());
             Ok(0)
         }
         Ok(None) => Ok(0),
-        Err(e) => Err(e),
     }
 }

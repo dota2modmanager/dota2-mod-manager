@@ -39,7 +39,8 @@ pub struct CleanupState {
 impl CleanupState {
     /// Restore everything owned by the bench. Idempotent: each field is taken once.
     /// `out` is None in the emergency Ctrl+C/close handler so it never contends on stdout's lock.
-    pub fn cleanup(&mut self, wait_for_dota: bool, mut out: Option<Out>) {
+    /// Whatever could not be put back is the error, and the rest is still put back.
+    pub fn cleanup(&mut self, wait_for_dota: bool, mut out: Option<Out>) -> Result<(), String> {
         if let Some(mut rec) = self.recorder.take() {
             let _ = fs::write(&rec.stop_file, b"");
             if wait_for_dota {
@@ -50,8 +51,11 @@ impl CleanupState {
             }
         }
         if let Some((log, out_log)) = self.dota.take() {
+            // in a hurry Dota is ended, not asked: its files cannot be taken out while it runs, and
+            // Windows gives a closing console about five seconds
+            let how: &[&str] = if wait_for_dota { &["/IM", "dota2.exe"] } else { &["/F", "/IM", "dota2.exe"] };
             let _ = Command::new("taskkill")
-                .args(["/IM", "dota2.exe"])
+                .args(how)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
@@ -64,19 +68,25 @@ impl CleanupState {
             }
             let _ = fs::copy(&log, &out_log);
         }
-        if let Some(placed) = self.placed.take() {
-            placed.unplace();
-            if let Some(w) = out.as_mut() {
-                let _ = writeln!(w, "bench: mod taken out");
+        let mut left = Vec::new();
+        let mut done = |what: &str, result: Result<(), String>| match (result, out.as_mut()) {
+            (Ok(()), Some(w)) => {
+                let _ = writeln!(w, "bench: {what} taken out");
                 let _ = w.flush();
             }
+            (Ok(()), None) => {}
+            (Err(e), _) => left.push(e),
+        };
+        if let Some(placed) = self.placed.take() {
+            done("mod", placed.unplace());
         }
         if let Some(schema) = self.schema.take() {
-            schema.unplace();
-            if let Some(w) = out.as_mut() {
-                let _ = writeln!(w, "bench: item table taken out");
-                let _ = w.flush();
-            }
+            done("item table", schema.unplace());
+        }
+        if left.is_empty() {
+            Ok(())
+        } else {
+            Err(format!("bench: {}", left.join("; ")))
         }
     }
 }
@@ -136,23 +146,26 @@ impl BenchGuard {
     }
 
     /// Run cleanup writing status lines to `out` (normal exit or handled error).
-    pub fn finish(&self, out: Out) {
-        self.with_state(|s| s.cleanup(true, Some(out)));
+    pub fn finish(&self, out: Out) -> Result<(), String> {
+        self.with_state(|s| s.cleanup(true, Some(out)))
     }
 
     /// Run cleanup immediately (as the emergency Ctrl+C / close path does), without waiting for Drop.
     #[cfg(test)]
-    pub fn emergency_cleanup(&self) {
-        self.with_state(|s| s.cleanup(false, None));
+    pub fn emergency_cleanup(&self) -> Result<(), String> {
+        self.with_state(|s| s.cleanup(false, None))
     }
 }
 
 impl Drop for BenchGuard {
     fn drop(&mut self) {
+        // cleaned first: a second Ctrl+C during it must find the state and wait for it
+        if let Err(e) = self.with_state(|s| s.cleanup(true, None)) {
+            eprintln!("{e}");
+        }
         if self.register_global {
             *ACTIVE_GUARD.lock().unwrap_or_else(|e| e.into_inner()) = None;
         }
-        self.with_state(|s| s.cleanup(true, None));
     }
 }
 
@@ -248,9 +261,12 @@ fn cleanup_active_now() {
         .unwrap_or_else(|e| e.into_inner())
         .clone();
     if let Some(state) = active {
-        state
+        let result = state
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .cleanup(false, None);
+        if let Err(e) = result {
+            eprintln!("{e}");
+        }
     }
 }

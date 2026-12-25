@@ -12,6 +12,8 @@ use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use mm_core::vpk::{self, entry_at};
 use mm_core::{file_tx, installer, patcher};
@@ -20,7 +22,25 @@ use crate::game::read_file;
 
 const TABLE: &str = "scripts/items/items_game.txt";
 const VPK_MAGIC: u32 = 0x55aa_1234;
+/// How long a file the closing game still holds is waited for.
+const RELEASE: Duration = Duration::from_secs(4);
 static INSTALL_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// Deletes a file the bench put into the game. One that is already gone is fine; one that stays is
+/// an error with its path, so the bench never says a mod is out while the game still has it.
+fn take_out(file: &Path, wait: Duration) -> Result<(), String> {
+    let end = Instant::now() + wait;
+    loop {
+        match fs::remove_file(file) {
+            Ok(()) => return Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) if Instant::now() >= end => {
+                return Err(format!("{} is still in the game: {e}", file.display()))
+            }
+            Err(_) => thread::sleep(Duration::from_millis(100)),
+        }
+    }
+}
 
 /// A mod VPK placed in the language folder by the app's installer.
 #[derive(Debug)]
@@ -31,8 +51,8 @@ pub struct ModPlacement {
 }
 
 impl ModPlacement {
-    pub fn unplace(self) {
-        let _ = fs::remove_file(&self.file);
+    pub fn unplace(self) -> Result<(), String> {
+        take_out(&self.file, RELEASE)?;
         if let Some(dir) = self.file.parent() {
             if self.created_gameinfo {
                 let _ = fs::remove_file(dir.join("gameinfo.gi"));
@@ -41,6 +61,7 @@ impl ModPlacement {
                 let _ = fs::remove_dir(dir);
             }
         }
+        Ok(())
     }
 }
 
@@ -54,15 +75,18 @@ pub struct SchemaPlacement {
 }
 
 impl SchemaPlacement {
-    pub fn unplace(self) {
-        let _ = fs::remove_file(&self.dest);
+    pub fn unplace(self) -> Result<(), String> {
+        take_out(&self.dest, RELEASE)?;
         if self.had {
-            let _ = fs::rename(&self.keep, &self.dest);
+            fs::rename(&self.keep, &self.dest).map_err(|e| {
+                format!("the app's item table is still in {}: {e}", self.keep.display())
+            })?;
         } else if self.remove_dir_if_empty {
             if let Some(dir) = self.dest.parent() {
                 let _ = fs::remove_dir(dir);
             }
         }
+        Ok(())
     }
 }
 

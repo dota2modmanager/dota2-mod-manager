@@ -492,7 +492,7 @@ fn schema_places_table_and_restores_apps_own() {
     );
     let raw = fs::read(&pak).unwrap();
     assert!(raw.windows(TABLE.len()).any(|w| w == TABLE.as_bytes()));
-    placed.unplace();
+    placed.unplace().unwrap();
     assert_eq!(fs::read_to_string(&pak).unwrap(), "the app");
     assert!(!PathBuf::from(format!("{}.bench-kept", pak.display())).exists());
 }
@@ -504,7 +504,7 @@ fn schema_recovers_kept_table_from_dead_run_and_rejects_bad_input() {
     fs::write(&pak, "the dead run").unwrap();
     fs::write(format!("{}.bench-kept", pak.display()), "the app").unwrap();
     let placed = place_schema(&table, &dir, None).unwrap();
-    placed.unplace();
+    placed.unplace().unwrap();
     assert_eq!(fs::read_to_string(&pak).unwrap(), "the app");
     let err = place_schema(&dir.join("dota/gameinfo.gi"), &dir, None).unwrap_err();
     assert!(err.contains("neither a VPK nor an items_game"), "{err}");
@@ -522,7 +522,7 @@ fn schema_heals_unsigned_patch_when_safe_mode_off_and_refuses_otherwise() {
     let backup = temp("schema-heal-backup");
     let placed = place_schema(&table, &dir, Some(&backup.0)).unwrap();
     assert!(patch_state(&dir, None).unwrap().signed);
-    placed.unplace();
+    placed.unplace().unwrap();
 }
 
 // --- cleanup tests: byte-for-byte restoration on error, panic, and emergency Ctrl+C ---
@@ -629,7 +629,7 @@ fn cleanup_on_emergency_ctrl_c_restores_byte_for_byte_and_is_idempotent() {
         assert_ne!(snapshot(&dir), before);
 
         // Simulate Windows CTRL_CLOSE_EVENT / second Ctrl+C handler running before Drop.
-        guard.emergency_cleanup();
+        guard.emergency_cleanup().unwrap();
         assert_eq!(snapshot(&dir), before);
         // Dropping `guard` now must be a clean no-op and keep everything identical.
     }
@@ -677,4 +677,22 @@ fn helpers_find_ps_dir_parse_steam_and_log_since() {
     assert_eq!(log_since(&log, old), "hello log");
     assert_eq!(log_since(&log, future), "");
     assert_eq!(log_since(&tmp.0.join("missing.log"), old), "");
+}
+
+/// A mod the game still holds: the bench says so with the path, and does not claim it is out.
+#[test]
+#[cfg(windows)]
+fn a_mod_that_cannot_be_taken_out_is_an_error_not_a_silent_success() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let (_t, game, vpk, _table) = make_game("held", false);
+    let placed = install_mod(&vpk, &game, "russian").unwrap();
+    let file = placed.file.clone();
+    let held = fs::OpenOptions::new().read(true).share_mode(1).open(&file).unwrap();
+    let guard = BenchGuard::isolated();
+    guard.set_placed(placed);
+    let mut said = Vec::new();
+    let err = guard.finish(&mut said).unwrap_err();
+    assert!(err.contains(&file.display().to_string()), "{err}");
+    assert!(!String::from_utf8_lossy(&said).contains("taken out"));
+    drop(held);
 }
