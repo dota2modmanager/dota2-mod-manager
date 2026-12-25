@@ -491,6 +491,14 @@ impl TextInput {
 
 }
 
+/// The part of a range that is still in the text, on whole letters: an input method can answer about
+/// words the field no longer holds.
+fn inside(text: &str, range: Range<usize>) -> Range<usize> {
+    let on_letter = |at: usize| (0..=at.min(text.len())).rev().find(|i| text.is_char_boundary(*i)).unwrap_or(0);
+    let start = on_letter(range.start);
+    start..on_letter(range.end).max(start)
+}
+
 impl EntityInputHandler for TextInput {
     fn text_for_range(
         &mut self,
@@ -564,6 +572,7 @@ impl EntityInputHandler for TextInput {
             .map(|range_utf16| self.range_from_utf16(range_utf16))
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
+        let range = inside(&self.content, range);
 
         self.content =
             (self.content[0..range.start].to_owned() + new_text + &self.content[range.end..])
@@ -590,6 +599,7 @@ impl EntityInputHandler for TextInput {
             .map(|range_utf16| self.range_from_utf16(range_utf16))
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
+        let range = inside(&self.content, range);
 
         self.content =
             (self.content[0..range.start].to_owned() + new_text + &self.content[range.end..])
@@ -946,5 +956,19 @@ impl Render for TextInput {
 impl Focusable for TextInput {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus_handle.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::inside;
+
+    #[test]
+    fn a_range_of_words_gone_from_the_field_is_what_is_left_of_it() {
+        // an input method answered about 24 letters when one was left, and the app closed
+        assert_eq!(inside("ы", 0..24), 0..2);
+        assert_eq!(inside("a", 24..30), 1..1);
+        assert_eq!(inside("ыы", 1..3), 0..2);
+        assert_eq!(inside("abc", 1..2), 1..2);
     }
 }

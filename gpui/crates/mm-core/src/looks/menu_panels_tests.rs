@@ -58,3 +58,30 @@ fn the_games_menu_gives_its_tiles_and_takes_them_off() {
     let back = with_column(&bare, &home).unwrap().unwrap();
     assert_eq!(panels(&tree(&back).unwrap(), "DOTAFrontpageContents").len(), 1);
 }
+
+/// The column's line numbers were left pointing into the game's file: a mod's shorter home page closed
+/// the app at every start, and a longer one took numbers of its own for them.
+#[test]
+fn the_column_brings_its_numbers_with_it() {
+    let layout = |inside: &str| {
+        let text = format!(
+            "{{ m_AST = {{ m_pRoot = {{ eType = \"ROOT\" vecChildren = [ {{ eType = \"PANEL\" name = \"DOTAHomePage\" \
+             sourceLineColumn = [21, 22] vecChildren = [ {inside} ] }} ] }} }} }}"
+        );
+        let block = crate::kv3_text::compile(&text).unwrap();
+        crate::resource::made(&[("LaCo", block)])
+    };
+    let line = |at: &str| format!("{{ eType = \"PANEL_ATTRIBUTE\" name = \"x\" value = \"y\" sourceLineColumn = {at} }},");
+    let column = "{ eType = \"PANEL\" name = \"Panel\" sourceLineColumn = [812, 34] vecChildren = [ \
+                  { eType = \"PANEL_ATTRIBUTE\" name = \"id\" child = { name = \"TodayPages\" } }, \
+                  { eType = \"PANEL\" name = \"DOTAFrontpageContents\" } ] }";
+    let game = layout(&format!("{}{column}", line("[300, 400]").repeat(50)));
+    for lines in [0, 200] {
+        let made = with_column(&layout(&line("[500, 600]").repeat(lines)), &game).unwrap().unwrap();
+        let kv = block(&made).unwrap();
+        let mut ids = Vec::new();
+        attributes(&kv.root, "id", &mut ids);
+        let at = ids[0].0.get("sourceLineColumn").unwrap().items();
+        assert_eq!(at.iter().map(|n| kv.number_of(n).unwrap()).collect::<Vec<_>>(), [812.0, 34.0]);
+    }
+}

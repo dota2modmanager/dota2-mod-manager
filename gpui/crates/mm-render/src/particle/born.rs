@@ -145,6 +145,7 @@ pub fn on_snapshot(d: Def) -> Init {
             }
         }
         p.hold = Hold::Snapshot(snapshot, i);
+        p.from_itself = rigid;
     })
 }
 

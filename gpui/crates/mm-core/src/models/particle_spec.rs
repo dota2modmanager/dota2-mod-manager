@@ -316,7 +316,8 @@ pub fn bind_item_particle(def: &Value, effect: Option<&Value>, config_name: &str
     for (index, point) in points {
         // a value the item sets replaces the file's own for that point
         let value = point.get("offset").filter(|v| !v.is_null()).cloned();
-        if value.is_some() {
+        // so does a point an animation names, as the file says only how it is looked at in the editor
+        if value.is_some() || point.get("named").is_some_and(truthy) {
             drivers.retain(|d| d.get("m_iControlPoint").filter(|v| !v.is_null()).map_or(0.0, to_number) != index as f64);
         }
         if drivers.iter().any(|d| {
@@ -662,5 +663,22 @@ mod tests {
         };
         assert_eq!(at("particles/parent.vpcf"), Some(1.0));
         assert_eq!(at("particles/child.vpcf"), Some(2.0), "alone it has its own");
+    }
+
+    #[test]
+    fn the_point_an_animation_names_beats_the_one_of_the_editor() {
+        let def = json!({ "tree": { "m_controlPointConfigurations": [{ "m_name": "preview", "m_drivers": [
+            { "m_iAttachType": "PATTACH_WORLDORIGIN" }, { "m_iControlPoint": 3, "m_attachmentName": "attach_eye" },
+        ] }] } });
+        let on = |named: bool| {
+            let point = json!({ "index": 0, "attachType": "PATTACH_POINT_FOLLOW", "attachment": "attach_mouth_fx", "named": named });
+            let bound = bind_item_particle(&def, Some(&json!({ "points": [point] })), "");
+            let drivers = bound["tree"]["m_controlPointConfigurations"][0]["m_drivers"].as_array().unwrap().clone();
+            assert_eq!(drivers.len(), 2);
+            drivers.iter().any(|d| d["m_attachmentName"] == "attach_mouth_fx")
+        };
+        // the fire Huskar's spear breathes lay on the floor
+        assert!(on(true));
+        assert!(!on(false));
     }
 }

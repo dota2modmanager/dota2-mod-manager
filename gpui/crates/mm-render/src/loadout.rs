@@ -582,7 +582,8 @@ impl Dressed {
                     let path = dress.swaps.get(&cue.path).unwrap_or(&cue.path);
                     let Some(def) = particle_def(&mut read, path, &mut budget, 0, &HashMap::new()) else { continue };
                     let points = cue.points.iter().map(|(i, kind, to)| {
-                        json!({ "index": i, "attachType": format!("PATTACH_{}", kind.to_uppercase()), "attachment": to })
+                        json!({ "index": i, "attachType": format!("PATTACH_{}", kind.to_uppercase()), "attachment": to,
+                            "named": true })
                     });
                     let place = (!cue.points.is_empty()).then(|| json!({ "points": points.collect::<Vec<_>>() }));
                     let def = bind_item_particle(&def, place.as_ref(), &cue.config);

@@ -204,6 +204,8 @@ pub struct Particle {
     pub index: usize,
     pub dead: bool,
     pub hold: Hold,
+    /// put on a point of a model by its heaviest bone: what sets where it was says that from the particle
+    pub from_itself: bool,
     /// its place in a control point's space, and along a path
     pub rigid: Option<V3>,
     pub along: Option<f64>,
@@ -232,6 +234,7 @@ impl Particle {
             dead: false,
             hold: Hold::None,
             rigid: None,
+            from_itself: false,
             along: None,
             capped: None,
             parent_born: None,
