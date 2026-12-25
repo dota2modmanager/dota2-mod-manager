@@ -19,6 +19,7 @@ use crate::cards::Spot;
 use crate::cable::Cable;
 use crate::flock::{self, Carved, Flock};
 use crate::gems::{gem_point, Gem};
+use crate::floor::Floor;
 use crate::lamps::{self, Lamp};
 use crate::prop::{made, widened, Box3};
 use crate::model::{Bone, Model};
@@ -235,6 +236,8 @@ struct Running {
     blobs: Vec<(usize, Blob)>,
     /// Those that light what is round them, by system.
     lamps: Vec<(usize, Lamp)>,
+    /// Those that lie on the floor, by system.
+    floors: Vec<(usize, Floor)>,
     /// The colour of the gem it goes by.
     gem: Option<[f64; 3]>,
     /// Where one placed on the map stands (its point 0), in place of the hero's origin.
@@ -484,7 +487,7 @@ impl Effects {
             let count = effect.systems().count();
             let root_drivers = if count > 0 { drivers(effect.tree(0)) } else { Vec::new() };
             let (mut cards, mut flocks) = (Vec::new(), Vec::new());
-            let (mut cables, mut blobs, mut lamps) = (Vec::new(), Vec::new(), Vec::new());
+            let (mut cables, mut blobs, mut lamps, mut floors) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
             for system in 0..count {
                 let sys_drivers = if system > 0 { drivers(effect.tree(system)) } else { Vec::new() };
                 let cp_model_path = |cp: i32| -> Option<&str> {
@@ -524,6 +527,10 @@ impl Effects {
                             Ok(blob) => blobs.push((system, blob)),
                             Err(why) => *out.undrawn.entry(why.into()).or_default() += 1,
                         }
+                        continue;
+                    }
+                    if d.class() == "C_OP_RenderProjected" {
+                        floors.extend(Floor::read(&d).filter(|_| !d.off()).map(|floor| (system, floor)));
                         continue;
                     }
                     if d.class() == "C_OP_RenderDeferredLight" {
@@ -566,7 +573,7 @@ impl Effects {
             });
             let (placed, marks, active, off, warm) = (None, HashMap::new(), cue.is_none(), false, true);
             let running = Running {
-                effect, by: *by, drivers, children, cards, flocks, cables, blobs, lamps, gem, placed, marks, active, off, cue, warm,
+                effect, by: *by, drivers, children, cards, flocks, cables, blobs, lamps, floors, gem, placed, marks, active, off, cue, warm,
             };
             out.running.push(running);
         }
@@ -590,6 +597,34 @@ impl Effects {
     /// Whether any of them lights what is round it.
     pub(crate) fn lights(&self) -> bool {
         self.running.iter().any(|r| !r.lamps.is_empty())
+    }
+
+    /// Whether any of them lies on the floor.
+    pub(crate) fn on_floor(&self) -> bool {
+        self.running.iter().any(|r| !r.floors.is_empty())
+    }
+
+    /// Gives those that lie on the floor their place in the scene.
+    pub(crate) fn lay_floors(&mut self, a: &mut Assembly) {
+        for (_, floor) in self.running.iter_mut().flat_map(|r| &mut r.floors) {
+            if let Err(why) = a.lay(floor) {
+                *self.undrawn.entry(why.into()).or_default() += 1;
+            }
+        }
+    }
+
+    /// What lies on the floor now, by its buffer.
+    fn laid(&mut self) -> Vec<(usize, Vec<u8>)> {
+        let mut out = Vec::new();
+        for r in &mut self.running {
+            for (system, floor) in &r.floors {
+                let Some((buffer, head)) = floor.place else { continue };
+                r.effect.ask(*system, |particles, s| {
+                    out.push((buffer, floor.fill(if r.active { particles } else { &[] }, s, head)));
+                });
+            }
+        }
+        out
     }
 
     /// The buffer of the lights and what goes into it now.
@@ -904,7 +939,7 @@ impl Effects {
 
     /// The particles as they are now, into the scene they were assembled for.
     pub(crate) fn fill_scene(&mut self, scene: &mut Scene) -> Result<()> {
-        if let Some((buffer, bytes)) = self.lit() {
+        for (buffer, bytes) in self.laid().into_iter().chain(self.lit()) {
             scene.buffers[buffer].copy_from_slice(&bytes);
         }
         self.fill(|f| {
@@ -928,7 +963,7 @@ impl Effects {
 
     /// The same, into the renderer made of that scene.
     pub(crate) fn show(&mut self, renderer: &mut Renderer) -> Result<()> {
-        if let Some((buffer, bytes)) = self.lit() {
+        for (buffer, bytes) in self.laid().into_iter().chain(self.lit()) {
             renderer.set_buffer(buffer, &bytes)?;
         }
         self.fill(|f| {

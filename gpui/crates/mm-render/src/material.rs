@@ -121,6 +121,14 @@ impl Material {
         self.given.ints.get(name).map_or(0, |v| *v as i64)
     }
 
+    pub fn float(&self, name: &str) -> f32 {
+        self.given.floats.get(name).map_or(0.0, |v| *v as f32)
+    }
+
+    pub fn texture_file(&self, name: &str) -> Option<&str> {
+        self.given.textures.get(name).map(String::as_str)
+    }
+
     /// `features` is the list out of the shader's `_features.vcs`.
     pub fn program(&self, shader: &ShaderFile, features: &[String], frame: &Frame) -> Result<Program> {
         let (out, _) = self.build(shader, features, frame)?;

@@ -235,12 +235,9 @@ const ROPE_STEPS: usize = 4;
 /// Dimmer than this is not drawn.
 pub(crate) const DIMMEST: f64 = 1.0 / 255.0;
 
-/// Renderers that are left out here. One is a lamp no hero's effect uses, and two shake the
-/// camera; a projected picture lies on what is under it by the depth and the normals of a deferred pass,
-/// and the game does draw it there (the dark floor under Enigma).
-const UNSEEN: [&str; 4] = [
+/// Renderers that are left out here. One is a lamp no hero's effect uses, and two shake the camera.
+const UNSEEN: [&str; 3] = [
     "C_OP_RenderOmni2Light",
-    "C_OP_RenderProjected",
     "C_OP_RenderScreenShake",
     "C_OP_RenderScreenVelocityRotate",
 ];

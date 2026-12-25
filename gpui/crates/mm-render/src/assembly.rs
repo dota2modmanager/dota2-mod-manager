@@ -187,12 +187,14 @@ pub(crate) struct Assembly<'a> {
     pub card_shaders: Vec<(CardSwitches, [usize; 2])>,
     /// The solid parts once more, for the lights of the effects; None where nothing is lit.
     pub(crate) lit: Option<crate::lamps::Lit>,
+    /// The solid parts of the pedestal, for what the effects lay on it; None where nothing does.
+    pub(crate) ground: Option<Vec<Draw>>,
 }
 
 impl<'a> Assembly<'a> {
     /// One that adds to a scene made elsewhere (the map's), its draws sharing `common`.
     pub(crate) fn onto(files: &'a Files<'a>, library: &'a mut Library, scene: Scene, viewport: [f32; 4]) -> Assembly<'a> {
-        Assembly { files, library, scene, pictures: HashMap::new(), common: vec![], viewport, card_shaders: vec![], lit: None }
+        Assembly { files, library, scene, pictures: HashMap::new(), common: vec![], viewport, card_shaders: vec![], lit: None, ground: None }
     }
 }
 
@@ -211,7 +213,7 @@ pub fn assemble(
     (size, viewport): ((u32, u32), [f32; 4]),
 ) -> Result<Scene> {
     let scene = Scene { width: size.0, height: size.1, ..Scene::default() };
-    let mut a = Assembly { files, library, scene, pictures: HashMap::new(), common: vec![], viewport, card_shaders: vec![], lit: None };
+    let mut a = Assembly { files, library, scene, pictures: HashMap::new(), common: vec![], viewport, card_shaders: vec![], lit: None, ground: None };
     let sheet = faces_size(figures);
     a.image(Image {
         format: vk::Format::R16G16B16A16_SFLOAT,
@@ -250,6 +252,7 @@ pub fn assemble(
     if effects.lights() {
         a.light();
     }
+    a.ground = effects.on_floor().then(Vec::new);
     for (i, (figure, mesh)) in shown.into_iter().enumerate() {
         for draw in &mesh.draws {
             let name = figure.model.material(&draw.material, figure.look);
@@ -265,6 +268,7 @@ pub fn assemble(
     if let Some(dark) = dark {
         a.cast(first, dark);
     }
+    effects.lay_floors(&mut a);
     effects.lamps = a.lay_lights();
     effects.assemble(&mut a);
     if let Some((true, behind)) = behind {
@@ -543,6 +547,7 @@ impl Assembly<'_> {
             glow: false,
         };
         let again = self.lit(&material, &ready);
+        self.stand_on(&material, &ready);
         self.scene.draws.push(ready);
         self.scene.draws.extend(again);
         Ok(updates)
