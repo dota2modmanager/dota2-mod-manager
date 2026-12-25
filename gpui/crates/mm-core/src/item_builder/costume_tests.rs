@@ -80,3 +80,25 @@ fn an_arcana_in_the_base_slot_leaves_the_stock_items_in_their_own_set() {
     assert!(copies.iter().any(|c| matches!(c, AssetCopy::Hero { skin: Some(1), .. })), "{copies:?}");
     assert!(!copies.iter().any(|c| matches!(c, AssetCopy::Path { skin: Some(1), .. })), "{copies:?}");
 }
+
+/// King of Vipers wears set 2 in its first style and names 1 beside the styles; Griffin Knight's
+/// first style is set 0 with a model_skin of 1 for the body. The model goes in, and the built block
+/// says, the set of the style.
+#[test]
+fn an_item_is_worn_in_the_material_set_of_its_style() {
+    let item = std::str::from_utf8(TABLE).unwrap().replace(
+        "\"item_slot\"  \"costume\"",
+        "\"item_slot\"  \"head\"\n            \"model_player\"  \"models/items/magnataur/shimmer/head.vmdl\"",
+    );
+    for (first, picked, skin) in [(2, None, 2), (0, None, 0), (2, Some("style-1"), 3)] {
+        let styles = format!("\"styles\" {{ \"0\" {{ \"skin\" \"{first}\" }} \"1\" {{ \"skin\" \"3\" }} }}\n\"skin\" \"1\"\n");
+        let table = item.replace("\"asset_modifier\"", &format!("{styles}\"asset_modifier\""));
+        let effects: Vec<String> = picked.map(String::from).into_iter().collect();
+        let p = item_effect_patch(table.as_bytes(), "18314", &effects, Some("100"), None, None).unwrap();
+        let copy = &p.assets.asset_copies[0];
+        let AssetCopy::Path { skin: worn, .. } = copy else { panic!("{copy:?}") };
+        assert_eq!(worn.unwrap_or(0), skin, "the model of {first} {picked:?}");
+        let parts = crate::item_files::pick_parts(&p.block, None, false).unwrap();
+        assert_eq!(parts.skin, skin as f64, "the block of {first} {picked:?}");
+    }
+}
