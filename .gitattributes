@@ -38,3 +38,7 @@ config/presets.json.sig text eol=lf
 *.zip binary
 *.exe binary
 *.AppImage binary
+
+# GitHub's language bar is about the program. The website is a project of its own beside it, in
+# TypeScript and Astro, and a third of its bytes are the texts of the guides.
+site/** linguist-detectable=false
