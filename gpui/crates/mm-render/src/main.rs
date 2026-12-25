@@ -3,7 +3,7 @@
 //! ```text
 //! mm-render replay <folder of tools/re/rd_bundle.py> <out.png> [--until <event>] [--size WxH] [--light <0..1>]
 //! mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--item <model.vmdl>] [--effect <file.vpcf>] ...
-//! mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--spin <radians>] [--above <degrees>] [--pick <slot>=<item>] [--beside all] [--mod <pak>] ...
+//! mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--spin <radians>] [--above <degrees>] [--pick <slot>=<item>] [--creature <n>] [--mod <pak>] ...
 //! mm-render prop <game folder> <model.vmdl> <out.png> [--turn <radians>] [--at <seconds>] [--effect <file.vpcf>]
 //! mm-render bench <game folder> <npc_dota_hero_...> [--pick <slot>=<item>[+<effect>]] [--mod <pak>] [--size WxH]
 //! mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]
@@ -17,7 +17,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
-use mm_core::hero_companions::{beside, Beside};
+use mm_core::hero_companions::{alone, beside};
 use mm_core::hero_preview::Game;
 use mm_core::hero_preview_staged::staged;
 use mm_core::vpk::Index;
@@ -93,7 +93,7 @@ fn hero(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
 /// The hero as the item builder dresses it: its own items, and those picked in their place.
 fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyError> {
     let (mut slots, mut gems, mut seconds, mut mods) = (Vec::new(), Vec::new(), 0.0, Vec::new());
-    let (mut everyone, mut spin, mut above) = (false, 0.0f32, 0.0f32);
+    let (mut creature, mut spin, mut above, mut film) = (None, 0.0f32, 0.0f32, 0usize);
     let mut without: Vec<String> = Vec::new();
     let mut clip: Option<String> = None;
     let short = name.trim_start_matches("npc_dota_hero_");
@@ -104,13 +104,15 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
             ["--spin", v] => spin = v.parse()?,
             // degrees the camera goes up around him, as a drag moves it in the window
             ["--above", v] => above = v.parse()?,
+            // so many frames one after another, as the window draws them: `out` with their numbers
+            ["--film", v] => film = v.parse()?,
             ["--pick", v] => {
                 let (slot, item) = v.split_once('=').ok_or(USAGE)?;
                 let (item, effect) = item.split_once('+').unwrap_or((item, ""));
                 slots.push(json!({ "slot": format!("item:{short}:{slot}"), "tryOn": { "itemId": item, "effectId": effect } }));
             }
-            // his other forms and his creatures too
-            ["--beside", v] => everyone = *v == "all",
+            // one of his forms or creatures in his place, by its number
+            ["--creature", v] => creature = Some(v.parse::<usize>()?),
             ["--mod", v] => mods.push(Index::open(Path::new(v))?),
             // the effects whose path has this in it are left out: which of them draws a spot
             // he plays this clip of his; `entrance` is the one he comes onto the page with
@@ -137,15 +139,19 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
     let all =
         Game { read: files.game, has: &|p| mods.iter().chain([&pak]).any(|m| m.has(p)), paths: &|| pak.paths().map(String::from).collect() };
     let (plan, _) = staged(&text, &all, &[], name, &slots, &|line| eprintln!("{line}"))?;
-    let mut near = beside(&text, &all, &[], name, &slots, &plan)?;
-    if !everyone {
-        near.retain(Beside::shown);
+    let near = beside(&text, &all, &[], name, &slots, &plan)?;
+    for (i, b) in near.iter().enumerate() {
+        println!("creature {i}: {} \"{}\" {}", b.of, b.label, b.model);
     }
+    let creature = creature.map(|i| near.get(i).ok_or("he has not so many")).transpose()?;
     let (width, height) = (1920, 1020);
     let viewport = [0.0, 0.0, width as f32, height as f32];
     let gpu = Arc::new(Gpu::open()?);
     let (pixels, draws, images) = with_gems(&files, &gems, |files| {
-        let mut dress = dress(&plan, &near, files, &gems);
+        let mut dress = match creature {
+            Some(b) => mm_render::loadout::creature(&alone(&plan, b, files.game), b, &plan.body, files),
+            None => dress(&plan, &near, files, &gems),
+        };
         match clip.as_deref() {
             Some("entrance") => dress.hero.clip = mm_core::model_loadout::Turns::first(&plan.turns.entrances).map(String::from),
             Some("rare") => dress.hero.clip = mm_core::model_loadout::Turns::first(&plan.turns.rares).map(String::from),
@@ -162,6 +168,24 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
         dress.effects.retain(|f| !named(&f.def));
         dress.effects.iter_mut().for_each(|f| prune(&mut f.def, &named));
         println!("{} items, {} effects", dress.items.len(), dress.effects.len());
+        if film > 0 {
+            let mut viewer = Viewer::open(gpu.clone(), files, &mut Library::default(), &dress)?;
+            let camera = viewer.camera().clone();
+            let (width, height, step) = (width / 2, height / 2, 1.0 / 60.0);
+            let before = (seconds / step) as usize;
+            let (mut pixels, mut shots) = (Vec::new(), Vec::new());
+            for i in 0..before + film {
+                let (seconds, camera) = (i as f32 * step, camera.clone());
+                pixels = viewer.frame(&Shot { clip: None, seconds, turn: spin * seconds, passed: step, camera, width, height })?;
+                if i >= before {
+                    shots.push(pixels.clone());
+                }
+            }
+            for (n, shot) in shots.iter().enumerate() {
+                write_png(&out.with_extension(format!("{n:03}.png")), width, height, shot).unwrap_or_else(|e| eprintln!("{n}: {e}"));
+            }
+            return Ok((vec![0; pixels.len() * 4], viewer.draws(), 0));
+        }
         if spin != 0.0 || above != 0.0 {
             let mut viewer = Viewer::open(gpu.clone(), files, &mut Library::default(), &dress)?;
             let mut camera = viewer.camera().clone();

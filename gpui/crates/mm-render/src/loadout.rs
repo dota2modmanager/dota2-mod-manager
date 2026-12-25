@@ -26,7 +26,7 @@ use crate::gems::Gem;
 use crate::library::Library;
 use crate::model::{Mesh, Model};
 use crate::pose::{joined, playing, resting, skin, worn, Playing, Rows, STILL};
-use crate::prop::{bounds, widened, withdrawn, Box3};
+use crate::prop::{closed_in, points, widened, Box3};
 use crate::scene::{Image, Scene};
 use crate::stage::{Camera, Stage};
 use crate::texture;
@@ -46,8 +46,6 @@ pub struct Worn {
     /// What an item plays while the hero comes in, and while he does a rare one.
     pub entrance: Option<String>,
     pub rare: Option<String>,
-    /// It is not on the hero but stands next to him, a creature of his own.
-    pub beside: bool,
     /// Its own place on the stage, the one the hero page gives a creature.
     pub place: Option<Place>,
 }
@@ -76,11 +74,38 @@ pub struct Dress {
     pub place: Option<Place>,
     /// The camera goes where everything is in sight, whatever the stage says.
     pub fit: bool,
+    /// It is one of the hero's creatures in his place: the stage's camera comes to its size.
+    pub creature: bool,
+    /// Who is not here but shares an item with those who are, by model, with the paths of the item's
+    /// particles: one that hangs on a point only the other has is not seen here.
+    pub others: Vec<(String, Vec<String>)>,
     pub stage: Stage,
 }
 
-/// The hero as the item builder dresses it (`mm_core::hero_preview_staged::staged`), and who stands
-/// next to him: `mm_core::hero_companions::Beside`.
+/// The paths of an item's particles as they are drawn on a creature.
+fn drawn_on(b: &Beside) -> Vec<String> {
+    b.fx.iter().map(|f| b.replacements.get(f).unwrap_or(f).clone()).collect()
+}
+
+/// One of the hero's forms or creatures in his place, `plan` being `mm_core::hero_companions::alone`
+/// of it and `body` the hero's.
+pub fn creature(plan: &Plan, b: &Beside, body: &str, files: &Files) -> Dress {
+    let mut dress = dress(plan, &[], files, &[]);
+    // its model says which of its parts are seen
+    dress.hero.hidden = None;
+    dress.creature = true;
+    dress.others = vec![(body.to_string(), drawn_on(b))];
+    // the particles of the game's own creatures wait for what their ability tells them, and without it
+    // Lycan's spirit wolf covers him in gold: an item's only
+    if !b.picked && b.place.is_none() {
+        let own = drawn_on(b);
+        dress.effects.retain(|fx| own.iter().any(|p| fx.def["path"] == p.as_str()));
+    }
+    dress
+}
+
+/// The hero as the item builder dresses it (`mm_core::hero_preview_staged::staged`), with those of his
+/// creatures (`mm_core::hero_companions::beside`) the game's page has next to him.
 pub fn dress(plan: &Plan, beside: &[Beside], files: &Files, gems: &[Gem]) -> Dress {
     let entry = portraits(files.game, &plan.portrait_keys).and_then(|s| showcase_entry(&s, &plan.portrait_keys));
     let worn = |model: &str, skin: f64, hidden: &[String], clip: Option<String>| Worn {
@@ -95,40 +120,34 @@ pub fn dress(plan: &Plan, beside: &[Beside], files: &Files, gems: &[Gem]) -> Dre
         rare: p.rare.clone(),
         ..worn(&p.model, p.skin, &p.hidden, p.clip.clone())
     };
-    let near = |b: &Beside| Worn {
-        model: b.model.clone(),
-        clip: b.clip.clone(),
-        beside: b.place.is_none(),
-        place: b.place,
-        ..Worn::default()
-    };
+    let near = |b: &&Beside| Worn { model: b.model.clone(), clip: b.clip.clone(), place: b.place, ..Worn::default() };
     let mut fx = fx_plan(plan, files.game);
-    // the particles of the game's own creatures wait for what their ability tells them, and without it
-    // Lycan's spirit wolf covers him in gold: an item's only
-    let part = |b: &Beside| FxPart {
-        model: if b.shown() { b.model.clone() } else { String::new() },
+    let part = |b: &&Beside| FxPart {
+        model: b.model.clone(),
         fx: b.fx.clone(),
         replacements: Some(b.replacements.clone()),
         ..FxPart::default()
     };
-    fx.parts.extend(beside.iter().map(part));
+    let (there, away): (Vec<_>, Vec<_>) = beside.iter().partition(|b| b.place.is_some());
+    fx.parts.extend(there.iter().map(part));
     let entry = entry.unwrap_or_default();
     let (pedestal, stage) = (pedestal(&plan.stage), Stage::read(&entry));
     Dress {
-        // those who are not on the game's page stand where its mask would hide them
-        backdrop: Some(Backdrop::read(&plan.stage["backdrop"], files.game, beside.iter().all(Beside::shown))),
+        backdrop: Some(Backdrop::read(&plan.stage["backdrop"], files.game, true)),
         // an effect that cannot be planned is not worth the hero
         effects: preview_particles(&fx, None).unwrap_or_default(),
         gems: gems.to_vec(),
         turns: plan.turns.clone(),
         swaps: fx.replacements.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
         hero: worn(&plan.body, plan.body_skin, &plan.hidden, plan.clip.clone().or_else(|| Some(plan.idle.clone()))),
-        items: plan.parts.iter().map(part_worn).chain(beside.iter().map(near)).collect(),
+        items: plan.parts.iter().map(part_worn).chain(there.iter().map(near)).collect(),
         ground: ground(files, pedestal.as_deref(), &stage),
         pedestal,
         scale: scale(&plan.stage),
-        place: beside.iter().any(|b| b.place.is_some()).then(|| aside(&entry)).flatten(),
+        place: (!there.is_empty()).then(|| aside(&entry)).flatten(),
         fit: false,
+        creature: false,
+        others: away.iter().filter(|b| b.picked).map(|b| (b.model.clone(), drawn_on(b))).collect(),
         stage,
     }
 }
@@ -199,6 +218,8 @@ impl Loadout<'_> {
             scale: scale(&around),
             place: None,
             fit: false,
+            creature: false,
+            others: vec![],
             stage: Stage::read(&entry),
         })
     }
@@ -292,7 +313,7 @@ struct Body {
     worn: Worn,
     /// A material of its own that only marks where its particles go.
     stand_in: Option<&'static str>,
-    /// How far to the side it stands, for one that is not worn.
+    /// Where it stands, for one that is not worn.
     place: Option<Rows>,
 }
 
@@ -335,7 +356,7 @@ impl Body {
             motions: Animations::read_with(&file, files.game).map_err(wrong)?.into_iter().chain(others).collect(),
             worn: worn.clone(),
             stand_in: None,
-            place: worn.place.as_ref().map(stood).or(worn.beside.then_some(STILL)),
+            place: worn.place.as_ref().map(stood),
         })
     }
 
@@ -474,19 +495,16 @@ fn colour(def: &mut Value, to: [f32; 3]) {
     }
 }
 
-/// The most a pedestal is widened: past that its stone is a blur.
-const WIDEST: f32 = 4.0;
-
 /// The models of a dress, read and ready to be posed.
 pub struct Dressed {
     hero: Body,
     items: Vec<Body>,
     pedestal: Option<Body>,
-    /// How much wider the pedestal is than its model, for all who stand next to the hero to have a floor.
-    floor: f32,
     /// Where he stands on the stage, in his size.
     root: Rows,
     pub stage: Stage,
+    /// How wide a picture has to be, in heights, to hold a creature alone on the page.
+    pub wide: Option<f32>,
     /// Items left out, because their models could not be read.
     pub missing: Vec<String>,
     /// What he does on the page.
@@ -531,54 +549,17 @@ impl Dressed {
             missing,
             placed,
             pedestal: pedestal.map(|w| Body::read(files, &w)).next().transpose()?,
-            floor: 1.0,
             root: stood(&Place { scale: at.scale * dress.scale, ..at }),
             stage: dress.stage.clone(),
+            wide: None,
             turns: dress.turns.clone(),
         };
-        read.set_apart();
+        if dress.creature {
+            let stands = read.stands(None, 0.0, |_, _, _| {});
+            let (camera, wide) = closed_in(&read.stage.camera, &points(&[read.hero.figure(&stands[0], &STILL, &[])]));
+            (read.stage.camera, read.wide) = (camera, Some(wide));
+        }
         Ok(read)
-    }
-
-    /// Finds room for those who stand next to the hero, in turn on his left and his right with a gap
-    /// of a quarter of his width, and moves the camera back until everyone is in sight.
-    fn set_apart(&mut self) {
-        if !self.items.iter().any(|i| i.worn.beside) {
-            return;
-        }
-        let stands = self.stands(None, 0.0, |_, _, _| {});
-        let reach = |beside: bool, i: usize| {
-            let body = if i == 0 { &self.hero } else { &self.items[i - 1] };
-            (body.worn.beside == beside).then(|| bounds(&[body.figure(&stands[i], &STILL, &[])])).flatten()
-        };
-        let both = |a: Option<Box3>, b: Box3| widened(widened(a, b[0], 0.0), b[1], 0.0);
-        let Some(own) = (0..stands.len()).filter_map(|i| reach(false, i)).fold(None, both) else { return };
-        let others: Vec<_> = (1..stands.len()).filter_map(|i| Some((i - 1, reach(true, i)?))).collect();
-        let gap = ((own[1][1] - own[0][1]) / 4.0).max(10.0);
-        let (mut all, mut sides) = (own, [own[0][1], own[1][1]]);
-        for (n, (i, [mut least, mut most])) in others.into_iter().enumerate() {
-            let wide = most[1] - least[1];
-            let by = if n % 2 == 0 {
-                let by = sides[1] + gap - least[1];
-                sides[1] += gap + wide;
-                by
-            } else {
-                let by = sides[0] - gap - most[1];
-                sides[0] -= gap + wide;
-                by
-            };
-            least[1] += by;
-            most[1] += by;
-            self.items[i].place = Some([1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, by, 0.0, 0.0, 1.0, 0.0]);
-            all = both(Some(all), [least, most]).unwrap_or(all);
-        }
-        self.stage.camera = withdrawn(&self.stage.camera, all);
-        let own = self.pedestal.as_ref().and_then(|p| bounds(&[p.figure(&resting(&p.model.bones), &STILL, &[])]));
-        if let Some([least, most]) = own.filter(|[least, most]| most[1] > least[1]) {
-            // its edge slopes, they stand within it
-            let half = (most[1] - least[1]) / 2.0 * 0.8;
-            self.floor = (all[1][1].max(-all[0][1]) / half).clamp(1.0, WIDEST);
-        }
     }
 
     /// The particles of the dress, none of them born yet. Those of an item left out are too.
@@ -633,6 +614,15 @@ impl Dressed {
             };
             has(by, fx) != Some(false) || !all.iter().filter(twin).any(|&(other, o)| has(other, o) == Some(true))
         });
+        for (model, paths) in &dress.others {
+            let Some(file) = (files.game)(&format!("{model}_c")) else { continue };
+            let Ok(model) = Model::read_with(&file, files.game) else { continue };
+            let other = Wearer::read(&file, &model, files.game);
+            worn.retain(|&(by, fx)| {
+                let shared = by == 0 && paths.iter().any(|p| fx.def["path"] == p.as_str());
+                !shared || has(by, fx) != Some(false) || effects::hangs_on(&fx.def, &other) != Some(true)
+            });
+        }
         worn.extend(dress.ground.iter().map(|fx| (self.items.len() + 1, fx)));
         let mut moments: Vec<Option<Moment>> = vec![None; worn.len()];
         let cued = self.cued(files, dress);
@@ -787,8 +777,7 @@ impl Dressed {
             }
         });
         let ground = self.pedestal.as_ref().map(|p| (p, resting(&p.model.bones)));
-        let wide = joined(&turned, &[self.floor, 0.0, 0.0, 0.0, 0.0, self.floor, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
-        let mut out: Vec<_> = ground.iter().map(|(p, stands)| p.figure(stands, &wide, &[])).collect();
+        let mut out: Vec<_> = ground.iter().map(|(p, stands)| p.figure(stands, &turned, &[])).collect();
         let everyone = std::iter::once(&self.hero).chain(&self.items);
         let lead = self.hero.playing(clip, seconds);
         out.extend(everyone.zip(&stands).enumerate().map(|(i, (body, stands))| {

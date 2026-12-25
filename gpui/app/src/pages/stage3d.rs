@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 
 use mm_core::MODEL_CATEGORIES;
 
-use super::hero3d::{Look, Subject};
+use super::hero3d::{Look, Subject, Who};
 use super::pref3d::{Open, Place};
 use crate::data::ModCard;
 use crate::theme::*;
@@ -91,7 +91,7 @@ impl Shell {
                 self.stage3d(subject, picture, look(L!("Скачиваю мод и собираю модели…")), window, cx)
             }
             Answer::Ready(Some(hero)) => {
-                let subject = Subject::Mod { category, file, hero: hero.clone() };
+                let subject = Subject::Mod { who: self.stage3d_who(&format!("{category}/{file}"), Who::First), category, file, hero: hero.clone() };
                 self.stage3d(subject, picture, look(L!("Собираю героя с файлами мода…")), window, cx)
             }
             Answer::Ready(None) => Shell::stage_waits(picture, L!("Не понял, для какого героя этот мод")),

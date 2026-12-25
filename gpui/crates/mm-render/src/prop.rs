@@ -21,7 +21,7 @@ const FOV: f32 = 30.0;
 /// The camera looks down on it a little.
 const PITCH: f32 = 8.0;
 /// How wide a picture the box is fitted into, in heights, and how much air there is around it.
-const SHAPE: f32 = 1.3;
+pub const SHAPE: f32 = 1.3;
 const AIR: f32 = 1.12;
 
 /// The loadout's light for a hero with none of its own comes from behind, which leaves a pedestal or
@@ -60,6 +60,8 @@ pub fn dress(models: &[(String, Option<String>)], effects: &[PlannedFx], files: 
         scale: 1.0,
         place: None,
         fit: true,
+        creature: false,
+        others: vec![],
         stage: lit(),
     }
 }
@@ -94,12 +96,16 @@ fn vertices(buffer: &VertexBuffer) -> impl Iterator<Item = ([f32; 3], usize)> + 
 
 /// How far everything drawn reaches, as it stands.
 pub fn bounds(figures: &[Figure]) -> Option<Box3> {
-    let mut all = None;
+    points(figures).into_iter().fold(None, |all, at| widened(all, at, 0.0))
+}
+
+/// Everything drawn, corner by corner, as it stands.
+pub fn points(figures: &[Figure]) -> Vec<[f32; 3]> {
+    let mut all = vec![];
     for (mesh, skin, _) in figures.iter().flat_map(Figure::shown) {
         for (at, bone) in mesh.vertex_buffers.iter().flat_map(vertices) {
             let Some(m) = skin.get(bone).or(skin.first()) else { continue };
-            let placed = [0, 4, 8].map(|r| m[r] * at[0] + m[r + 1] * at[1] + m[r + 2] * at[2] + m[r + 3]);
-            all = widened(all, placed, 0.0);
+            all.push([0, 4, 8].map(|r| m[r] * at[0] + m[r + 1] * at[1] + m[r + 2] * at[2] + m[r + 3]));
         }
     }
     all
@@ -128,26 +134,26 @@ pub fn around([least, most]: Box3) -> Camera {
     }
 }
 
-/// The camera farther back along its own line, and in the middle of the box from side to side, so
-/// that all of the box is in sight. It never comes closer.
-pub fn withdrawn(from: &Camera, [least, most]: Box3) -> Camera {
-    let [front, right, up] = from.axes();
-    let corners: Vec<[f32; 3]> = (0..8)
-        .map(|n| {
-            let at: [f32; 3] = std::array::from_fn(|i| [least, most][n >> i & 1][i] - from.position[i]);
-            [front, right, up].map(|axis| axis.iter().zip(at).map(|(a, b)| a * b).sum())
-        })
-        .collect();
-    let side = |pick: fn(f32, f32) -> f32| corners.iter().map(|c| c[1]).reduce(pick).unwrap_or(0.0);
-    let middle = (side(f32::min) + side(f32::max)) / 2.0;
-    let tall = (from.fov.to_radians() / 2.0).tan() / AIR;
-    let needs = |c: &[f32; 3]| ((c[1] - middle).abs() / (tall * SHAPE)).max(c[2].abs() / tall) - c[0];
-    let back = corners.iter().map(needs).fold(0.0, f32::max);
-    Camera {
-        position: std::array::from_fn(|i| from.position[i] + right[i] * middle - front[i] * back),
-        far: from.far + back,
-        ..from.clone()
-    }
+/// How much of the page's height a hero takes, by the game's own pictures of them.
+const TALL: f32 = 0.72;
+
+/// The camera of a hero's page before one of his creatures, `points` being all of it: it looks the way
+/// it did, the creature is in the middle of the picture and takes as much of it as a hero does. With how
+/// wide a picture has to be for that, in heights.
+pub fn closed_in(from: &Camera, points: &[[f32; 3]]) -> (Camera, f32) {
+    let axes = from.axes();
+    let seen = |p: &[f32; 3]| axes.map(|axis| axis.iter().zip(p).map(|(a, b)| a * b).sum::<f32>());
+    let all = points.iter().fold(None, |all, p| widened(all, seen(p), 0.0));
+    let Some([least, most]) = all else { return (from.clone(), SHAPE) };
+    let middle: [f32; 3] = std::array::from_fn(|i| (least[i] + most[i]) / 2.0);
+    let tall = (from.fov.to_radians() / 2.0).tan() * TALL;
+    let near = || points.iter().map(|p| std::array::from_fn::<f32, 3, _>(|i| seen(p)[i] - middle[i]));
+    let needs = |[ahead, right, up]: [f32; 3]| (right.abs() / (tall * SHAPE)).max(up.abs() / tall) - ahead;
+    let back = near().map(needs).fold(1.0, f32::max);
+    let wide = near().map(|[ahead, right, _]| right.abs() / tall / (back + ahead)).fold(0.0, f32::max);
+    let at = [middle[0] - back, middle[1], middle[2]];
+    let position = std::array::from_fn(|i| axes.iter().zip(at).map(|(axis, n)| axis[i] * n).sum());
+    (Camera { position, far: from.far.max(back * 3.0), ..from.clone() }, wide)
 }
 
 #[cfg(test)]
@@ -156,7 +162,7 @@ mod tests {
     use crate::model::Field;
 
     #[test]
-    fn a_camera_sees_the_whole_box_from_the_front() {
+    fn a_camera_sees_the_whole_cubefrom_the_front() {
         let c = around([[-50.0, -50.0, 0.0], [50.0, 50.0, 400.0]]);
         let away = (c.position[0].powi(2) + (c.position[2] - 200.0).powi(2)).sqrt();
         assert!((away - 50.0) * (FOV / 2.0).to_radians().tan() >= 200.0);
@@ -165,13 +171,17 @@ mod tests {
     }
 
     #[test]
-    fn a_camera_goes_back_for_those_who_stand_apart() {
-        let near = Camera { position: [300.0, 0.0, 50.0], angles: [0.0, 180.0, 0.0], fov: 30.0, far: 2000.0 };
-        // what it sees already does not move it
-        assert_eq!(withdrawn(&near, [[-5.0, -5.0, 45.0], [5.0, 5.0, 55.0]]), near);
-        let far = withdrawn(&near, [[-20.0, -40.0, 0.0], [20.0, 260.0, 100.0]]);
-        assert!((far.position[1] - 110.0).abs() < 0.01 && (far.position[2] - 50.0).abs() < 0.01);
-        assert!((far.position[0] - 20.0) * 15f32.to_radians().tan() * SHAPE >= 150.0);
+    fn a_wolf_and_a_golem_take_as_much_of_the_page() {
+        let page = Camera { position: [300.0, 0.0, 50.0], angles: [0.0, 180.0, 0.0], fov: 30.0, far: 2000.0 };
+        for size in [20.0, 200.0] {
+            let sides = [-size, size];
+            let cube = sides.map(|x| sides.map(|y| sides.map(|z| [x, 10.0 + y, size + z])));
+            let (c, wide) = closed_in(&page, cube.as_flattened().as_flattened());
+            assert!((wide - 1.0).abs() < 0.01);
+            let near = (c.position[0] - size) * 15f32.to_radians().tan();
+            assert!((c.position[1] - 10.0).abs() < 0.01 && (c.position[2] - size).abs() < 0.01);
+            assert!((size / near - TALL).abs() < 0.01, "{}", size / near);
+        }
     }
 
     #[test]

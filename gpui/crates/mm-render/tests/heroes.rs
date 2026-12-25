@@ -7,13 +7,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-use mm_core::hero_companions::beside;
+use mm_core::hero_companions::{alone, beside};
 use mm_core::hero_preview::Game;
 use mm_core::hero_preview_staged::staged;
 use mm_core::vpk::Index;
 use mm_render::assembly::Files;
 use mm_render::library::Library;
-use mm_render::loadout::dress;
+use mm_render::loadout::{creature, dress};
 use mm_render::viewer::{Shot, Viewer};
 use mm_render::Gpu;
 
@@ -44,6 +44,15 @@ fn every_hero_opens_and_draws_with_its_particles() {
         let opened = staged(&text, &all, &[], &hero, &[], &|_| {})
             .and_then(|(plan, _)| {
                 let beside = beside(&text, &all, &[], &hero, &[], &plan)?;
+                for b in &beside {
+                    let dress = creature(&alone(&plan, b, files.game), b, &plan.body, &files);
+                    let viewer = Viewer::open(gpu.clone(), &files, &mut library, &dress);
+                    let mut viewer = viewer.map_err(|e| format!("{}: {e}", b.model))?;
+                    let camera = viewer.camera().clone();
+                    let shot = Shot { clip: None, seconds: 1.0, turn: 0.0, passed: 0.0, camera, width: 680, height: 420 };
+                    viewer.frame(&shot).map_err(|e| format!("{}: {e}", b.model))?;
+                    println!("{hero}: {} in \"{}\", \"{}\"", b.of, b.slot, b.label);
+                }
                 let dress = dress(&plan, &beside, &files, &[]);
                 Viewer::open(gpu.clone(), &files, &mut library, &dress).map_err(|e| e.to_string())
             });

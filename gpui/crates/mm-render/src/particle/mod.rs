@@ -670,6 +670,23 @@ mod tests {
     }
 
     #[test]
+    fn what_a_system_draws_once_stays_and_what_varies_does_not() {
+        let point = |mode: &str| {
+            let x = json!({ "m_nType": "PF_TYPE_RANDOM_UNIFORM", "m_nRandomMode": mode, "m_flRandomMin": 0.0, "m_flRandomMax": 100.0 });
+            let at = json!({ "m_nType": "PVEC_TYPE_FLOAT_COMPONENTS", "m_FloatComponentX": x });
+            let sets = json!({ "_class": "C_OP_SetSingleControlPointPosition", "m_nCP1": 5, "m_vecCP1Pos": at, "m_bUseWorldLocation": true });
+            let mut effect = effect(one_shot(json!({ "m_PreEmissionOperators": [sets] })));
+            let mut seen = || {
+                effect.update(0.1);
+                effect.world.points[&5].at.x
+            };
+            (seen(), seen())
+        };
+        let ((a, b), (c, d)) = (point("PF_RANDOM_MODE_CONSTANT"), point("PF_RANDOM_MODE_VARYING"));
+        assert!(a == b && a != 0.0 && c != d, "{a} {b} {c} {d}");
+    }
+
+    #[test]
     fn a_system_has_its_first_particles_without_an_emitter() {
         let mut effect = effect(one_shot(json!({ "m_Emitters": [], "m_nInitialParticles": 3, "m_nMaxParticles": 2 })));
         (0..3).for_each(|_| effect.update(0.1));
