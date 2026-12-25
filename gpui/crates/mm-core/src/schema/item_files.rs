@@ -244,11 +244,9 @@ pub struct ItemFiles {
 /// no stock path (a body arcana in the base slot, Bladeform Legacy, Demon Eater), and it is not a
 /// model the slot has no place for.
 fn on_body_alone(block: &[u8], own: Option<&str>, unplaced: bool) -> Result<bool, KvError> {
-    if own.is_some() || unplaced {
-        return Ok(false);
-    }
     let fields = crate::schema::item_fields(block, 0)?;
-    Ok(fields.iter().find(|(k, _)| k == "model_player").is_none_or(|(_, v)| v.trim().is_empty()))
+    let model = normalize_asset_path(fields.iter().find(|(k, _)| k == "model_player").map_or("", |(_, v)| v.trim()));
+    Ok(own.is_none() && !unplaced && model.is_empty())
 }
 
 /// The compiled paths of the free mount models the hero wears (a rider's beast), lowercased: a
@@ -311,7 +309,6 @@ fn sew_in(
 struct Unplaced {
     block: Vec<u8>,
     id: String,
-    item_id: Option<String>,
     source: String,
     skin: f64,
     systems: Vec<String>,
@@ -353,6 +350,7 @@ fn stock_models(table: &[u8], hero: &str) -> Result<Vec<String>, KvError> {
 /// its own (`stays_apart`: an arcana, an item that changes the motions) or no model takes it.
 fn unplaced_into(
     pick: &Unplaced,
+    levels: &IndexMap<String, f64>,
     table: Option<&[u8]>,
     made: &dyn Fn(&str) -> Option<Vec<u8>>,
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
@@ -364,24 +362,20 @@ fn unplaced_into(
     if model.is_empty() {
         return Ok(None);
     }
-    // what the item does is in its own entry: the pick's block went without the file swaps
-    let own_block = match (table, pick.item_id.as_deref()) {
-        (Some(t), Some(id)) => {
-            crate::schema_merge::items_by_id(t).map_err(e)?.find(t, id).map_err(e)?.map(|(s, end)| &t[s..end])
-        }
-        _ => None,
-    };
     // one that would stay a wearable of its own (an arcana, an item that changes the motions) has
-    // no path to stay under here: its mesh goes in bare rather than not at all, its motions go on the
-    // body as any pick's do
-    let apart = crate::item_in_body::stays_apart(own_block.unwrap_or(&pick.block));
+    // no path to stay under here: it goes in as any other, its motions go on the body
     let heroes = crate::item_builder_slots::item_heroes(&pick.block, 0).map_err(e)?;
     let [hero] = heroes.as_slice() else { return Ok(None) };
     let at = compiled(&model).to_lowercase();
     // a base's copy is in the arcana's style already; else the refit for its body, else its own
     let refit = pick.refit.as_deref().filter(|r| !r.is_empty());
     let item = made(&at).or_else(|| refit.and_then(|r| read(&compiled(r)))).or_else(|| read(&at));
-    let Some(item) = item else { return Ok(None) };
+    let Some(mut item) = item else { return Ok(None) };
+    // an arcana's piece shows nothing until the game sets the level it is worn at
+    if crate::model_bodygroups::with_arcana_level(&item, 0.0)?.is_none() {
+        let level = levels.get(hero).copied().filter(|l| *l > 0.0).unwrap_or(1.0);
+        item = crate::model_bodygroups::with_arcana_level(&item, level)?.unwrap_or(item);
+    }
     let mut hosts: Vec<String> = body_path(read, hero).into_iter().collect();
     if let Some(t) = table {
         for h in stock_models(t, hero).map_err(e)? {
@@ -398,11 +392,8 @@ fn unplaced_into(
     };
     for host_at in hosts {
         let Some(host) = current(&host_at) else { continue };
-        let sewn = if apart {
-            None
-        } else {
-            crate::item_in_body::sewn_into_body(&host, &item, pick.skin, &pick.systems, &pick.added, &token, read)?
-        };
+        let sewn =
+            crate::item_in_body::sewn_anyway(&host, &item, pick.skin, &pick.systems, &pick.added, &token, read)?;
         let (mut made, files, with_fx) = match sewn {
             Some(s) => (s.body, s.files, true),
             None => match crate::model_merge::merged_model(&host, &worn).ok().flatten() {
@@ -503,7 +494,14 @@ pub fn item_files(
         // and a pick with no stock path of its own (a body arcana in the hero's base slot) wears all
         // of its effects there: by the table the game hangs them on the hero, and without a path
         // they were left out ("without the table has not got its effect"), the arcana's aura lost
-        if !systems.is_empty() && on_body_alone(&patch.block, pick_own, patch.unplaced == Some(true)).map_err(e)? {
+        // so does a pick whose model is the game's empty one (Axe Unleashed's torso and fists), which
+        // can hold none. Its block names the stock path by now, so the file itself says it
+        let nothing = pick_own.is_some_and(|o| {
+            let at = o.to_lowercase();
+            let empty = || read(&compiled(crate::loadout_pedestal::EMPTY_MODEL));
+            entries.get(&at).is_some_and(|en| empty().is_some_and(|m| *en.data == *m))
+        });
+        if !systems.is_empty() && (nothing || on_body_alone(&patch.block, pick_own, patch.unplaced == Some(true)).map_err(e)?) {
             what.retain(|w| w != "its effect");
             for hero in crate::item_builder_slots::item_heroes(&patch.block, 0).map_err(e)? {
                 let list = body_fx.entry(hero).or_default();
@@ -538,7 +536,6 @@ pub fn item_files(
             unplaced.push(Unplaced {
                 block: patch.block.clone(),
                 id: patch.id.clone(),
-                item_id: patch.item_id.clone(),
                 source: source.clone(),
                 skin,
                 systems: systems.clone(),
@@ -701,7 +698,7 @@ pub fn item_files(
     }
     for pick in &unplaced {
         let now = |at: &str| entries.get(at).map(|en| en.data.to_vec()).or_else(|| under.get(at).cloned());
-        let Some((host_at, host, files, with_fx, with_extras)) = unplaced_into(pick, table.as_deref(), &now, read)?
+        let Some((host_at, host, files, with_fx, with_extras)) = unplaced_into(pick, &levels, table.as_deref(), &now, read)?
         else {
             continue;
         };
@@ -812,6 +809,24 @@ mod tests {
         assert!(!on_body_alone(wearable, Some("models/heroes/x/x_head.vmdl_c"), false).unwrap());
         // a model the slot has no place for is reported as such, not moved to the body
         assert!(!on_body_alone(body_arcana, None, true).unwrap());
+    }
+
+    /// Axe Unleashed's torso and fists are the game's empty model with effects on it, 2026-12-25.
+    #[test]
+    fn an_empty_model_leaves_its_effects_to_the_body() {
+        let block = b"\"12965\"\n{\n\t\"used_by_heroes\"\n\t{\n\t\t\"npc_dota_hero_axe\"\t\t\"1\"\n\t}\n\t\"visuals\"\n\t{\n\
+\t\t\"asset_modifier\"\n\t\t{\n\t\t\t\"type\"\t\t\"particle_create\"\n\t\t\t\"modifier\"\t\t\"particles/a.vpcf\"\n\t\t}\n\t}\n}";
+        let own = "models/heroes/axe/axe_armor.vmdl_c";
+        let mut patch = TablePatch::worn_pick("12965", block, false);
+        patch.own = Some(own.into());
+        patch.assets = Some(vec![entry_at(own, b"nothing".to_vec().into())]);
+        let read = |p: &str| match p {
+            "scripts/npc/heroes/npc_dota_hero_axe.txt" => Some(b"\"Model\" \"models/axe.vmdl\"".to_vec()),
+            crate::schema::SCHEMA_REL => Some(b"\"items_game\" { \"items\" { } }".to_vec()),
+            p => (p == compiled(crate::loadout_pedestal::EMPTY_MODEL)).then(|| b"nothing".to_vec()),
+        };
+        // this body is not there to take them, and it is not the item that is said to have lost them
+        assert!(item_files(&[patch], &[], &read, None).unwrap().left.is_empty());
     }
 
     /// An arcana whose base is here goes as the base's files alone: what its block in items_game
@@ -1031,7 +1046,8 @@ mod tests {
             // the head as the arcana's style wears it: the base's own copy, or the game's refit
             let head = beneath.iter().find(|e| e.path().eq_ignore_ascii_case(&compiled(own)));
             let head = head.map(|e| e.data.to_vec()).or_else(|| read(&compiled(refit))).unwrap();
-            assert_eq!(meshes(&worn.data), meshes(&body) + meshes(&head), "{id}");
+            // of its two styles and the empty choice, the one it is worn in, near and far
+            assert_eq!((meshes(&head), meshes(&worn.data)), (9, meshes(&body) + 4), "{id}");
             assert!(!made.left.iter().any(|l| l.what.contains(&"its model".to_string())), "{id}: {:?}", made.left);
             whole(&worn.data);
         }
@@ -1068,7 +1084,9 @@ mod tests {
         for id in ["34382", "17858"] {
             let (with_head, refit) = body_with(&[id]);
             let refit = refit.expect("the arcana makes this head again");
-            assert_eq!(with_head, bald + meshes(&read(&compiled(&refit)).unwrap()), "{id} {refit}");
+            let all = meshes(&read(&compiled(&refit)).unwrap());
+            // the arcana's own head has two styles and an empty choice, and one of them is worn
+            assert_eq!(with_head - bald, if all == 9 { 4 } else { all }, "{id} {refit}");
         }
     }
 

@@ -178,7 +178,10 @@ pub fn item_assets(
     let skin = if skin.is_nan() || skin == 0.0 { None } else { Some(skin as u64) };
     let stock: HashSet<String> = stock_models(text, heroes)?.iter().map(|m| normalize_asset_path(m)).collect();
     let entity = typed("entity_model", &["asset", "modifier"]);
-    let is_hero = |f: &&Fields| heroes.contains(&get(f, "asset").to_lowercase());
+    let is_hero = |f: &&Fields| {
+        let unit = get(f, "asset").to_lowercase();
+        heroes.iter().any(|h| *h == unit || form_of_unit(&unit).is_some_and(|(hero, _)| hero == h))
+    };
     let models: Vec<&Fields> = entity.iter().copied().filter(is_hero).collect();
     let others: Vec<&Fields> = entity.iter().copied().filter(|f| !is_hero(f)).collect();
     let summons = summon_copies(&others, heroes, summon);
@@ -308,6 +311,12 @@ pub fn hero_model_path(read: &dyn Fn(&str) -> Option<Vec<u8>>, hero: &str) -> Re
     script
         .and_then(|s| re.captures(&s).map(|c| kv::latin1(&c[1])))
         .ok_or_else(|| t("Не найдена модель героя {0}", &[serde_json::json!(hero)]))
+}
+
+/// The hero and the form a unit name says: "npc_dota_hero_tiny_variant_2" is Tiny's third body.
+fn form_of_unit(unit: &str) -> Option<(&str, u64)> {
+    let (hero, form) = unit.rsplit_once("_variant_")?;
+    Some((hero, form.parse().ok()?))
 }
 
 /// The model of a form the hero grows into ("Model1", "Model2", ...: Tiny), or its own.
@@ -441,7 +450,10 @@ pub fn game_asset_entries(
     let mut dragger = ClothDragger::new(|p: &str| read(p));
     for copy in copies {
         let to = match copy {
-            AssetCopy::Hero { hero, .. } => compiled_asset_path(&hero_model_path(read, hero)?),
+            AssetCopy::Hero { hero, .. } => compiled_asset_path(&match form_of_unit(hero) {
+                Some((hero, form)) => hero_form_path(read, hero, form)?,
+                None => hero_model_path(read, hero)?,
+            }),
             AssetCopy::Unit { to, .. } | AssetCopy::Path { to, .. } => compiled_asset_path(to),
         };
         let from = match copy {
@@ -495,6 +507,26 @@ pub fn game_asset_entries(
 #[cfg(test)]
 mod missing_file_tests {
     use super::*;
+
+    /// Stoneback Sovereign, 2026-12-25: the table names Tiny's bodies by form, and without the table
+    /// on he stood in his plain stone with the set's tree in hand.
+    #[test]
+    fn an_item_that_is_a_form_of_the_hero_goes_under_that_forms_model() {
+        let script = "\"Model\" \"models/tiny_01.vmdl\"\n\"Model1\" \"models/tiny_02.vmdl\"\n";
+        let read = |p: &str| match p {
+            "scripts/npc/heroes/npc_dota_hero_tiny.txt" => Some(script.as_bytes().to_vec()),
+            p => p.starts_with("models/").then(|| p.as_bytes().to_vec()),
+        };
+        let heroes = ["npc_dota_hero_tiny".to_string()];
+        for (form, to) in [(0, "models/tiny_01.vmdl_c"), (1, "models/tiny_02.vmdl_c")] {
+            let visuals = format!(
+                r#""visuals" {{ "asset_modifier" {{ "type" "entity_model" "asset" "npc_dota_hero_tiny_variant_{form}" "modifier" "models/totem.vmdl" }} }}"#
+            );
+            let assets = item_assets(br#""items_game" { "items" { } }"#, visuals.as_bytes(), &heroes, None).unwrap();
+            let out = game_asset_entries(&read, &assets.asset_copies, &|_| false).unwrap();
+            assert_eq!(out, [(to.to_string(), b"models/totem.vmdl_c".to_vec())]);
+        }
+    }
 
     #[test]
     fn an_effect_the_game_has_not_got_does_not_take_the_item_off() {

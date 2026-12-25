@@ -1187,6 +1187,19 @@ mod tests {
         head
     }
 
+    /// Drow's motions in her arcana hold 69,157 arrays: the count in the header stops at 65,535, as in
+    /// Valve's own files, and she stood without her pedestal while this was an error.
+    #[test]
+    fn a_block_of_more_arrays_than_the_header_counts_is_written() {
+        let mut kv = read(&tiny()).unwrap();
+        let one = kv.root.get("c").unwrap().clone();
+        let many = Value::Array { items: vec![one; 70_000], element: None, ty: 8 };
+        kv.root.get_mut("c").unwrap().value = many;
+        let block = write(&kv).unwrap();
+        assert_eq!(block[46..48], [0xff, 0xff]);
+        assert_eq!(read(&block).unwrap().root.get("c").unwrap().items().len(), 70_000);
+    }
+
     #[test]
     fn a_block_reads_changes_and_writes_back() {
         let mut kv = read(&tiny()).unwrap();

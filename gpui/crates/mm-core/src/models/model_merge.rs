@@ -3,7 +3,7 @@
 //! makes from its table; a pick that goes as files has only its slot's stock path. A compiled model
 //! keeps its meshes inside itself, each a pair of blocks `CTRL.embedded_meshes` names, so the second
 //! model's blocks come along: named in CTRL under the next mesh index, given lines in DATA's group
-//! and LOD masks like the first mesh's, its bones joined to the skeleton (a vertex names its bones
+//! and LOD masks, its bones joined to the skeleton (a vertex names its bones
 //! through `m_remappingTable`, so only that table is rewritten), its materials in every material set.
 //! Rows of both mesh layouts go together (a hero's body names its fields `m_n...`, most items the
 //! older way), every block a row names comes along, and a morph is fitted to the first model's face
@@ -14,6 +14,8 @@ use crate::kv3::{self, Block, Node, Value};
 
 /// KV3's type of a plain 32-bit number.
 const INT32: u8 = 11;
+/// The same of 64 bits.
+const INT64: u8 = 3;
 
 fn align16(n: usize) -> usize {
     n.div_ceil(16) * 16
@@ -71,6 +73,11 @@ fn number_like(like: &Node, v: f64) -> Node {
         }
     };
     Node { value: Value::Number { ty, cell: None, type_at: None, raw: Some(bytes.into()) }, flag: like.flag }
+}
+
+/// A whole number in 8 bytes: a mask of many choices outgrows the width the file's small ones have.
+fn number_64(v: i64) -> Node {
+    Node::new(Value::Number { ty: INT64, cell: None, type_at: None, raw: Some(Box::new(v.to_le_bytes().to_vec())) })
 }
 
 fn u32_at(b: &[u8], at: usize) -> u32 {
@@ -401,7 +408,30 @@ pub fn merged_model(first: &[u8], second: &[u8]) -> Result<Option<Vec<u8>>, Stri
         meshes_a.iter().map(|m| int(&ctrl_a, field(m, "m_nMeshIndex", "mesh_index"))).fold(f64::NEG_INFINITY, f64::max)
             + 1.0;
 
-    let group0 = items(data_a.root.get("m_refMeshGroupMasks")).first().cloned();
+    let mut group0 = items(data_a.root.get("m_refMeshGroupMasks")).first().cloned();
+    // the second is worn whatever the first's body groups are set to: with the first mesh's own mask
+    // it went with that mesh, and a shoulder that hides Ancient Apparition's body took his head and
+    // arms sewn into it along
+    let every = Some(items(data_a.root.get("m_meshGroups")).len()).filter(|n| (1..=52).contains(n));
+    if let (Some(n), Some(list)) = (every, data_a.root.get("m_refMeshGroupMasks")) {
+        // one width for the whole list: a mask of every choice may outgrow the bytes of the file's own
+        let mut wide = list.clone();
+        let own: Vec<i64> =
+            items(Some(list)).iter().map(|m| crate::model_bodygroups::bits(&data_a, m) as i64).collect();
+        if let Value::Array { items, element, .. } = &mut wide.value {
+            *items = own.into_iter().map(number_64).collect();
+            if let Some(e) = element {
+                e.ty = INT64;
+            }
+        }
+        if let Some(masks) = data_a.root.get_mut("m_refMeshGroupMasks") {
+            *masks = wide;
+        }
+        group0 = Some(number_64((1i64 << n) - 1));
+    }
+    // and of the second only what it shows by itself, not the meshes of its other styles
+    let shown = crate::model_bodygroups::default_mask(&data_b).filter(|&m| m != 0);
+    let masks_b = items(data_b.root.get("m_refMeshGroupMasks"));
     let lod0 = items(data_a.root.get("m_refLODGroupMasks")).first().cloned();
     let row = items(data_a.root.get("m_remappingTable")).first().cloned();
     let start_at = items(data_a.root.get("m_remappingTableStarts")).first().cloned();
@@ -485,6 +515,12 @@ pub fn merged_model(first: &[u8], second: &[u8]) -> Result<Option<Vec<u8>>, Stri
     let mut table_len = items(data_a.root.get("m_remappingTable")).len();
     for m in &meshes_b {
         let own = int(&ctrl_b, field(m, "m_nMeshIndex", "mesh_index"));
+        let mask = (own >= 0.0 && own.fract() == 0.0).then(|| masks_b.get(own as usize)).flatten();
+        if let (Some(shown), Some(mask)) = (shown, mask) {
+            if crate::model_bodygroups::bits(&data_b, mask) & shown == 0 {
+                continue;
+            }
+        }
         // an older model keeps a stale tail of its palette between two meshes' starts: only as many
         // as its mesh's own skeleton has are the mesh's (Effect Studio, RemapMeshBones)
         let data_at = int(&ctrl_b, field(m, "m_nDataBlock", "data_block"));
@@ -520,6 +556,9 @@ pub fn merged_model(first: &[u8], second: &[u8]) -> Result<Option<Vec<u8>>, Stri
         index += 1.0;
     }
     let new_meshes = made_meshes.len();
+    if new_meshes == 0 {
+        return Ok(None);
+    }
     if let Some(list) = array_mut(ctrl_a.root.get_mut("embedded_meshes")) {
         list.extend(made_meshes);
     }

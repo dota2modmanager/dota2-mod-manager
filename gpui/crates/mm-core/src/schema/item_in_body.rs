@@ -89,6 +89,20 @@ pub fn sewn_into_body(
     if moves_by_itself(item) || has_morphs(item) {
         return Ok(None);
     }
+    sewn_anyway(body, item, skin, systems, added, token, read)
+}
+
+/// `sewn_into_body` for an item with no model of its own to stay on: one that moves by itself stands
+/// still in the body, which is better than going without its effects.
+pub fn sewn_anyway(
+    body: &[u8],
+    item: &[u8],
+    skin: f64,
+    systems: &[String],
+    added: &HashSet<String>,
+    token: &str,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> Result<Option<Sewn>, String> {
     // a set the model has not got leaves it in its own, as the game shows it
     let worn = if skin != 0.0 && !skin.is_nan() {
         crate::model_skin::with_skin(item, skin as usize).unwrap_or_else(|| item.to_vec())
@@ -96,7 +110,9 @@ pub fn sewn_into_body(
         item.to_vec()
     };
     let boxes = match crate::model_hitboxes::surface_boxes(&worn) {
-        Ok(b) if !b.is_empty() => b,
+        Ok(b) if !b.is_empty() => Some(b),
+        // only an effect the person added spreads over them
+        _ if added.is_empty() => None,
         _ => return Ok(None),
     };
     let scope = item_scope(token);
@@ -130,7 +146,11 @@ pub fn sewn_into_body(
         }
     }
     let Some(joined) = crate::model_merge::merged_model(body, &worn).ok().flatten() else { return Ok(None) };
-    let Some(boxed) = crate::model_hitboxes::with_hitbox_set(&joined, &scope.set, &boxes) else { return Ok(None) };
+    let boxed = match boxes {
+        Some(boxes) => crate::model_hitboxes::with_hitbox_set(&joined, &scope.set, &boxes),
+        None => Some(joined),
+    };
+    let Some(boxed) = boxed else { return Ok(None) };
     let refs: Vec<&str> = roots.iter().map(String::as_str).collect();
     let Some(body) = crate::model_particles::with_more_particles(&boxed, &refs) else { return Ok(None) };
     let Some(empty_item) = crate::model_bodygroups::without_meshes(item)? else { return Ok(None) };
@@ -228,6 +248,29 @@ mod tests {
             return;
         }
         panic!("no item that rolled an unusual went into its hero's body ({tried} tried)");
+    }
+
+    /// On the game's own files: a head sewn into Ancient Apparition's body is drawn whatever the body's
+    /// groups are set to. It went with the body's first mesh, and the Shattered Sanity shoulder, which
+    /// hides that one, took the picked head and arms along.
+    #[test]
+    fn a_sewn_part_outlives_a_hidden_body() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten().unwrap();
+        let body = read("models/heroes/ancient_apparition/ancient_apparition.vmdl_c");
+        let crown = read("models/items/ancient_apparition/shatterblast_crown/shatterblast_crown.vmdl_c");
+        let joined = crate::model_merge::merged_model(&body, &crown).unwrap().unwrap();
+        let hide = |group: &str| {
+            let groups = [(group.to_string(), 1.0)].into_iter().collect();
+            let shown = crate::model_bodygroups::with_bodygroups(&joined, &groups).unwrap().unwrap();
+            crate::model_bodygroups::hidden_meshes(&shown, &indexmap::IndexMap::new()).unwrap()
+        };
+        for group in ["body", "head", "arms"] {
+            let hidden = hide(group);
+            assert!(!hidden.is_empty(), "{group} hides its own meshes");
+            assert!(!hidden.iter().any(|m| m.contains("crown")), "{group} hides {hidden:?}");
+        }
     }
 
     /// Every attachment name of every mesh of a model.

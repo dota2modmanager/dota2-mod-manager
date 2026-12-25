@@ -182,9 +182,6 @@ pub fn write(kv: &Block) -> Result<Vec<u8>, Kv3Error> {
     };
     w.ty(slot_type(&kv.root), kv.root.flag);
     w.write(&kv.root, slot_type(&kv.root))?;
-    if w.objects > 0xffff || w.arrays > 0xffff {
-        return err("too many objects or arrays for the header");
-    }
 
     let mut text = Vec::new();
     for s in &w.strings {
@@ -231,8 +228,10 @@ pub fn write(kv: &Block) -> Result<Vec<u8>, Kv3Error> {
     put_i32(&mut head, 32, 1 + w.l4.len() as i64 / 4);
     put_i32(&mut head, 36, w.l8.len() as i64 / 8);
     put_i32(&mut head, 40, (text.len() + w.types.len()) as i64);
-    head[44..46].copy_from_slice(&(w.objects as u16).to_le_bytes());
-    head[46..48].copy_from_slice(&(w.arrays as u16).to_le_bytes());
+    // where there are more than fit, Valve's files say the most that does (Dawnbreaker's motions)
+    let most = |n: usize| (n.min(0xffff) as u16).to_le_bytes();
+    head[44..46].copy_from_slice(&most(w.objects));
+    head[46..48].copy_from_slice(&most(w.arrays));
     put_i32(&mut head, 48, raw.len() as i64);
     put_i32(&mut head, 52, packed.len() as i64);
     put_i32(&mut head, 56, w.blobs.len() as i64);
