@@ -15,6 +15,9 @@ pub mod persona_base_effects;
 pub mod rank_look;
 pub mod rank_look_service;
 
+#[cfg(test)]
+mod online_tests;
+
 use indexmap::IndexMap;
 use serde::Deserialize;
 use std::collections::HashSet;
@@ -72,6 +75,70 @@ fn play_without(list: &mut [Node], modifier: &str) -> bool {
     !needed.is_empty()
 }
 
+/// An activity and the modifiers it needs, in lower case and in order.
+type Played = (String, Vec<String>);
+
+/// What an entry plays.
+fn plays(x: &Node) -> Option<Played> {
+    let acts = activities(x)?;
+    let at = acts.iter().position(|a| name_of(a).starts_with("ACT_"))?;
+    let mut mods: Vec<String> =
+        acts.iter().enumerate().filter(|(i, _)| *i != at).map(|(_, a)| name_of(a).to_lowercase()).collect();
+    mods.sort();
+    mods.dedup();
+    Some((name_of(&acts[at]).to_string(), mods))
+}
+
+/// How much of a sequence's name another one's carries: "cast_reactive_tazer" is all in
+/// "arcana_cast_reactive_tazer" and not in "arcana_stasis_trap_anim".
+fn shared_words(name: &str, other: &str) -> usize {
+    let other: Vec<String> = other.to_lowercase().split('_').map(String::from).collect();
+    name.to_lowercase().split('_').filter(|w| !w.is_empty() && other.iter().any(|o| o == w)).count()
+}
+
+/// The sequences played without `modifier` made to show what the ones that need it show. On Valve's
+/// servers the item is not worn, so the server picks the plain sequence and sends its number: the
+/// client draws whatever stands under that number, and no change of activities reaches it. The
+/// plain sequence keeps its name, its place and its activities, and takes the rest of its twin's.
+fn show_with(list: &mut [Node], modifier: &str) -> bool {
+    let modifier = modifier.to_lowercase();
+    let name = |x: &Node| x.get("m_sName").and_then(Node::as_str).unwrap_or("").to_string();
+    let all: Vec<(String, Option<Played>)> = list.iter().map(|x| (name(x), plays(x))).collect();
+    let mut twins: Vec<(usize, usize)> = Vec::new();
+    for (i, (own, played)) in all.iter().enumerate() {
+        let Some((act, mods)) = played else { continue };
+        if mods.contains(&modifier) {
+            continue;
+        }
+        let twin = all
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, p))| {
+                p.as_ref().is_some_and(|(a, m)| {
+                    a == act && m.contains(&modifier) && m.iter().filter(|x| **x != modifier).eq(mods.iter())
+                })
+            })
+            // the first of the best: max_by_key would give the last
+            .min_by_key(|(_, (n, _))| std::cmp::Reverse(shared_words(own, n)));
+        if let Some((j, _)) = twin {
+            twins.push((i, j));
+        }
+    }
+    let mut changed = false;
+    for (i, j) in twins {
+        let mut shown = list[j].clone();
+        let (Value::Object(from), Value::Object(to)) = (&mut shown.value, &list[i].value) else { continue };
+        for key in ["m_sName", "m_activityArray"] {
+            if let Some(own) = to.get(key) {
+                from.insert(key.into(), own.clone());
+            }
+        }
+        list[i] = shown;
+        changed = true;
+    }
+    changed
+}
+
 /// A model put under another path that plays without the item what it played with it.
 pub fn as_model(file: &[u8], modifier: Option<&str>) -> Result<Vec<u8>, String> {
     let Some(modifier) = modifier.filter(|m| !m.is_empty()) else { return Ok(file.to_vec()) };
@@ -82,7 +149,10 @@ pub fn as_model(file: &[u8], modifier: Option<&str>) -> Result<Vec<u8>, String> 
         }
         let mut kv = kv3::read(resource::data(&out, name, 0).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         let changed = match kv.root.get_mut(key).map(|l| &mut l.value) {
-            Some(Value::Array { items, .. }) => play_without(items, modifier),
+            Some(Value::Array { items, .. }) => {
+                let shown = name == "ASEQ" && show_with(items, modifier);
+                play_without(items, modifier) || shown
+            }
             _ => false,
         };
         if changed {

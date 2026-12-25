@@ -20,7 +20,10 @@ use crate::courier_models::{look_patch, LookPick};
 use crate::i18n::t;
 use crate::item_builder::{effect_key, item_effect_patch, item_voices, worn_item_patch};
 use crate::item_builder_ability_fx::{fx_slot_of, merge_fx_patches, FxJoin};
-use crate::item_builder_assets::{game_asset_entries, ItemAssets, PortraitSwap, SpriteSwap, Summons};
+use crate::item_builder_assets::{
+    compiled_asset_path, game_asset_entries, hero_model_bytes, hero_model_path, AssetCopy, ItemAssets, PortraitSwap, SpriteSwap,
+    Summons,
+};
 use crate::item_builder_fx_patch::ability_fx_patch;
 use crate::item_builder_personas::{
     bodygroups_on_plain_body, is_selector_slot, left_out, persona_assets, persona_bodies, persona_records,
@@ -615,7 +618,7 @@ impl TableBuild {
             }
         };
         // the persona bases without another item's effects
-        let ready = crate::persona_base_effects::without_others_effects(vanilla, here).map_err(|e| e.to_string())?;
+        let mut ready = crate::persona_base_effects::without_others_effects(vanilla, here).map_err(|e| e.to_string())?;
         let mut sounds: Asked<SoundSwap> = Vec::new();
         let mut voices: Asked<VoiceCue> = Vec::new();
         let mut portraits: Asked<PortraitSwap> = Vec::new();
@@ -628,6 +631,9 @@ impl TableBuild {
                 })
         };
         let mut gems: IndexMap<String, IndexSet<String>> = IndexMap::new();
+        // the motions the worn items switch on, by hero: the table does it on this side alone, and
+        // Valve's server, which knows of no item, goes on sending the plain ones
+        let mut motions: IndexMap<String, IndexSet<String>> = IndexMap::new();
         let on_records: Vec<Value> = records.iter().filter(|r| enabled(r)).cloned().collect();
         let (all_records, left) = persona_records(&on_records, vanilla).map_err(|e| e.to_string())?;
         // the ability effects slots' picks first: the build keeps the first file of a path and
@@ -746,6 +752,13 @@ impl TableBuild {
                             (p, persona)
                         }));
                         sprites.extend(pick.swaps.sprites.iter().map(|s| (s.clone(), persona)));
+                        let has_body = pick.swaps.asset_copies.iter().any(|c| matches!(c, AssetCopy::Hero { .. }));
+                        if persona_of(rec).is_none() && !is_fx(rec) && !has_body {
+                            let on = crate::item_files::motions_of(&pick.block).map_err(|e| e.to_string())?;
+                            for hero in pick.heroes.iter().filter(|_| !on.is_empty()) {
+                                motions.entry(hero.clone()).or_default().extend(on.iter().cloned());
+                            }
+                        }
                         if !pick.kinetic.is_empty() {
                             for hero in &pick.heroes {
                                 gems.entry(hero.clone()).or_default().extend(pick.kinetic.iter().cloned());
@@ -862,6 +875,24 @@ impl TableBuild {
             .map(|r| format!("{}|", text_of(r, "itemId")))
             .collect();
         self.built.retain(|k, _| used.contains(k) || held.iter().any(|h| k.starts_with(h.as_str())));
+        if !motions.is_empty() {
+            let read = reader(pak.index()?);
+            for (hero, on) in motions {
+                let at = compiled_asset_path(&hero_model_path(&read, &hero)?).to_lowercase();
+                // an arcana's own body takes the other items' motions into itself
+                let body = list
+                    .iter_mut()
+                    .flat_map(|p| p.assets.iter_mut().flatten())
+                    .chain(ready.iter_mut().flat_map(|r| r.entries.iter_mut()))
+                    .find(|e| e.path().eq_ignore_ascii_case(&at));
+                let Some(body) = body else {
+                    gems.entry(hero).or_default().extend(on);
+                    continue;
+                };
+                let on: Vec<String> = on.into_iter().collect();
+                *body = entry_at(&at, hero_model_bytes(body.data.to_vec(), &on).into());
+            }
+        }
         let worn_gems: Vec<(String, Vec<String>)> = gems
             .iter()
             .map(|(hero, on)| {
@@ -878,7 +909,7 @@ impl TableBuild {
             Ok(files.into_iter().map(|(p, d)| entry_at(&p, d.into())).collect())
         });
         let moves = moves.unwrap_or_else(|e| {
-            log(format!("schema: the kinetic gems' animations left out of the build: {e}"));
+            log(format!("schema: the items' and gems' animations left out of the build: {e}"));
             Vec::new()
         });
         let mut beneath: Vec<Entry> = ready.into_iter().flat_map(|r| r.entries).collect();
