@@ -11,8 +11,8 @@ they ask for custom models, sounds or animations.
 
 You need Rust 1.100 or newer (`cargo --version`) and git. If either is missing, ask before you
 install it (https://rustup.rs, https://git-scm.com). On Windows Rust also needs the C++ Build Tools,
-which its installer offers. Node.js 24 is needed only for the bench (`npm run dota:bench`), which
-tries a mod in the real game.
+which its installer offers. Node.js 24 is optional: it only runs the short `npm run` names of the
+commands below.
 
 ```
 git clone --depth 1 https://github.com/dota2modmanager/dota2-mod-manager.git

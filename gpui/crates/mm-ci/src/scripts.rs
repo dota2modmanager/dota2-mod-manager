@@ -1,13 +1,12 @@
-//! What tools/sandbox.js and tools/dota-bench.mjs ask of mm-core: the packs of the sandbox's game,
-//! made from the real one, and a mod put into the game and taken out as the app does it. Answers
-//! are JSON on one line, for tools/lib/mm-ci.mjs.
+//! What tools/sandbox.js asks of mm-core: the packs of the sandbox's game, made from the real
+//! one, and the catalog. Answers are JSON on one line, for tools/lib/mm-ci.mjs.
 
 use std::path::Path;
 
 use mm_core::item_builder_assets::AssetCopy;
 use mm_core::vpk::{self, entry_at, Entry, Index};
 use mm_core::{
-    data, file_tx, gamelang, installer, item_builder_slots, item_effect_patch, net_fetch, patcher, patcher_gameinfo, schema,
+    data, gamelang, item_builder_slots, item_effect_patch, net_fetch, patcher_gameinfo, schema,
     unusual_effects, Catalog, RAW_BASE,
 };
 use serde_json::{json, Value};
@@ -195,41 +194,4 @@ pub fn catalog(user_data: &Path) -> Result<Value, String> {
     let catalog = Catalog::new(user_data, None, None, Box::new(net_fetch::now_ms));
     let all = catalog.load(&net_fetch::Net::new(net_fetch::now_ms), true)?;
     Ok(json!({ "source": RAW_BASE, "mods": all["mods"]["modsData"] }))
-}
-
-/// bench-install <mod.vpk> <game> <language>: the mod in a free slot of the language folder, by the
-/// app's installer; where it went.
-pub fn bench_install(mod_vpk: &Path, game: &Path, lang: &str) -> Result<Value, String> {
-    // the installer keeps downloads and backups somewhere: for one file, a folder that goes again
-    let scratch = std::env::temp_dir().join(format!("d2mm-bench-{}", std::process::id()));
-    let inst = installer::Installer::new(Some(game.to_path_buf()), lang).with_user_data(&scratch);
-    let placed = (|| {
-        inst.ensure_lang_folder()?;
-        let pak = inst.allocate_pak(&mut inst.used_pak_names()?, true)?;
-        let to = inst.lang_folder()?.join(pak);
-        file_tx::write_into(&read_file(mod_vpk)?, &to, None).map_err(|e| format!("{}: {e}", to.display()))?;
-        Ok::<_, String>(json!({ "file": to.display().to_string() }))
-    })();
-    let _ = std::fs::remove_dir_all(&scratch);
-    placed
-}
-
-/// patch-state <game> [<backups>]: whether the app's search path is in the game and signed. With the
-/// folder the app keeps its backups in, a patch that a Dota update unsigned or outdated is applied
-/// again first, as the app does on its next start.
-pub fn patch_state(game: &Path, heal: Option<&Path>) -> Result<Value, String> {
-    let mut st = patcher::state(game, Some(patcher::FOLDER))?;
-    if let Some(backups) = heal.filter(|_| st.patched && (st.outdated || (st.signable && !st.signed))) {
-        patcher::apply(game, patcher::FOLDER, backups)?;
-        st = patcher::state(game, Some(patcher::FOLDER))?;
-    }
-    let signatures = patcher::paths(game).signatures.display().to_string();
-    Ok(json!({ "folder": patcher::FOLDER, "patched": st.patched, "signed": st.signed, "signable": st.signable,
-        "outdated": st.outdated, "signatures": signatures }))
-}
-
-/// patch-apply <game> <backups>: the app's search path put into the game, as with safe mode off.
-pub fn patch_apply(game: &Path, backups: &Path) -> Result<Value, String> {
-    patcher::apply(game, patcher::FOLDER, backups)?;
-    patch_state(game, None)
 }

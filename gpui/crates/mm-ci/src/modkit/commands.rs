@@ -229,7 +229,7 @@ pub fn pack(opts: &Opts, out: Out) -> Result<u8, String> {
         raw.truncate(8);
         tell!(out, "warning: source files the game does not read (compile them first): {}{more}", raw.join(", "));
     }
-    tell!(out, "Next: {RUN} doctor <vpk>, then import it in the app (My mods) or test it with tools/dota-bench.mjs.");
+    tell!(out, "Next: {RUN} doctor <vpk>, then import it in the app (My mods) or test it with {RUN} dota-bench.");
     Ok(0)
 }
 

@@ -19,6 +19,7 @@ macro_rules! tell {
 
 mod bases;
 mod commands;
+mod dota_bench;
 mod dota_watch;
 mod fuzz;
 mod game;
@@ -44,6 +45,7 @@ for a person, answers in text:
   base-parts                   arcana bases that carry a stock model for a part of theirs
   pick-audit                   every pick the item builder offers, built and checked
   game-check <game folder>     what the game would load from a folder, and what is wrong with it
+  dota-bench [flags]           a mod tried in the real game, with pictures and verdict.json
   fuzz                         broken files thrown at the archive readers
   arcana-bases-manifest <checkout> <key.pem>
   pack-arcana-vpks [name...]
@@ -58,9 +60,8 @@ for tools/, answers in JSON:
   hero-names         stdin: one hero folder id a line; {id: {canon, name, key}}
   toolchain-pins     the pinned tools and their names in the bucket
   config check       stdin: {cmp, normalize, idHash, verify}; answers each, and the constants
-  strip-patch <file>, patch-state <game> [<backups>], patch-apply <game> <backups>, catalog <user data>,
-  sandbox-pak <game> <out>, sandbox-item <pak01> <game> <name>...,
-  bench-install <vpk> <game> <language>";
+  strip-patch <file>, catalog <user data>,
+  sandbox-pak <game> <out>, sandbox-item <pak01> <game> <name>...";
 
 /// The commands a person runs: the exit code, or None when the command is not one of them.
 fn by_hand(args: &[String], out: Out) -> Option<Result<u8, String>> {
@@ -77,6 +78,7 @@ fn by_hand(args: &[String], out: Out) -> Option<Result<u8, String>> {
         "pack-arcana-vpks" => bases::pack_vpks(rest, out),
         "pick-audit" => pick_audit::run(rest, out),
         "game-check" => game_check::run(rest, out),
+        "dota-bench" => dota_bench::run(rest, out),
         "fuzz" => fuzz::run(rest, out),
         "dota-diff" => dota_watch::diff_io::run(rest, out),
         "dota-watch" => dota_watch::watch::run(rest, out),
@@ -102,15 +104,11 @@ fn run(args: &[String], input: &mut dyn BufRead, out: Out) -> Result<(), String>
         ["toolchain-pins"] => commands::toolchain_pins(),
         ["config", "check"] => commands::config_check(&request(input)?)?,
         ["strip-patch", file] => scripts::strip_patch(Path::new(file))?,
-        ["patch-state", game] => scripts::patch_state(Path::new(game), None)?,
-        ["patch-state", game, backups] => scripts::patch_state(Path::new(game), Some(Path::new(backups)))?,
-        ["patch-apply", game, backups] => scripts::patch_apply(Path::new(game), Path::new(backups))?,
         ["catalog", user_data] => scripts::catalog(Path::new(user_data))?,
         ["sandbox-pak", game, file] => scripts::sandbox_pak(Path::new(game), Path::new(file))?,
         ["sandbox-item", pak, game, names @ ..] if !names.is_empty() => {
             scripts::sandbox_item(Path::new(pak), Path::new(game), names)?
         }
-        ["bench-install", file, game, lang] => scripts::bench_install(Path::new(file), Path::new(game), lang)?,
         _ => return Err(USAGE.into()),
     };
     writeln!(out, "{answer}").map_err(|e| e.to_string())

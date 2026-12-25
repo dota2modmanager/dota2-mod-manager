@@ -3289,6 +3289,7 @@ dependencies = [
  "serde_json",
  "sha1",
  "ureq",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
