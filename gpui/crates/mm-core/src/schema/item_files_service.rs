@@ -30,6 +30,22 @@ fn mine(lib: &Library) -> Option<Value> {
     lib.list().iter().find(|r| is_item_files_record(r)).cloned()
 }
 
+/// A hero's paint moved ahead of the picks' pak when that has files of the paint: both may carry an
+/// effect the item sets a colour for, and the painted one is the player's word.
+pub fn paint_first(inst: &Installer, lib: &mut Library, rec: Value, log: &mut dyn FnMut(String)) -> Result<Value, String> {
+    let lang = inst.lang_folder()?;
+    let mut paths: Vec<String> = Vec::new();
+    for f in crate::generated_pak::files_of(&rec).iter().filter(|f| f.root == "lang") {
+        // a paint that is off lies there under another name
+        let found = ["", ".off", ".moff"].iter().map(|end| lang.join(format!("{}{end}", f.rel_path))).find(|p| p.is_file());
+        if let Some(pak) = found.and_then(|p| crate::vpk_shared::shared_index(&p).ok()) {
+            paths.extend(pak.paths().map(String::from));
+        }
+    }
+    let ahead = crate::ability_icons_service::AbilityIconsService::move_ahead;
+    ahead(inst, lib, rec, &paths, &is_item_files_record, log)
+}
+
 /// The default cosmetics put in with the picks: told the paths the picks fill, it gives the files
 /// that go under them.
 pub type StockFill<'a> = dyn Fn(&HashSet<String>) -> Result<Vec<Entry>, String> + 'a;
@@ -118,6 +134,10 @@ impl ItemFilesPak {
                 lib.update(&made["id"], &json!({ "generated": generated }), None).map_err(io)?;
             }
         }
+        let paints: Vec<Value> = lib.list().iter().filter(|r| r["generated"]["paint"].is_string()).cloned().collect();
+        for paint in paints {
+            paint_first(inst, lib, paint, log)?;
+        }
         for l in left {
             log(format!("item files: {} without the table has not got {}", l.source, l.what.join(", ")));
         }
@@ -142,5 +162,44 @@ impl ItemFilesPak {
         let id = rec.get("id").map(crate::js::string);
         inst.remove(&files, id.as_deref(), true)?;
         lib.remove_record(&rec["id"], None).map_err(io)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::vpk::entry_at;
+
+    #[test]
+    fn a_paint_lies_over_the_picks_whichever_came_first() {
+        let root = std::env::temp_dir().join(format!("mm-paint-first-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(root.join("game/dota_russian")).unwrap();
+        std::fs::create_dir_all(root.join("game/dota")).unwrap();
+        std::fs::write(root.join("game/dota/pak01_dir.vpk"), crate::vpk::build(&[])).unwrap();
+        let inst = Installer::new(Some(root.join("game")), "russian");
+        let mut lib = Library::new(&root);
+        let pak = |paths: &[&str]| -> Vec<Entry> { paths.iter().map(|p| entry_at(p, vec![1u8].into())).collect() };
+        let write = |lib: &mut Library| {
+            ItemFilesPak::write(&inst, lib, &pak(&["particles/axe.vpcf_c", "models/axe.vmdl_c"]), 1, &[], &mut |_| {}).unwrap();
+        };
+        let slot = |lib: &Library, of: &dyn Fn(&Value) -> bool| inst.slot_number(lib.list().iter().find(|r| of(r)).unwrap()).unwrap();
+        let paint = |lib: &mut Library, hero: &str, path: &str| {
+            let files = write_pak(&inst, &crate::vpk::build(&pak(&[path]))).unwrap();
+            let new = json!({ "name": hero, "categoryId": "hero-items", "files": files_json(&files) });
+            let made = lib.add(&new, None).unwrap();
+            lib.update(&made["id"], &json!({ "generated": { "paint": hero } }), None).unwrap().unwrap()
+        };
+        // the picks came first and lie in the lower slot, which wins
+        write(&mut lib);
+        let troll = paint(&mut lib, "troll", "particles/axe.vpcf_c");
+        let lina = paint(&mut lib, "lina", "particles/fire.vpcf_c");
+        assert!(inst.slot_number(&troll) > Some(slot(&lib, &is_item_files_record)));
+        let at_first = inst.slot_number(&lina);
+        // the next build of the picks puts the troll's paint ahead; Lina's shares nothing with them
+        write(&mut lib);
+        let of = |hero: &'static str| move |r: &Value| r["generated"]["paint"] == hero;
+        assert!(slot(&lib, &of("troll")) < slot(&lib, &is_item_files_record));
+        assert_eq!(Some(slot(&lib, &of("lina"))), at_first);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

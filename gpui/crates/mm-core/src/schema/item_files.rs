@@ -69,6 +69,9 @@ fn truthy(v: Option<&String>) -> Option<&String> {
 /// The points an item block of the game's sets on its effects in one of its styles, by the effect's file.
 pub fn points_in_style(block: &[u8], style: u64) -> Result<Vec<(String, Point)>, String> {
     let visuals = visuals_of(block).map_err(|e| e.to_string())?;
+    if visuals.is_empty() {
+        return Ok(vec![]); // a plain item has none
+    }
     points_of(&crate::item_builder_styles::with_style(&visuals, style).map_err(|e| e.to_string())?.0)
 }
 
@@ -869,6 +872,12 @@ pub fn item_files(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_item_with_no_visuals_sets_no_points() {
+        let item = b"\"19157\"\n{\n\t\"name\"\t\"A plain cape\"\n}";
+        assert_eq!(points_in_style(item, 1).unwrap(), vec![]);
+    }
 
     #[test]
     fn a_body_arcana_with_no_model_wears_its_effects_on_the_body() {

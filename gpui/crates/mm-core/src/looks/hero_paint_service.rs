@@ -31,7 +31,7 @@ use crate::i18n::t;
 use crate::icon_paint::widen_icon_layers;
 use crate::installer::Installer;
 use crate::library::Library;
-use crate::particle_points::{with_points, Point};
+use crate::particle_points::{painted, with_points, Point};
 use crate::paint_recipe::{parse_look, part_of, split_key, Recipe};
 use crate::recolor_layers::{
     hero_abilities, hero_layers, hero_model_folder, item_model_paths, model_color_textures, with_children, with_shares,
@@ -487,8 +487,10 @@ impl HeroPaintService {
                     let Some((color, _)) = recipe.base.color else { return Ok(()) };
                     let o = crate::recolor::Options { own: Some(true), ..Default::default() };
                     let (out, n) = crate::recolor::recolor_resource(&file, color, &o)?;
-                    if n.changed > 0 {
-                        let out = points.get(&p).and_then(|v| with_points(&out, v).ok()).unwrap_or(out);
+                    let own = points.get(&p);
+                    let set = own.map(|v| painted(v, color));
+                    if n.changed > 0 || set.as_ref() != own {
+                        let out = set.and_then(|v| with_points(&out, &v).ok()).unwrap_or(out);
                         built.entries.insert(p.clone(), crate::vpk::entry_at(&p, out.into()));
                     }
                 } else if let Some(png) = crate::vtex::png_from_vtex(&file) {
@@ -763,6 +765,7 @@ impl HeroPaintService {
             let made = lib.add(&new, None).map_err(io)?;
             lib.update(&made["id"], &json!({ "generated": g }), None).map_err(io)?.unwrap_or(Value::Null)
         };
+        let rec = crate::item_files_service::paint_first(inst, lib, rec, log)?;
         if icons.is_empty() {
             return Ok(rec);
         }

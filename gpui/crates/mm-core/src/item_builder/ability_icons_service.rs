@@ -271,7 +271,8 @@ impl AbilityIconsService {
             i -= 1;
         }
         let first_name = first.get("name").map(crate::js::string).unwrap_or_default();
-        log(format!("ability icons: {first_name} covered the icons from a lower slot, moving ahead of it"));
+        let name = rec.get("name").map(crate::js::string).unwrap_or_default();
+        log(format!("{name}: {first_name} covered its files from a lower slot, moving ahead of it"));
         if let Some(free) = free {
             let moved = inst.move_to_slot(&rec, &free, None, None)?;
             return Ok(lib.update(&id_of(&rec), &json!({ "files": moved }), None).map_err(io)?.unwrap_or(Value::Null));
