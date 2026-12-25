@@ -13,9 +13,8 @@ already shipped or has clearly stalled, that is a bug in this file and worth an 
 ## Next
 
 **A signed Windows installer.** SmartScreen warns about every unsigned download, and that warning
-is the first thing a new user sees. The first application to SignPath was turned down for public
-visibility rather than for anything in the code, and the picture has changed since. Applying
-again is the single change that would most improve how this app arrives on a machine.
+is the first thing a new user sees. The SignPath Foundation, which signs open source for free, has
+accepted this project.
 
 **A download route that does not depend on GitHub.** When GitHub was down for three hours in
 August 2026, no mod could be installed at all: every fallback in the app was GitHub wearing a
@@ -40,8 +39,9 @@ PKGBUILD from a release. Registration at the AUR has been closed since late Augu
 they deal with a wave of automated accounts, with no queue and no date, so this is ready and
 parked rather than next.
 
-**Linux caught up with Windows.** The AppImage has shipped since 2.4.0 and CI installs a mod
-through it on every change, but Windows has a year of people using it and Linux has months.
+**Linux and macOS caught up with Windows.** The AppImage has shipped since 2.4.0 and CI installs a
+mod through it on every change, but Windows has a year of people using it and Linux has months.
+The macOS builds, one for Apple Silicon and one for Intel, are younger still.
 
 ## Not planned
 
@@ -54,9 +54,6 @@ will ever need it.
 
 **Paid features.** The app is GPL-3.0 and stays whole. There is no plan for a paid tier, a
 donation wall in front of a feature, or a sponsor build.
-
-**A macOS build.** Dota's layout there has never been tested here and there is no machine to test
-it on. Saying "not supported" is more honest than shipping something nobody has run.
 
 **Hosting mods as if they were ours.** The mods and the catalog belong to
 [h6rd/Dota2PornFxWeb](https://github.com/h6rd/Dota2PornFxWeb) and to the people who made them.
