@@ -492,7 +492,8 @@ fn cli_signs_refuses_wrong_key_and_leaves_first_file_on_sig_failure() {
 
 #[test]
 fn removing_keys_preserves_order_and_pkcs8_v2_pem_is_accepted() {
-    let cfg = json!({ "_readme": "x", "features": {}, "notices": [], "beta": { "salt": "s", "ids": [beta::id_hash(TESTER, "s")] }, "mirrors": [{ "id": "a", "base": GITLAB }], "cloud": { "api": "https://x.dev" } });
+    let mut cfg = json!({ "_readme": "x", "features": {}, "notices": [], "beta": null, "mirrors": [{ "id": "a", "base": GITLAB }], "cloud": { "api": "https://x.dev" } });
+    cfg["beta"] = invite(&empty(), TESTER, random_salt).unwrap().0["beta"].clone();
     let after = uninvite(&cfg, TESTER).unwrap().0;
     let keys: Vec<&str> = after.as_object().unwrap().keys().map(String::as_str).collect();
     assert_eq!(keys, ["_readme", "features", "notices", "mirrors", "cloud"]);
