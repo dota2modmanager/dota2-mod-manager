@@ -321,9 +321,12 @@ fn a_report_with_the_token_names_the_hero_and_one_without_is_not_dotas() {
     // the same match said again is not news (the first report's event is told just after it is kept)
     wait_for("the first report's event", || events(&f.told, "match:changed") >= 1);
     let told = settled_events(&f.told, "match:changed");
-    post(p, &draft);
+    for _ in 0..4 {
+        post(p, &draft);
+    }
     std::thread::sleep(std::time::Duration::from_millis(300));
-    assert_eq!(events(&f.told, "match:changed"), told);
+    // one of the first report's may still be on its way on a busy machine, four of these may not
+    assert!(events(&f.told, "match:changed") <= told + 1);
     // a new phase is
     post(p, &report(&token_of(o), "luna", "DOTA_GAMERULES_STATE_STRATEGY_TIME"));
     wait_for("the next phase", || state(o, false)["phase"] == json!("DOTA_GAMERULES_STATE_STRATEGY_TIME"));

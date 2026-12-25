@@ -13,7 +13,7 @@ pub type Rgb = [u8; 3];
 
 /// The arcana whose colour Terrorblade's other two items take after.
 const LEADER: &str = "terrorblade-arcana";
-const FOLLOWERS: [&str; 2] = ["terrorblade-span", "terrorblade-scythes"];
+pub const FOLLOWERS: [&str; 2] = ["terrorblade-span", "terrorblade-scythes"];
 
 /// The set an item's name belongs to: the two arcanas' bases and the Workshop's three wearables.
 pub fn gem_set_of(name: &str) -> Option<&'static str> {
@@ -115,6 +115,32 @@ pub fn gem_color(set: &str, items: &[GemItem], drafts: &HashMap<String, Rgb>, le
     }
     let follows = FOLLOWERS.contains(&set) && leader_worn && items.iter().any(|i| i.set == LEADER);
     follows.then(|| explicit(LEADER)).flatten().filter(|c| *c != gem_of(LEADER)).unwrap_or_else(|| gem_of(set))
+}
+
+/// What saving a set's colour builds, one after another: the set, and with Terrorblade's arcana those
+/// of its two items that are `worn` and have no colour of their own, since the preview shows them in
+/// the arcana's. One saved in the arcana's last colour followed it, and follows it again.
+pub fn built_with(set: &'static str, color: Rgb, items: &[GemItem], worn: &[&str]) -> Vec<(&'static str, Rgb)> {
+    let mut out = vec![(set, color)];
+    if set != LEADER {
+        return out;
+    }
+    let saved = |set: &str| {
+        let i = items.iter().find(|i| i.set == set)?;
+        i.installed.as_ref().filter(|(_, _, on)| *on).map(|(c, _, _)| *c)
+    };
+    for follower in FOLLOWERS {
+        let there = worn.contains(&follower) && items.iter().any(|i| i.set == follower && i.available);
+        let own = saved(follower);
+        if there && (own.is_none() || own == saved(LEADER)) {
+            let plain = color == gem_of(LEADER);
+            if plain && own.is_none() {
+                continue;
+            }
+            out.push((follower, if plain { gem_of(follower) } else { color }));
+        }
+    }
+    out
 }
 
 pub fn to_hex([r, g, b]: Rgb) -> String {
@@ -264,6 +290,27 @@ mod tests {
         // the arcana in its own colour leaves them theirs
         let plain = [item(LEADER, None), item("terrorblade-span", None)];
         assert_eq!(gem_color("terrorblade-span", &plain, &none, true), gem_of("terrorblade-span"));
+    }
+
+    /// Reported 2026-12-25: the wings were pink in the preview and stayed blue in Dota.
+    #[test]
+    fn saving_the_arcana_saves_the_items_that_follow_it() {
+        let both = ["terrorblade-arcana", "terrorblade-span"];
+        let pink = [255, 90, 170];
+        let state = |leader, span| {
+            [item(LEADER, leader), item("terrorblade-span", span), item("terrorblade-scythes", None)]
+        };
+        let new = state(None, None);
+        assert_eq!(built_with(LEADER, pink, &new, &both), [(LEADER, pink), ("terrorblade-span", pink)]);
+        assert_eq!(built_with("terrorblade-span", pink, &new, &both), [("terrorblade-span", pink)]);
+        assert_eq!(built_with(LEADER, gem_of(LEADER), &new, &both), [(LEADER, gem_of(LEADER))]);
+        // one that followed goes on, one with a colour of its own keeps it
+        let green = [0, 255, 0];
+        let followed = state(Some((green, true)), Some((green, true)));
+        assert_eq!(built_with(LEADER, pink, &followed, &both)[1], ("terrorblade-span", pink));
+        assert_eq!(built_with(LEADER, gem_of(LEADER), &followed, &both)[1].1, gem_of("terrorblade-span"));
+        let own = state(Some((green, true)), Some(([1, 2, 3], true)));
+        assert_eq!(built_with(LEADER, pink, &own, &both).len(), 1);
     }
 
     #[test]
