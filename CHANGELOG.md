@@ -2,6 +2,29 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 6.6.0
+
+### Highlights
+
+- **Arcanas and items look the same in a match as in the menu.** With the item table off, a match sews a hero and the items
+  into one model, and some of them changed: Spectre's blue arcana had red hair, and Monkey King wore four styles on top of
+  each other. Each item keeps its own look now.
+- **The beam and the glows in the 3D preview no longer flicker.** The light from above and the effects burn steady, as in Dota.
+- **Look at forms and summons one at a time.** Pick a form or a creature and the preview shows it alone, large and centred.
+
+### New
+
+- **A closer match with Dota in 3D.** Glowing materials bloom, pedestals move, and highlights and fine relief are right on a hundred heroes.
+- **Recoloured effects work with the item table on.** Some of them used to keep the old colour there.
+
+### Fixed
+
+- **Terrorblade's wings and blades** take the colour of his arcana. The preview showed them in it, and in Dota they stayed blue.
+- **The fire at Night Stalker's feet** and other item effects sit on the points the item gives them.
+- **The pink dots on Drow Ranger** and other effects of animations appear where Valve put them.
+- **A crash at start** with a menu background among the mods.
+- **A crash after closing the 3D preview** and one in a text field.
+
 ## 6.5.0
 
 ### Highlights
