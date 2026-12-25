@@ -274,6 +274,8 @@ impl Shell {
         }
         div()
             .flex()
+            // the list scrolls: it must not squeeze its rows to its own height
+            .flex_none()
             .flex_col()
             .gap(px(8.))
             .child(Shell::studio_side_label(a.name.clone(), Some((a.choices.len() + 1).to_string())))
