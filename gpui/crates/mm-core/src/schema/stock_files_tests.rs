@@ -90,3 +90,51 @@ fn only_the_asked_heroes_and_not_what_the_picks_fill() {
     assert!(!lina.keys().any(|p| p.contains("/axe/")));
     assert!(files(&[], &[]).is_empty());
 }
+
+#[test]
+fn the_kept_answer_is_the_same_as_one_made_anew_and_only_for_its_own_question() {
+    let asked = std::cell::Cell::new(0);
+    let counting = |p: &str| {
+        asked.set(asked.get() + 1);
+        read(p)
+    };
+    let of = |game: &str, heroes: &[&str], taken: &[&str]| {
+        let heroes: Vec<String> = heroes.iter().map(|h| h.to_string()).collect();
+        let taken: HashSet<String> = taken.iter().map(|t| t.to_string()).collect();
+        let made = stock_files_kept(game, TABLE.as_bytes(), &counting, &heroes, &taken).unwrap();
+        made.entries.iter().map(|e| (e.path().to_lowercase(), e.data.to_vec())).collect::<HashMap<_, _>>()
+    };
+    let flame = "particles/econ/items/axe/paid_flame.vpcf_c";
+    assert_eq!(of("one", &["axe"], &[flame]), files(&["axe"], &[flame]));
+    let reads = asked.get();
+    // the next pick fills other paths: nothing is read again, and what the last one filled is back
+    assert_eq!(of("one", &["axe"], &[]), files(&["axe"], &[]));
+    assert_eq!(asked.get(), reads);
+    assert_eq!(of("one", &["lina"], &[]), files(&["lina"], &[]));
+    let reads = asked.get();
+    of("two", &["lina"], &[]);
+    assert!(asked.get() > reads, "another build of the game is read anew");
+}
+
+/// MM_GAME=<game folder> cargo test --release -p mm-core --lib stock_time_on_the_real_game -- --ignored --nocapture
+#[test]
+#[ignore]
+fn stock_time_on_the_real_game() {
+    let game = std::path::PathBuf::from(std::env::var("MM_GAME").unwrap());
+    let (text, _) = crate::schema::read_game_schema(&game).unwrap();
+    let ix = crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).unwrap();
+    let heroes = crate::item_builder_everyone::heroes_in_table(&text);
+    let read = |p: &str| ix.read(p).ok().flatten();
+    for _ in 0..2 {
+        let t = std::time::Instant::now();
+        let made = stock_files(&text, &read, &heroes, &HashSet::new()).unwrap();
+        let bytes: usize = made.entries.iter().map(|e| e.data.len()).sum();
+        eprintln!("{} files, {} MB, in {:?}", made.entries.len(), bytes / 1_000_000, t.elapsed());
+        let t = std::time::Instant::now();
+        let pak = crate::vpk::build(&made.entries);
+        eprintln!("the pak, {} MB, in {:?}", pak.len() / 1_000_000, t.elapsed());
+        let t = std::time::Instant::now();
+        crate::item_builder_everyone::stock_on_everyone(&text, &read, &heroes).unwrap();
+        eprintln!("the models alone in {:?}", t.elapsed());
+    }
+}

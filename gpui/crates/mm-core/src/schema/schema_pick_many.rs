@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 
 use crate::i18n::t;
 use crate::library::Library;
-use crate::schema_cosmetics::{cosmetic_record_for, pick_cosmetic};
+use crate::schema_cosmetics::{clear_for_set, cosmetic_record_for, pick_cosmetic, SET_PIECE};
 
 fn is_hero_prefix(hero: &str) -> bool {
     hero.strip_prefix("item:")
@@ -28,10 +28,15 @@ fn pick_of_hero<'a>(hero: &str, p: &'a Value) -> Option<(&'a str, String)> {
 /// Put every choice on its slot. Each replacement is checked before anything changes, so one the
 /// game cannot take leaves the hero as it was; a slot that is not this hero's is skipped and
 /// counted. `text` is read only when a pick replaces another item. (applied, picks).
+///
+/// `set` is the pieces of the set the choices came from, those worn already among them: what would
+/// not go with the set comes off first, as when it is put on whole, and a piece new to the library
+/// is marked as the set's.
 pub fn pick_many(
     lib: &mut Library,
     hero: &str,
     picks: &Value,
+    set: &Value,
     text: impl FnOnce() -> Result<Vec<u8>, String>,
 ) -> Result<(usize, usize), String> {
     let Some(list) = picks.as_array().filter(|_| is_hero_prefix(hero)) else {
@@ -53,7 +58,11 @@ pub fn pick_many(
     }
     let applied = wear.len();
     // the library's file is written once, however many slots there are
+    let pieces: Vec<(&str, String)> = set.as_array().into_iter().flatten().filter_map(|p| pick_of_hero(hero, p)).collect();
     lib.batch(|lib| -> Result<(), String> {
+        if !pieces.is_empty() {
+            clear_for_set(lib, hero, &pieces)?;
+        }
         for ((p, slot, item), target) in wear.iter().zip(&targets) {
             if item.is_empty() {
                 // a pick has no files of its own: its row is all there is to take off
@@ -64,7 +73,14 @@ pub fn pick_many(
             }
             let name = p.get("name").filter(|n| crate::js::truthy(n)).map(crate::js::string);
             let effect = p.get("effectId").filter(|e| crate::js::truthy(e)).cloned().unwrap_or(json!(""));
-            pick_cosmetic(lib, slot, item, name.as_deref(), Some(&effect), target)?;
+            let of_set = pieces.iter().any(|(s, i)| s == slot && i == item);
+            let known = of_set.then(|| lib.list().iter().map(|r| crate::js::string(&r["id"])).collect::<Vec<_>>());
+            let put = pick_cosmetic(lib, slot, item, name.as_deref(), Some(&effect), target)?;
+            if let (Some(known), Some(r)) = (known, put) {
+                if !known.contains(&crate::js::string(&r["id"])) {
+                    lib.update(&r["id"], &json!({ SET_PIECE: true }), None).map_err(|e| e.to_string())?;
+                }
+            }
         }
         Ok(())
     })

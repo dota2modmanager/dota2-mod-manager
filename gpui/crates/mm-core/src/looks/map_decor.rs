@@ -218,6 +218,28 @@ static COUNTED: Mutex<Option<Counted>> = Mutex::new(None);
 /// Which map file was scanned, each group's count on it, and what the scene stands for each.
 type Counted = (String, Vec<(&'static str, usize)>, Value);
 
+/// The scan written down at `file`, when it is of `mark`.
+fn read_scan(file: &Path, mark: &str) -> Option<(Vec<(&'static str, usize)>, Value)> {
+    let v: Value = serde_json::from_slice(&std::fs::read(file).ok()?).ok()?;
+    if v["mark"].as_str() != Some(mark) {
+        return None;
+    }
+    let counts = v["counts"].as_array()?.iter().map(|c| {
+        let name = c[0].as_str()?;
+        Some((*crate::map_optimize::GROUPS.iter().find(|g| **g == name)?, c[1].as_u64()? as usize))
+    });
+    Some((counts.collect::<Option<Vec<_>>>()?, v["samples"].clone()))
+}
+
+/// A scan that cannot be written down is made again at the next start: no harm but the time.
+fn write_scan(file: &Path, mark: &str, counts: &[(&'static str, usize)], samples: &Value) {
+    let part = file.with_extension("part");
+    let v = json!({ "mark": mark, "counts": counts, "samples": samples });
+    if std::fs::write(&part, v.to_string()).is_ok() {
+        let _ = std::fs::rename(&part, file);
+    }
+}
+
 pub struct MapDecor {
     game: Option<PathBuf>,
     /// where a catalog terrain's map is kept (map_base.rs)
@@ -252,12 +274,34 @@ impl MapDecor {
     /// The map counted and sampled, unless it is already: what the first opening of either map
     /// window waited for (a second or more), done ahead and off the owner's lock, which the window
     /// and every other channel would otherwise queue behind.
-    pub fn warm(&self, map: &Path) -> Result<(), String> {
-        let counted = COUNTED.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|c| c.0.clone());
-        if key_of(map).is_some() && counted == key_of(map) {
+    ///
+    /// `kept` is where the last scan is written down: it reads every particle of the game, all the
+    /// cores for seconds, and its answer changes only with the game or the app.
+    pub fn warm(&self, map: &Path, kept: &Path) -> Result<(), String> {
+        let counted = || COUNTED.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let key = key_of(map);
+        if key.is_some() && counted().map(|c| c.0) == key {
             return Ok(());
         }
-        self.plan_of(map).map(|_| ())
+        let mark = key.as_ref().and_then(|k| self.scan_mark(k));
+        if let (Some(key), Some(mark)) = (&key, &mark) {
+            if let Some((counts, samples)) = read_scan(kept, mark) {
+                *COUNTED.lock().unwrap_or_else(|e| e.into_inner()) = Some((key.clone(), counts, samples));
+                return Ok(());
+            }
+        }
+        self.plan_of(map)?;
+        if let (Some(mark), Some((_, counts, samples))) = (mark, counted()) {
+            write_scan(kept, &mark, &counts, &samples);
+        }
+        Ok(())
+    }
+
+    /// What a scan written down is good for: this map, this pak01 and this build of the app.
+    fn scan_mark(&self, map_key: &str) -> Option<String> {
+        let pak = key_of(&self.game.as_ref()?.join("dota").join("pak01_dir.vpk"))?;
+        let app = key_of(&std::env::current_exe().ok()?)?;
+        Some(format!("{map_key}|{pak}|{app}"))
     }
 
     /// The plan of a map: `base`'s (the one a build makes the map from), else the one in force.

@@ -251,10 +251,67 @@ fn playable_preview(m: &Value) -> Option<String> {
     Some(format!("{}/{}", mm_core::RAW_BASE, url.split('/').map(encode).collect::<Vec<_>>().join("/")))
 }
 
+pub const CLIP_PREFIX: &str = "clip:";
+
+/// Video clip extension (`.mp4` or `.webm`), ignoring query/fragment. Audio is not a video clip.
+pub fn video_ext(url: &str) -> Option<&'static str> {
+    let clean = url.split(['?', '#']).next().unwrap_or(url).to_ascii_lowercase();
+    if clean.ends_with(".mp4") {
+        Some("mp4")
+    } else if clean.ends_with(".webm") {
+        Some("webm")
+    } else {
+        None
+    }
+}
+
+/// Strip the clip poster marker if this preview ref refers to a clip whose frame is extracted.
+pub fn clip_poster_url(rel: &str) -> Option<&str> {
+    rel.strip_prefix(CLIP_PREFIX)
+}
+
+fn full_preview_url(cat: &str, name: &str) -> String {
+    let low = name.to_ascii_lowercase();
+    if low.starts_with("https://") || low.starts_with("http://") {
+        return name.to_string();
+    }
+    let rel = if name.starts_with("assets/previews/") { name.to_string() } else { format!("assets/previews/{cat}/{name}") };
+    format!("{}/{}", mm_core::RAW_BASE, rel.split('/').map(encode).collect::<Vec<_>>().join("/"))
+}
+
+/// First preview link that is a video clip (mp4/webm), resolved to a full URL.
+fn video_preview(m: &Value) -> Option<String> {
+    let url = m["links"]
+        .as_array()?
+        .iter()
+        .filter(|l| l["type"] == "preview")
+        .filter_map(|l| l["url"].as_str())
+        .find(|u| video_ext(u).is_some())?;
+    let low = url.to_ascii_lowercase();
+    if low.starts_with("https://") || low.starts_with("http://") {
+        return Some(url.to_string());
+    }
+    Some(format!("{}/{}", mm_core::RAW_BASE, url.split('/').map(encode).collect::<Vec<_>>().join("/")))
+}
+
+/// A catalog mod's or style's preview ref: a still picture path for `PreviewStore`, or a
+/// `clip:<url>` poster ref when only a video clip (mp4/webm) is present.
+pub fn card_preview(cat: &str, preview: Option<&str>, m: Option<&Value>) -> Option<String> {
+    if let Some(p) = preview {
+        if let Some(rel) = picture_rel(cat, p) {
+            return Some(rel);
+        }
+        if video_ext(p).is_some() {
+            return Some(format!("{CLIP_PREFIX}{}", full_preview_url(cat, p)));
+        }
+    }
+    m.and_then(video_preview).map(|url| format!("{CLIP_PREFIX}{url}"))
+}
+
 /// A catalog picture's path as `PreviewStore` takes it (preview_cache::pictures_in).
 pub fn picture_rel(cat: &str, name: &str) -> Option<String> {
     let l = name.to_ascii_lowercase();
-    if name.is_empty() || l.starts_with("http:") || l.starts_with("https:") {
+    if name.is_empty() || l.starts_with("http:") || l.starts_with("https:") || l.starts_with(CLIP_PREFIX) || video_ext(name).is_some() {
         return None;
     }
     let rel = if name.starts_with("assets/previews/") { name.to_string() } else { format!("assets/previews/{cat}/{name}") };
@@ -436,7 +493,7 @@ pub fn parse_catalog(v: &Value) -> CatalogData {
                                 .filter(|_| st["color"].as_str().is_some_and(|c| c.len() == 7)),
                             file: st["file"].as_str().map(str::to_string),
                             preview_name: st["preview"].as_str().map(str::to_string),
-                            preview: st["preview"].as_str().and_then(|p| picture_rel(id, p)),
+                            preview: card_preview(id, st["preview"].as_str(), None),
                         })
                         .collect(),
                     // ModCard.tsx: `m.author || m.sender`, as the catalog writes it
@@ -446,7 +503,7 @@ pub fn parse_catalog(v: &Value) -> CatalogData {
                         .as_object()
                         .map(|t| t.iter().filter(|(_, on)| on.as_bool() == Some(true)).map(|(k, _)| k.clone().into()).collect())
                         .unwrap_or_default(),
-                    preview: m["preview"].as_str().and_then(|p| picture_rel(id, p)),
+                    preview: card_preview(id, m["preview"].as_str(), Some(m)),
                     date: m["meta"]["date"].as_f64().unwrap_or(0.0),
                     custom: false,
                     is_pack: m["type"] == "pack",
@@ -1081,6 +1138,59 @@ mod tests {
             Some("assets/previews/heroes/Bare%20Brewmaster.webp")
         );
         assert_eq!(picture_rel("heroes", "https://example.com/a.webp"), None);
+        assert_eq!(picture_rel("terrains", "Simple Dark Terrain Minify.mp4"), None);
+    }
+
+    #[test]
+    fn a_mod_with_only_a_clip_asks_for_a_poster_and_one_with_a_picture_does_not() {
+        let catalog = parse_catalog(&serde_json::json!({
+            "constants": { "categories": [{ "id": "terrains" }] },
+            "mods": {
+                "modsData": {
+                    "terrains": {
+                        "mods": [
+                            {
+                                "name": "Simple Dark Terrain Minify",
+                                "links": [{ "type": "preview", "url": "assets/previews/terrains/Simple Dark Terrain Minify.mp4" }]
+                            },
+                            {
+                                "name": "Clip In Preview Field",
+                                "preview": "Demo Clip.webm"
+                            },
+                            {
+                                "name": "Has Still Picture",
+                                "preview": "Still.webp",
+                                "links": [{ "type": "preview", "url": "assets/previews/terrains/Still.mp4" }]
+                            },
+                            {
+                                "name": "Audio Only",
+                                "links": [{ "type": "preview", "url": "assets/previews/sounds/hit.mp3" }]
+                            }
+                        ]
+                    }
+                }
+            }
+        }));
+        let by = |name: &str| catalog.categories[0].mods.iter().find(|m| m.name == name).unwrap();
+
+        let mp4 = by("Simple Dark Terrain Minify");
+        assert_eq!(
+            mp4.preview.as_deref().and_then(clip_poster_url),
+            Some(format!("{}/assets/previews/terrains/Simple%20Dark%20Terrain%20Minify.mp4", mm_core::RAW_BASE).as_str())
+        );
+
+        let webm = by("Clip In Preview Field");
+        assert_eq!(
+            webm.preview.as_deref().and_then(clip_poster_url),
+            Some(format!("{}/assets/previews/terrains/Demo%20Clip.webm", mm_core::RAW_BASE).as_str())
+        );
+
+        let still = by("Has Still Picture");
+        assert_eq!(still.preview.as_deref(), Some("assets/previews/terrains/Still.webp"));
+        assert_eq!(still.preview.as_deref().and_then(clip_poster_url), None);
+
+        let audio = by("Audio Only");
+        assert_eq!(audio.preview, None);
     }
 }
 

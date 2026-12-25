@@ -422,5 +422,12 @@
   ["Можно выбрать не больше {0} героев", "You can choose at most {0} heroes"],
   ["Сервис каталога исчерпал запросы на сегодня и заработает после {0}", "The catalog service has used up its requests for today and will be back after {0}"],
   ["Сервис каталога сейчас не отвечает. Попробуй после {0}", "The catalog service is not answering now. Try again after {0}"],
-  ["{0}. Показан последний список", "{0}. The last list is shown"]
+  ["{0}. Показан последний список", "{0}. The last list is shown"],
+  ["По ссылке не мод: нужен .vpk, .zip, .7z или .rar", "The link is not a mod: expected .vpk, .zip, .7z or .rar"],
+  ["Нужна прямая https-ссылка", "A direct https link is required"],
+  ["В ссылке не должно быть логина и пароля", "The link must not include a username or password"],
+  ["Локальные адреса не принимаются", "Local addresses are not allowed"],
+  ["Слишком много перенаправлений", "Too many redirects"],
+  ["Файл слишком большой (больше 2 ГБ)", "The file is too large (over 2 GB)"],
+  ["Скачивание по ссылке", "Downloading from link"]
 ]

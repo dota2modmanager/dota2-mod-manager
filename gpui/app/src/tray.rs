@@ -89,6 +89,7 @@ pub fn attach(shell: &Entity<Shell>, window: &mut Window, cx: &mut App) {
         window.on_window_should_close(cx, move |window, cx| {
             weak.update(cx, |shell, cx| !shell.close_to_tray(window, cx)).unwrap_or(true)
         });
+        rest_when_hidden(shell, window, cx);
         let shell = shell.clone();
         let mut actions = imp::actions();
         window
@@ -107,6 +108,49 @@ pub fn attach(shell: &Entity<Shell>, window: &mut Window, cx: &mut App) {
     }
     #[cfg(not(windows))]
     let _ = (shell, window, cx);
+}
+
+/// How often the window is looked at, and for how many looks it has to be gone: whoever closed it
+/// by mistake has it back as it was.
+#[cfg(windows)]
+const LOOK: std::time::Duration = std::time::Duration::from_secs(15);
+#[cfg(windows)]
+const GONE_FOR: u32 = 2;
+
+/// Out of sight the app lets go of what it can read again (mm-core owner_rest.rs), once each time:
+/// in the tray, minimised, or left behind a running Dota, which has more use for the memory. Behind
+/// the game the window may still show on a second monitor, so there it keeps its pictures.
+#[cfg(windows)]
+fn rest_when_hidden(shell: &Entity<Shell>, window: &mut Window, cx: &mut App) {
+    let shell = shell.downgrade();
+    window
+        .spawn(cx, async move |cx| {
+            let (mut gone, mut rested) = (0, false);
+            loop {
+                cx.background_executor().timer(LOOK).await;
+                let seen = imp::seen();
+                let behind = shell.update_in(cx, |shell, window, _| shell.dota_running && !window.is_window_active());
+                let Ok(behind) = behind else { return };
+                if seen && !behind {
+                    (gone, rested) = (0, false);
+                    continue;
+                }
+                gone += 1;
+                if rested || gone < GONE_FOR {
+                    continue;
+                }
+                let Ok(backend) = shell.update_in(cx, |shell, window, cx| {
+                    if !seen {
+                        crate::previews::let_go_all(&mut shell.previews.slots, window, cx);
+                    }
+                    shell.backend.clone()
+                }) else {
+                    return;
+                };
+                rested = cx.background_executor().spawn(async move { mm_core::owner_rest::rest(&backend.owner()) }).await;
+            }
+        })
+        .detach();
 }
 
 #[cfg(windows)]
@@ -481,6 +525,13 @@ mod imp {
         let h = WINDOW.load(Ordering::Relaxed);
         // SAFETY: only reads a window's state; Windows answers no for a handle whose window is gone
         h == 0 || unsafe { IsWindowVisible(h as Hwnd) } != 0
+    }
+
+    /// On the screen and not down in the taskbar.
+    pub fn seen() -> bool {
+        let h = WINDOW.load(Ordering::Relaxed);
+        // SAFETY: only reads a window's state, as above
+        on_screen() && (h == 0 || unsafe { IsIconic(h as Hwnd) } == 0)
     }
 
     pub fn hide(window: &Window) {

@@ -162,6 +162,14 @@ fn extras_of_mods(mods: &[Fields]) -> Vec<String> {
     unique(of_type(mods, "additional_wearable").filter_map(|f| truthy(f.get("asset")).map(|a| normalize_asset_path(a))))
 }
 
+/// The arcana level a block's visuals give the hero; 0 without one.
+fn arcana_level(block: &[u8]) -> Result<f64, KvError> {
+    Ok(of_type(&modifiers(block)?, "arcana_level")
+        .filter_map(|f| f.get("level")?.trim().parse::<f64>().ok())
+        .filter(|l| l.is_finite())
+        .fold(0.0, f64::max))
+}
+
 /// The second models of a block, as paths.
 pub fn extras_of(block: &[u8]) -> Result<Vec<String>, KvError> {
     Ok(extras_of_mods(&modifiers(block)?))
@@ -428,6 +436,8 @@ pub fn item_files(
     let mut body_fx: IndexMap<String, Vec<String>> = IndexMap::new();
     // the stock paths an item sewn into its body left with nothing to draw
     let mut emptied: HashSet<String> = HashSet::new();
+    // the arcana level each hero wears
+    let mut levels: IndexMap<String, f64> = IndexMap::new();
     let mut table: Option<Vec<u8>> = None;
     let mut unplaced: Vec<Unplaced> = Vec::new();
     // the sprite sheet, portraits and soundevents of the item picks alone, in place of the table's copy
@@ -448,6 +458,13 @@ pub fn item_files(
             continue;
         }
         let pick_own = patch.own.as_deref().filter(|o| !o.is_empty());
+        let level = arcana_level(&patch.block).map_err(e)?;
+        if level > 0.0 {
+            for hero in crate::item_builder_slots::item_heroes(&patch.block, 0).map_err(e)? {
+                let worn = levels.entry(hero).or_default();
+                *worn = worn.max(level);
+            }
+        }
         let Parts { mut systems, mut skin, mut motions, mut groups, mut extras, left: mut what } =
             pick_parts(&patch.block, pick_own, patch.unplaced == Some(true)).map_err(e)?;
         // an arcana with its base here is the base's files, made with the arcana's material, motions
@@ -697,6 +714,21 @@ pub fn item_files(
                 entries.insert(at.clone(), entry_at(&at, b.into()));
             }
             Err(_) => left.push(LeftBehind { source: hero.clone(), what: vec!["its motions".into()] }),
+        }
+    }
+    // with the table the game sets every wearable's "arcana" group to the level the hero wears.
+    // Without it Planetfall's own arms and totem stayed on the empty choice
+    if !levels.is_empty() && table.is_none() {
+        table = read(crate::schema::SCHEMA_REL);
+    }
+    if let Some(t) = &table {
+        for (hero, level) in &levels {
+            for at in stock_models(t, hero).map_err(e)? {
+                let Some(model) = current(&entries, &at) else { continue };
+                if let Some(m) = crate::model_bodygroups::with_arcana_level(&model, *level)? {
+                    entries.insert(at.clone(), entry_at(&at, m.into()));
+                }
+            }
         }
     }
     for (at, groups) in &hidden {

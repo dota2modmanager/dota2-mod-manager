@@ -507,6 +507,28 @@ pub fn undress_all(lib: &mut Library) -> Result<usize, String> {
     Ok(heroes.len())
 }
 
+/// The hero's picks a set is not worn with go off: a persona and its items, and an item that has a
+/// base of its own. A piece of the set that is on already stays.
+pub(crate) fn clear_for_set(lib: &mut Library, hero: &str, pieces: &[(&str, String)]) -> Result<(), String> {
+    let persona_piece = regex::Regex::new(r"_persona_\d+$").unwrap();
+    let off: Vec<Value> = lib
+        .list()
+        .iter()
+        .filter(|r| str_of(r, "categoryId") == Some("cosmetic") && on(r))
+        .filter(|r| {
+            let Some(slot) = str_of(r, "slot").filter(|s| s.starts_with(hero)) else { return false };
+            let item = r.get("itemId").filter(|i| crate::js::truthy(i)).map(crate::js::string);
+            let of_set = pieces.iter().any(|(s, i)| *s == slot && Some(i) == item.as_ref());
+            !of_set && (is_selector_slot(slot) || persona_piece.is_match(slot) || item.is_some_and(|i| has_base(&i)))
+        })
+        .map(|r| r["id"].clone())
+        .collect();
+    for id in off {
+        lib.set_enabled(&id, false, None).map_err(io)?;
+    }
+    Ok(())
+}
+
 /// One set put on, the hero's other picks of its slots off: pick_set once the set is found.
 fn put_set(
     lib: &mut Library,
@@ -522,26 +544,10 @@ fn put_set(
         set["heroIds"].as_array().map(|a| a.iter().map(crate::js::string).collect()).unwrap_or_default();
     let hero = format!("item:{}:", heroes.join("+"));
     let mut replacements = crate::item_replacement::Replacements::new(text);
-    let persona_piece = regex::Regex::new(r"_persona_\d+$").unwrap();
     let style_re = regex::Regex::new(r"^style-\d+$").unwrap();
-    let off: Vec<Value> = lib
-        .list()
-        .iter()
-        .filter(|r| {
-            str_of(r, "categoryId") == Some("cosmetic")
-                && on(r)
-                && str_of(r, "slot").is_some_and(|s| s.starts_with(&hero))
-        })
-        .filter(|r| {
-            let slot = str_of(r, "slot").unwrap_or("");
-            let item = r.get("itemId").filter(|i| crate::js::truthy(i)).map(crate::js::string);
-            is_selector_slot(slot) || persona_piece.is_match(slot) || item.is_some_and(|i| has_base(&i))
-        })
-        .map(|r| r["id"].clone())
-        .collect();
-    for id in off {
-        lib.set_enabled(&id, false, None).map_err(io)?;
-    }
+    let worn: Vec<(&str, String)> =
+        fits.iter().filter_map(|p| Some((p["slot"].as_str()?, crate::js::string(&p["itemId"])))).collect();
+    clear_for_set(lib, &hero, &worn)?;
     let n = if style.is_finite() && style > 0.0 { style.floor() as u64 } else { 0 };
     for p in &fits {
         let slot = crate::js::string(&p["slot"]);

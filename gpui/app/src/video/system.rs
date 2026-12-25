@@ -106,6 +106,9 @@ unsafe fn open(mf: &Mf, path: &Path, max_w: u32) -> windows::core::Result<Reader
         let (sw, sh) = pair(native.GetUINT64(&MF_MT_FRAME_SIZE)?);
         let w = sw.min(max_w) & !1;
         let h = (sh as u64 * w as u64 / sw.max(1) as u64) as u32 & !1;
+        if w < 2 || h < 2 {
+            return Err(windows::core::Error::from(windows::Win32::Foundation::E_FAIL));
+        }
         let mut raw = std::ptr::null_mut();
         let wanted: IMFMediaType = (mf.media_type)(&mut raw).and_then(|| Type::from_abi(raw))?;
         wanted.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)?;
@@ -153,6 +156,53 @@ fn rows(data: &[u8], w: usize, h: usize, stride: i32) -> Option<Vec<u8>> {
     }
     out.iter_mut().skip(3).step_by(4).for_each(|a| *a = 255);
     Some(out)
+}
+
+pub(super) fn available() -> bool {
+    mf().is_ok()
+}
+
+pub(super) fn grab(path: &Path, at_secs: f64, max_w: u32) -> Result<Picture, String> {
+    let started = Started::new()?;
+    let r = unsafe { open(started.0, path, max_w) }.map_err(|e| e.to_string())?;
+    let target = if r.length > 0. && r.length <= at_secs { 0. } else { at_secs };
+    let mut sought = false;
+    if target > 0. && r.go_to(target).is_ok() {
+        sought = true;
+    }
+    let read_until = |target: f64| -> Result<Option<Picture>, String> {
+        let mut fallback: Option<Picture> = None;
+        let mut decoded: usize = 0;
+        loop {
+            let (mut flags, mut ticks, mut sample) = (0u32, 0i64, None);
+            unsafe { r.reader.ReadSample(VIDEO, 0, None, Some(&mut flags), Some(&mut ticks), Some(&mut sample)) }.map_err(|e| e.to_string())?;
+            if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
+                return Ok(fallback);
+            }
+            let Some(sample) = sample else { continue };
+            let stamp = ticks.max(0) as f64 / TICKS;
+            decoded += 1;
+            if stamp >= target || decoded >= super::MAX_GRAB_FRAMES {
+                if let Some(pic) = r.picture(&sample).map_err(|e| e.to_string())? {
+                    return Ok(Some(pic));
+                }
+                if decoded >= super::MAX_GRAB_FRAMES {
+                    return Ok(fallback);
+                }
+            } else if fallback.is_none() {
+                fallback = r.picture(&sample).map_err(|e| e.to_string())?;
+            }
+        }
+    };
+    if let Some(pic) = read_until(target)? {
+        return Ok(pic);
+    }
+    if sought && r.go_to(0.).is_ok()
+        && let Some(pic) = read_until(0.)?
+    {
+        return Ok(pic);
+    }
+    Err("the clip has no picture".into())
 }
 
 pub(super) fn run(path: &Path, max_w: u32, shared: &Shared) -> Result<(), String> {

@@ -81,6 +81,7 @@ fn set(o: &mut Json, key: &str, v: Json) {
     }
 }
 
+#[cfg(test)]
 fn items(o: &Json) -> &[Json] {
     o.get("items").and_then(Json::as_array).map_or(&[], Vec::as_slice)
 }
@@ -94,6 +95,7 @@ fn string_of(o: Option<&Json>) -> &str {
 }
 
 /// A number node's value, from its bytes (a 0 or 1 stored as its type alone reads as 0).
+#[cfg(test)]
 fn number_of(o: Option<&Json>) -> f64 {
     let Some(raw) = o.and_then(|v| v.get("raw")).and_then(Json::as_str).and_then(|r| hex::decode(r).ok()) else {
         return 0.0;
@@ -178,44 +180,65 @@ pub fn sew_into_loadout(model: &[u8], particle_of: &dyn Fn(i64) -> String) -> Re
         return Ok(None);
     }
     let mut kv = kv3::read(resource::data(model, "ANIM", 0).map_err(err)?).map_err(err)?;
-    let mut tree = kv.tree();
     let by_sequence = loadout_sequences(model);
-    let mut particles: Vec<PedestalParticle> = Vec::new();
-    let Some(anims) = get_mut(&mut tree, "m_animArray").and_then(items_mut) else { return Ok(None) };
-    for anim in anims.iter_mut() {
-        let name = string_of(get(anim, "m_name")).to_lowercase();
-        let acts: Vec<String> = get(anim, "m_activityArray")
-            .map(items)
-            .unwrap_or(&[])
-            .iter()
-            .map(|a| string_of(get(a, "m_name")).to_string())
-            .collect();
-        if !is_loadout(&acts) && !(acts.is_empty() && by_sequence.contains(&name)) {
-            continue;
-        }
-        let frames = get(anim, "m_pData").map(|d| number_of(get(d, "m_nFrames"))).unwrap_or(0.0) as i64;
-        let fps = number_of(get(anim, "fps"));
-        if frames <= 0 || fps.is_nan() || fps <= 0.0 {
-            continue;
-        }
-        let path = particle_of(frames);
-        let Some(events) = get_mut(anim, "m_eventArray").and_then(items_mut) else { continue };
-        // a model sewn before keeps one pedestal event
-        events.retain(|e| get(e, "m_EventData").map(|d| get(d, "config")).is_none_or(|c| string_of(c) != CONFIG));
-        events.insert(0, event(&path));
-        if !particles.iter().any(|p| p.path == path) {
-            particles.push(PedestalParticle { path, seconds: frames as f64 / fps });
-        }
-    }
+    // changed where it was read: a hero's animations are tens of thousands of nodes, and as JSON
+    // (`Block::tree`) and back they took seconds
+    let mut root = std::mem::replace(&mut kv.root, kv3::Node::new(kv3::Value::Str(String::new())));
+    let particles = sew_events(&kv, &mut root, &by_sequence, particle_of)?;
+    kv.root = root;
     if particles.is_empty() {
         return Ok(None);
     }
-    kv.set_tree(&tree).map_err(err)?;
     let out = resource::replace(model, "ANIM", 0, &kv3::write(&kv).map_err(err)?).map_err(err)?;
     let refs: Vec<String> = particles.iter().map(|p| format!("{}_c", p.path)).collect();
     let refs: Vec<&str> = refs.iter().map(String::as_str).collect();
     let model = resource::with_references(&out, &refs).map_err(err)?;
     Ok(Some(Sewn { model, particles }))
+}
+
+/// The event put on the loadout clips of `root` (the ANIM block's tree, its numbers in `kv`), and
+/// the particles those events create.
+fn sew_events(
+    kv: &kv3::Block,
+    root: &mut kv3::Node,
+    by_sequence: &[String],
+    particle_of: &dyn Fn(i64) -> String,
+) -> Result<Vec<PedestalParticle>, String> {
+    let name_of = |n: &kv3::Node| n.get("m_name").and_then(kv3::Node::as_str).unwrap_or("").to_string();
+    let number = |n: Option<&kv3::Node>| n.and_then(|n| kv.number_of(n)).unwrap_or(0.0);
+    let mut particles: Vec<PedestalParticle> = Vec::new();
+    let Some(anims) = root.get_mut("m_animArray").and_then(nodes_mut) else { return Ok(particles) };
+    for anim in anims.iter_mut() {
+        let name = name_of(anim).to_lowercase();
+        let acts: Vec<String> =
+            anim.get("m_activityArray").map(|a| a.items().iter().map(name_of).collect()).unwrap_or_default();
+        if !is_loadout(&acts) && !(acts.is_empty() && by_sequence.contains(&name)) {
+            continue;
+        }
+        let frames = number(anim.get("m_pData").and_then(|d| d.get("m_nFrames"))) as i64;
+        let fps = number(anim.get("fps"));
+        if frames <= 0 || fps.is_nan() || fps <= 0.0 {
+            continue;
+        }
+        let path = particle_of(frames);
+        let Some(events) = anim.get_mut("m_eventArray").and_then(nodes_mut) else { continue };
+        // a model sewn before keeps one pedestal event
+        events.retain(|e| {
+            e.get("m_EventData").and_then(|d| d.get("config")).and_then(kv3::Node::as_str) != Some(CONFIG)
+        });
+        events.insert(0, kv3::node_of(&event(&path)).map_err(err)?);
+        if !particles.iter().any(|p| p.path == path) {
+            particles.push(PedestalParticle { path, seconds: frames as f64 / fps });
+        }
+    }
+    Ok(particles)
+}
+
+fn nodes_mut(n: &mut kv3::Node) -> Option<&mut Vec<kv3::Node>> {
+    match &mut n.value {
+        kv3::Value::Array { items, .. } => Some(items),
+        _ => None,
+    }
 }
 
 /// The highest and lowest a pedestal is moved from the hero's feet, in the game's units.

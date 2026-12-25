@@ -89,6 +89,82 @@ fn stage_folder_as_vpk(dir: &Path, staged: &mut Vec<Staged>) -> Result<Option<Pa
     Ok(Some(dest))
 }
 
+fn has_ending(src: &Path, endings: &[&str]) -> bool {
+    let name = base_name(src).to_lowercase();
+    endings.iter().any(|e| name.ends_with(e))
+}
+
+/// An archive unpacked whole by the system's own tool: Windows 11 ships bsdtar, which reads .7z and
+/// .rar, and Linux and macOS have the same one. It refuses paths that lead out of the folder. The
+/// one in Windows 10 reads neither, so there 7-Zip is asked where it is installed. The files land in a
+/// folder named after the archive, so a mod built from them takes its name.
+fn unpack_whole(src: &Path) -> Result<(Staged, PathBuf), String> {
+    let tmp = mkdtemp("mm-arc-")?;
+    let stem = src.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let stem = stem.trim_end_matches(['.', ' ']);
+    // an older tar takes no name outside the system's own code page, and the archive's or the user's
+    // often is: it works in the folder, on names of its own, and the folder is named after
+    let (link, bare) = (tmp.0.join("archive"), tmp.0.join("files"));
+    fs::create_dir(&bare).map_err(io)?;
+    if fs::hard_link(src, &link).is_err() {
+        fs::copy(src, &link).map_err(io)?;
+    }
+    #[cfg(windows)]
+    let mut cmd = {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let windows = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
+        let mut cmd = std::process::Command::new(Path::new(&windows).join("System32").join("tar.exe"));
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        cmd
+    };
+    #[cfg(target_os = "macos")]
+    let mut cmd = std::process::Command::new("/usr/bin/tar");
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let mut cmd = std::process::Command::new("bsdtar");
+    cmd.current_dir(&tmp.0).args(["-xf", "archive", "-C", "files"]).stdin(std::process::Stdio::null());
+    let done = cmd.output().is_ok_and(|o| o.status.success());
+    #[cfg(windows)]
+    let done = done || seven_zip(&tmp.0);
+    let _ = fs::remove_file(&link);
+    if !done {
+        return Err(t("Не получилось распаковать архив: распакуй его сам и перетащи сюда папку", &[]));
+    }
+    let into = tmp.0.join("named").join(if stem.is_empty() { "mod" } else { stem });
+    fs::create_dir(tmp.0.join("named")).map_err(io)?;
+    fs::rename(&bare, &into).map_err(io)?;
+    Ok((tmp, into))
+}
+
+/// The same by the 7-Zip installed on this PC; false when there is none or it could not. It too keeps
+/// the paths inside the folder.
+#[cfg(windows)]
+fn seven_zip(dir: &Path) -> bool {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    ["ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"]
+        .iter()
+        .filter_map(std::env::var_os)
+        .map(|programs| Path::new(&programs).join("7-Zip").join("7z.exe"))
+        .find(|exe| exe.is_file())
+        .is_some_and(|exe| {
+            // -p-: an archive with a password fails instead of asking for it
+            let mut cmd = std::process::Command::new(exe);
+            cmd.current_dir(dir).args(["x", "-y", "-p-", "-ofiles", "--", "archive"]);
+            cmd.creation_flags(CREATE_NO_WINDOW).stdin(std::process::Stdio::null());
+            cmd.output().is_ok_and(|o| o.status.success())
+        })
+}
+
+/// The mods in a folder: its .vpk files, or one built out of the game's files in it.
+fn mods_in_folder(dir: &Path, staged: &mut Vec<Staged>) -> Result<Vec<PathBuf>, String> {
+    let found = scan_vpk_tree(dir, 0);
+    if !found.is_empty() {
+        return Ok(found);
+    }
+    Ok(stage_folder_as_vpk(dir, staged)?.into_iter().collect())
+}
+
 /// What the user dropped, as a flat list of .vpk paths (and what could not be read).
 fn expand_inputs(paths: &[PathBuf], staged: &mut Vec<Staged>) -> (Vec<PathBuf>, Vec<Value>) {
     let mut files = Vec::new();
@@ -97,23 +173,27 @@ fn expand_inputs(paths: &[PathBuf], staged: &mut Vec<Staged>) -> (Vec<PathBuf>, 
         let label = base_name(src);
         let st = fs::metadata(src).ok();
         if st.as_ref().is_some_and(|s| s.is_dir()) {
-            let found = scan_vpk_tree(src, 0);
-            if !found.is_empty() {
-                files.extend(found);
-                continue;
-            }
-            match stage_folder_as_vpk(src, staged) {
-                Ok(Some(built)) => {
-                    files.push(built);
-                    continue;
+            match mods_in_folder(src, staged) {
+                Ok(found) if found.is_empty() => {
+                    errors.push(json!({ "source": label, "error": t("в папке нет ни .vpk, ни файлов игры", &[]) }))
                 }
-                Ok(None) => {}
-                Err(e) => {
-                    errors.push(json!({ "source": label, "error": e }));
-                    continue;
-                }
+                Ok(found) => files.extend(found),
+                Err(e) => errors.push(json!({ "source": label, "error": e })),
             }
-            errors.push(json!({ "source": label, "error": t("в папке нет ни .vpk, ни файлов игры", &[]) }));
+            continue;
+        }
+        if has_ending(src, &[".7z", ".rar"]) {
+            let r = unpack_whole(src).and_then(|(tmp, dir)| {
+                staged.push(tmp);
+                mods_in_folder(&dir, staged)
+            });
+            match r {
+                Ok(found) if found.is_empty() => {
+                    errors.push(json!({ "source": label, "error": t("в архиве нет ни .vpk, ни файлов игры", &[]) }))
+                }
+                Ok(found) => files.extend(found),
+                Err(e) => errors.push(json!({ "source": label, "error": e })),
+            }
             continue;
         }
         if src.to_string_lossy().to_lowercase().ends_with(".zip") {
@@ -148,6 +228,15 @@ fn expand_inputs(paths: &[PathBuf], staged: &mut Vec<Staged>) -> (Vec<PathBuf>, 
                 continue;
             }
             if n == 0 {
+                // the game's files zipped as they are, with no .vpk: packed as such a folder is
+                let built = unpack_whole(src).and_then(|(tmp, dir)| {
+                    staged.push(tmp);
+                    mods_in_folder(&dir, staged)
+                });
+                if let Some(built) = built.ok().filter(|b| !b.is_empty()) {
+                    files.extend(built);
+                    continue;
+                }
                 errors.push(json!({ "source": label, "error": t("в архиве нет .vpk файлов", &[]) }));
             }
             continue;
@@ -351,6 +440,47 @@ mod tests {
         assert_eq!(out[0]["name"], "pak02", "the mod's name loses the mark");
         assert!(game.join("dota_russian").join(slot(0)).exists());
         let _ = fs::remove_dir_all(&root);
+    }
+
+    /// A .7z off a forum: the .vpk deep in it goes in under its own name; one with the game's files
+    /// and no .vpk is packed; a broken one says what to do.
+    #[cfg(windows)]
+    #[test]
+    fn a_7z_is_unpacked_by_the_system_and_its_mods_taken_in() {
+        let root = std::env::temp_dir().join(format!("mm-import-7z-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let game = root.join("game");
+        fs::create_dir_all(game.join("dota")).unwrap();
+        fs::write(game.join("dota").join("pak01_dir.vpk"), b"").unwrap();
+        let inst = Installer::new(Some(game), "russian");
+        let pack = root.join("mods").join("inside");
+        fs::create_dir_all(&pack).unwrap();
+        fs::write(pack.join("blades_dir.vpk"), crate::vpk::build(&[])).unwrap();
+        let loose = root.join("loose").join("panorama").join("images");
+        fs::create_dir_all(&loose).unwrap();
+        fs::write(loose.join("x.vtex_c"), b"x").unwrap();
+        let tar = Path::new(&std::env::var_os("SystemRoot").unwrap()).join("System32").join("tar.exe");
+        let zip = |name: &str, dir: &Path, what: &str| {
+            let to = root.join(name);
+            // an older Windows writes no .7z: a plain tar under that name, which it reads all the same
+            let made = |how: &[&str]| {
+                let mut cmd = std::process::Command::new(&tar);
+                let done = cmd.current_dir(dir).args(how).args(["-cf", "made.7z", what]).output().unwrap();
+                done.status.success().then_some(()).ok_or_else(|| String::from_utf8_lossy(&done.stderr).into_owned())
+            };
+            made(&["-a"]).or_else(|_| made(&[])).unwrap();
+            fs::rename(dir.join("made.7z"), &to).unwrap();
+            to
+        };
+        let whole = zip("мой мод.7z", &root, "mods");
+        let files = zip("Clean Bar.7z", &root.join("loose"), "panorama");
+        let broken = root.join("broken.rar");
+        fs::write(&broken, b"not an archive").unwrap();
+        let out = import_vpks(&inst, &[whole, files, broken], &mut |_, _| {}).unwrap();
+        let _ = fs::remove_dir_all(&root);
+        let names: Vec<_> = out.iter().filter_map(|m| m["name"].as_str()).collect();
+        assert_eq!(names, ["blades", "Clean Bar"], "{out:?}");
+        assert!(out.iter().any(|m| m["source"] == "broken.rar" && m["error"].is_string()), "{out:?}");
     }
 
     /// A zip made with Finder's "Compress", and a folder a Mac copied onto an exFAT drive: the

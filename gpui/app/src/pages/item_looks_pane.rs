@@ -145,12 +145,19 @@ impl Shell {
         });
     }
 
+    /// A look drawn for the hero, tried on in the 3D view: the window's button puts it on.
     fn random_look(&mut self, hero: &str, mode: RandomMode, cx: &mut Context<Self>) {
         let noted = self.settings.schema_patch;
         let d = self.items.as_ref();
         let picks = d.and_then(|d| random_picks(d, &d.hero(hero)?.slots, mode, noted, &mut dice()));
         let none = match (picks, mode) {
-            (Some(p), _) => return self.wear_look(hero, json!(p), |_, _| L!("Надет случайный образ"), cx),
+            (Some(p), _) => {
+                if let Some(d) = self.items.as_ref() {
+                    self.items_ui.drafts.try_on(d, &p);
+                }
+                self.items_ui.staged_set = None;
+                return cx.notify();
+            }
             (None, RandomMode::Fill) => L!("Пустых слотов нет"),
             (None, RandomMode::All) => L!("Слотам нечего предложить"),
             (None, RandomMode::Top) => L!("У героя нет аркан и имморталок"),
@@ -158,10 +165,10 @@ impl Shell {
         self.toast(none, ToastKind::Info, cx);
     }
 
-    /// "Случайный образ" under the portrait, and its menu over it.
+    /// The random look button under the portrait, and its menu over it.
     pub(super) fn random_button(&self, hero: &str, cx: &mut Context<Self>) -> AnyElement {
         let busy = self.busy_item.is_some();
-        let button = btn("dressRandom", Btn::Ghost, Size::Sm, Some("casino"), L!("Случайный образ"))
+        let button = btn("dressRandom", Btn::Ghost, Size::Sm, Some("casino"), L!("Примерить случайный"))
             .w_full()
             .when(busy, |d| d.opacity(0.45))
             .when(!busy, |d| {
@@ -222,8 +229,15 @@ impl Shell {
                     this.items_ui.random_open = false;
                     if let Some(m) = mode {
                         this.random_look(&hero, m, cx);
-                    } else if let Some(set) = this.items.as_ref().and_then(|d| random_set(d, &hero, &mut dice())) {
-                        this.wear_set(set, cx);
+                    } else if let Some(set) = this.items.as_ref().and_then(|d| {
+                        let mut dice = dice();
+                        // another than the one tried on now, when the hero has another
+                        let draw = |_| random_set(d, &hero, &mut dice);
+                        let mut drawn: Vec<_> = (0..8).filter_map(draw).collect();
+                        let at = drawn.iter().position(|s| Some(&s.id) != this.items_ui.staged_set.as_ref()).unwrap_or(0);
+                        (!drawn.is_empty()).then(|| drawn.swap_remove(at))
+                    }) {
+                        this.stage_set(&set.id, cx);
                     }
                     cx.notify();
                 }))

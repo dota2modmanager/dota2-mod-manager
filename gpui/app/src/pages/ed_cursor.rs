@@ -2,8 +2,9 @@
 //! design.ts, kinds.ts, draw.ts, views/catalog/cursor.ts): every cursor of the game taken from the
 //! game, from one of the game's cursor sets, or from a picture of the user's, drawn at each size
 //! the game keeps it in (the image crate does the drawing the web does on a canvas) and written by
-//! the core. A picture is picked in a dialog or dropped on a cursor's tile. Not ported: the strip
-//! that wears the result as a real mouse cursor (GPUI cannot set an image cursor).
+//! the core. A picture is picked in a dialog or dropped on the cursor editor (a cursor's tile or
+//! preview). Not ported: the strip that wears the result as a real mouse cursor (GPUI cannot set
+//! an image cursor).
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -335,9 +336,9 @@ fn source_label(s: &Source) -> String {
 }
 
 /// The kinds of picture a cursor is made of.
-const PICTURES: [&str; 5] = ["png", "jpg", "jpeg", "webp", "gif"];
+const PICTURES: [&str; 6] = ["png", "jpg", "jpeg", "webp", "bmp", "gif"];
 
-/// The picture among the files dropped on a tile.
+/// The picture among the files dropped on the cursor editor.
 fn dropped_picture(paths: &[std::path::PathBuf]) -> Option<std::path::PathBuf> {
     paths.iter().find(|p| p.extension().and_then(|e| e.to_str()).is_some_and(|e| PICTURES.contains(&e.to_ascii_lowercase().as_str()))).cloned()
 }
@@ -421,7 +422,7 @@ impl Shell {
                 .spawn(async move {
                     let f = match dropped {
                         Some(f) => f,
-                        None => rfd::FileDialog::new().set_title(L!("Своя картинка…")).add_filter("PNG, JPG, WebP, GIF", &PICTURES).pick_file()?,
+                        None => rfd::FileDialog::new().set_title(L!("Своя картинка…")).add_filter("PNG, JPG, WebP, BMP, GIF", &PICTURES).pick_file()?,
                     };
                     Some(std::fs::read(&f).map_err(|e| e.to_string()).and_then(|b| take_picture(&b)))
                 })
@@ -573,6 +574,39 @@ impl Shell {
         cx.notify();
     }
 
+    /// A file dropped on a cursor tile or preview: a picture sets that cursor, anything else shows
+    /// the wrong-file error and never reaches the window's mod drop.
+    fn cursor_drop(&mut self, name: String, paths: &[std::path::PathBuf], cx: &mut Context<Self>) {
+        self.file_drag = false;
+        match dropped_picture(paths) {
+            Some(p) => self.cursor_own(name, Some(p), cx),
+            None => {
+                self.toast(L!("Не удалось открыть картинку"), ToastKind::Error, cx);
+                cx.notify();
+            }
+        }
+    }
+
+    /// A file dropped on the cursor editor outside a specific tile goes to the selected cursor.
+    pub fn cursor_drop_selected(&mut self, paths: &[std::path::PathBuf], cx: &mut Context<Self>) {
+        let target = self
+            .studio
+            .cursor
+            .selected
+            .clone()
+            .or_else(|| self.studio.cursor.kinds.first().map(|k| k.name.clone()));
+        match target {
+            Some(name) => self.cursor_drop(name, paths, cx),
+            None => {
+                self.file_drag = false;
+                if dropped_picture(paths).is_none() {
+                    self.toast(L!("Не удалось открыть картинку"), ToastKind::Error, cx);
+                }
+                cx.notify();
+            }
+        }
+    }
+
     /// CursorModal Packs (cursor-maker.css `.cursor-pack`): the sets, a click puts a whole set on.
     fn cursor_packs(&self, cx: &mut Context<Self>) -> AnyElement {
         let c = &self.studio.cursor;
@@ -677,14 +711,10 @@ impl Shell {
                             this.studio.cursor.selected = Some(name.clone());
                             cx.notify();
                         }))
-                        // a picture dropped on the tile is that cursor's; other files go where they go anywhere else
-                        .drag_over::<gpui::ExternalPaths>(|s, paths, _, _| if dropped_picture(paths.paths()).is_some() { s.bg(surface_hover()).border_color(primary()) } else { s })
+                        // a picture dropped on the tile is that cursor's; non-pictures stay inside this editor
+                        .drag_over::<gpui::ExternalPaths>(|s, paths, _, _| if dropped_picture(paths.paths()).is_some() { s.bg(alpha(primary(), 0.14)).border_color(primary()) } else { s })
                         .on_drop(cx.listener(move |this, paths: &gpui::ExternalPaths, _, cx| {
-                            this.file_drag = false;
-                            match dropped_picture(paths.paths()) {
-                                Some(p) => this.cursor_own(dropped_on.clone(), Some(p), cx),
-                                None => this.files_dropped(paths.paths(), cx),
-                            }
+                            this.cursor_drop(dropped_on.clone(), paths.paths(), cx);
                         })),
                 );
             }
@@ -707,7 +737,9 @@ impl Shell {
             None => (game.clone(), g.map_or([0., 0.], |g| g.hot)),
         };
         let checker = gpui::rgb(0x161b22);
+        let drop_name = name.clone();
         let mut big = div()
+            .id("cursorBigMine")
             .relative()
             .size(px(92.))
             .flex()
@@ -716,6 +748,10 @@ impl Shell {
             .rounded(px(RADIUS_SM))
             .bg(checker)
             .when(own, |d| d.border_1().border_color(success()))
+            .drag_over::<gpui::ExternalPaths>(|s, paths, _, _| if dropped_picture(paths.paths()).is_some() { s.border_1().border_color(primary()).bg(alpha(primary(), 0.14)) } else { s })
+            .on_drop(cx.listener(move |this, paths: &gpui::ExternalPaths, _, cx| {
+                this.cursor_drop(drop_name.clone(), paths.paths(), cx);
+            }))
             .child(pic_view(mine, 92.))
             .child(
                 div()
@@ -801,6 +837,7 @@ impl Shell {
                         .when(own, |d| d.border_color(success()))
                         .on_click(cx.listener(move |this, _, _, cx| this.cursor_own(n.clone(), None, cx))),
                 )
+                .child(div().text_size(px(TEXT_XS)).text_color(faint()).line_height(gpui::relative(1.4)).child(L!("Картинку можно просто перетащить на курсор. PNG с прозрачным фоном выглядит лучше всего.")))
                 .into_any_element(),
         )
     }
@@ -827,11 +864,16 @@ impl Shell {
                 .into_any_element()
         };
         div()
+            .id("cursorEditor")
             .flex_1()
             .min_h_0()
             .flex()
             .flex_col()
             .gap(px(12.))
+            .drag_over::<gpui::ExternalPaths>(|s, paths, _, _| if dropped_picture(paths.paths()).is_some() { s.rounded(px(RADIUS_MD)).bg(alpha(primary(), 0.05)) } else { s })
+            .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, _, cx| {
+                this.cursor_drop_selected(paths.paths(), cx);
+            }))
             .child(
                 div()
                     .flex_1()
@@ -874,8 +916,23 @@ mod tests {
     #[test]
     fn a_dropped_picture_is_told_from_a_mod() {
         let p = |n: &str| std::path::PathBuf::from(n);
-        assert_eq!(dropped_picture(&[p("a.vpk"), p("Sword.PNG")]), Some(p("Sword.PNG")));
-        assert_eq!(dropped_picture(&[p("a.vpk"), p("png")]), None);
+        for ok in ["a.png", "Sword.PNG", "b.jpg", "c.JPEG", "d.webp", "e.BMP", "f.gif"] {
+            assert_eq!(dropped_picture(&[p(ok)]), Some(p(ok)), "{ok}");
+        }
+        assert_eq!(dropped_picture(&[p("a.vpk"), p("Sword.PNG"), p("other.bmp")]), Some(p("Sword.PNG")));
+        assert_eq!(dropped_picture(&[p("a.vpk"), p("pack.zip"), p("p.d2mm"), p("note.txt"), p("png")]), None);
+        assert_eq!(dropped_picture(&[]), None);
+    }
+
+    #[test]
+    fn bmp_picture_is_decoded_for_cursor() {
+        let mut bmp = std::io::Cursor::new(vec![]);
+        RgbaImage::from_pixel(16, 16, image::Rgba([40, 180, 90, 255]))
+            .write_to(&mut bmp, image::ImageFormat::Bmp)
+            .unwrap();
+        let taken = take_picture(&bmp.into_inner()).unwrap();
+        assert_eq!(taken.size, [16., 16.]);
+        assert!(is_id(&taken.id));
     }
 
     #[test]

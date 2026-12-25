@@ -73,6 +73,8 @@ pub struct LibraryState {
     pub stuck: Vec<(String, String)>,
     /// the banner's long runs: update all, adopt all, reinstall stuck, repair now
     pub banner_busy: bool,
+    /// downloading a mod from a pasted link (`mods:importUrl`)
+    pub import_url_busy: bool,
     /// monotonic guard for `mods:parts` requests (lib_parts.rs)
     pub parts_gen: u64,
 }
@@ -251,6 +253,7 @@ impl Shell {
             self.library_query.as_str(),
             self.lib.banners.rev,
             self.lib.banner_busy,
+            self.lib.import_url_busy,
         )
             .hash(&mut h);
         let sig = h.finish();
@@ -367,7 +370,13 @@ impl Shell {
             .child(div().mr_auto().text_size(px(13.)).text_color(muted()).child(stats))
             .child(btn("installCheckBtn", Btn::Plain, Size::Sm, Some("fact_check"), L!("Проверить установку")).on_click(cx.listener(|this, _, window, cx| this.install_check(window, cx))))
             .child(btn("importVpkBtn", Btn::Plain, Size::Sm, Some("upload_file"), L!("Импорт VPK")).on_click(cx.listener(|this, _, _, cx| this.import("mods:importDialog", cx))))
-            .child(btn("importFolderBtn", Btn::Plain, Size::Sm, Some("drive_folder_upload"), L!("Импорт папки")).on_click(cx.listener(|this, _, _, cx| this.import("mods:importFolderDialog", cx))));
+            .child(btn("importFolderBtn", Btn::Plain, Size::Sm, Some("drive_folder_upload"), L!("Импорт папки")).on_click(cx.listener(|this, _, _, cx| this.import("mods:importFolderDialog", cx))))
+            .child({
+                let busy = self.lib.import_url_busy;
+                btn("importUrlBtn", Btn::Plain, Size::Sm, Some("link"), if busy { L!("Скачивание…") } else { L!("По ссылке") })
+                    .when(busy, |b| b.opacity(0.5))
+                    .when(!busy, |b| b.on_click(cx.listener(|this, _, window, cx| this.import_url_dialog(window, cx))))
+            });
 
         let (shown_mods, _) = self.lib_parts();
         let mods: Vec<String> = shown_mods.iter().filter(|&&i| !self.installed[i].font).map(|&i| self.installed[i].id.clone()).collect();
@@ -1419,6 +1428,32 @@ impl Shell {
         self.call(channel, vec![], cx, |this, r, cx| this.import_result(r, cx));
     }
 
+    /// Ask for a direct https link to a mod, download it and hand it to `import_result`.
+    fn import_url_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.lib.import_url_busy {
+            return;
+        }
+        let input = self.prompt_field("https://...".into(), cx);
+        input.update(cx, |i, cx| i.set_text("", cx));
+        let d = Dialog::prompt(
+            L!("Прямая ссылка на мод (.vpk, .zip, .7z, .rar)"),
+            input,
+            L!("Установить"),
+            move |this, url, cx| {
+                if this.lib.import_url_busy {
+                    return;
+                }
+                this.lib.import_url_busy = true;
+                cx.notify();
+                this.call("mods:importUrl", vec![json!(url)], cx, |this, r, cx| {
+                    this.lib.import_url_busy = false;
+                    this.import_result(r, cx);
+                });
+            },
+        );
+        self.open_dialog(d, window, cx);
+    }
+
     /// import.ts: what came in and what did not, the same for the buttons and for dropped files.
     pub fn import_result(&mut self, r: Result<serde_json::Value, String>, cx: &mut Context<Self>) {
         let v = match r {
@@ -1427,6 +1462,9 @@ impl Shell {
         };
         if v["cancelled"] == true {
             return;
+        }
+        if let Some(e) = v["error"].as_str() {
+            return self.toast(e.to_string(), ToastKind::Error, cx);
         }
         for e in v["errors"].as_array().into_iter().flatten() {
             self.toast(format!("{}: {}", e["source"].as_str().unwrap_or(""), e["error"].as_str().unwrap_or("")), ToastKind::Error, cx);

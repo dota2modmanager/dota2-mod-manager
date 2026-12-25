@@ -228,11 +228,45 @@ impl Libav {
     }
 }
 
-/// The libraries, loaded once for the game the window was first opened on.
+/// The libraries, loaded once once a working game or system path is known. A failure on `None`
+/// (before settings load) does not block a later load with the real game path.
 pub fn libav(game: Option<&str>) -> Result<&'static Libav, String> {
-    static LIBAV: OnceLock<Result<Libav, String>> = OnceLock::new();
-    // `Libav` holds fn pointers and libraries only, which are fine to share
-    LIBAV.get_or_init(|| Libav::load(game.map(Path::new))).as_ref().map_err(|e| e.clone())
+    static LIBAV: OnceLock<Libav> = OnceLock::new();
+    if let Some(lib) = LIBAV.get() {
+        return Ok(lib);
+    }
+    static TRIED: Mutex<Option<Option<String>>> = Mutex::new(None);
+    let wanted = game.map(str::to_string);
+    if TRIED.lock().unwrap_or_else(|e| e.into_inner()).as_ref() == Some(&wanted) {
+        return Err("no decoder".into());
+    }
+    match Libav::load(game.map(Path::new)) {
+        Ok(lib) => Ok(LIBAV.get_or_init(|| lib)),
+        Err(e) => {
+            *TRIED.lock().unwrap_or_else(|e| e.into_inner()) = Some(wanted);
+            Err(e)
+        }
+    }
+}
+
+/// Whether either the game's libav or the platform decoder can be loaded on this machine.
+pub fn has_decoder(game: Option<&str>) -> bool {
+    #[cfg(windows)]
+    let platform = system::available;
+    #[cfg(not(windows))]
+    let platform = || false;
+    libav(game).is_ok() || platform()
+}
+
+/// Decodes one still frame around `at_secs` (or the first frame of a shorter clip), scaled down to
+/// at most `max_w` wide. Runs synchronously on the caller's thread without real-time pacing.
+pub fn grab_frame(lib: Option<&'static Libav>, path: &Path, at_secs: f64, max_w: u32) -> Result<Picture, String> {
+    let max_w = max_w.clamp(64, MAX_WIDTH);
+    let at_secs = if at_secs.is_finite() { at_secs.max(0.) } else { 0. };
+    let done = lib.map_or(Err("no decoder".into()), |lib| grab_libav(lib, path, at_secs, max_w));
+    #[cfg(windows)]
+    let done = done.or_else(|e| system::grab(path, at_secs, max_w).map_err(|own| format!("{e}; the system: {own}")));
+    done
 }
 
 // the pointers are into libraries that are never unloaded, and nothing in it is mutated
@@ -523,6 +557,127 @@ fn run(lib: &Libav, path: &Path, max_w: u32, shared: &Shared) -> Result<(), Stri
     Ok(())
 }
 
+/// Hard cap on frames decoded while stepping from a keyframe to the target timestamp.
+const MAX_GRAB_FRAMES: usize = 180;
+
+fn grab_libav(lib: &Libav, path: &Path, at_secs: f64, max_w: u32) -> Result<Picture, String> {
+    let url = CString::new(path.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
+    let mut o = Open { lib, fmt: null_mut(), codec: null_mut(), packet: null_mut(), frame: null_mut(), sws: null_mut(), sws_key: (0, 0, 0, 0, 0) };
+    unsafe {
+        if (lib.avformat_open_input)(&mut o.fmt, url.as_ptr(), std::ptr::null(), null_mut()) < 0 {
+            return Err("the clip cannot be opened".into());
+        }
+        if (lib.avformat_find_stream_info)(o.fmt, null_mut()) < 0 {
+            return Err("the clip has no streams".into());
+        }
+        let fmt = o.fmt;
+        if fmt.is_null() || (*fmt).streams.is_null() {
+            return Err("the clip has no streams".into());
+        }
+        let mut decoder: *const c_void = std::ptr::null();
+        let ix = (lib.av_find_best_stream)(o.fmt, AVMEDIA_TYPE_VIDEO, -1, -1, &mut decoder, 0);
+        if ix < 0 || decoder.is_null() || ix as u32 >= (*fmt).nb_streams {
+            return Err("the clip has no picture this build can decode".into());
+        }
+        let stream = *(*fmt).streams.add(ix as usize);
+        if stream.is_null() {
+            return Err("the clip has no picture this build can decode".into());
+        }
+        let stream = &*stream;
+        let par = stream.codecpar;
+        if par.is_null() || (*par).codec_type != AVMEDIA_TYPE_VIDEO {
+            return Err("the stream is not a picture".into());
+        }
+        let tb = stream.time_base;
+        let tb = if tb[0] > 0 && tb[1] > 0 { tb[0] as f64 / tb[1] as f64 } else { 1e-3 };
+        let duration = if stream.duration > 0 { stream.duration as f64 * tb } else { 0. };
+        let fr = stream.avg_frame_rate;
+        let frame_len = if fr[0] > 0 && fr[1] > 0 { fr[1] as f64 / fr[0] as f64 } else { 1. / 30. };
+        let origin_ts = if stream.start_time != AV_NOPTS_VALUE { stream.start_time } else { 0 };
+        let origin_sec = (stream.start_time != AV_NOPTS_VALUE).then_some(stream.start_time as f64 * tb);
+
+        o.codec = (lib.avcodec_alloc_context3)(decoder);
+        if o.codec.is_null() || (lib.avcodec_parameters_to_context)(o.codec, par) < 0 || (lib.avcodec_open2)(o.codec, decoder, null_mut()) < 0 {
+            return Err("the decoder does not start".into());
+        }
+        o.packet = (lib.av_packet_alloc)();
+        o.frame = (lib.av_frame_alloc)();
+        if o.packet.is_null() || o.frame.is_null() {
+            return Err("out of memory".into());
+        }
+
+        let target = if duration > 0. && duration <= at_secs { 0. } else { at_secs };
+        let mut sought = false;
+        if target > 0. {
+            let seek_ts = origin_ts.saturating_add((target / tb) as i64);
+            if (lib.av_seek_frame)(o.fmt, ix, seek_ts, AVSEEK_FLAG_BACKWARD) >= 0 {
+                (lib.avcodec_flush_buffers)(o.codec);
+                sought = true;
+            }
+        }
+        if let Some(pic) = decode_one(&mut o, ix, tb, frame_len, target, if sought { Some(origin_sec.unwrap_or(0.)) } else { origin_sec }, max_w) {
+            return Ok(pic);
+        }
+        if sought && (lib.av_seek_frame)(o.fmt, ix, origin_ts, AVSEEK_FLAG_BACKWARD) >= 0 {
+            (lib.avcodec_flush_buffers)(o.codec);
+            if let Some(pic) = decode_one(&mut o, ix, tb, frame_len, 0., origin_sec, max_w) {
+                return Ok(pic);
+            }
+        }
+        Err("the clip has no picture".into())
+    }
+}
+
+/// Decodes frames until one reaches `target` seconds past `origin`, or returns the first decoded
+/// frame if the clip ends sooner.
+unsafe fn decode_one(o: &mut Open, ix: c_int, tb: f64, frame_len: f64, target: f64, mut origin: Option<f64>, max_w: u32) -> Option<Picture> {
+    let lib = o.lib;
+    let mut fallback: Option<Picture> = None;
+    let mut decoded: usize = 0;
+    let mut index: u64 = 0;
+
+    let drain = |o: &mut Open, fallback: &mut Option<Picture>, decoded: &mut usize, index: &mut u64, origin: &mut Option<f64>| -> Option<Picture> {
+        while unsafe { (lib.avcodec_receive_frame)(o.codec, o.frame) } >= 0 {
+            let f = unsafe { &*o.frame };
+            let stamp = if f.pts == AV_NOPTS_VALUE { *index as f64 * frame_len } else { f.pts as f64 * tb };
+            *index += 1;
+            *decoded += 1;
+            let base = *origin.get_or_insert(stamp);
+            if stamp - base >= target || *decoded >= MAX_GRAB_FRAMES {
+                if let Some(pic) = unsafe { scale(o, max_w) } {
+                    return Some(pic);
+                }
+            } else if fallback.is_none() {
+                *fallback = unsafe { scale(o, max_w) };
+            }
+        }
+        None
+    };
+
+    loop {
+        let got = unsafe { (lib.av_read_frame)(o.fmt, o.packet) };
+        if got < 0 {
+            // flush buffered frames on EOF
+            unsafe { (lib.avcodec_send_packet)(o.codec, std::ptr::null()) };
+            if let Some(pic) = drain(o, &mut fallback, &mut decoded, &mut index, &mut origin) {
+                return Some(pic);
+            }
+            return fallback;
+        }
+        let mine = unsafe { *(o.packet as *const c_int).byte_add(36) == ix }; // AVPacket.stream_index, 4.4
+        if mine {
+            unsafe { (lib.avcodec_send_packet)(o.codec, o.packet) };
+        }
+        unsafe { (lib.av_packet_unref)(o.packet) };
+        if !mine {
+            continue;
+        }
+        if let Some(pic) = drain(o, &mut fallback, &mut decoded, &mut index, &mut origin) {
+            return Some(pic);
+        }
+    }
+}
+
 /// The frame in `o.frame` as a BGRA picture at most `max_w` wide.
 unsafe fn scale(o: &mut Open, max_w: u32) -> Option<Picture> {
     let lib = o.lib;
@@ -615,5 +770,14 @@ mod layout_tests {
             seen += 1;
         }
         assert_eq!(seen, 50);
+    }
+
+    /// With MM_GPUI_LIBAV_GAME and MM_GPUI_LIBAV_CLIP set: grab_frame extracts one BGRA frame.
+    #[test]
+    fn a_real_clip_gives_one_poster_frame() {
+        let (Ok(game), Ok(clip)) = (std::env::var("MM_GPUI_LIBAV_GAME"), std::env::var("MM_GPUI_LIBAV_CLIP")) else { return };
+        let lib = libav(Some(&game)).ok();
+        let pic = grab_frame(lib, Path::new(&clip), 1.0, 854).expect("poster frame");
+        assert!(pic.w >= 2 && pic.w <= 854 && pic.bgra.len() == (pic.w * pic.h * 4) as usize);
     }
 }

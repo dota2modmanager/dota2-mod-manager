@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use serde_json::{Value, json};
 
 use crate::item_choice::{Choice, option_of};
-use crate::items_data::{ItemSlot, ItemsData};
+use crate::items_data::{ItemSet, ItemSlot, ItemsData};
 
 /// What a slot wears, as far as a waiting choice cares: the record that wears it, and all it wears.
 type Worn = (Option<String>, Choice);
@@ -48,6 +48,64 @@ impl Drafts {
         self.0.get(&slot.slot).map(|d| d.choice.item.as_str())
     }
 
+    /// A set chosen: each of its pieces waits on its slot, as it is worn where it is on already.
+    /// The pieces of the set chosen before go, unless the player put something else in their place.
+    pub fn choose_set(&mut self, data: &ItemsData, set: &ItemSet, before: Option<&ItemSet>) {
+        if let Some(old) = before {
+            self.drop_set(old);
+        }
+        for (slot, item) in pieces(data, set) {
+            self.change(slot, |c| {
+                *c = if slot.picked.as_deref() == Some(item) {
+                    Choice::live(slot)
+                } else {
+                    Choice { item: item.to_string(), ..Default::default() }
+                }
+            });
+        }
+    }
+
+    /// A whole look to try on (item_looks::random_picks): its items wait on their slots, and what
+    /// waited there before is forgotten.
+    pub fn try_on(&mut self, data: &ItemsData, picks: &[Value]) {
+        self.clear();
+        for p in picks {
+            let Some(slot) = data.slots.iter().find(|s| p["slot"] == s.slot.as_str()) else { continue };
+            let item = p["itemId"].as_str().unwrap_or("");
+            if slot.picked.as_deref() != Some(item) {
+                self.change(slot, |c| *c = Choice { item: item.to_string(), ..Default::default() });
+            }
+        }
+    }
+
+    /// The set's pieces wait no more; what was chosen instead of one still does.
+    pub fn drop_set(&mut self, set: &ItemSet) {
+        self.0.retain(|name, d| !set.wears.iter().any(|(slot, item)| slot == name && *item == d.choice.item));
+    }
+
+    /// Every piece of the set that has this style, in it; the others in their first.
+    pub fn style_set(&mut self, data: &ItemsData, set: &ItemSet, style: usize) {
+        for (slot, item) in pieces(data, set) {
+            if self.of(slot).item == item {
+                let has = option_of(slot, item).is_some_and(|o| style < o.styles.len());
+                self.change(slot, |c| c.style = if has { style } else { 0 });
+            }
+        }
+    }
+
+    /// The names of the styles the set's richest piece has, and the one it waits or is on in.
+    pub fn set_styles(&self, data: &ItemsData, set: &ItemSet) -> (Vec<String>, usize) {
+        let mut most = (vec![], 0);
+        for (slot, item) in pieces(data, set) {
+            let choice = self.of(slot);
+            let styles = option_of(slot, item).map_or(vec![], |o| o.styles);
+            if choice.item == item && styles.len() > most.0.len().max(1) {
+                most = (styles, choice.style);
+            }
+        }
+        most
+    }
+
     pub fn clear(&mut self) {
         self.0.clear();
     }
@@ -77,6 +135,11 @@ impl Drafts {
             })
             .collect()
     }
+}
+
+/// The set's pieces, each with its slot.
+fn pieces<'a>(data: &'a ItemsData, set: &'a ItemSet) -> impl Iterator<Item = (&'a ItemSlot, &'a str)> {
+    set.wears.iter().filter_map(|(slot, item)| Some((data.slots.iter().find(|s| &s.slot == slot)?, item.as_str())))
 }
 
 /// The prefix of a hero's slots, "item:axe:", out of one of them.
@@ -124,6 +187,43 @@ mod tests {
         d.change(&data.slots[0], |c| c.toggle_effect("snow"));
         d.change(&data.slots[1], |c| c.choose(&data.slots[1], ""));
         assert!(d.waiting(&data, &[0, 1, 2]).is_empty());
+    }
+
+    fn set(wears: &[(&str, &str)]) -> ItemSet {
+        ItemSet { wears: wears.iter().map(|(s, i)| (format!("item:axe:{s}"), i.to_string())).collect(), ..Default::default() }
+    }
+
+    #[test]
+    fn a_set_waits_piece_by_piece_and_another_takes_its_place() {
+        let (data, mut d) = (data(), Drafts::default());
+        let red = set(&[("head", "1"), ("weapon", "2"), ("belt", "2")]);
+        d.choose_set(&data, &red, None);
+        // the piece worn already keeps its effect and does not wait
+        assert_eq!(d.on(&data.slots[0]), None);
+        assert_eq!((d.on(&data.slots[1]), d.on(&data.slots[2])), (Some("2"), Some("2")));
+        // a piece swapped for another item stays when the set gives way to the next one
+        d.change(&data.slots[2], |c| c.choose(&data.slots[2], "3"));
+        d.choose_set(&data, &set(&[("head", "2")]), Some(&red));
+        assert_eq!((d.on(&data.slots[0]), d.on(&data.slots[1]), d.on(&data.slots[2])), (Some("2"), None, Some("3")));
+    }
+
+    #[test]
+    fn a_look_tried_on_replaces_the_one_before_and_leaves_what_is_on() {
+        let (data, mut d) = (data(), Drafts::default());
+        d.change(&data.slots[2], |c| c.item = "3".into());
+        d.try_on(&data, &[json!({ "slot": "item:axe:head", "itemId": "1" }), json!({ "slot": "item:axe:weapon", "itemId": "2" })]);
+        assert_eq!((d.on(&data.slots[0]), d.on(&data.slots[1]), d.on(&data.slots[2])), (None, Some("2"), None));
+    }
+
+    #[test]
+    fn a_sets_style_goes_to_the_pieces_that_have_it() {
+        let (mut data, mut d) = (data(), Drafts::default());
+        data.slots[1].options[1].styles = vec!["Plain".into(), "Gold".into()];
+        let red = set(&[("weapon", "2"), ("belt", "2")]);
+        d.choose_set(&data, &red, None);
+        d.style_set(&data, &red, 1);
+        assert_eq!((d.of(&data.slots[1]).style, d.of(&data.slots[2]).style), (1, 0));
+        assert_eq!(d.set_styles(&data, &red), (vec!["Plain".to_string(), "Gold".into()], 1));
     }
 
     #[test]

@@ -55,6 +55,12 @@ pub fn shared_index(dir_path: &Path) -> crate::vpk::Result<Arc<Index>> {
     Ok(index)
 }
 
+/// The index held, let go: whoever still reads it keeps their own hold, and the next ask reads the
+/// file again (a fraction of a second). For an app that went to the tray (owner_rest.rs).
+pub fn let_go() {
+    *slot().lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
 /// The game's pak01 index read on a thread of its own, so the first picture asked for does not
 /// wait for it. Called when the game folder is known and when it changes.
 pub fn warm(game: &Path) {

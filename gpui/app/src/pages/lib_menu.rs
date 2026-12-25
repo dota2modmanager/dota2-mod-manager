@@ -674,7 +674,7 @@ impl Shell {
             });
             return;
         }
-        self.toast(L!("Сюда можно бросить моды (.vpk, .zip, папку) или пресет .d2mm"), ToastKind::Info, cx);
+        self.toast(L!("Сюда можно бросить моды (.vpk, архив, папку) или пресет .d2mm"), ToastKind::Info, cx);
     }
 
     /// feedback.css body.dropping: the hint while files hang over the window.
@@ -700,7 +700,7 @@ impl Shell {
                 .text_color(primary())
                 .text_size(px(17.))
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(L!("Сюда можно бросить моды (.vpk, .zip, папку) или пресет .d2mm"))
+                .child(L!("Сюда можно бросить моды (.vpk, архив, папку) или пресет .d2mm"))
                 .into_any_element(),
         )
     }
