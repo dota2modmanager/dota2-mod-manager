@@ -765,6 +765,7 @@ impl HeroPaintService {
             let made = lib.add(&new, None).map_err(io)?;
             lib.update(&made["id"], &json!({ "generated": g }), None).map_err(io)?.unwrap_or(Value::Null)
         };
+        let rec = crate::item_files_service::paint_first(inst, lib, rec, log)?;
         if icons.is_empty() {
             return Ok(rec);
         }
