@@ -637,10 +637,10 @@ come back as questions together, around when `electron-builder` 27 is out of alp
 ### The installer is not signed
 
 Windows SmartScreen says "unknown publisher" on first run. SignPath Foundation, which signs open
-source for free, turned the application down in August 2026 for not having enough public
-visibility yet; a commercial certificate runs a few hundred dollars a year against a program
-nobody pays for. What stands in for a signature: every binary is built by a public workflow from
-a public commit; every release carries `SHA256SUMS`, a Sigstore build-provenance attestation that
+source for free, turned down the first application in August 2026 for not having enough public
+visibility yet, and has since accepted the project; a commercial certificate runs a few hundred
+dollars a year against a program nobody pays for. What stands in for a signature: every binary is
+built by a public workflow from a public commit; every release carries `SHA256SUMS`, a Sigstore build-provenance attestation that
 `gh attestation verify` checks against this repository, and an SBOM; the update metadata beside the
 installer carries a SHA-512 of it; and the notes give the VirusTotal verdict for each file.
 
@@ -847,24 +847,6 @@ installs and clicks through; Apple has not notarized it, and nobody here has pla
 real Mac with the game.
 
 *Check:* the assets on any release, `.github/workflows/gpui.yml` and `.github/workflows/macos.yml`.
-
----
-
-## Open questions
-
-Weighed, not settled. Listed so nobody files them as an oversight.
-
-### Applying to SignPath again
-
-The first application was turned down for public visibility rather than for anything in the code.
-The picture has changed since: 57 releases, tens of thousands of installs, a community around the
-catalog, and a comparable tool in the same ecosystem already signed by the same programme. The
-maintainer's answer on 2026-10-11: apply again once the project is visibly more popular, not
-before.
-
-*Check:* download the installer from the latest release and ask Windows who signed it:
-`Get-AuthenticodeSignature .\Dota-2-Mod-Manager-Setup.exe`. It answers `NotSigned` today, and
-the day it stops, this entry is out of date.
 
 ---
 
