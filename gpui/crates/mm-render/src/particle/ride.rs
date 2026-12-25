@@ -89,7 +89,7 @@ pub fn read(d: Def) -> Option<Op> {
         "C_OP_ModelDampenMovement" => {
             let set = Some(d.text("m_HitboxSetName")).filter(|n| !n.is_empty()).unwrap_or("default").to_lowercase();
             let (bound_box, outside) = (d.flag("m_bBoundBox", false), d.flag("m_bOutside", false));
-            let (offset, drag) = (d.vector("m_vecPosOffset", ZERO), saturate(d.num("m_fDrag", 0.1).min(0.9999999)));
+            let (offset, drag) = (d.vector("m_vecPosOffset", ZERO), saturate(d.num("m_fDrag", 0.0).min(0.9999999)));
             each(move |p, s| {
                 if s.world.body.hitboxes.get(&set).is_some_and(|b| !b.is_empty())
                     && s.world.body.in_hitboxes(&set, p.now.pos - offset.get(p, s), bound_box) != outside
@@ -167,7 +167,7 @@ pub fn read(d: Def) -> Option<Op> {
             })
         }
         "C_OP_VelocityMatchingForce" => {
-            let (dir_scale, spd_scale) = (d.num("m_flDirScale", 0.0), d.num("m_flSpdScale", 0.0));
+            let (dir_scale, spd_scale) = (d.num("m_flDirScale", 0.25), d.num("m_flSpdScale", 0.25));
             Box::new(move |ps, s| {
                 if ps.len() < 2 || s.dt <= 0.0 {
                     return false;
@@ -285,7 +285,7 @@ pub fn read(d: Def) -> Option<Op> {
         }
         // one that leaves the ball comes back in on its far side
         "C_OP_MovementLoopInsideSphere" => {
-            let (point, far) = (d.int("m_nCP", 0), d.num("m_flDistance", 100.0));
+            let (point, far) = (d.int("m_nCP", 0), d.num("m_flDistance", 1024.0));
             let scale = d.vec("m_vecScale", ONE);
             each(move |p, s| {
                 let v = (p.now.pos - s.point(point).at) * scale;
@@ -736,7 +736,7 @@ pub fn force(d: Def) -> Option<Op> {
         }
         "C_OP_LocalAccelerationForce" | "C_OP_PerParticleForce" => {
             let one = d.class() == "C_OP_PerParticleForce";
-            let (point, way) = (d.int("m_nCP", -1), d.vector(if one { "m_vForce" } else { "m_vecAccel" }, ZERO));
+            let (point, way) = (d.int("m_nCP", if one { -1 } else { 0 }), d.vector(if one { "m_vForce" } else { "m_vecAccel" }, ZERO));
             let scale = if one { d.number("m_flForceScale", 1.0) } else { Number::fixed(1.0) };
             each(move |p, s| {
                 let v = way.get(p, s) * (scale.get(p, s) * s.strength);
@@ -744,7 +744,7 @@ pub fn force(d: Def) -> Option<Op> {
             })
         }
         "C_OP_TimeVaryingForce" => {
-            let (t0, t1) = (d.num("m_flStartLerpTime", 0.0), d.num("m_flEndLerpTime", 1.0));
+            let (t0, t1) = (d.num("m_flStartLerpTime", 0.0), d.num("m_flEndLerpTime", 10.0));
             let (f0, f1) = (d.vec("m_StartingForce", ZERO), d.vec("m_EndingForce", ZERO));
             each(move |p, s| p.force += f0.lerp(f1, saturate(part(p.age, t0, t1))) * s.strength)
         }

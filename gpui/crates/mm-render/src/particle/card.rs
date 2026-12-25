@@ -10,7 +10,7 @@ use serde_json::Value;
 use super::layer::{layers, put, Layer};
 use super::math::{hash, lerp, part, saturate, v3, V3};
 use super::sheet::{Sheet, WIDTH};
-use super::state::{Particle, Scope, VisKey};
+use super::state::{Particle, Scope, VisKey, GAME_STEP};
 use super::value::{Def, Number, Strength, Vector};
 
 /// How a card goes over what is behind it.
@@ -325,7 +325,7 @@ impl Card {
     fn whole(d: &Def) -> Result<Card, &'static str> {
         let kind = kind(d)?;
         let over = over(d)?;
-        let bend = d.flag("m_bRefract", false).then(|| d.number("m_flRefractAmount", 0.1));
+        let bend = d.flag("m_bRefract", false).then(|| d.number("m_flRefractAmount", 1.0));
         let mut layers = layers(d, over == Over::Modulate);
         if bend.is_some() {
             // the first is no colour, it says which way to bend
@@ -334,15 +334,17 @@ impl Card {
         let frames = d.flag("m_bAnimateInFPS", false);
         let sizes = [("m_flMinSize", 0.0), ("m_flStartFadeSize", 1e8), ("m_flEndFadeSize", 2e8), ("m_flMaxSize", 5000.0)];
         let scalar = |key: &str, or: f64| d.number(key, or);
+        let feathered = matches!(
+            d.text("m_nFeatheringMode"),
+            "PARTICLE_DEPTH_FEATHERING_ON_OPTIONAL" | "PARTICLE_DEPTH_FEATHERING_ON_REQUIRED"
+        );
         Ok(Card {
             layers,
             bend,
-            through: d.flag("m_bDisableZBuffering", false),
-            soft: matches!(
-                d.text("m_nFeatheringMode"),
-                "PARTICLE_DEPTH_FEATHERING_ON_OPTIONAL" | "PARTICLE_DEPTH_FEATHERING_ON_REQUIRED"
-            )
-            .then(|| {
+            // one that grows thin close to the solid is hidden behind it whatever the flag says: the sparks in
+            // the wings of Mirana's mount do not shine through its chest
+            through: d.flag("m_bDisableZBuffering", false) && !feathered,
+            soft: feathered.then(|| {
                 [("m_flFeatheringMinDist", 0.0), ("m_flFeatheringMaxDist", 15.0), ("m_flFeatheringFilter", 0.0)]
                     .map(|(key, or)| d.number(key, or))
             }),
@@ -598,8 +600,9 @@ impl Card {
             return;
         }
         let way = way * (1.0 / far);
-        let step = if t.by_step || s.dt <= 0.0 { 1.0 } else { s.dt };
-        let mut long = t.length.get(p, s) * p.now.trail * far / step;
+        // how far it goes in a second, or in a step of the game's
+        let speed = if s.dt > 0.0 { far / s.dt } else { far };
+        let mut long = t.length.get(p, s) * p.now.trail * if t.by_step { speed * GAME_STEP } else { speed };
         if t.fade_in > 0.0 {
             long *= (p.age / t.fade_in).min(1.0);
         }
@@ -757,6 +760,34 @@ mod tests {
             f32_at(&card.constants(&scope, 1).1, 60)
         };
         assert_eq!(["C_OP_RenderTrails", "C_OP_RenderRopes"].map(told), [0.0, 1.0]);
+    }
+
+    #[test]
+    fn what_grows_thin_close_to_the_solid_is_hidden_behind_it() {
+        let through = |mode: &str| {
+            let file = json!({ "_class": "C_OP_RenderSprites", "m_bDisableZBuffering": true, "m_nFeatheringMode": mode });
+            card_of(file).through
+        };
+        assert!(!through("PARTICLE_DEPTH_FEATHERING_ON_REQUIRED") && !through("PARTICLE_DEPTH_FEATHERING_ON_OPTIONAL"));
+        assert!(through("PARTICLE_DEPTH_FEATHERING_OFF") && through(""));
+    }
+
+    #[test]
+    fn a_trail_measured_in_steps_does_not_grow_when_we_draw_less_often() {
+        let long = |steps: f64| {
+            let card = card_of(json!({ "_class": "C_OP_RenderTrails", "m_bIgnoreDT": true, "m_flMaxLength": 9000.0 }));
+            let mut world = World::new(1);
+            world.nodes.push(Default::default());
+            let scope = Scope { world: &mut world, me: 0, dt: 1.0 / steps, strength: 1.0 };
+            let mut p = Particle::new(Fields::default(), 0, 0.0);
+            p.now.prev = v3(-600.0 / steps, 0.0, 0.0);
+            (p.now.radius, p.now.trail) = (1.0, 10.0);
+            let mut out = Vec::new();
+            card.trail(&p, &scope, &mut out);
+            out
+        };
+        assert!(!long(120.0).is_empty());
+        assert_eq!(long(120.0), long(30.0));
     }
 
     #[test]

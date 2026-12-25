@@ -10,6 +10,10 @@ use super::value::placed;
 use crate::pose::Rows;
 use crate::prop::Box3;
 
+/// The game draws its hero page 120 times a second. A speed or the length of a trail that the files set
+/// per step and not per second is meant for that; a preview that draws less often would stretch them.
+pub const GAME_STEP: f64 = 1.0 / 120.0;
+
 /// The numbers the files give a particle's attributes.
 pub mod field {
     pub const POSITION: u8 = 0;
