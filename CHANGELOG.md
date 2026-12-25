@@ -2,6 +2,24 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 6.7.0
+
+### Highlights
+
+- **Techies' arcana moves as it should on Valve's servers.** In online matches the cart kept the plain Techies' animations, while a
+  local match looked right. Dota now plays the arcana's own ones there.
+- **Pets stand beside their hero in the 3D preview.** Crystal Maiden's arcana brings her wolf, and you can look at him alone.
+- **Animations in the 3D preview pass into each other.** A hero goes from an attack back to his stance without a jump, as in Dota.
+
+### New
+
+- **Bex and Largo stand before their own backgrounds.** The preview shows the pictures Valve painted for the two of them.
+
+### Fixed
+
+- **Heroes in an arcana** stand in the 3D preview as large and as high as on Dota's hero page. Zeus, Windranger and Crystal Maiden were off.
+- **Bex's cauldron** hangs from its handle. The preview had it upside down.
+
 ## 6.6.0
 
 ### Highlights
