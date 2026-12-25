@@ -239,7 +239,16 @@ pub fn game_base_entries(
             .map(|m| normalize_asset_path(&m.modifier))
             .and_then(|from| read(&compiled_asset_path(&from)));
         let Some(data) = refit.clone().or_else(|| read(&compiled_asset_path(&own))) else { continue };
-        let worn = match skin {
+        // the set the piece's own style names comes before the body's (Razor's whip: 2, the body: 3)
+        let named = || -> Result<Option<usize>, crate::kv::KvError> {
+            let Some(v) = crate::item_visuals(text, part.start)? else { return Ok(None) };
+            let (of_style, _, applied) = crate::item_builder_styles::with_style(&v, style)?;
+            if style > 0 && !applied {
+                return Ok(None);
+            }
+            Ok(crate::item_skin::first_style_skin(&of_style)?.and_then(|s| crate::kv::latin1(&s).trim().parse().ok()))
+        };
+        let worn = match named().map_err(|e| e.to_string())?.unwrap_or(skin) {
             0 => None,
             n => with_skin(&data, n).filter(|w| *w != data),
         };

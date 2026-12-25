@@ -495,7 +495,15 @@ pub fn worn_item_patch(
     visuals = without_file_swaps(&visuals, &copied_units, &copied_stock).map_err(err)?;
     visuals = strip_key_blocks(&visuals, "unlock");
     if !applied {
+        // the set can be named in the first style alone, beside another one (King of Vipers: 2 in
+        // its style, 1 in the visuals) or a model_skin for the hero's body (Griffin Knight): the
+        // style stays with its set where the block would say another one without it
+        let worn = worn_skin(&visuals, 0, None).map_err(err)?;
         visuals = strip_key_blocks(&visuals, "styles");
+        if worn_skin(&visuals, 0, None).map_err(err)? != worn {
+            let first = format!("\"styles\"\r\n{{\r\n\"0\"\r\n{{\r\n\"skin\"\t\t\"{worn}\"\r\n}}\r\n}}");
+            visuals = with_modifiers(&visuals, &[first.into_bytes()]);
+        }
     }
     for effect in &effects {
         visuals = append_item_effect(&visuals, effect).map_err(err)?;

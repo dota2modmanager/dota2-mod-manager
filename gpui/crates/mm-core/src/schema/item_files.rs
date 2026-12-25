@@ -76,21 +76,12 @@ fn visuals_of(block: &[u8]) -> Result<Vec<u8>, KvError> {
     Ok(out)
 }
 
-/// The set a pick wears its model in, 0 for the first: the model_skin modifier's, the first
-/// style's, and last the one the visuals name by themselves.
-fn skin_of(block: &[u8], mods: &[Fields]) -> Result<f64, KvError> {
+/// The set a pick wears its model in, 0 for the first. Its style says it before a model_skin
+/// modifier does: that one can be the hero's body's (Razor's arcana wears the body in set 3 and
+/// the whip in set 2).
+fn skin_of(block: &[u8]) -> Result<f64, KvError> {
     let visuals = visuals_of(block)?;
-    let named = match of_type(mods, "model_skin").next() {
-        Some(f) if f.contains_key("skin") => f.get("skin").cloned(),
-        _ if !visuals.is_empty() => crate::item_skin::first_style_skin(&visuals)?.map(|s| latin1(&s)),
-        _ => None,
-    };
-    let n = match named {
-        Some(s) => crate::js::to_number(&serde_json::Value::String(s)),
-        None if !visuals.is_empty() => crate::item_skin::worn_skin(&visuals, 0, None)? as f64,
-        None => 0.0,
-    };
-    Ok(if n.is_nan() { 0.0 } else { n })
+    Ok(if visuals.is_empty() { 0.0 } else { crate::item_skin::worn_skin(&visuals, 0, None)? as f64 })
 }
 
 /// A choice of a body group an item makes, on the model that has the group.
@@ -150,7 +141,7 @@ pub fn pick_parts(block: &[u8], own: Option<&str>, unplaced: bool) -> Result<Par
         .collect();
     Ok(Parts {
         systems,
-        skin: skin_of(block, &mods)?,
+        skin: skin_of(block)?,
         motions: words("activity"),
         groups,
         extras: extras_of_mods(&mods),
@@ -173,6 +164,27 @@ fn arcana_level(block: &[u8]) -> Result<f64, KvError> {
 /// The second models of a block, as paths.
 pub fn extras_of(block: &[u8]) -> Result<Vec<String>, KvError> {
     Ok(extras_of_mods(&modifiers(block)?))
+}
+
+/// The material set each second model of a block is worn in, the first set's left out.
+fn extra_skins(block: &[u8]) -> Result<IndexMap<String, usize>, KvError> {
+    Ok(of_type(&modifiers(block)?, "additional_wearable")
+        .filter_map(|f| {
+            let skin = f.get("skin")?.trim().parse::<usize>().ok().filter(|s| *s > 0)?;
+            Some((normalize_asset_path(truthy(f.get("asset"))?), skin))
+        })
+        .collect())
+}
+
+/// A second model as the game has it, in its material set; one without that set as it is.
+fn second_model(
+    path: &str,
+    skins: &IndexMap<String, usize>,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> Option<Vec<u8>> {
+    let model = read(&compiled(path))?;
+    let worn = skins.get(path).and_then(|s| crate::model_skin::with_skin(&model, *s));
+    Some(worn.unwrap_or(model))
 }
 
 /// A second model's place: under a stock second model's path, with the model to put there (None:
@@ -399,9 +411,10 @@ fn unplaced_into(
             },
         };
         let mut all_extras = true;
+        let skins = extra_skins(&pick.block).map_err(e)?;
         for extra in &pick.extras {
             let joined =
-                read(&compiled(extra)).and_then(|x| crate::model_merge::merged_model(&made, &x).ok().flatten());
+                second_model(extra, &skins, read).and_then(|x| crate::model_merge::merged_model(&made, &x).ok().flatten());
             match joined {
                 Some(j) => made = j,
                 None => all_extras = false,
@@ -618,9 +631,10 @@ pub fn item_files(
             _ => Vec::new(),
         };
         let (under, merged) = extra_places(&stock, &extras);
+        let skins = extra_skins(&patch.block).map_err(e)?;
         for u in under {
             let at = compiled(&u.path).to_lowercase();
-            let file = read(&u.model.as_deref().map_or(at.clone(), compiled));
+            let file = u.model.as_deref().map_or_else(|| read(&at), |m| second_model(m, &skins, read));
             let put = match (file, &u.model) {
                 (Some(f), Some(_)) => Some(f),
                 (Some(f), None) => crate::model_bodygroups::without_meshes(&f)?,
@@ -637,7 +651,7 @@ pub fn item_files(
             let at = pick_own.map(str::to_lowercase);
             let entry = at.as_ref().and_then(|a| entries.get(a)).cloned();
             for extra in &merged {
-                let second = read(&compiled(extra));
+                let second = second_model(extra, &skins, read);
                 let current = at.as_ref().and_then(|a| entries.get(a));
                 // a model this cannot read stays out, and the window says so
                 let joined = match (current, &second) {
