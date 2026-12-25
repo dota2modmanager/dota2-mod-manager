@@ -18,6 +18,7 @@ mod flock;
 pub mod gems;
 mod glow;
 mod gpu;
+mod floor;
 mod lamps;
 pub mod library;
 pub mod loadout;
