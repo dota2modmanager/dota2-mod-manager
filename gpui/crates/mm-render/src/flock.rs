@@ -470,7 +470,7 @@ impl Flock {
                     }
                 }
                 let draws = first..a.scene.draws.len();
-                a.scene.draws[draws.clone()].iter_mut().for_each(|d| (d.instances, d.glow) = (0, self.glow));
+                a.scene.draws[draws.clone()].iter_mut().for_each(|d| (d.instances, d.glow) = (0, d.glow || self.glow));
                 kind.spots.push(Spot { meshes, group_mask, draws, bones, instances, constants, room });
             }
         }

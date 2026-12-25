@@ -3,7 +3,10 @@
 //! own file, which has values of the effect's makers there (that blade came out white). The item's
 //! values go into the file in their place.
 
+use std::collections::HashMap;
+
 use crate::hero_preview_picks::preview_control_points;
+use crate::kv::{self, KvError};
 use crate::kv3::{Node, Value};
 
 /// A point's number and what it is set to.
@@ -46,6 +49,47 @@ pub fn painted(points: &[Point], target: [f64; 3]) -> Vec<Point> {
     points.iter().map(|(index, v)| (*index, moved(*v))).collect()
 }
 
+/// An item's block for the item table, with the points of its painted effects moved as `painted` moves them:
+/// the game takes a point from the table over the one in the effect's file. `colors` by the effect's
+/// compiled path. None when nothing in it changes.
+pub fn painted_block(block: &[u8], colors: &HashMap<String, [f64; 3]>) -> Result<Option<Vec<u8>>, String> {
+    let err = |e: KvError| e.to_string();
+    if memchr::memmem::find(block, b"particle_control_point").is_none() {
+        return Ok(None);
+    }
+    let mut edits: Vec<(usize, usize, String)> = Vec::new();
+    for visuals in kv::children(block, kv::block_bounds(block, 0).map_err(err)?).map_err(err)? {
+        let Some(body) = visuals.body.filter(|_| visuals.key.eq_ignore_ascii_case(b"visuals")) else { continue };
+        for modifier in kv::children(block, body).map_err(err)? {
+            let Some(body) = modifier.body else { continue };
+            let fields = kv::children(block, body).map_err(err)?;
+            let field = |key: &str| fields.iter().find(|f| f.key.eq_ignore_ascii_case(key.as_bytes()));
+            let text = |key: &str| field(key).and_then(|f| f.value).map(kv::latin1).unwrap_or_default();
+            if !text("type").eq_ignore_ascii_case("particle_control_point") {
+                continue;
+            }
+            let effect = text("asset").replace('\\', "/").to_lowercase();
+            let Some(color) = colors.get(&format!("{}_c", effect.trim_end_matches("_c"))) else { continue };
+            let Some((place, value)) = field("cp_position").and_then(|f| Some((f, f.value?))) else { continue };
+            let numbers: Vec<f64> = kv::latin1(value).split_whitespace().filter_map(|v| v.parse().ok()).collect();
+            let Ok(at) = <[f64; 3]>::try_from(numbers) else { continue };
+            let next = painted(&[(0, at)], *color)[0].1;
+            if next != at {
+                let [r, g, b] = next.map(|v| v.round());
+                edits.push((place.start, place.end, format!("\"cp_position\" \"{r} {g} {b}\"")));
+            }
+        }
+    }
+    if edits.is_empty() {
+        return Ok(None);
+    }
+    let mut out = block.to_vec();
+    for (start, end, text) in edits.into_iter().rev() {
+        out.splice(start..end, text.into_bytes());
+    }
+    Ok(Some(out))
+}
+
 /// An effect's file with these points set in each of its configurations.
 pub fn with_points(file: &[u8], points: &[Point]) -> Result<Vec<u8>, String> {
     let data = crate::resource::data_block(file).map_err(|e| e.to_string())?;
@@ -74,6 +118,23 @@ pub fn with_points(file: &[u8], points: &[Point]) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_table_says_the_painted_colours_of_an_effect() {
+        let block = br#""1" { "visuals" {
+            "asset_modifier1" { "type" "particle_control_point" "asset" "particles/A.vpcf" "control_point_number" "1" "cp_position" "58 118 255" }
+            "asset_modifier2" { "type" "particle_control_point" "asset" "particles/a.vpcf" "control_point_number" "2" "cp_position" "1 0 0" }
+            "asset_modifier3" { "type" "particle_control_point" "asset" "particles/b.vpcf" "control_point_number" "1" "cp_position" "58 118 255" }
+        } }"#;
+        let colors = HashMap::from([("particles/a.vpcf_c".to_string(), [255.0, 0.0, 0.0])]);
+        let made = painted_block(block, &colors).unwrap().unwrap();
+        let points = points_of(&made[kv::block_bounds(&made, 0).unwrap().0 + 1..]).unwrap();
+        let [r, g, b] = points[0].1 .1;
+        assert!(r > g && r > b, "red now: {:?}", points[0]);
+        assert_eq!(points[1].1, (2, [1.0, 0.0, 0.0]), "a switch is no colour");
+        assert_eq!(points[2].1, (1, [58.0, 118.0, 255.0]), "another effect keeps its own");
+        assert_eq!(painted_block(block, &HashMap::new()).unwrap(), None);
+    }
     use crate::kv3::Block;
 
     #[test]

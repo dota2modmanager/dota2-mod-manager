@@ -203,6 +203,7 @@ impl Material {
             inputs: variant.inputs.to_vec(),
         };
         let mut places = Vec::new();
+        let mut normals = Vec::new();
         for place in variant.places {
             let Some(v) = shader.variables().get(place.variable) else {
                 return Err(Error::Material("the shader uses a variable it does not list".into()));
@@ -210,12 +211,15 @@ impl Material {
             let Some(at) = place.at else { continue };
             match v.register {
                 Register::Integer | Register::Float => places.push((place.variable, at)),
-                Register::Texture => out.textures.push(TextureSlot {
-                    set: place.set,
-                    binding: TEXTURES + u32::from(at),
-                    from: self.texture(v),
-                    srgb: v.bits & 1 != 0,
-                }),
+                Register::Texture => {
+                    normals.push(v.name.starts_with("g_tNormal"));
+                    out.textures.push(TextureSlot {
+                        set: place.set,
+                        binding: TEXTURES + u32::from(at),
+                        from: self.texture(v),
+                        srgb: v.bits & 1 != 0,
+                    })
+                }
                 Register::SamplerState => {
                     let (set, binding) = (place.set, SAMPLERS + u32::from(at));
                     let known = out.samplers.iter().position(|s| (s.0, s.1) == (set, binding));
@@ -227,6 +231,9 @@ impl Material {
                 }
                 Register::State | Register::Other => {}
             }
+        }
+        if let Some((_, on)) = switches.iter().find(|s| s.0 == "D_NORMAL_MAP") {
+            seat_normals(&mut out.textures, &normals, *on != 0);
         }
         fill_constants(&mut out.constants, &places, &given)?;
         Ok((out, places))
@@ -240,6 +247,24 @@ impl Material {
             Some(t) if !t.is_empty() => TextureFrom::File(t.clone(), v.default),
             _ => TextureFrom::Plain(v.default),
         }
+    }
+}
+
+/// The file has one list of places for every variant, and numbers it as if there were no normal maps: a
+/// map shares its place with the picture after it. With the maps on each takes a place of its own and
+/// moves what comes after it on by one; with them off the variant has none.
+fn seat_normals(textures: &mut Vec<TextureSlot>, normals: &[bool], on: bool) {
+    let listed: Vec<(u32, u32, bool)> = textures.iter().zip(normals).map(|(t, n)| (t.set, t.binding, *n)).collect();
+    let before = |i: usize| {
+        let (set, at, normal) = listed[i];
+        let maps = listed.iter().enumerate().filter(|(_, m)| m.2 && m.0 == set);
+        maps.filter(|&(k, m)| m.1 < at || m.1 == at && (!normal || k < i)).count() as u32
+    };
+    if on {
+        textures.iter_mut().enumerate().for_each(|(i, t)| t.binding += before(i));
+    } else {
+        let mut normals = normals.iter();
+        textures.retain(|_| normals.next() != Some(&true));
     }
 }
 
@@ -393,6 +418,18 @@ mod tests {
         code.extend(attribute_token(name).to_le_bytes());
         code.push(0x00);
         code
+    }
+
+    #[test]
+    fn a_normal_map_takes_a_place_of_its_own() {
+        let slot = |binding| TextureSlot { set: 1, binding, from: TextureFrom::Plain([0.0; 4]), srgb: false };
+        let normals = [false, true, false, false];
+        let all = || [30, 32, 32, 33].map(slot).to_vec();
+        let (mut on, mut off) = (all(), all());
+        seat_normals(&mut on, &normals, true);
+        seat_normals(&mut off, &normals, false);
+        assert_eq!(on.iter().map(|t| t.binding).collect::<Vec<_>>(), [30, 32, 33, 34]);
+        assert_eq!(off.iter().map(|t| t.binding).collect::<Vec<_>>(), [30, 32, 33]);
     }
 
     #[test]

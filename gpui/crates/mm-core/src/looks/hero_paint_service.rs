@@ -16,6 +16,7 @@
 //! materials drawn from a painted texture are read out, set where the recipe says, and built
 //! again by the compiler from their channels, as a material of the hero shader packs them.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -325,6 +326,33 @@ impl HeroPaintService {
                 let style = crate::item_builder_styles::style_of(&text(r, "effectId").unwrap_or_default());
                 for (at, point) in crate::item_files::points_in_style(&vanilla[start..end], style)? {
                     out.entry(at).or_default().push(point);
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// The colours the paints among `records` give the effects of the picks, by the effect's file: the item
+    /// table sets an effect's points over the painted file, so it has to say them too.
+    pub(crate) fn effect_colors(vanilla: &[u8], records: &[Value]) -> Result<HashMap<String, [f64; 3]>, String> {
+        let on = |r: &&Value| r.get("enabled") != Some(&Value::Bool(false));
+        let mut out = HashMap::new();
+        for paint in records.iter().filter(on) {
+            let of = &paint["generated"];
+            let (Some(hero), Some(colors)) = (of["paint"].as_str(), of["layers"].as_object()) else { continue };
+            let prefix = format!("item:{hero}:");
+            for pick in records.iter().filter(on).filter(|r| r["categoryId"].as_str() == Some("cosmetic")) {
+                if !pick["slot"].as_str().is_some_and(|s| s.starts_with(&prefix)) {
+                    continue;
+                }
+                let id = crate::js::string(&pick["itemId"]);
+                let Some((color, _)) = Recipe::of(colors, &format!("item:{id}"), "").base.color else { continue };
+                let Some((start, end)) = crate::schema::find_item(vanilla, &id, None).map_err(|e| e.to_string())? else {
+                    continue;
+                };
+                let style = crate::item_builder_styles::style_of(pick["effectId"].as_str().unwrap_or_default());
+                for (at, _) in crate::item_files::points_in_style(&vanilla[start..end], style)? {
+                    out.insert(at, color);
                 }
             }
         }
