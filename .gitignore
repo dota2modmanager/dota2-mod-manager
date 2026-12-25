@@ -49,3 +49,6 @@ test-output/
 # Catalog pictures the site build pulls from the bucket (tools/catalog/site-previews.mjs pull)
 /site/public/mods/
 __pycache__/
+
+# problem reports saved to the root while they are read: people send them to the maintainers only
+/*.zip
