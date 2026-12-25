@@ -28,8 +28,8 @@ pub enum Over {
 enum Kind {
     /// With the shader's number for the way it faces.
     Sprite(i64),
-    Trail,
-    Rope,
+    Trail(i64),
+    Rope(i64),
 }
 
 /// What the age of a particle means to the frames of its sheet.
@@ -214,6 +214,21 @@ pub const VERTEX_SIZE: usize = 288;
 /// One card's numbers in the buffer the vertex shader reads: of a sprite, and of a trail or a rope.
 const SPRITE_SIZE: u32 = 88;
 const LINE_SIZE: u32 = 160;
+/// The fields of a line, as `Card::fields` says them; the last two are the normals of its ends.
+const LINE: [(u32, u32, u32); 12] = [
+    (1, 4, 0),
+    (2, 4, 16),
+    (3, 4, 32),
+    (4, 4, 48),
+    (5, 4, 64),
+    (6, 4, 80),
+    (7, 4, 96),
+    (8, 4, 112),
+    (9, 4, 128),
+    (10, 4, 144),
+    (11, 3, 160),
+    (12, 3, 172),
+];
 /// A rope bends between two particles in so many steps.
 const ROPE_STEPS: usize = 4;
 
@@ -232,18 +247,20 @@ const UNSEEN: [&str; 5] = [
 ];
 
 fn kind(d: &Def) -> Result<Kind, &'static str> {
+    let way = match d.text("m_nOrientationType") {
+        "" | "PARTICLE_ORIENTATION_SCREEN_ALIGNED" => Ok(0),
+        "PARTICLE_ORIENTATION_SCREEN_Z_ALIGNED" => Ok(1),
+        "PARTICLE_ORIENTATION_WORLD_Z_ALIGNED" => Ok(2),
+        "PARTICLE_ORIENTATION_ALIGN_TO_PARTICLE_NORMAL" => Ok(3),
+        "PARTICLE_ORIENTATION_SCREENALIGN_TO_PARTICLE_NORMAL" => Ok(4),
+        "PARTICLE_ORIENTATION_FULL_3AXIS_ROTATION" => Err("a card turned about three axes"),
+        _ => Err("an orientation not known here"),
+    };
     Ok(match d.class() {
-        "C_OP_RenderSprites" => Kind::Sprite(match d.text("m_nOrientationType") {
-            "" | "PARTICLE_ORIENTATION_SCREEN_ALIGNED" => 0,
-            "PARTICLE_ORIENTATION_SCREEN_Z_ALIGNED" => 1,
-            "PARTICLE_ORIENTATION_WORLD_Z_ALIGNED" => 2,
-            "PARTICLE_ORIENTATION_ALIGN_TO_PARTICLE_NORMAL" => 3,
-            "PARTICLE_ORIENTATION_SCREENALIGN_TO_PARTICLE_NORMAL" => 4,
-            "PARTICLE_ORIENTATION_FULL_3AXIS_ROTATION" => return Err("a card turned about three axes"),
-            _ => return Err("an orientation not known here"),
-        }),
-        "C_OP_RenderTrails" => Kind::Trail,
-        "C_OP_RenderRopes" => Kind::Rope,
+        "C_OP_RenderSprites" => Kind::Sprite(way?),
+        // a line lies along its way, so only its width has a side to turn to
+        "C_OP_RenderTrails" => Kind::Trail(way.unwrap_or(0)),
+        "C_OP_RenderRopes" => Kind::Rope(way.unwrap_or(0)),
         _ => return Err("a renderer not known here"),
     })
 }
@@ -386,7 +403,7 @@ impl Card {
 
     /// A rope runs along its texture, so its frames do not count.
     pub fn takes_sheets(&self) -> bool {
-        self.kind != Kind::Rope
+        !matches!(self.kind, Kind::Rope(_))
     }
 
     /// Control point, proxy radius and fade seconds when this renderer asks for pixel visibility.
@@ -423,13 +440,16 @@ impl Card {
         let mut vertex = vec![("D_SUPPORT_FRAME_CROP", sheeted)];
         match self.kind {
             Kind::Sprite(way) => vertex.push(("S_PARTICLE_ORIENTATION", way)),
-            Kind::Trail | Kind::Rope => both.push(("S_DRAW_AS_TRAIL", 1)),
+            Kind::Trail(way) | Kind::Rope(way) => {
+                vertex.push(("S_PARTICLE_ORIENTATION", way));
+                both.push(("S_DRAW_AS_TRAIL", 1));
+            }
         }
         let mut pixel = vec![("S_BLENDFRAMES_SEQ0", i64::from(self.blends))];
         // the fast path was never made for one that bends, and the game keeps ropes off it
         if self.bend.is_some() {
             pixel.push(("S_REFRACT", 1));
-        } else if self.kind != Kind::Rope {
+        } else if !matches!(self.kind, Kind::Rope(_)) {
             pixel.push(("D_FASTPATH", 1));
         }
         pixel.push(("D_DEPTH_FEATHERING", i64::from(self.soft.is_some())));
@@ -447,27 +467,15 @@ impl Card {
         match self.kind {
             Kind::Sprite(0..=2) => (SPRITE_SIZE, &[(1, 4, 0), (2, 4, 16), (3, 4, 32), (4, 3, 48), (5, 4, 60)]),
             Kind::Sprite(_) => (SPRITE_SIZE, &[(1, 4, 0), (2, 4, 16), (3, 4, 32), (4, 3, 48), (5, 4, 60), (6, 3, 76)]),
-            Kind::Trail | Kind::Rope => (
-                LINE_SIZE,
-                &[
-                    (1, 4, 0),
-                    (2, 4, 16),
-                    (3, 4, 32),
-                    (4, 4, 48),
-                    (5, 4, 64),
-                    (6, 4, 80),
-                    (7, 4, 96),
-                    (8, 4, 112),
-                    (9, 4, 128),
-                    (10, 4, 144),
-                ],
-            ),
+            // those that lie across their particles' normals have the normal of each end
+            Kind::Trail(3) | Kind::Rope(3) => (LINE_SIZE + 24, &LINE),
+            Kind::Trail(_) | Kind::Rope(_) => (LINE_SIZE, &LINE[..10]),
         }
     }
 
     /// The corners of a card, from -1 to 1 with up positive, and the triangles between them.
     pub fn mesh(&self) -> (Vec<f32>, Vec<u16>) {
-        let steps = if self.kind == Kind::Rope { ROPE_STEPS } else { 1 };
+        let steps = if matches!(self.kind, Kind::Rope(_)) { ROPE_STEPS } else { 1 };
         let corners = (0..=steps).flat_map(|i| {
             let along = i as f32 / steps as f32 * 2.0 - 1.0;
             [-1.0, along, 1.0, along]
@@ -510,7 +518,7 @@ impl Card {
         let held = if matches!(self.kind, Kind::Sprite(_)) { 1.0 } else { 0.0 };
         put(&mut vertex, 32, &[self.edge_on[0] as f32, self.edge_on[1] as f32, held, 1.0]);
         // a rope says where along the picture each of its ends is, a trail shows the whole of it
-        let told = if self.kind == Kind::Trail { 0.0 } else { 1.0 };
+        let told = if matches!(self.kind, Kind::Trail(_)) { 0.0 } else { 1.0 };
         put(&mut vertex, 48, &[0.0, 1.0, 0.0, told]);
         put(&mut vertex, 176, &[WIDTH as f32, 1.0 / tall.max(1) as f32]);
         Layer::constants(&self.layers, s, tall, self.linear, &mut pixel, &mut vertex);
@@ -532,8 +540,8 @@ impl Card {
         }
         match self.kind {
             Kind::Sprite(_) => ps.iter().for_each(|p| self.sprite(p, s, out)),
-            Kind::Trail => ps.iter().for_each(|p| self.trail(p, s, out)),
-            Kind::Rope => self.rope(ps, s, out),
+            Kind::Trail(_) => ps.iter().for_each(|p| self.trail(p, s, out)),
+            Kind::Rope(_) => self.rope(ps, s, out),
         }
         (out.len() / self.fields().0 as usize) as u32
     }
@@ -606,7 +614,7 @@ impl Card {
             .map(|(i, wide)| (head + way * (long * i), wide));
         let ends = [(&t.tail, &t.tail_color), (&t.head, &t.head_color)];
         let colors = ends.map(|(a, c)| (self.color_of(p, s, c.get(p, s)), alpha * a.get(p, s)));
-        self.line(self.common(p, s), p, p.now.extra[0], points, colors, [0.0, 0.0], out);
+        self.line(self.common(p, s), [p, p], points, colors, [0.0, 0.0], out);
     }
 
     fn rope(&self, ps: &[Particle], s: &Scope, out: &mut Vec<u8>) {
@@ -671,32 +679,33 @@ impl Card {
             let mut common = self.common(pair[0], s);
             // the game gives no piece of a rope a random number
             common[0] = 0.0;
-            self.line(common, pair[0], pair[1].now.extra[0], [before, a, b, after], ends, along, out);
+            self.line(common, [pair[0], pair[1]], [before, a, b, after], ends, along, out);
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn line(
         &self,
         [id, extra, age, extra2, first, second]: [f64; 6],
-        p: &Particle,
-        extra_after: f64,
+        [p, next]: [&Particle; 2],
         points: [(V3, f64); 4],
         ends: [(V3, f64); 2],
         along: [f64; 2],
         out: &mut Vec<u8>,
     ) {
         let points = points.map(|(at, wide)| [at.x, at.y, at.z, wide]);
+        let [n, m] = [p, next].map(|p| p.now.normal);
+        let normals = [n.x, n.y, n.z, m.x, m.y, m.z];
         push(
             out,
             &[
                 [id, extra, age, extra2].as_slice(),
-                &[first, second, along[0], extra_after],
+                &[first, second, along[0], next.now.extra[0]],
                 &shown(ends[0].0, ends[0].1),
                 points.as_flattened(),
                 &[along[1], p.now.roll, p.now.yaw, p.now.pitch],
                 &[0.0, 0.0, 1.0, 1.0],
                 &shown(ends[1].0, ends[1].1),
+                if matches!(self.kind, Kind::Trail(3) | Kind::Rope(3)) { &normals } else { &[] },
             ],
         );
     }
@@ -748,6 +757,24 @@ mod tests {
             f32_at(&card.constants(&scope, 1).1, 60)
         };
         assert_eq!(["C_OP_RenderTrails", "C_OP_RenderRopes"].map(told), [0.0, 1.0]);
+    }
+
+    #[test]
+    fn a_line_faces_the_way_its_file_says() {
+        for (way, number, floats) in [("SCREEN_ALIGNED", 0, 40), ("WORLD_Z_ALIGNED", 2, 40), ("ALIGN_TO_PARTICLE_NORMAL", 3, 46)] {
+            for class in ["C_OP_RenderTrails", "C_OP_RenderRopes"] {
+                let card = card_of(json!({ "_class": class, "m_nOrientationType": format!("PARTICLE_ORIENTATION_{way}") }));
+                assert!(card.switches()[0].contains(&("S_PARTICLE_ORIENTATION", number)), "{class} {way}");
+                let mut world = World::new(1);
+                world.nodes.push(Default::default());
+                let scope = Scope { world: &mut world, me: 0, dt: 0.05, strength: 1.0 };
+                let [a, b] = [0, 1].map(|i| Particle::new(crate::particle::state::Fields::default(), i, 0.0));
+                let (points, ends) = ([(v3(0.0, 0.0, 0.0), 1.0); 4], [(WHITE, 1.0); 2]);
+                let mut out = Vec::new();
+                card.line(card.common(&a, &scope), [&a, &b], points, ends, [0.0, 1.0], &mut out);
+                assert_eq!((out.len(), card.fields().0), (floats * 4, floats as u32 * 4), "{class} {way}");
+            }
+        }
     }
 
     #[test]

@@ -380,23 +380,39 @@ pub fn read(d: Def, lock: Option<i32>) -> Option<Op> {
                 s.set_point(to, v3(turn, ratio(c.y, or.y), ratio(c.z, or.z)));
             })
         }
-        // the emitters of a group of children start over, every so often
+        // one of a group of children plays again, every so often: any of those that are over, so one
+        // whose emitter never ends plays once
         "C_OP_RepeatedTriggerChildGroup" => {
-            let (every, rest) = (d.number("m_flClusterRefireTime", 1.0), d.number("m_flClusterCooldown", 0.0));
-            let size = d.number("m_flClusterSize", 1.0);
-            // seconds to the next one, whose turn it is, and how many the cluster still has
-            let (mut wait, mut next, mut left) = (0.0, 0, None);
+            let [every, rest, size] =
+                ["m_flClusterRefireTime", "m_flClusterCooldown", "m_flClusterSize"].map(|key| d.number(key, 0.0));
+            let limit = d.flag("m_bLimitChildCount", false);
+            // when the next one plays, how many the cluster has played, and after how many it rests
+            let (mut next, mut played, mut most) = (f64::MIN, 0, None);
             run(move |s| {
-                wait -= s.dt;
-                let children = s.children(group);
-                if wait > 0.0 || children.is_empty() {
+                let mut free = s.children(group);
+                for &child in &free {
+                    let over = s.world.over(child);
+                    s.world.nodes[child].waits |= over;
+                }
+                let most = most.get_or_insert_with(|| size.system(s) as i64);
+                let age = s.node().age;
+                if age < next {
                     return;
                 }
-                s.world.play(children[next % children.len()]);
-                next += 1;
-                let more = left.unwrap_or_else(|| size.system(s).round()) - 1.0;
-                left = (more > 0.0).then_some(more);
-                wait = every.system(s) + if more > 0.0 { 0.0 } else { rest.system(s) };
+                free.retain(|&child| s.world.nodes[child].waits);
+                if limit {
+                    free.truncate(s.node().alive);
+                }
+                if !free.is_empty() {
+                    s.world.play(free[(s.random() * free.len() as f64) as usize]);
+                    played += 1;
+                }
+                next = age + every.system(s);
+                // the game rests after one more than the size says
+                if played > *most {
+                    next += rest.system(s);
+                    (played, *most) = (0, size.system(s) as i64);
+                }
             })
         }
         // the system, or a group of its children, plays again after a random time

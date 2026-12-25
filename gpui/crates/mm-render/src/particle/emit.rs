@@ -149,6 +149,16 @@ impl Emitter {
         }
     }
 
+    /// It bears no more until it starts over. One that answers its parent's particles always may.
+    pub fn done(&self) -> bool {
+        self.event.is_none()
+            && match &self.kind {
+                Kind::Keep { .. } => false,
+                Kind::Flow { flow, .. } | Kind::Noise { flow, .. } => flow.done,
+                Kind::Burst { done, .. } => *done,
+            }
+    }
+
     /// Those born in this step; `alive` is how many there are.
     pub fn step(&mut self, s: &Scope, alive: usize) -> Vec<Birth> {
         match self.event {

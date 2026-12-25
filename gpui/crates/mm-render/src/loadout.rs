@@ -219,11 +219,13 @@ impl Dress {
     ) -> Result<(Scene, Effects, Camera)> {
         let dressed = Dressed::read(files, self)?;
         let (mut air, mut effects) = (Air::default(), dressed.effects(files, self));
-        // the particles have no moment to be drawn at, they come to it
-        let steps = if effects.is_empty() { 0 } else { (seconds / EFFECT_STEP) as i32 };
+        // the particles have no moment to be drawn at, they come to it, by the frames of the game: one
+        // born between two of them is as fast as they are apart
+        const FRAME: f32 = 1.0 / 60.0;
+        let steps = if effects.is_empty() { 0 } else { (seconds / FRAME) as i32 };
         for i in 1..=steps {
-            dressed.figures(&mut air, None, i as f32 * EFFECT_STEP, 0.0);
-            dressed.blow_on(&mut effects, &air, EFFECT_STEP.into());
+            dressed.figures(&mut air, None, i as f32 * FRAME, 0.0);
+            dressed.blow_on(&mut effects, &air, FRAME.into());
         }
         let figures = dressed.figures(&mut air, None, seconds, 0.0);
         let (behind, place) = (self.backdrop.as_ref(), (size, viewport));
