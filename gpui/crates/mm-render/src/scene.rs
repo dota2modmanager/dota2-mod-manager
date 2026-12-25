@@ -93,6 +93,8 @@ pub struct Draw {
     pub instances: u32,
     pub bindings: Vec<Binding>,
     pub state: State,
+    /// Only its blurred light is seen, on top of the finished picture.
+    pub glow: bool,
 }
 
 /// A vertex buffer; `binding` is the number the attributes name it by.
@@ -133,6 +135,8 @@ pub enum Resource {
     Sampler(usize),
     /// What is drawn so far, the viewport of this draw in the top left corner.
     Behind,
+    /// How far the solid part of the scene is at each pixel, for what grows thin close to it.
+    Solid,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

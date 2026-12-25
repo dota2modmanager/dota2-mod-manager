@@ -26,6 +26,8 @@ const FIRST_AGAIN: u32 = 32;
 /// What is behind, for one that bends it.
 const BEHIND: u32 = 34;
 const BEHIND_SAMPLER: u32 = 16;
+/// How far the solid part of the scene is, for one with soft edges.
+const SOLID: u32 = 38;
 const WRAPPED: u32 = 15;
 const CLAMPED: u32 = 17;
 
@@ -145,6 +147,9 @@ impl Assembly<'_> {
         if card.bend.is_some() {
             bind(FRAME, BEHIND, Resource::Behind);
         }
+        if card.soft.is_some() {
+            bind(FRAME, SOLID, Resource::Solid);
+        }
         let again = layers.first().filter(|_| card.bend.is_some() || card.over == Over::Modulate);
         let again = again.map(|image| (FIRST_AGAIN, image));
         for (binding, &image) in LAYERS.into_iter().zip(&layers).chain(again) {
@@ -207,6 +212,7 @@ impl Assembly<'_> {
                 depth_bias: [0.0; 2],
                 blend: Some(blend(card.over)),
             },
+            glow: card.glow,
         });
         Ok(Spot { draw: self.scene.draws.len() - 1, cards, pixel, vertex, tall: tall as usize })
     }

@@ -17,7 +17,7 @@ pub fn read(d: Def, lock: Option<i32>) -> Option<Op> {
         "C_OP_SetSingleControlPointPosition" => {
             // the newer form names the point it is from; from none, the offset is where the point goes
             let from = d.inner("m_transformInput");
-            let none = from.is_some_and(|t| matches!(t.text("m_nType"), "" | "PT_TYPE_INVALID"));
+            let none = from.is_some_and(|t| t.text("m_nType") == "PT_TYPE_INVALID");
             let head = from.filter(|_| !none).map_or(head, |t| t.int("m_nControlPoint", 0));
             let (point, at) = (d.int("m_nCP1", 1), d.vector("m_vecCP1Pos", v3(128.0, 0.0, 0.0)));
             let (once, world) = (d.flag("m_bSetOnce", false), world || none);

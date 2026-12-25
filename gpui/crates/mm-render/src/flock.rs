@@ -313,6 +313,8 @@ pub struct Flock {
     plain: bool,
     /// Material variables driven by particle attributes (`m_MaterialVars`).
     vars: Vec<MaterialVar>,
+    /// Only its blurred light is seen.
+    glow: bool,
 }
 
 /// What of a flock goes to the GPU: for which draws, how many, and the beginnings of its buffers.
@@ -336,9 +338,6 @@ impl Flock {
         carved: &mut dyn FnMut(&str) -> Option<Rc<Carved>>,
         cp_path: &dyn Fn(i32) -> Option<&'a str>,
     ) -> std::result::Result<Flock, &'static str> {
-        if d.flag("m_bOnlyRenderInEffectsBloomPass", false) {
-            return Err("models only the glow shows");
-        }
         let model_cp = d
             .inner("m_modelInput")
             .filter(|m| m.text("m_nType") == "PM_TYPE_CONTROL_POINT")
@@ -418,6 +417,7 @@ impl Flock {
             tint: tint(d.text("m_nColorBlendType")),
             plain: d.flag("m_bSuppressTint", false),
             vars: MaterialVar::read(d),
+            glow: d.flag("m_bOnlyRenderInEffectsBloomPass", false),
         })
     }
 
@@ -470,7 +470,7 @@ impl Flock {
                     }
                 }
                 let draws = first..a.scene.draws.len();
-                a.scene.draws[draws.clone()].iter_mut().for_each(|d| d.instances = 0);
+                a.scene.draws[draws.clone()].iter_mut().for_each(|d| (d.instances, d.glow) = (0, self.glow));
                 kind.spots.push(Spot { meshes, group_mask, draws, bones, instances, constants, room });
             }
         }
