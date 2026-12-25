@@ -14,6 +14,7 @@ serde_json.workspace = true
 ed25519-dalek = "3"
 sha1 = "0.11"
 indexmap = "2"
+ureq = { version = "3", default-features = false, features = ["native-tls", "gzip"] }
 
 [dev-dependencies]
 base64 = "0.23"

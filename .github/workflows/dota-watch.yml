@@ -2,7 +2,7 @@ name: Dota updates
 
 # Every thirty minutes: is there a Dota build the "Dota updates" issue has not seen? If so, a
 # comment there says what changed, starting with what the app's patch is built from, and which
-# catalog mods replace files the update touched. tools/dota-watch.mjs says why this exists (build
+# catalog mods replace files the update touched. `mm-ci dota-watch` says why this exists (build
 # 6946 renamed a search-path key and mods stopped loading; the rename was public the same hour).
 #
 # A no-op most of the time: one call for the newest build, one for the issue.
@@ -49,10 +49,6 @@ jobs:
           sparse-checkout: mod-paths.json
           sparse-checkout-cone-mode: false
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 24
-
       # The tools ask the app's own Rust code (gpui/crates/mm-ci). Built once per change under
       # gpui/crates and kept in the cache.
       - name: Restore mm-ci
@@ -79,7 +75,7 @@ jobs:
           DRY: ${{ inputs.dry }}
         run: |
           if [ "$DRY" = "true" ]; then
-            node tools/dota-watch.mjs --dry --catalog data/mod-paths.json
+            gpui/target/release/mm-ci dota-watch --dry --catalog data/mod-paths.json
           else
-            node tools/dota-watch.mjs --catalog data/mod-paths.json
+            gpui/target/release/mm-ci dota-watch --catalog data/mod-paths.json
           fi

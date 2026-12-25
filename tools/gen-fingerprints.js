@@ -15,7 +15,7 @@
 //   node tools/gen-fingerprints.js --out p.json --progress p.state.json
 //
 // It also writes mod-paths.json: every file each pak mod replaces, grouped by folder, which
-// tools/dota-watch.mjs reads to say which catalog mods a Dota update reached.
+// mm-ci dota-watch reads to say which catalog mods a Dota update reached.
 
 const fs = require('fs');
 const os = require('os');
@@ -135,7 +135,7 @@ async function asFiles(buffers, ask) {
  * at install time, and this job already has every one of those archives open, so it costs a
  * second parse rather than another thousand downloads.
  *
- * The paths are the files a pak mod puts in the language folder, for tools/dota-watch.mjs to hold
+ * The paths are the files a pak mod puts in the language folder, for mm-ci dota-watch to hold
  * against what a Dota update changed. A whole-map terrain (maps/dota.vpk) replaces one file outside
  * pak01, and the paths inside it are the map's own, so it has none: null, which also marks it as
  * read.
@@ -295,7 +295,7 @@ concurrency: ${CONC}\n`);
   };
 
   /**
-   * mod-paths.json: the files each pak mod replaces, by folder, for tools/dota-watch.mjs.
+   * mod-paths.json: the files each pak mod replaces, by folder, for mm-ci dota-watch.
    * Sorted and timeless like the files beside it, one mod per line and one folder per line inside
    * it, so a commit shows the mods that changed.
    */
