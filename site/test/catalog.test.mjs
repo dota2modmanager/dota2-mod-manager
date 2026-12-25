@@ -43,7 +43,9 @@ test('the catalog searches, filters by group and kind, sorts, and keeps it all i
   const hays = await attr(page, 'hay');
   assert.ok(hays.length > 0);
   for (const h of hays) assert.match(h, /pudge/);
-  assert.match(await page.locator('#browse-count').textContent(), new RegExp(`${hays.length}`));
+  // the count is of every match, and a page holds 48 of them
+  const found = Number((await page.locator('#browse-count').textContent()).match(/\d+/)[0]);
+  assert.equal(hays.length, Math.min(found, 48));
 
   await page.locator('#browse-clear').click();
   assert.equal(await page.locator('#browse-q').inputValue(), '');
