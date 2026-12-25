@@ -50,6 +50,9 @@ pub struct PlanPart {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub replacements: Option<IndexMap<String, String>>,
     pub clip: Option<String>,
+    /// what it plays while the hero comes in, and while he does a rare one
+    pub entrance: Option<String>,
+    pub rare: Option<String>,
     pub hidden: Vec<String>,
 }
 
@@ -62,6 +65,8 @@ pub struct Plan {
     pub body_fx: Vec<String>,
     pub replacements: IndexMap<String, String>,
     pub clip: Option<String>,
+    /// what he does on the page, one after another; `clip` is the likeliest stand of it
+    pub turns: loadout::Turns,
     pub idle: String,
     pub motions: Vec<Motion>,
     pub stage: Value,
@@ -206,10 +211,14 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
     let arcana = crown.as_ref().and_then(|_| equipped.iter().find(|r| js_str(r.get("itemId")) == "9050"));
     let slot_of = |s: &Value| s.get("slot").map(crate::js::string).unwrap_or_default();
 
+    let own_slots = read(&format!("scripts/npc/heroes/{hero}.txt")).map(|s| picks::hero_slots(&s)).unwrap_or_default();
     let mut rows: Vec<Row> = Vec::new();
     for s in &slots {
         let slot = slot_of(s);
         let rec = equipped.iter().find(|r| r.get("slot") == Some(&json!(slot))).cloned();
+        if rec.is_none() && picks::slot_gone(&own_slots, &slot) {
+            continue;
+        }
         let crowned = rec.is_none() && slot.ends_with(":head") && crown.is_some();
         let stock_item = if crowned {
             crown.as_ref().map(|c| Found { id: c.id.clone(), start: c.start, end: c.end })
@@ -452,6 +461,8 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
                 added,
                 replacements: reps,
                 clip: None,
+                entrance: None,
+                rare: None,
                 hidden: vec![],
             });
         }
@@ -519,7 +530,11 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
             }
         }
         let file = read(&compiled(&x.model));
-        x.clip = loadout::wearable_clip(&loadout::all_sequences(read, file.as_deref()));
+        let seqs = loadout::all_sequences(read, file.as_deref());
+        x.clip = loadout::wearable_clip(&seqs);
+        let turns = loadout::Turns::of(&seqs, &modifiers, None);
+        x.entrance = loadout::Turns::first(&turns.entrances).map(String::from);
+        x.rare = loadout::Turns::first(&turns.rares).map(String::from);
         if let Some(f) = &file {
             let mut groups = picks::wearable_groups(hides.get(&x.model), arcana_level);
             // an item chosen to be looked at is there even if the game shows it only in a fight
@@ -540,6 +555,8 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
             None
         }
     });
+    let turns = loadout::Turns::of(&seqs, &modifiers, clip.as_deref());
+    let clip = loadout::Turns::first(&turns.stands).map(String::from).or(clip);
     let idle = loadout::idle_sequence(&seqs).filter(|s| !s.is_empty()).unwrap_or_else(|| IDLE.into());
     let script = read(&format!("scripts/npc/heroes/{hero}.txt"));
     let keys = crate::item_builder_slots::portrait_keys(text, layouts.get(&short), &equipped, &body, &hero);
@@ -580,6 +597,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
         body_fx,
         replacements,
         clip,
+        turns,
         idle,
         motions,
         stage,

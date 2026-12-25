@@ -16,6 +16,7 @@ use futures::channel::{mpsc::channel as channel_of_beats, oneshot};
 use futures::StreamExt;
 use gpui::{canvas, div, img, prelude::*, px, AnyElement, Context, FocusHandle, FontWeight, MouseButton, ObjectFit, RenderImage, Window};
 use mm_core::hero_companions::Beside;
+use mm_core::model_loadout::{drawn, Turn, Turns, RARE};
 use mm_render::gems::Gem;
 use mm_render::map::MapShot;
 use serde_json::{json, Value};
@@ -176,6 +177,7 @@ pub(super) struct Opened {
     apart: bool,
     camera: GameCamera,
     motions: Vec<Motion>,
+    page: Page,
     missing: Vec<String>,
     /// The models there are to pick from, and which of them this is.
     models: (Vec<String>, usize),
@@ -222,6 +224,39 @@ enum Status {
     Failed(String),
 }
 
+/// What the hero does on the page while no motion is picked, with how long each lasts.
+#[derive(Default)]
+struct Page {
+    entrance: Option<(String, f32)>,
+    stands: Vec<(Turn, f32)>,
+    rares: Vec<(Turn, f32)>,
+}
+
+impl Page {
+    fn read(turns: &Turns, length: impl Fn(&str) -> Option<f32>) -> Page {
+        // one with no length would be over at once, again and again
+        let long = |name: &str| length(name).filter(|l| *l > 0.1);
+        let all = |of: &[Turn]| of.iter().filter_map(|t| Some((t.clone(), long(&t.name)?))).collect::<Vec<_>>();
+        Page {
+            entrance: turns.entrances.first().and_then(|t| Some((t.name.clone(), long(&t.name)?))),
+            stands: all(&turns.stands),
+            rares: all(&turns.rares),
+        }
+    }
+
+    fn has(&self, name: &str) -> bool {
+        self.stands.iter().chain(&self.rares).any(|(t, _)| t.name == name)
+            || self.entrance.as_ref().is_some_and(|(n, _)| n == name)
+    }
+
+    /// What comes when one of them is over, by two throws of the dice.
+    fn next(&self, dice: [f64; 2]) -> Option<(&str, f32)> {
+        let rare = dice[0] < RARE && !self.rares.is_empty() && !self.stands.is_empty();
+        let (turn, long) = drawn(if rare { &self.rares } else { &self.stands }, |(t, _)| t.weight, dice[1])?;
+        Some((&turn.name, *long))
+    }
+}
+
 #[derive(Default)]
 pub struct Hero3d {
     jobs: Option<Sender<Job>>,
@@ -230,11 +265,16 @@ pub struct Hero3d {
     reopened: Option<Instant>,
     /// who is open or opening, and the look's signature
     want: Option<(String, String)>,
+    /// Another hero than the one before, who has not been seen yet.
+    fresh: bool,
     generation: u64,
     orbit: Option<Orbit>,
     motions: Vec<Motion>,
     motion: String,
     motion_from: Option<Instant>,
+    page: Page,
+    /// What he does of the page while no motion is picked, and until when, from `motion_from`.
+    doing: Option<(String, f32)>,
     missing: Vec<String>,
     models: (Vec<String>, usize),
     empty: bool,
@@ -274,6 +314,30 @@ pub struct Hero3d {
 }
 
 impl Hero3d {
+    /// Has him do the next thing of the page when the last is over, unless a motion is picked.
+    fn go_on(&mut self) {
+        let Some(from) = self.motion_from.filter(|_| self.motion.is_empty()) else { return };
+        let until = self.doing.as_ref().map_or(0., |(_, until)| *until);
+        if from.elapsed().as_secs_f32() < until {
+            return;
+        }
+        let mut dice = crate::item_looks::dice();
+        let Some((name, long)) = self.page.next([dice(), dice()]) else {
+            // he only stands: his one clip goes round by itself
+            if self.doing.take().is_some() {
+                self.motion_from = Some(Instant::now());
+            }
+            return;
+        };
+        if self.doing.as_ref().is_some_and(|(was, _)| was == name) {
+            // the same again goes on, so his cloak does not start anew
+            self.doing = Some((name.into(), until + long));
+        } else {
+            self.doing = Some((name.into(), long));
+            self.motion_from = Some(Instant::now());
+        }
+    }
+
     /// `RUST_LOG=mm_gpui=debug` tells how many pictures a second the window paints.
     fn count_painted(&mut self, id: gpui::ImageId) {
         if self.last_painted.replace(id) == Some(id) {
@@ -504,12 +568,17 @@ impl Workshop {
             material_system: &shop.material_system,
         };
         let library = &mut self.library;
+        let mut turns = Turns::default();
         let viewer = with_gems(&files, gems, |files| {
             with_paint(files, painted.as_ref(), |files| {
-                let dress = match &plan {
+                let mut dress = match &plan {
                     Some(plan) => loadout::dress(plan, &near, files, gems),
                     None => prop::dress(&props.0, &props.1, files),
                 };
+                // one of the ways he comes in, as the effects of them all would be many
+                let all = std::mem::take(&mut dress.turns.entrances);
+                dress.turns.entrances.extend(drawn(&all, |t| t.weight, crate::item_looks::dice()()).cloned());
+                turns = dress.turns.clone();
                 Viewer::open(gpu, files, library, &dress)
             })
         });
@@ -529,6 +598,7 @@ impl Workshop {
         let opened = Opened {
             camera: GameCamera { position: c.position, angles: c.angles, fov: c.fov },
             motions: motions.collect(),
+            page: Page::read(&turns, |name| viewer.length(name)),
             missing: viewer.missing().to_vec(),
             models,
             empty: viewer.is_empty(),
@@ -590,6 +660,7 @@ impl Workshop {
             apart: false,
             camera: GameCamera { position: [0.; 3], angles: [0.; 3], fov: 60. },
             motions: vec![],
+            page: Page::default(),
             missing: vec![],
             models: (vec![], 0),
             empty: false,
@@ -812,6 +883,8 @@ impl Shell {
             self.hero3d.orbit = None;
             self.hero3d.yaw = 0.;
             self.hero3d.motion.clear();
+            self.hero3d.doing = None;
+            self.hero3d.fresh = true;
             (self.hero3d.speed, self.hero3d.empty) = (0., false);
             self.hero3d.beside = None;
             self.hero3d.map = None;
@@ -851,6 +924,14 @@ impl Shell {
                         this.hero3d.beside = o.beside;
                         this.hero3d.map = o.map.then(|| this.hero3d.map.unwrap_or(MapShot::start(1, 1)));
                         this.hero3d.status = Status::Shown;
+                        this.hero3d.page = o.page;
+                        // as the game's page does: a hero comes in once, and only then stands
+                        if std::mem::take(&mut this.hero3d.fresh) {
+                            this.hero3d.doing = this.hero3d.page.entrance.clone();
+                            this.hero3d.motion_from = None;
+                        } else if this.hero3d.doing.as_ref().is_some_and(|(name, _)| !this.hero3d.page.has(name)) {
+                            this.hero3d.doing = None;
+                        }
                         this.hero3d.motion_from.get_or_insert_with(Instant::now);
                         this.hero3d.waiting = false;
                         // nothing is drawn while it opens, which is not the page being left
@@ -949,6 +1030,7 @@ impl Shell {
             h.motion.clear();
             h.motion_from = Some(Instant::now());
         }
+        h.go_on();
         if h.waiting || h.size.0 < 1. || h.size.1 < 1. {
             return true;
         }
@@ -957,7 +1039,8 @@ impl Shell {
         let seconds = h.motion_from.map_or(0., |t| t.elapsed().as_secs_f32());
         let size = frame_size(h.size.0, h.size.1, h.scale);
         let map = h.map.map(|m| (MapShot { width: size.0, height: size.1, ..m }, h.map_hidden.clone(), h.map_weather.clone()));
-        let shot = Shot { clip: h.motion.clone(), seconds, turn: h.yaw, size, position, angles, map };
+        let clip = h.doing.as_ref().map_or_else(|| h.motion.clone(), |(name, _)| name.clone());
+        let shot = Shot { clip, seconds, turn: h.yaw, size, position, angles, map };
         h.waiting = true;
         h.asked = Some(Instant::now());
         let generation = h.generation;
@@ -1282,6 +1365,7 @@ impl Shell {
             let ic = if busy { "progress_activity" } else { "animation" };
             let pick = |this: &mut Self, name: String, _: &mut Context<Self>| {
                 this.hero3d.motion = name;
+                this.hero3d.doing = None;
                 this.hero3d.motion_from = Some(Instant::now());
             };
             self.dropdown(MOTIONS, ic, &motion, Some(L!("Как в игре")), None, choices, pick, cx)

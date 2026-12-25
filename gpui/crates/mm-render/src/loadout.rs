@@ -6,20 +6,22 @@ use std::sync::Arc;
 
 use ash::vk;
 use mm_core::hero_companions::{aside, Beside, Place};
-use mm_core::hero_preview::{fx_plan, Plan};
+use indexmap::IndexMap;
+use mm_core::hidden_meshes;
+use mm_core::hero_preview::{fx_plan, Plan, PlanPart};
 use mm_core::hero_preview_fx::{hung, preview_particles, FxPart, FxPlan, PlannedFx};
 use mm_core::hero_showcase::{hero_stage, portraits, showcase_entry};
 use mm_core::item_builder_assets::hero_model_path;
 use mm_core::model_particles::{model_hung_particles, model_particle_entries};
 use mm_core::particle_spec::{bind_item_particle, hero_loadout_particles, particle_def};
-use mm_core::model_loadout::{all_sequences, idle_sequence, included_models, loadout_sequence, wearable_clip};
+use mm_core::model_loadout::{all_sequences, idle_sequence, included_models, loadout_sequence, wearable_clip, Turn, Turns};
 use serde_json::{json, Value};
 
 use crate::animation::Animations;
 use crate::assembly::{assemble, Figure, Files};
 use crate::backdrop::Backdrop;
 use crate::cloth::{Cloth, Swing, STEP};
-use crate::effects::{self, Effects, Wearer, Wearers};
+use crate::effects::{self, Effects, Moment, Wearer, Wearers};
 use crate::gems::Gem;
 use crate::library::Library;
 use crate::model::{Mesh, Model};
@@ -41,6 +43,9 @@ pub struct Worn {
     pub hidden: Option<Vec<String>>,
     /// What it plays while nothing else is asked for.
     pub clip: Option<String>,
+    /// What an item plays while the hero comes in, and while he does a rare one.
+    pub entrance: Option<String>,
+    pub rare: Option<String>,
     /// It is not on the hero but stands next to him, a creature of his own.
     pub beside: bool,
     /// Its own place on the stage, the one the hero page gives a creature.
@@ -57,6 +62,10 @@ pub struct Dress {
     /// The gems of the items; the files have to come through `gems::with_gems` for them to show.
     pub gems: Vec<Gem>,
     pub hero: Worn,
+    /// What he does there, one after another; by his clip when there is nothing.
+    pub turns: Turns,
+    /// The particles the items put in place of others, by path.
+    pub swaps: HashMap<String, String>,
     pub items: Vec<Worn>,
     pub pedestal: Option<String>,
     /// The particles of the pedestal.
@@ -80,6 +89,11 @@ pub fn dress(plan: &Plan, beside: &[Beside], files: &Files, gems: &[Gem]) -> Dre
         hidden: Some(hidden.to_vec()),
         clip,
         ..Worn::default()
+    };
+    let part_worn = |p: &PlanPart| Worn {
+        entrance: p.entrance.clone(),
+        rare: p.rare.clone(),
+        ..worn(&p.model, p.skin, &p.hidden, p.clip.clone())
     };
     let near = |b: &Beside| Worn {
         model: b.model.clone(),
@@ -106,8 +120,10 @@ pub fn dress(plan: &Plan, beside: &[Beside], files: &Files, gems: &[Gem]) -> Dre
         // an effect that cannot be planned is not worth the hero
         effects: preview_particles(&fx, None).unwrap_or_default(),
         gems: gems.to_vec(),
+        turns: plan.turns.clone(),
+        swaps: fx.replacements.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
         hero: worn(&plan.body, plan.body_skin, &plan.hidden, plan.clip.clone().or_else(|| Some(plan.idle.clone()))),
-        items: plan.parts.iter().map(|p| worn(&p.model, p.skin, &p.hidden, p.clip.clone())).chain(beside.iter().map(near)).collect(),
+        items: plan.parts.iter().map(part_worn).chain(beside.iter().map(near)).collect(),
         ground: ground(files, pedestal.as_deref(), &stage),
         pedestal,
         scale: scale(&plan.stage),
@@ -170,6 +186,8 @@ impl Loadout<'_> {
             backdrop: None,
             effects,
             gems: vec![],
+            turns: Turns::default(),
+            swaps: HashMap::new(),
             hero: Worn {
                 clip: loadout_sequence(&own, &[]).or_else(|| idle_sequence(&own)),
                 model: body,
@@ -319,6 +337,17 @@ impl Body {
         })
     }
 
+    /// Sets body groups on top of what is worn.
+    fn turn_on(&mut self, files: &Files, groups: &IndexMap<String, f64>) {
+        let Some(file) = (files.game)(&format!("{}_c", self.worn.model)) else { return };
+        let without = |groups: &IndexMap<String, f64>| hidden_meshes(&file, groups).unwrap_or_default();
+        let (before, after) = (without(&IndexMap::new()), without(groups));
+        if let Some(hidden) = self.worn.hidden.as_mut().filter(|_| before != after) {
+            hidden.retain(|m| after.contains(m) || !before.contains(m));
+            hidden.extend(after.into_iter().filter(|m| !before.contains(m)));
+        }
+    }
+
     /// Its bones when nobody wears it.
     fn alone(&self, now: Option<Playing>, by: &Rows) -> Vec<Rows> {
         let bones = &self.model.bones;
@@ -389,6 +418,9 @@ pub struct Air {
     /// pedestal's last, and the stage's own turn.
     stands: Vec<Vec<Rows>>,
     root: Option<Rows>,
+    /// The clip asked of the hero in the last frame, and the moment of it.
+    plays: Option<String>,
+    seconds: f32,
 }
 
 /// Io is made of particles: the ball in his model is there for them to be born on, and the game does
@@ -455,6 +487,8 @@ pub struct Dressed {
     pub stage: Stage,
     /// Items left out, because their models could not be read.
     pub missing: Vec<String>,
+    /// What he does on the page.
+    turns: Turns,
     /// The place of each item of the dress among those read.
     placed: Vec<Option<usize>>,
 }
@@ -477,6 +511,17 @@ impl Dressed {
         }
         let mut hero = Body::read(files, &dress.hero)?;
         hero.stand_in = stand_in(dress);
+        let groups: IndexMap<String, f64> = {
+            // what he turns on as he comes in stays on, so his stand has the last word
+            let page = dress.turns.rares.iter().chain(&dress.turns.entrances).map(|t| &*t.name);
+            let clips = page.chain(hero.worn.clip.as_deref()).filter_map(|name| hero.clip(name, 0.0));
+            // and Mars's spear shows itself
+            let items = items.iter().filter_map(|i| i.clip(i.worn.clip.as_deref()?, 0.0));
+            items.chain(clips).flat_map(|p| &p.clip.groups).cloned().collect()
+        };
+        if !groups.is_empty() {
+            std::iter::once(&mut hero).chain(&mut items).for_each(|body| body.turn_on(files, &groups));
+        }
         let at = dress.place.unwrap_or(Place { position: [0.0; 3], angles: [0.0; 3], scale: 1.0 });
         let mut read = Dressed {
             hero,
@@ -487,6 +532,7 @@ impl Dressed {
             floor: 1.0,
             root: stood(&Place { scale: at.scale * dress.scale, ..at }),
             stage: dress.stage.clone(),
+            turns: dress.turns.clone(),
         };
         read.set_apart();
         Ok(read)
@@ -534,6 +580,38 @@ impl Dressed {
     }
 
     /// The particles of the dress, none of them born yet. Those of an item left out are too.
+    /// The effects the clips of the page start at moments of their own, and who plays them.
+    fn cued(&self, files: &Files, dress: &Dress) -> Vec<(usize, PlannedFx, Moment)> {
+        let clips = |by: usize, body: &Body| {
+            let (worn, turns) = (&body.worn, &dress.turns);
+            let lists = [&turns.entrances, &turns.stands, &turns.rares];
+            let page = lists.into_iter().flatten().map(|t| &t.name).filter(|_| by == 0);
+            let own = worn.clip.iter().chain(&worn.entrance).chain(&worn.rare).chain(page);
+            own.cloned().collect::<std::collections::BTreeSet<_>>()
+        };
+        let mut read = |path: &str| (files.game)(path);
+        let (mut out, mut budget) = (vec![], 128);
+        for (by, body) in std::iter::once(&self.hero).chain(&self.items).enumerate() {
+            for name in clips(by, body) {
+                let Some(clip) = body.clip(&name, 0.0).map(|p| p.clip) else { continue };
+                // the pedestal this app sews into a model is on the page as itself
+                for cue in clip.cues.iter().filter(|c| c.config != mm_core::SEWN_PEDESTAL) {
+                    let path = dress.swaps.get(&cue.path).unwrap_or(&cue.path);
+                    let Some(def) = particle_def(&mut read, path, &mut budget, 0, &HashMap::new()) else { continue };
+                    let points = cue.points.iter().map(|(i, kind, to)| {
+                        json!({ "index": i, "attachType": format!("PATTACH_{}", kind.to_uppercase()), "attachment": to })
+                    });
+                    let place = (!cue.points.is_empty()).then(|| json!({ "points": points.collect::<Vec<_>>() }));
+                    let def = bind_item_particle(&def, place.as_ref(), &cue.config);
+                    let round = clip.looping.then(|| clip.seconds());
+                    let moment = Moment { clip: name.clone(), at: cue.at, round, until: cue.until, ends: cue.ends };
+                    out.push((by, PlannedFx { part: -1, def }, moment));
+                }
+            }
+        }
+        out
+    }
+
     pub fn effects(&self, files: &Files, dress: &Dress) -> Effects {
         let by = |fx: &PlannedFx| match usize::try_from(fx.part) {
             Ok(part) => Some(self.placed.get(part).copied()?? + 1),
@@ -554,6 +632,12 @@ impl Dressed {
             has(by, fx) != Some(false) || !all.iter().filter(twin).any(|&(other, o)| has(other, o) == Some(true))
         });
         worn.extend(dress.ground.iter().map(|fx| (self.items.len() + 1, fx)));
+        let mut moments: Vec<Option<Moment>> = vec![None; worn.len()];
+        let cued = self.cued(files, dress);
+        for (by, fx, moment) in &cued {
+            worn.push((*by, fx));
+            moments.push(Some(moment.clone()));
+        }
         let hero = &self.hero;
         let file = (files.game)(&format!("{}_c", hero.worn.model)).unwrap_or_default();
         // his blades are drawn from one model, each with points of its own
@@ -565,6 +649,7 @@ impl Dressed {
         Effects::read(
             files,
             &worn,
+            &moments,
             &|by, def| {
                 let body = effects::body_with(&file, &hero.model.bones, files.game);
                 let item = by.checked_sub(1).and_then(|i| self.items.iter().chain(&self.pedestal).nth(i));
@@ -595,13 +680,33 @@ impl Dressed {
     pub fn blow_on(&self, effects: &mut Effects, air: &Air, seconds: f64) {
         let all = std::iter::once(&self.hero).chain(&self.items).chain(&self.pedestal).map(|b| &b.wearer).collect();
         effects.set_camera(self.stage.camera.position);
-        effects.update(seconds, &Wearers(all), &air.stands, &air.root.unwrap_or(STILL));
+        let items = self.items.iter().map(|i| self.follows(i, air.plays.as_deref()));
+        let hero = air.plays.as_deref().or(self.hero.worn.clip.as_deref());
+        let plays: Vec<_> = std::iter::once(hero).chain(items).map(|c| Some((c?, air.seconds))).collect();
+        effects.update(seconds, &Wearers(all), &air.stands, &air.root.unwrap_or(STILL), &plays);
     }
 
     /// How long a clip of the hero's lasts, in seconds; None when the model has no such clip.
     pub fn length(&self, clip: &str) -> Option<f32> {
         let clip = self.hero.clip(clip, 0.0)?.clip;
-        Some(clip.frames.saturating_sub(1) as f32 / clip.fps.max(1.0))
+        Some(clip.seconds())
+    }
+
+    /// What an item plays while the hero plays `clip`: its own of that name, or the one for the same
+    /// moment of the page, or what it always does.
+    fn follows<'a>(&self, item: &'a Body, clip: Option<&'a str>) -> Option<&'a str> {
+        let own = item.worn.clip.as_deref();
+        let Some(clip) = clip.filter(|c| Some(*c) != self.hero.worn.clip.as_deref()) else { return own };
+        if item.place.is_none() && item.clip(clip, 0.0).is_some() {
+            return Some(clip);
+        }
+        let of = |turns: &[Turn]| turns.iter().any(|t| t.name == clip);
+        let there = match () {
+            _ if of(&self.turns.entrances) => item.worn.entrance.as_deref(),
+            _ if of(&self.turns.rares) => item.worn.rare.as_deref(),
+            _ => None,
+        };
+        there.or(own)
     }
 
     /// Where the hero's bones are on the stage at a moment, then each item's. `swung` puts a model's cloth on its
@@ -617,7 +722,7 @@ impl Dressed {
         swung(0, hero, &mut own);
         let mut out = vec![own];
         for (i, item) in self.items.iter().enumerate() {
-            let now = item.playing(None, seconds);
+            let now = item.playing(self.follows(item, clip), seconds);
             let mut own = match item.place {
                 Some(place) => item.alone(now, &place),
                 None => worn(&item.model.bones, &hero.model.bones, &out[0], now),
@@ -685,13 +790,14 @@ impl Dressed {
         let everyone = std::iter::once(&self.hero).chain(&self.items);
         let lead = self.hero.playing(clip, seconds);
         out.extend(everyone.zip(&stands).enumerate().map(|(i, (body, stands))| {
-            let own = if i == 0 { None } else { body.playing(None, seconds) };
+            let own = if i == 0 { None } else { body.playing(self.follows(body, clip), seconds) };
             // a creature does not make his faces
             body.figure(stands, &turned, &[own, lead.filter(|_| body.place.is_none())])
         }));
         let all = stands.iter().chain(ground.iter().map(|(_, stands)| stands));
         air.stands = all.map(|own| own.iter().map(|bone| joined(&turned, bone)).collect()).collect();
         air.root = Some(turned);
+        (air.plays, air.seconds) = (clip.map(String::from), seconds);
         out
     }
 }

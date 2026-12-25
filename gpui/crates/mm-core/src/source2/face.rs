@@ -94,7 +94,9 @@ impl Face {
         for rule in list("m_FlexRules") {
             let ops: Option<Vec<Op>> = items(rule.get("m_FlexOps")).iter().map(|o| op(kv, o)).collect();
             let place = whole(kv, rule.get("m_nFlex")).and_then(|i| weights.get_mut(i));
-            *place.ok_or("face: a rule for no shape")? = ops.ok_or("face: an operation this reader does not know")?;
+            // models put together by mod tools carry rules with no such operation: that shape rests, and
+            // the model is still drawn
+            *place.ok_or("face: a rule for no shape")? = ops.unwrap_or_default();
         }
         let shape = |s: &Node| {
             let name = text(s.get("m_name"));
@@ -114,7 +116,7 @@ impl Face {
 
     /// How much of each shape shows, given a value for each controller.
     pub fn weights(&self, controls: &[f32]) -> Vec<f32> {
-        self.shapes.iter().map(|s| run(&s.weight, controls).unwrap_or(0.0)).collect()
+        self.shapes.iter().map(|s| run(&s.weight, controls).filter(|w| w.is_finite()).unwrap_or(0.0)).collect()
     }
 
     /// The shapes added up, a row after another: first where the vertices go, then their normals.
@@ -250,6 +252,22 @@ mod tests {
         assert_eq!(run(&part, &[0.8, 0.55]), Some(0.8));
         assert_eq!(run(&part, &[0.8, 1.0]), Some(0.0));
         assert_eq!(run(&[Add], &[]), None);
+    }
+
+    #[test]
+    fn a_rule_that_cannot_be_run_leaves_its_shape_at_rest() {
+        let nan = f32::from_bits(-1_i32 as u32);
+        let shape = |weight| Shape { parts: vec![], weight };
+        let shapes = vec![shape(vec![Op::Fetch(0), Op::Const(nan), Op::Mul]), shape(vec![]), shape(vec![Op::Fetch(0)])];
+        assert_eq!(Face { shapes, ..Face::default() }.weights(&[0.5]), [0.0, 0.0, 0.5]);
+        let text = r#"{
+            m_FlexDesc = [ { m_szFacs = "smile" } ]
+            m_FlexControllers = [ { m_szName = "smile" } ]
+            m_morphDatas = [ { m_name = "smile" } ]
+            m_FlexRules = [ { m_nFlex = 0  m_FlexOps = [ { m_OpCode = "FLEX_OP_FETCH1" m_Data = 0 }, { m_OpCode = 0 m_Data = 14 } ] } ]
+        }"#;
+        let face = Face::read(&crate::formats::kv3_text::compile(text).unwrap()).unwrap();
+        assert_eq!(face.weights(&[1.0]), [0.0]);
     }
 
     struct Flat {

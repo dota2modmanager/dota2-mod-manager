@@ -3361,6 +3361,7 @@ dependencies = [
  "ash",
  "bcdec_rs",
  "image",
+ "indexmap",
  "mm-core",
  "png",
  "ruzstd",

@@ -574,7 +574,7 @@ pub fn read(d: Def) -> Option<Op> {
                 if from >= 0.0 && till > from && !(from..=till).contains(&p.part()) {
                     return;
                 }
-                let v = kept(out, remap(s.point(point).at.at(part), a, b, low, high));
+                let v = kept(out, remap(s.worth(point).at(part), a, b, low, high));
                 p.now.set(out, method.number(p, out, v, s.dt));
             })
         }
@@ -590,7 +590,7 @@ pub fn read(d: Def) -> Option<Op> {
                 })
                 .map(|t| t.int("m_nControlPoint", 0));
             each(move |p, s| {
-                let x = s.point(point).at;
+                let x = s.worth(point);
                 let (lo, hi) = match local {
                     Some(cp) => {
                         let q = s.point(cp).turn;

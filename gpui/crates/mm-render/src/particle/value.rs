@@ -545,7 +545,9 @@ impl Number {
             }
             Kind::From(source, mapping) => mapping.of(match source {
                 Source::SystemAge => s.node().since(),
-                Source::Point(point, part) => s.point(*point).at.at(*part),
+                // a number, not a place: one never given is nothing, and the econ effects turn their gem's
+                // colour on by such a point
+                Source::Point(point, part) => s.worth(*point).at(*part),
                 Source::Attribute(f) => p.map_or(0.0, |p| p.now.number(*f)),
                 Source::Age => p.map_or(0.0, |p| p.age),
                 Source::Life => p.map_or(0.0, Particle::part),
@@ -667,7 +669,7 @@ impl Vector {
             Way::Attribute { field, scale, first } => {
                 p.map_or(V3::default(), |p| if *first { p.first } else { p.now }.vector(*field) * *scale)
             }
-            Way::Point(point, scale) => s.point(*point).at * *scale,
+            Way::Point(point, scale) => s.worth(*point) * *scale,
             Way::Between(a, b, scale) => (s.point(*a).at - s.point(*b).at) * *scale,
             Way::InPoint(point, at) => s.point(*point).out(*at),
             Way::Along(point, way) => s.point(*point).turn.turn(*way),

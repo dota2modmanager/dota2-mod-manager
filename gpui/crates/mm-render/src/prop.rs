@@ -50,6 +50,8 @@ pub fn dress(models: &[(String, Option<String>)], effects: &[PlannedFx], files: 
         backdrop: (!models.is_empty()).then(|| Backdrop::read(&Value::Null, files.game, false)),
         effects: effects.to_vec(),
         gems: vec![],
+        turns: Default::default(),
+        swaps: HashMap::new(),
         // no model at all is a place for an effect to be at
         hero: models.first().map(worn).unwrap_or_default(),
         items: models.iter().skip(1).map(worn).collect(),

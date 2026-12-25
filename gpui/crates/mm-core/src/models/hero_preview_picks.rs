@@ -341,6 +341,23 @@ pub fn preview_particle_read(
     }
 }
 
+/// The slots a hero's script gives him, in lower case.
+pub fn hero_slots(script: &[u8]) -> Vec<String> {
+    static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let re = RE.get_or_init(|| regex::Regex::new(r#"(?i)"SlotName"\s+"([^"]+)""#).unwrap());
+    let script = String::from_utf8_lossy(script);
+    re.captures_iter(&script).map(|c| c[1].to_lowercase()).collect()
+}
+
+/// A slot the hero had once: the item table still has a stock item for it, and the game puts it on
+/// no more. Tiny's head, body and arms are such, now that his models are whole; a mod's model of him
+/// would have the old stone showing through it.
+pub fn slot_gone(own: &[String], slot: &str) -> bool {
+    let name = slot.rsplit(':').next().unwrap_or(slot).to_lowercase();
+    let kept = ["persona", "summon", "body_head", "hero_base", "ambient_effects", "ability_effects"];
+    !own.is_empty() && !own.contains(&name) && !kept.iter().any(|k| name.contains(k))
+}
+
 /// The face out of the hidden body_head slot, apart from a hat or hair.
 pub fn preview_stock_head(
     text: &[u8],
@@ -544,6 +561,17 @@ mod stock_slot_tests {
         "900" { "name" "Paid Head" "prefab" "wearable" "item_slot" "head" "model_player" "models/tb/paid.vmdl" "used_by_heroes" { "npc_dota_hero_terrorblade" "1" } }
     }
 }"#;
+
+    #[test]
+    fn a_slot_the_hero_has_no_more_is_left_empty() {
+        let own = hero_slots(br#""ItemSlots" { "0" { "SlotName" "weapon" } "1" { "SlotName"	"Shoulder" } }"#);
+        assert_eq!(own, ["weapon", "shoulder"]);
+        let gone = |slot| slot_gone(&own, slot);
+        assert!(gone("item:tiny:head") && gone("item:tiny:arms"));
+        assert!(!gone("item:tiny:weapon") && !gone("item:tiny:shoulder"));
+        assert!(!gone("item:tiny:head_persona_1") && !gone("item:tiny:hero_base") && !gone("item:tiny:summon"));
+        assert!(!slot_gone(&[], "item:tiny:head"), "a script that cannot be read takes nothing off");
+    }
 
     #[test]
     fn a_stock_slot_with_nothing_to_pick_is_still_worn() {

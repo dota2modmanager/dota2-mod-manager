@@ -100,6 +100,8 @@ pub use looks::menu_background::webm_problem;
 pub use looks::own_music::song_kind;
 pub use looks::own_music_service::MAX_SONG;
 pub use looks::{hero_paint_service, paint_art, paint_recipe, recolor, tower_looks, tree_sets, ward_rings};
+pub use models::loadout_pedestal::CONFIG as SEWN_PEDESTAL;
+pub use models::model_bodygroups::hidden_meshes;
 pub(crate) use models::{
     courier_models, hero_particle_styles, hero_preview_picks,
     loadout_pedestal, loadout_resources, mod_look, mod_props, model_attachments, model_bodygroups,

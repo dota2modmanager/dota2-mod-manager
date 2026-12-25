@@ -43,7 +43,35 @@ pub struct Clip {
     pub looping: bool,
     /// Its values are added to another pose, they are not a pose by themselves.
     pub delta: bool,
+    /// The particles it starts on its way.
+    pub cues: Vec<Cue>,
+    /// The body groups it sets on everyone it plays on, each with its choice.
+    pub groups: Vec<(String, f64)>,
     blocks: Vec<FrameBlock>,
+}
+
+impl Clip {
+    /// How long it lasts.
+    pub fn seconds(&self) -> f32 {
+        self.frames.saturating_sub(1) as f32 / self.fps.max(1.0)
+    }
+}
+
+/// A particle system a clip starts at a moment of its own: the dust under a landing hero.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Cue {
+    /// Seconds into the clip.
+    pub at: f32,
+    /// `particles/....vpcf`.
+    pub path: String,
+    /// The control point configuration of the system it goes by.
+    pub config: String,
+    /// Where its points are when no configuration says so: which, how it is attached and to what.
+    pub points: Vec<(i64, String, String)>,
+    /// It ends with the clip.
+    pub ends: bool,
+    /// Or at this second of the clip, by an event of its own.
+    pub until: Option<f32>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -491,15 +519,62 @@ fn targets(group: &Block, key: Option<&Node>, bones: &[Bone], shapes: &[String])
     out
 }
 
+fn cues(anim: &Block, events: &[Node], fps: f32) -> Vec<Cue> {
+    let mut out: Vec<Cue> = events.iter().filter_map(|e| cue(anim, e, fps)).collect();
+    for e in events.iter().filter(|e| e.get("m_sEventName").and_then(Node::as_str) == Some("AE_CL_STOP_PARTICLE_EFFECT")) {
+        let path = text(e.get("m_EventData").and_then(|d| d.get("name")));
+        let at = number(anim, e.get("m_nFrame")).unwrap_or(0.0) as f32 / fps.max(1.0);
+        out.iter_mut().filter(|c| c.path == path && c.at < at && c.until.is_none()).for_each(|c| c.until = Some(at));
+    }
+    out
+}
+
+/// Mars's stand turns on the spear in his hand, which no item does.
+fn group(anim: &Block, event: &Node) -> Option<(String, f64)> {
+    let data = event.get("m_EventData")?;
+    let (name, choice) = match event.get("m_sEventName")?.as_str()? {
+        "AE_CL_ENABLE_BODYGROUP" => (data.get("name"), 1.0),
+        "AE_BODYGROUP_SET_VALUE" => (data.get("bodygroup"), number(anim, data.get("value"))?),
+        _ => return None,
+    };
+    Some((text(name), choice)).filter(|(n, _)| !n.is_empty())
+}
+
+fn cue(anim: &Block, event: &Node, fps: f32) -> Option<Cue> {
+    let data = event.get("m_EventData")?;
+    let point = |i: i64, kind: &str, to: &str| {
+        Some((i, text(data.get(kind)), text(data.get(to)))).filter(|p| !p.1.is_empty() && (i == 0 || !p.2.is_empty()))
+    };
+    let points = match event.get("m_sEventName")?.as_str()? {
+        "AE_CL_CREATE_PARTICLE_EFFECT_CFG" => vec![],
+        "AE_CL_CREATE_PARTICLE_EFFECT" => {
+            let own = point(0, "attachment_type", "attachment_point");
+            own.into_iter().chain(point(1, "attachment_type_cp1", "attachment_point_cp1")).collect()
+        }
+        _ => return None,
+    };
+    Some(Cue {
+        at: number(anim, event.get("m_nFrame"))?.max(0.0) as f32 / fps.max(1.0),
+        path: Some(text(data.get("name"))).filter(|p| !p.is_empty())?,
+        config: text(data.get("config")),
+        points,
+        ends: truth(data.get("stop_on_seq_change")),
+        until: None,
+    })
+}
+
 fn clip(anim: &Block, c: &Node, seg_base: usize) -> Clip {
     let data = c.get("m_pData");
     let flag = |name: &str| truth(c.get("m_flags").and_then(|f| f.get(name)));
+    let fps = number(anim, c.get("fps")).unwrap_or(30.0) as f32;
     Clip {
         name: text(c.get("m_name")),
-        fps: number(anim, c.get("fps")).unwrap_or(30.0) as f32,
+        fps,
         frames: whole(anim, data.and_then(|d| d.get("m_nFrames"))).unwrap_or(0),
         looping: flag("m_bLooping"),
         delta: flag("m_bDelta"),
+        cues: cues(anim, items(c.get("m_eventArray")), fps),
+        groups: items(c.get("m_eventArray")).iter().filter_map(|e| group(anim, e)).collect(),
         blocks: items(data.and_then(|d| d.get("m_frameblockArray")))
             .iter()
             .map(|b| FrameBlock {
