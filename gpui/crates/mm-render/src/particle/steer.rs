@@ -25,9 +25,10 @@ pub fn read(d: Def, lock: Option<i32>) -> Option<Op> {
             run(move |s| {
                 if !(once && done) {
                     done = true;
-                    // unturned: the offset is as often a value as a place
-                    let v = at.system(s) + if world { ZERO } else { s.point(head).at };
-                    s.move_point(point, v);
+                    // turned with the point, as particles.dll does it
+                    let c = if world { Place::default() } else { s.point(head) };
+                    let at = c.out(at.system(s));
+                    s.move_point(point, at);
                 }
             })
         }
