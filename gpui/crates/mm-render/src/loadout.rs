@@ -385,7 +385,7 @@ impl Body {
                 let sequence = motions.sequences.iter().find(|s| s.name.eq_ignore_ascii_case(name))?;
                 motions.clips.get(*sequence.clips.first()?)
             })?;
-            Some(Playing { motions, clip, seconds })
+            Some(Playing { motions, clip, seconds, over: None })
         })
     }
 
@@ -444,6 +444,23 @@ pub struct Air {
     /// The clip asked of the hero in the last frame, and the moment of it.
     plays: Option<String>,
     seconds: f32,
+    /// The clip before this one, where it was at the change, and the moment of this one then.
+    before: Option<(Option<String>, f32, f32)>,
+}
+
+impl Air {
+    /// The next frame is a picture by itself: its clip comes in over nothing.
+    pub fn still(&mut self, clip: Option<&str>) {
+        (self.plays, self.before) = (clip.map(String::from), None);
+    }
+}
+
+/// What the hero is asked to do, and when: a clip of his or the one he stands in, and what was before.
+#[derive(Clone, Copy)]
+struct Now<'a> {
+    clip: Option<&'a str>,
+    seconds: f32,
+    before: Option<&'a (Option<String>, f32, f32)>,
 }
 
 /// Io is made of particles: the ball in his model is there for them to be born on, and the game does
@@ -457,6 +474,9 @@ fn stand_in(dress: &Dress) -> Option<&'static str> {
 /// The beams of light over the hero and the specks in them. The map of the page
 /// (dota_hud_loadout_2022) plays dota_hud_loadout_pedestal, which has nothing but these.
 const RAYS: &str = "particles/ui/dota_hud_loadout_godrays.vpcf";
+
+/// White is the colour nobody chose: Bex has it for both, and her page has neither rays nor fog.
+const UNSET: [f32; 3] = [1.0; 3];
 
 /// A pedestal, which comes up with the hero and stands or stirs with him: the slabs under Earthshaker sink back
 /// into the floor by theirs.
@@ -483,6 +503,9 @@ fn ground(files: &Files, pedestal: Option<&str>, stage: &Stage) -> Vec<PlannedFx
         if let Some(def) = particle_def(&mut read, &l.path, &mut 64, 0, &HashMap::new()) {
             let mut def = bind_item_particle(&def, None, &l.config);
             if l.path.ends_with("_groundfog.vpcf") {
+                if stage.fog == UNSET {
+                    continue;
+                }
                 colour(&mut def, stage.fog);
             }
             out.push(PlannedFx { part: -1, def });
@@ -493,7 +516,8 @@ fn ground(files: &Files, pedestal: Option<&str>, stage: &Stage) -> Vec<PlannedFx
             out.push(PlannedFx { part: -1, def: hung(&def, &h.place) });
         }
     }
-    if let Some(mut def) = particle_def(&mut read, RAYS, &mut 64, 0, &HashMap::new()) {
+    let rays = if stage.rays == UNSET { None } else { particle_def(&mut read, RAYS, &mut 64, 0, &HashMap::new()) };
+    if let Some(mut def) = rays {
         colour(&mut def, stage.rays);
         out.push(PlannedFx { part: -1, def });
     }
@@ -569,7 +593,7 @@ impl Dressed {
             turns: dress.turns.clone(),
         };
         if dress.creature {
-            let stands = read.stands(None, 0.0, |_, _, _| {});
+            let stands = read.stands(Now { clip: None, seconds: 0.0, before: None }, |_, _, _| {});
             let (camera, wide) = closed_in(&read.stage.camera, &points(&[read.hero.figure(&stands[0], &STILL, &[])]));
             (read.stage.camera, read.wide) = (camera, Some(wide));
         }
@@ -716,20 +740,25 @@ impl Dressed {
         there.or(own)
     }
 
+    /// What one of them plays at a moment, coming in over what it played before.
+    fn moves<'a>(&'a self, body: &'a Body, now: Now<'a>) -> Option<Playing<'a>> {
+        let named = |clip| if std::ptr::eq(body, &self.hero) { clip } else { self.follows(body, clip) };
+        let plays = body.playing(named(now.clip), now.seconds)?;
+        let Some((clip, left, began)) = now.before else { return Some(plays) };
+        let passed = now.seconds - began;
+        let old = body.playing(named(clip.as_deref()), left + passed.max(0.0));
+        Some(old.map_or(plays, |old| plays.after(old, passed)))
+    }
+
     /// Where the hero's bones are on the stage at a moment, then each item's. `swung` puts a model's cloth on its
     /// bones, given its place among them all.
-    fn stands(
-        &self,
-        clip: Option<&str>,
-        seconds: f32,
-        mut swung: impl FnMut(usize, &Body, &mut Vec<Rows>),
-    ) -> Vec<Vec<Rows>> {
+    fn stands(&self, now: Now, mut swung: impl FnMut(usize, &Body, &mut Vec<Rows>)) -> Vec<Vec<Rows>> {
         let hero = &self.hero;
-        let mut own = hero.alone(hero.playing(clip, seconds), &self.root);
+        let mut own = hero.alone(self.moves(hero, now), &self.root);
         swung(0, hero, &mut own);
         let mut out = vec![own];
         for (i, item) in self.items.iter().enumerate() {
-            let now = item.playing(self.follows(item, clip), seconds);
+            let now = self.moves(item, now);
             let mut own = match item.place {
                 Some(place) => item.alone(now, &place),
                 None => worn(&item.model.bones, &hero.model.bones, &out[0], now),
@@ -741,8 +770,8 @@ impl Dressed {
     }
 
     /// One step of everyone's cloth; without a swing to go on it starts where the animation is.
-    fn swing(&self, swings: &mut [Option<Swing>], clip: Option<&str>, seconds: f32, keep: f32) {
-        self.stands(clip, seconds, |i, body, stands| {
+    fn swing(&self, swings: &mut [Option<Swing>], now: Now, keep: f32) {
+        self.stands(now, |i, body, stands| {
             let Some(cloth) = &body.cloth else { return };
             match &mut swings[i] {
                 Some(swing) => cloth.step(swing, stands, keep),
@@ -774,7 +803,8 @@ impl Dressed {
             to - SETTLED
         };
         for step in from + 1..=to {
-            self.swing(&mut air.swings, clip, step.max(0) as f32 * STEP, keep);
+            let now = Now { clip, seconds: step.max(0) as f32 * STEP, before: air.before.as_ref() };
+            self.swing(&mut air.swings, now, keep);
         }
         (air.clip, air.step) = (clip.map(String::from), to);
     }
@@ -784,19 +814,24 @@ impl Dressed {
     pub fn figures(&self, air: &mut Air, clip: Option<&str>, seconds: f32, turn: f32) -> Vec<Figure<'_>> {
         let (sin, cos) = turn.sin_cos();
         let turned = [cos, -sin, 0.0, 0.0, sin, cos, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+        if air.root.is_some() && air.plays.as_deref() != clip {
+            air.before = Some((air.plays.take(), air.seconds, seconds));
+        }
         self.blow(air, clip, seconds);
+        let before = air.before.clone();
+        let now = Now { clip, seconds, before: before.as_ref() };
         let part = 1.0 - (air.step as f32 - seconds / STEP).clamp(0.0, 1.0);
-        let stands = self.stands(clip, seconds, |i, body, stands| {
+        let stands = self.stands(now, |i, body, stands| {
             if let (Some(cloth), Some(Some(swing))) = (&body.cloth, air.swings.get(i)) {
                 cloth.bones(swing, stands, &body.model.bones, part);
             }
         });
-        let ground = self.pedestal.as_ref().map(|p| (p, p.alone(p.playing(self.follows(p, clip), seconds), &STILL)));
+        let ground = self.pedestal.as_ref().map(|p| (p, p.alone(self.moves(p, now), &STILL)));
         let mut out: Vec<_> = ground.iter().map(|(p, stands)| p.figure(stands, &turned, &[])).collect();
         let everyone = std::iter::once(&self.hero).chain(&self.items);
-        let lead = self.hero.playing(clip, seconds);
+        let lead = self.moves(&self.hero, now);
         out.extend(everyone.zip(&stands).enumerate().map(|(i, (body, stands))| {
-            let own = if i == 0 { None } else { body.playing(self.follows(body, clip), seconds) };
+            let own = if i == 0 { None } else { self.moves(body, now) };
             // a creature does not make his faces
             body.figure(stands, &turned, &[own, lead.filter(|_| body.place.is_none())])
         }));

@@ -390,6 +390,61 @@ fn swaps(text: &[u8], slots: &[Value], library: &[Value], persona: bool) -> Resu
     Ok(out)
 }
 
+/// The pets the worn items bring: Crystal Maiden's wolf pup, Almond. The item says how large one is on
+/// the page and where it stands by the hero.
+fn pets(text: &[u8], slots: &[Value], library: &[Value], hero: &str, persona: bool) -> Result<Vec<Beside>, String> {
+    let on = |r: &&Value| {
+        r.get("categoryId").and_then(Value::as_str) == Some("cosmetic") && r.get("enabled") != Some(&Value::Bool(false))
+    };
+    let installed: Vec<Value> = library.iter().filter(on).cloned().collect();
+    let places = crate::schema::places_of(text).map_err(|e| e.to_string())?;
+    let mut out: Vec<Beside> = Vec::new();
+    for worn in picks::preview_equipment(text, &installed, slots)? {
+        // Crystal Maiden's arcana is not on her persona, and its wolf is not beside it
+        if worn.get("slot").and_then(Value::as_str).unwrap_or_default().contains("_persona_") != persona {
+            continue;
+        }
+        let Some(&(start, _)) = worn.get("itemId").map(crate::js::string).and_then(|id| places.get(&id)) else { continue };
+        let Some(visuals) = crate::item_builder::item_visuals(text, start).map_err(|e| e.to_string())? else { continue };
+        let style = worn.get("effectId").and_then(Value::as_str).map_or(0, crate::item_builder_styles::style_of);
+        for pet in pets_of(&visuals, style, hero)? {
+            if !out.iter().any(|b| b.model == pet.model) {
+                out.push(pet);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The pets one item brings in this style. A style may have another pet or none, and the item says so
+/// by the style's own number.
+fn pets_of(visuals: &[u8], style: u64, hero: &str) -> Result<Vec<Beside>, String> {
+    let of_style = |m: &IndexMap<String, String>| m.get("style").is_none_or(|s| *s == style.to_string());
+    let mut out = Vec::new();
+    for m in picks::modifiers(visuals)?.iter().filter(|m| m.get("type").is_some_and(|t| t == "pet") && of_style(m)) {
+        let Some(model) = m.get("asset").map(|a| norm(a)).filter(|m| m.ends_with(".vmdl")) else { continue };
+        let own = pet_offset(visuals, &model, hero).or_else(|| m.get("loadout_default_offset").cloned());
+        let place = Place {
+            position: three(own.as_ref()).unwrap_or_default(),
+            angles: [0.0; 3],
+            scale: m.get("loadout_scale").and_then(|s| s.parse().ok()).unwrap_or(1.0),
+        };
+        out.push(Beside { of: model.clone(), model, place: Some(place), ..Beside::default() });
+    }
+    Ok(out)
+}
+
+/// Where a pet stands by this hero, when its item has a place of his own for him.
+fn pet_offset(visuals: &[u8], model: &str, hero: &str) -> Option<String> {
+    let text = String::from_utf8_lossy(visuals).to_lowercase();
+    let from = text.find(&format!("\"{model}\""))?;
+    let own = text[from..].split("\"asset_modifier").next()?;
+    let list = own.split("\"loadout_hero_offsets\"").nth(1)?.split('}').next()?;
+    let short = hero.strip_prefix("npc_dota_hero_").unwrap_or(hero);
+    let after = list.split(&format!("\"{short}\"")).nth(1)?;
+    after.split('"').nth(1).map(str::to_string)
+}
+
 /// What the script of the units says of one.
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Unit {
@@ -528,6 +583,7 @@ pub fn beside(
         visuals.map(|v| crate::particle_spec::showcase_particles(&v, 0.0)).unwrap_or_default()
     };
     let mut all = on_page(places(&entry.unwrap_or_default()), &mut list, &mut swaps, &units, &effects);
+    all.extend(pets(text, slots, library, &full, persona)?);
     all.extend(changed(list, swaps, &units));
     let file = |m: &str| (game.read)(&format!("{m}_c"));
     name_all(&mut all, game.read, crate::i18n::lang().valve());
@@ -550,7 +606,9 @@ pub fn beside(
 /// What a companion stands in: its loadout, else its idle.
 fn stance(read: &dyn Fn(&str) -> Option<Vec<u8>>, file: Option<&[u8]>) -> Option<String> {
     let seqs = loadout::all_sequences(read, file);
-    loadout::loadout_sequence(&seqs, &[]).or_else(|| loadout::idle_sequence(&seqs, &[]))
+    // a pet stands on the page in an idle of its own
+    let page = ["loadout".to_string()];
+    loadout::loadout_sequence(&seqs, &[]).or_else(|| loadout::idle_sequence(&seqs, &page))
 }
 
 /// Each companion exported with its stance and dressed in its materials, side by side; one that
@@ -657,6 +715,41 @@ mod tests {
 
     fn creature(model: &str, picked: bool) -> Beside {
         Beside { model: model.into(), picked, ..Beside::default() }
+    }
+
+    #[test]
+    fn a_pet_stands_where_its_item_puts_it_and_only_in_its_style() {
+        let item = b"\"visuals\"
+{
+	\"asset_modifier0\"
+	{
+		\"type\"		\"pet\"
+		\"asset\"		\"models/pets/wolf.vmdl\"
+		\"style\"		\"0\"
+	}
+	\"asset_modifier1\"
+	{
+		\"type\"		\"pet\"
+		\"asset\"		\"models/pets/almond.vmdl\"
+		\"style\"		\"2\"
+		\"loadout_scale\"		\"0.5\"
+		\"loadout_default_offset\"		\"0 100 0\"
+		\"loadout_hero_offsets\"
+		{
+			\"axe\"		\"10 120 0\"
+		}
+	}
+}
+";
+        let of = |style, hero| pets_of(item, style, hero).unwrap();
+        let wolf = of(0, "npc_dota_hero_axe");
+        assert_eq!(wolf.len(), 1);
+        assert_eq!(wolf[0].model, "models/pets/wolf.vmdl");
+        assert_eq!(wolf[0].place, Some(Place { position: [0.0; 3], angles: [0.0; 3], scale: 1.0 }));
+        assert!(of(1, "npc_dota_hero_axe").is_empty());
+        let place = |hero| of(2, hero)[0].place.unwrap();
+        assert_eq!((place("npc_dota_hero_axe").position, place("npc_dota_hero_axe").scale), ([10.0, 120.0, 0.0], 0.5));
+        assert_eq!(place("npc_dota_hero_lina").position, [0.0, 100.0, 0.0]);
     }
 
     #[test]

@@ -5,7 +5,7 @@
 //! capsules a cape may not enter. The game moves the nodes 60 times a second: each goes on as it went,
 //! falls, is drawn to where the animation has it, then the rules put it right. The bones follow.
 //!
-//! Left out, as few models have them: bends, hinges, twists, triangles and quads, the pressure inside
+//! Left out, as few models have them: bends, hinges, twists, triangles, the pressure inside
 //! a closed cloth, wind, and the solids marked for a painted part of the cloth. Of 2,396 cloths in the
 //! game 33 end up with a rod stretched by more than half, most of them by a unit or two.
 
@@ -283,7 +283,7 @@ impl Reader<'_> {
     }
 
     fn rods(&self) -> Vec<Vec<Rod>> {
-        let four = self.read("m_SimdRods", |r| {
+        let mut all = self.read("m_SimdRods", |r| {
             let side = |i: usize| items(items(r.get("nNode")).get(i));
             let part = |name: &str| self.many::<4>(r, name);
             let (most, least) = (part("f4MaxDist")?, part("f4MinDist")?);
@@ -294,24 +294,21 @@ impl Reader<'_> {
             };
             Some((0..4).filter_map(rod).collect())
         });
-        if !four.is_empty() {
-            return four;
+        if all.is_empty() {
+            all = self.read("m_Rods", |r| {
+                let nodes = items(r.get("nNode"));
+                Some(vec![Rod {
+                    nodes: [self.node(nodes.first())?, self.node(nodes.get(1))?],
+                    least: self.float(r, "flMinDist"),
+                    most: self.float(r, "flMaxDist"),
+                    weight: self.float(r, "flWeight0"),
+                    relax: self.float(r, "flRelaxationFactor"),
+                }])
+            });
         }
-        let rods = self.read("m_Rods", |r| {
-            let nodes = items(r.get("nNode"));
-            Some(vec![Rod {
-                nodes: [self.node(nodes.first())?, self.node(nodes.get(1))?],
-                least: self.float(r, "flMinDist"),
-                most: self.float(r, "flMaxDist"),
-                weight: self.float(r, "flWeight0"),
-                relax: self.float(r, "flRelaxationFactor"),
-            }])
-        });
-        if !rods.is_empty() {
-            return rods;
-        }
-        // the lock on Slark's helmet hangs by one stiff four-cornered piece and no rod: rods between all
-        // its corners keep it as stiff
+        // a stiff four-cornered piece is as good as rods between all its corners. The lock on Slark's
+        // helmet hangs by one and no rod; Bex's cauldron has rods too, but only this piece ties its top to
+        // the handle
         let free = self.numbers("m_NodeInvMasses");
         let pieces = self.read("m_Quads", |q| {
             let nodes: Vec<usize> = items(q.get("nNode")).iter().map(|n| self.node(Some(n))).collect::<Option<_>>()?;
@@ -320,7 +317,8 @@ impl Reader<'_> {
             Some(stiff(nodes.try_into().ok()?, &shape.try_into().ok()?, &free))
         });
         // the rods of one list are worked out together, and these share nodes
-        pieces.into_iter().flatten().map(|rod| vec![rod]).collect()
+        all.extend(pieces.into_iter().flatten().map(|rod| vec![rod]));
+        all
     }
 
     /// The list starts with where each rope ends in it.
@@ -934,6 +932,19 @@ mod tests {
         let side = rods.iter().find(|r| r.nodes == [1, 2]).unwrap();
         assert_eq!((side.least, side.most, side.weight), (36.0, 36.0, 0.0));
         assert_eq!(rods.iter().find(|r| r.nodes == [2, 3]).unwrap().weight, 0.5);
+    }
+
+    /// Bex's cauldron: rods between its own corners, and only a stiff piece from its top to the handle.
+    #[test]
+    fn a_stiff_piece_holds_beside_rods() {
+        let text = "{ m_NodeInvMasses = [0.0, 0.0, 0.01, 0.01]
+            m_Rods = [ { nNode = [2, 3] flMaxDist = 18.0 flMinDist = 18.0 flWeight0 = 0.5 flRelaxationFactor = 1.0 } ]
+            m_Quads = [ { nNode = [0, 1, 2, 3] flSlack = 0.0 vShape = [
+                [-9.0, 0.0, 0.0, 0.0], [9.0, 0.0, 0.0, 0.0], [9.0, 36.0, 0.0, 0.5], [-9.0, 36.0, 0.0, 0.5] ] } ] }";
+        let kv = kv3::read(&mm_core::kv3_text::compile(text).unwrap()).unwrap();
+        let rods = Reader { kv: &kv, fe: &kv.root, nodes: 4 }.rods();
+        assert_eq!(rods.iter().flatten().count(), 6);
+        assert!(rods.iter().flatten().any(|r| r.nodes == [1, 2] && r.most == 36.0));
     }
 
     #[test]

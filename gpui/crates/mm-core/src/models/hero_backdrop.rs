@@ -68,8 +68,27 @@ pub fn backdrop(css: &str, hero: &str) -> Value {
     let container = "#HeroLoadoutBackgroundImageContainer";
     let mine = |sel: &str, tail: &str| sel.split(',').any(|s| s.trim() == format!(".{short} {container}{tail}"));
     let (mut top, mut bottom, mut image, mut wash, mut opacity) = (None, None, None, None, OPACITY);
+    // what a hero with a painting of its own (Largo, Bex) has another way than the rest
+    let (mut paint, mut page) = (serde_json::Map::new(), serde_json::Map::new());
+    let look = |body: &str, own: &mut serde_json::Map<String, Value>| {
+        for name in ["saturation", "brightness"] {
+            if let Some(v) = prop(body, name).and_then(|v| v.parse::<f64>().ok()) {
+                own.insert(name.into(), json!(v));
+            }
+        }
+        let blur = prop(body, "blur").and_then(|b| b.split_once("gaussian(")?.1.split("px").next()?.trim().parse::<f64>().ok());
+        if let Some(blur) = blur {
+            own.insert("blur".into(), json!(blur));
+        }
+        // the number after the picture is how much of the mask is on
+        let mask = prop(body, "opacity-mask").and_then(|m| m.rsplit_once(')')?.1.trim().parse::<f64>().ok());
+        if let Some(mask) = mask {
+            own.insert("mask".into(), json!(mask));
+        }
+    };
     for (sel, body) in rules(css) {
         if mine(&sel, "") {
+            look(&body, &mut page);
             if let Some(g) = prop(&body, "background-color") {
                 let stops: Vec<[f64; 4]> = ["from(", "to("]
                     .iter()
@@ -80,6 +99,7 @@ pub fn backdrop(css: &str, hero: &str) -> Value {
                 }
             }
         } else if mine(&sel, " #HeroLoadoutBackgroundImage") {
+            look(&body, &mut paint);
             if let Some(u) = prop(&body, "background-image") {
                 let path = u.split('"').nth(1).and_then(|p| p.strip_prefix("s2r://")).map(|p| format!("{p}_c"));
                 image = path.filter(|p| p.starts_with("panorama/images/") && p.ends_with(".vtex_c"));
@@ -102,6 +122,8 @@ pub fn backdrop(css: &str, hero: &str) -> Value {
         "image": image,
         "wash": wash.map_or(Value::Null, |c| json!([c[0], c[1], c[2], (c[3] / 255.0 * 1000.0).round() / 1000.0])),
         "opacity": opacity,
+        "paint": paint,
+        "page": page,
     })
 }
 
@@ -143,6 +165,16 @@ mod tests {
         assert_eq!(b["wash"], json!([0.0, 224.0, 255.0, 0.4]));
         assert_eq!(b["opacity"], json!(0.3));
         assert!(backdrop(CSS, "npc_dota_hero_axe").is_null());
+    }
+
+    #[test]
+    fn a_hero_with_a_painting_has_a_look_of_his_own() {
+        let css = ".bex #HeroLoadoutBackgroundImageContainer{blur: gaussian( 0px );opacity-mask: url(\"s2r://x.vtex\") 0;}\
+            .bex #HeroLoadoutBackgroundImageContainer #HeroLoadoutBackgroundImage{background-image: url(\"s2r://panorama/images/a_png.vtex\");saturation: 1;brightness: 1.5;}";
+        let b = backdrop(css, "npc_dota_hero_bex");
+        assert_eq!(b["page"], json!({ "blur": 0.0, "mask": 0.0 }));
+        assert_eq!(b["paint"], json!({ "saturation": 1.0, "brightness": 1.5 }));
+        assert_eq!(backdrop(CSS, "npc_dota_hero_tidehunter")["paint"], json!({}));
     }
 
     #[test]

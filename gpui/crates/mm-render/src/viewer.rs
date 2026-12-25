@@ -122,6 +122,9 @@ impl Viewer {
         }
         let (width, height) = (size.0 as f32, size.1 as f32);
         self.dressed.stage.camera = shot.camera.clone().away_from(&self.home);
+        if shot.passed <= 0.0 {
+            self.air.still(shot.clip.as_deref());
+        }
         let figures = self.dressed.figures(&mut self.air, shot.clip.as_deref(), shot.seconds, shot.turn);
         let sheet = faces_size(&figures);
         let viewport = [0.0, 0.0, width, height];

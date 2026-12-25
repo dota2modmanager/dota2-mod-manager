@@ -71,22 +71,64 @@ pub struct Playing<'a> {
     pub motions: &'a Animations,
     pub clip: &'a Clip,
     pub seconds: f32,
+    /// What it comes in over.
+    pub over: Option<Leaving<'a>>,
 }
 
-impl Playing<'_> {
+/// The clip before, going out: `share` of it is still there.
+#[derive(Clone, Copy)]
+pub struct Leaving<'a> {
+    pub motions: &'a Animations,
+    pub clip: &'a Clip,
+    pub seconds: f32,
+    pub share: f32,
+}
+
+impl<'a> Playing<'a> {
     /// The value of each of the animations' `shapes`.
     pub fn shapes(&self) -> Vec<f32> {
-        self.motions.shape(self.clip, self.seconds)
+        let mut now = self.motions.shape(self.clip, self.seconds);
+        if let Some(old) = &self.over {
+            let values = old.motions.shape(old.clip, old.seconds);
+            for (name, now) in self.motions.shapes.iter().zip(&mut now) {
+                let was = old.motions.shapes.iter().position(|n| n == name).map_or(0.0, |at| values[at]);
+                *now += (was - *now) * old.share;
+            }
+        }
+        now
+    }
+
+    /// The same, coming in over what played before, which goes on from where it was. `passed` is
+    /// the time since the change. The game mixes the two for the shorter of the times their
+    /// sequences ask for, slow at both ends.
+    pub fn after(self, old: Playing<'a>, passed: f32) -> Playing<'a> {
+        let length = old.motions.fades(old.clip)[1].min(self.motions.fades(self.clip)[0]);
+        if passed >= length {
+            return self;
+        }
+        let left = 1.0 - passed.max(0.0) / length;
+        let share = left * left * (3.0 - 2.0 * left);
+        Playing { over: Some(Leaving { motions: old.motions, clip: old.clip, seconds: old.seconds, share }), ..self }
     }
 }
 
 /// Each bone's stand in what plays, None for a bone it does not move.
 fn moved<'a>(playing: Option<Playing<'a>>) -> impl Fn(&Bone) -> Option<Stand> + 'a {
-    let stands = playing.map(|p| (&p.motions.bones, p.motions.stand(p.clip, p.seconds)));
-    move |bone| {
-        let (bones, stands) = stands.as_ref()?;
+    let of = |motions: &'a Animations, clip, seconds| (&motions.bones, motions.stand(clip, seconds));
+    let now = playing.map(|p| of(p.motions, p.clip, p.seconds));
+    let old = playing.and_then(|p| p.over).map(|p| (of(p.motions, p.clip, p.seconds), p.share));
+    let find = |(bones, stands): &(&Vec<Bone>, Vec<Stand>), bone: &Bone| {
         let at = bones.iter().position(|b| b.name.eq_ignore_ascii_case(&bone.name))?;
         stands.get(at).copied()
+    };
+    move |bone| {
+        let stand = now.as_ref().and_then(|now| find(now, bone));
+        let Some((old, share)) = &old else { return stand };
+        let own = Stand { position: bone.position, rotation: bone.rotation, scale: 1.0 };
+        match (stand, find(old, bone)) {
+            (None, None) => None,
+            (stand, old) => Some(stand.unwrap_or(own).toward(&old.unwrap_or(own), *share)),
+        }
     }
 }
 
@@ -127,6 +169,29 @@ mod tests {
 
     fn bone(name: &str, parent: Option<usize>, position: [f32; 3]) -> Bone {
         Bone { name: name.into(), parent, position, rotation: [0.0, 0.0, 0.0, 1.0] }
+    }
+
+    #[test]
+    fn a_clip_comes_in_over_the_one_before() {
+        let clip = |name: &str| {
+            let mut clip = Clip::default();
+            clip.name = name.into();
+            clip
+        };
+        let (walk, stand) = (clip("walk"), clip("stand"));
+        let mut motions = Animations::default();
+        motions.clips = vec![walk.clone(), stand.clone()];
+        let fades = [0.5, 0.1];
+        let name = "walk".to_string();
+        motions.sequences =
+            vec![crate::animation::Sequence { name, activities: vec![], looping: true, clips: vec![0], fades }];
+        let play = |clip| Playing { motions: &motions, clip, seconds: 0.0, over: None };
+        // walking goes out in 0.1 s, though standing would come in for 0.2 s; the other way it is 0.2
+        let share = |now: Playing| now.over.map(|o| o.share);
+        assert_eq!(share(play(&stand).after(play(&walk), 0.0)), Some(1.0));
+        assert_eq!(share(play(&stand).after(play(&walk), 0.05)), Some(0.5));
+        assert_eq!(share(play(&stand).after(play(&walk), 0.1)), None);
+        assert!(share(play(&walk).after(play(&stand), 0.1)).is_some_and(|s| (s - 0.5).abs() < 1e-5));
     }
 
     #[test]
