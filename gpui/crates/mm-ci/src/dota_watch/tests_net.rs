@@ -405,8 +405,9 @@ fn ureq_http_names_where_and_why_on_failure_and_never_leaks_secret_url() {
 
     let secret_url = format!("http://127.0.0.1:{dead_port}/api/webhooks/999/top-secret-token");
     let secret_err = client.request("the Discord webhook", "POST", &secret_url, &[], Some(b"{}")).unwrap_err();
-    assert!(secret_err.starts_with("the Discord webhook: "), "{secret_err}");
-    assert!(!secret_err.contains("top-secret-token"), "webhook leaked: {secret_err}");
+    // no message on these two: a failing one would print the address it is about
+    assert!(secret_err.starts_with("the Discord webhook: "));
+    assert!(!secret_err.contains("top-secret-token"));
 
     let ok_listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let ok_port = ok_listener.local_addr().unwrap().port();
