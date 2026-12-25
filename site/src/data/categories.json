@@ -5474,6 +5474,16 @@
       "id": "mega-kill",
       "mods": [
         {
+          "name": "Doomshop Mega-Kill",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/doomshop-mega-kill.webp","width":854,"height":480},
+          "author": "Voxmane",
+          "authorUrl": "https://steamcommunity.com/id/ARCHANGEL-VOXMANE/",
+          "date": 1798227198
+        },
+        {"name":"The Speech Of The Units","styleLabel":null,"group":null,"image":{"src":"/mods/the-speech-of-the-units.webp","width":854,"height":480},"author":"Boush","authorUrl":null,"date":1798227198},
+        {
           "name": "Don Quixote Limbus Mega-Kill",
           "styleLabel": null,
           "group": null,

@@ -1,6 +1,6 @@
 {
   "heroes": 154,
-  "mods": 2600,
+  "mods": 2604,
   "byHero": {
     "abaddon": {
       "name": "Abaddon",
@@ -996,6 +996,7 @@
         {"name":"Hoodwink Swiftpaw Larcenist","categoryId":"heroes","styleLabel":null,"slots":["head","tail","weapon","misc","back","arms"]},
         {"name":"Hoodwink The Monarch of the Ironwood Grove","categoryId":"heroes","styleLabel":null,"slots":["weapon","misc","head","tail","arms"]},
         {"name":"Hoodwink Tomokan Footsoldier","categoryId":"heroes","styleLabel":null,"slots":["misc","weapon","head","tail"]},
+        {"name":"Hoodwink Xranitel Lesa","categoryId":"heroes","styleLabel":null,"slots":["head","weapon","misc","tail"]},
         {"name":"Hoodwink Zxc","categoryId":"heroes","styleLabel":null,"slots":["head","weapon","misc","tail"]},
         {"name":"Immortal Hoodwink","categoryId":"heroes","styleLabel":null,"slots":["misc","weapon","head","tail"]},
         {"name":"Nemestice Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
@@ -1820,7 +1821,10 @@
       ]
     },
     "nightstlaker": {"name":"Nightstlaker","mods":[{"name":"Night Stalker Remilia","categoryId":"heroes","styleLabel":"Style I","slots":["arms","back","misc","head","legs","tail"]}]},
-    "nyx": {"name":"Nyx Assassin","mods":[{"name":"Alien Nyx Assassin","categoryId":"heroes","styleLabel":null,"slots":["arms","head","weapon"]}]},
+    "nyx": {
+      "name": "Nyx Assassin",
+      "mods": [{"name":"Alien Nyx Assassin","categoryId":"heroes","styleLabel":null,"slots":["arms","head","weapon"]},{"name":"Nyx Assassin Cosmic","categoryId":"heroes","styleLabel":null,"slots":["arms","head"]}]
+    },
     "nyx_assassin": {"name":"Nyx Assassin","mods":[{"name":"Nyx Assassin Mesmer Eye","categoryId":"heroes","styleLabel":null,"slots":["misc","weapon","arms","head","back"]}]},
     "obsidian_destroyer": {
       "name": "Outworld Destroyer",
@@ -1857,6 +1861,7 @@
         {"name":"Ogre Magi Champion Aggron","categoryId":"heroes","styleLabel":null,"slots":["weapon","belt","arms","back","head"]},
         {"name":"Ogre Magi Custom Arcana","categoryId":"heroes","styleLabel":null,"slots":["head","weapon","belt","back"]},
         {"name":"Ogre Magi Dragonmother","categoryId":"heroes","styleLabel":null,"slots":["arms","back","belt","head","weapon"]},
+        {"name":"Ogre Magi Fernando","categoryId":"heroes","styleLabel":null,"slots":["head","weapon","misc"]},
         {"name":"Ogre Magi Fiesta de Lucha","categoryId":"heroes","styleLabel":null,"slots":["arms","back","belt","head","weapon"]},
         {"name":"Ogre Magi Freeboot Fortunes","categoryId":"heroes","styleLabel":null,"slots":["belt","arms","back","head","weapon"]},
         {"name":"Ogre Magi King fortune and his consultant","categoryId":"heroes","styleLabel":null,"slots":["arms","back","belt","head","weapon"]},
@@ -2340,6 +2345,7 @@
         {"name":"Shadow Fiend Avice Mod","categoryId":"heroes","styleLabel":null,"slots":["arms","head","shoulder"]},
         {"name":"Shadow Fiend Black","categoryId":"heroes","styleLabel":null,"slots":["wings","misc","arms","head","shoulder"]},
         {"name":"Shadow Fiend Black White","categoryId":"heroes","styleLabel":null,"slots":["arms","head","shoulder","wings"]},
+        {"name":"Shadow Fiend Bukaki Zxc","categoryId":"heroes","styleLabel":null,"slots":["arms","head","shoulder"]},
         {"name":"Shadow Fiend Desolation","categoryId":"heroes","styleLabel":null,"slots":["misc","arms","shoulder"]},
         {"name":"Shadow Fiend Eternal Harvest","categoryId":"heroes","styleLabel":null,"slots":["arms","head","shoulder"]},
         {"name":"Shadow Fiend Eternal Harvest","categoryId":"hero-items","styleLabel":null,"slots":["shoulder"]},
