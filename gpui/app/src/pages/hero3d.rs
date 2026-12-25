@@ -77,6 +77,8 @@ const REOPEN_AFTER: Duration = Duration::from_secs(20);
 const MOTIONS: &str = "hero3dMotion";
 /// And the models of a mod that has more of them than buttons would fit.
 const MODELS: &str = "hero3dModel";
+/// The hero's forms and creatures.
+const CREATURES: &str = "hero3dCreature";
 const TABS: usize = 6;
 
 pub struct Motion {
@@ -96,13 +98,12 @@ pub(super) enum Subject {
         gems: Vec<Gem>,
         /// The recolour window's colours; None for the recolour he has on.
         paint: Option<Paint>,
-        /// His other forms and his creatures next to him; None for the one his summon slot has on.
-        beside: Option<bool>,
+        who: Who,
         #[expect(dead_code, reason = "read through Debug: the core reads these itself, so only their change matters")]
         kept: Kept,
     },
     /// A hero in the game's own items with a mod's files in them.
-    Mod { category: String, file: String, hero: String },
+    Mod { category: String, file: String, hero: String, who: Who },
     /// One of the models of a mod of the world.
     Prop { category: String, file: String, index: usize },
     /// An effect with changes in it; `play` tells one playing of it from the next.
@@ -114,6 +115,43 @@ pub(super) enum Subject {
     },
     /// The map's world (map_window.rs), the game's own or a terrain's, by its name for decor:map.
     Map { world: String },
+}
+
+/// Who of the hero's page is on it: himself, or one of his forms and creatures in his place.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(super) enum Who {
+    #[default]
+    Hero,
+    /// The first of those there are.
+    First,
+    /// The one this slot of the item builder dresses; the hero when it is a slot of his own.
+    Slot(String),
+    /// By `Beside::of`.
+    Creature(String),
+}
+
+impl Who {
+    /// His place among `all`; None for the hero.
+    fn among(&self, all: &[Beside]) -> Option<usize> {
+        match self {
+            Who::Hero => None,
+            Who::First => (!all.is_empty()).then_some(0),
+            Who::Slot(slot) => all.iter().position(|b| b.slot == *slot),
+            Who::Creature(of) => all.iter().position(|b| b.of == *of),
+        }
+    }
+}
+
+/// The creatures as the list names them: by the game's word, or by their model where it has none,
+/// with a number where two are called the same.
+fn creature_names(all: &[Beside]) -> Vec<(String, String)> {
+    let name = |b: &Beside| Some(b.label.clone()).filter(|l| !l.is_empty()).unwrap_or_else(|| model_name(&b.model));
+    let names: Vec<String> = all.iter().map(name).collect();
+    let numbered = |i: usize| {
+        let same = |to: usize| names[..to].iter().filter(|n| **n == names[i]).count();
+        if same(names.len()) > 1 { format!("{} {}", names[i], same(i) + 1) } else { names[i].clone() }
+    };
+    all.iter().enumerate().map(|(i, b)| (b.of.clone(), numbered(i))).collect()
 }
 
 /// What the core reads of the hero on its own when it opens them: what each slot wears (item, effect
@@ -173,8 +211,8 @@ pub(super) struct Look {
 }
 
 pub(super) struct Opened {
-    /// There is more to see than a hero alone, whom the game itself frames.
-    apart: bool,
+    /// How wide a stage has to be, in heights; None for a hero, whom the game itself frames.
+    wide: Option<f32>,
     camera: GameCamera,
     motions: Vec<Motion>,
     page: Page,
@@ -183,8 +221,8 @@ pub(super) struct Opened {
     models: (Vec<String>, usize),
     /// It drew nothing a person would see.
     empty: bool,
-    /// There are some who can stand next to the hero, and they do.
-    beside: Option<bool>,
+    /// The hero's forms and creatures, by `Beside::of` with their names, and which of them this is.
+    creatures: (Vec<(String, String)>, Option<usize>),
     /// It is the map, which the game's camera looks at from above.
     map: bool,
 }
@@ -278,9 +316,11 @@ pub struct Hero3d {
     missing: Vec<String>,
     models: (Vec<String>, usize),
     empty: bool,
-    /// Whose creatures the player wanted there or gone.
-    wants_beside: Option<(String, bool, Vec<Value>)>,
-    beside: Option<bool>,
+    /// Who the player asked to see, of whose page and with what open next to it.
+    wants: Option<(String, super::ItemView, Who)>,
+    /// Who the view was opened for last.
+    who: Who,
+    creatures: (Vec<(String, String)>, Option<usize>),
     prepared: bool,
     keys: Keys,
     focus: Option<FocusHandle>,
@@ -512,9 +552,9 @@ impl Workshop {
         let prepared = started.elapsed();
         let read: ReadGame;
         let (mut plan, mut props, mut gems, mut models) = (None, (vec![], vec![]), &[][..], (vec![], 0));
-        let (mut painted, mut near, mut stand) = (None, vec![], None);
+        let (mut painted, mut near, mut who) = (None, vec![], &Who::Hero);
         match subject {
-            Subject::Hero { hero, slots, gems: set, paint, beside, .. } => {
+            Subject::Hero { hero, slots, gems: set, paint, who: asked, .. } => {
                 if let Some(Paint { values, worn, .. }) = paint {
                     let of = (hero.clone(), worn.clone());
                     if self.layers.as_ref().is_none_or(|l| l.0 != of) {
@@ -527,25 +567,17 @@ impl Workshop {
                     self.layers = None;
                 }
                 let on = if paint.is_none() { owner_preview3d::paint_on(owner, hero) } else { None };
-                let owner_preview3d::StagedHero { plan: staged, beside: mut all, pak } =
+                let owner_preview3d::StagedHero { plan: staged, beside: all, pak } =
                     owner_preview3d::staged_for(owner, hero, slots)?;
-                // those of the game's own page stay, the button is for the rest
-                let some = all.iter().any(|b| b.place.is_none());
-                match beside {
-                    Some(true) => {}
-                    Some(false) => all.retain(|b| b.place.is_some()),
-                    None => all.retain(Beside::shown),
-                }
-                stand = some.then(|| all.iter().any(|b| b.place.is_none()));
-                (plan, gems, near) = (Some(staged), set, all);
+                (plan, gems, near, who) = (Some(staged), set, all, asked);
                 read = Box::new(move |p| {
                     let painted = on.as_ref().and_then(|on| on.read(p).ok().flatten());
                     painted.or_else(|| pak.read(p).ok().flatten())
                 });
             }
-            Subject::Mod { category, file, hero } => {
+            Subject::Mod { category, file, hero, who: asked } => {
                 let (staged, creatures, files) = owner_mod_look::staged_mod(owner, category, file, hero)?;
-                (plan, near) = (Some(staged), creatures);
+                (plan, near, who) = (Some(staged), creatures, asked);
                 read = Box::new(move |p| files.read(p));
             }
             Subject::Prop { category, file, index } => {
@@ -569,12 +601,20 @@ impl Workshop {
             material_system: &shop.material_system,
         };
         let library = &mut self.library;
+        let shown = who.among(&near);
+        // his own body, once the creature has his place
+        let mut body = String::new();
+        if let (Some(b), Some(hero)) = (shown.map(|i| &near[i]), plan.as_mut()) {
+            let alone = mm_core::hero_companions::alone(hero, b, files.game);
+            body = std::mem::replace(hero, alone).body;
+        }
         let mut turns = Turns::default();
         let viewer = with_gems(&files, gems, |files| {
             with_paint(files, painted.as_ref(), |files| {
-                let mut dress = match &plan {
-                    Some(plan) => loadout::dress(plan, &near, files, gems),
-                    None => prop::dress(&props.0, &props.1, files),
+                let mut dress = match (&plan, shown) {
+                    (Some(plan), Some(i)) => loadout::creature(plan, &near[i], &body, files),
+                    (Some(plan), None) => loadout::dress(plan, &near, files, gems),
+                    (None, _) => prop::dress(&props.0, &props.1, files),
                 };
                 // one of the ways he comes in, as the effects of them all would be many
                 let all = std::mem::take(&mut dress.turns.entrances);
@@ -603,8 +643,8 @@ impl Workshop {
             missing: viewer.missing().to_vec(),
             models,
             empty: viewer.is_empty(),
-            beside: stand,
-            apart: near.iter().any(|b| b.place.is_none()) || plan.is_none(),
+            creatures: (creature_names(&near), shown),
+            wide: viewer.wide(),
             map: false,
         };
         log::info!(
@@ -658,14 +698,14 @@ impl Workshop {
         self.map = Some(viewer);
         self.map_light = (lights, None, Some(Instant::now()));
         Ok(Opened {
-            apart: false,
+            wide: None,
             camera: GameCamera { position: [0.; 3], angles: [0.; 3], fov: 60. },
             motions: vec![],
             page: Page::default(),
             missing: vec![],
             models: (vec![], 0),
             empty: false,
-            beside: None,
+            creatures: Default::default(),
             map: true,
         })
     }
@@ -887,8 +927,20 @@ impl Shell {
             self.hero3d.doing = None;
             self.hero3d.fresh = true;
             (self.hero3d.yaw_to, self.hero3d.empty) = (0., false);
-            self.hero3d.beside = None;
+            self.hero3d.creatures = Default::default();
             self.hero3d.map = None;
+        }
+        let who = match &subject {
+            Subject::Hero { who, .. } | Subject::Mod { who, .. } => who.clone(),
+            _ => Who::Hero,
+        };
+        if std::mem::replace(&mut self.hero3d.who, who.clone()) != who && same_hero {
+            // another body: the camera finds its place anew, and its motions are its own
+            self.hero3d.orbit = None;
+            (self.hero3d.yaw, self.hero3d.yaw_to) = (0., 0.);
+            self.hero3d.motion.clear();
+            self.hero3d.doing = None;
+            self.hero3d.motion_from = None;
         }
         self.hero3d.want = Some(want);
         self.hero3d.generation += 1;
@@ -907,8 +959,8 @@ impl Shell {
                 match r {
                     Ok(o) => {
                         let mut orbit = Orbit::new(o.camera);
-                        if o.apart {
-                            orbit = orbit.framed(this.hero3d.size.0, this.hero3d.size.1);
+                        if let Some(wide) = o.wide {
+                            orbit = orbit.framed(wide, this.hero3d.size.0, this.hero3d.size.1);
                         }
                         if let Some(now) = this.hero3d.orbit.as_ref().filter(|o| !o.is_home()) {
                             orbit.restore(now.state());
@@ -922,7 +974,7 @@ impl Shell {
                         this.hero3d.missing = o.missing;
                         this.hero3d.models = o.models;
                         this.hero3d.empty = o.empty;
-                        this.hero3d.beside = o.beside;
+                        this.hero3d.creatures = o.creatures;
                         this.hero3d.map = o.map.then(|| this.hero3d.map.unwrap_or(MapShot::start(1, 1)));
                         this.hero3d.status = Status::Shown;
                         this.hero3d.page = o.page;
@@ -1088,9 +1140,21 @@ impl Shell {
         let open = self.paint.is_open() && !self.paint.loading;
         let paint = open.then(|| Paint { values: self.paint.values(), worn: self.paint.worn.clone(), art: self.paint.art_version });
         let slots = slots_of(self, hero);
-        let beside = self.hero3d.wants_beside.as_ref().filter(|w| w.0 == hero && (w.1 || w.2 == slots)).map(|w| w.1);
-        let subject = Subject::Hero { hero: hero.to_string(), slots, gems: gems_of(self, hero), paint, beside, kept: kept_of(self, hero) };
+        // the slot of a creature opens on the creature
+        let slot = match self.items_view {
+            super::ItemView::Slot(i) => self.items.as_ref().and_then(|d| d.slots.get(i)),
+            _ => None,
+        };
+        let or = slot.and_then(|s| s.slot.rsplit(':').next()).map_or(Who::Hero, |s| Who::Slot(s.to_string()));
+        let who = self.stage3d_who(hero, or);
+        let subject = Subject::Hero { hero: hero.to_string(), slots, gems: gems_of(self, hero), paint, who, kept: kept_of(self, hero) };
         self.stage3d(subject, fallback, Look { note: L!("Читаю героя и шейдеры из игры…"), cover: false }, window, cx)
+    }
+
+    /// Who the player asked to see on the page of `name`, until something else opens next to it.
+    pub(super) fn stage3d_who(&self, name: &str, or: Who) -> Who {
+        let asked = self.hero3d.wants.as_ref().filter(|w| w.0 == name && w.1 == self.items_view);
+        asked.map_or(or, |w| w.2.clone())
     }
 
     /// The stage with someone on it, and `fallback` until they are there.
@@ -1373,16 +1437,18 @@ impl Shell {
                 cx.notify();
             }),
         );
-        let beside = h.beside.map(|on| {
-            let kind = if on { Btn::Primary } else { Btn::Ghost };
-            btn("hero3dBeside", kind, Size::Sm, Some("pets"), L!("Облики и призывы")).on_click(cx.listener(move |this, _, _, cx| {
-                // sent away, they come back with the next item picked for one of them
-                this.hero3d.wants_beside =
-                    this.hero3d.want.as_ref().map(|w| (w.0.clone(), !on, slots_of(this, &w.0)));
-                // the camera finds its place for those who are there now
-                this.hero3d.orbit = None;
-                cx.notify();
-            }))
+        let creatures = (!h.creatures.0.is_empty()).then(|| {
+            let choices = h.creatures.0.iter().map(|(of, name)| Choice { value: of.clone(), label: name.clone() }).collect();
+            let now = h.creatures.1.and_then(|i| h.creatures.0.get(i));
+            // with the hero on it the button says what the list is
+            let display = now.map_or_else(|| L!("Облики и призывы"), |(_, name)| name.clone());
+            let pick = |this: &mut Self, of: String, _: &mut Context<Self>| {
+                let who = if of.is_empty() { Who::Hero } else { Who::Creature(of) };
+                let name = this.hero3d.want.as_ref().map(|w| w.0.clone()).unwrap_or_default();
+                this.hero3d.wants = Some((name, this.items_view, who));
+            };
+            let value = now.map_or("", |(of, _)| of);
+            self.dropdown(CREATURES, "pets", value, Some(L!("Герой")), Some(display), choices, pick, cx)
         });
         let (models, shown) = (&h.models.0, h.models.1);
         let many = (models.len() > TABS).then(|| {
@@ -1410,7 +1476,7 @@ impl Shell {
             .gap_2()
             .children(picker)
             .children(many)
-            .children(beside)
+            .children(creatures)
             .child(div().flex_1().min_w_0().flex().flex_wrap().gap_1().children(tabs))
             .children(switch)
             .child(home)
@@ -1457,4 +1523,27 @@ fn move_hints(lifted: bool, map: bool) -> AnyElement {
         })
         .child(hint("Shift".into(), L!("быстрее")))
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn creatures_called_the_same_are_numbered_and_a_slot_opens_on_its_own() {
+        let one = |of: &str, label: &str, slot: &str| Beside {
+            of: of.into(),
+            label: label.into(),
+            slot: slot.into(),
+            model: "models/heroes/x/some_form.vmdl".into(),
+            ..Beside::default()
+        };
+        let all = [one("a", "Wolf", "summon"), one("b", "", "ability4"), one("c", "Wolf", "")];
+        let names: Vec<String> = creature_names(&all).into_iter().map(|n| n.1).collect();
+        assert_eq!(names, ["Wolf 1", &model_name(&all[1].model), "Wolf 2"]);
+        let slot = |name: &str| Who::Slot(name.into()).among(&all);
+        assert_eq!((slot("ability4"), slot("head"), Who::Hero.among(&all)), (Some(1), None, None));
+        assert_eq!((Who::First.among(&all), Who::First.among(&[])), (Some(0), None));
+        assert_eq!(Who::Creature("c".into()).among(&all), Some(2));
+    }
 }

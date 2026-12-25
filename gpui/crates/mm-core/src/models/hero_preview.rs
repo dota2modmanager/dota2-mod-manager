@@ -57,7 +57,7 @@ pub struct PlanPart {
 }
 
 /// What the preview shows of a hero, before anything exports.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Plan {
     pub body: String,

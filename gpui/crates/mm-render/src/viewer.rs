@@ -9,7 +9,7 @@ use crate::backdrop::fade;
 use crate::effects::Effects;
 use crate::gpu::Gpu;
 use crate::library::Library;
-use crate::prop::{around, bounds};
+use crate::prop::{around, bounds, SHAPE};
 use crate::loadout::{Air, Dress, Dressed, EFFECT_STEP};
 use crate::renderer::Renderer;
 use crate::stage::Camera;
@@ -59,6 +59,7 @@ impl Viewer {
         drop(figures);
         if let Some(all) = seen {
             dressed.stage.camera = around(all);
+            dressed.wide = Some(SHAPE);
         }
         let (home, empty) = (dressed.stage.camera.clone(), dress.fit && seen.is_none());
         Ok(Viewer { dressed, home, air: Air::default(), effects, renderer, size, faces, empty })
@@ -72,6 +73,11 @@ impl Viewer {
     /// The camera the game gives this hero.
     pub fn camera(&self) -> &Camera {
         &self.home
+    }
+
+    /// How wide a picture has to be, in heights, for all of what is on its own there to be in sight.
+    pub fn wide(&self) -> Option<f32> {
+        self.dressed.wide
     }
 
     /// Items left out, because their models could not be read.

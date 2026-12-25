@@ -532,9 +532,11 @@ impl Number {
         match &self.0 {
             Kind::Fixed(value) => *value,
             Kind::Random(d) => {
-                let draw = |salt| match p {
-                    Some(p) if !d.varying => hash(p.born + s.node().seed, salt),
-                    _ => s.random(),
+                // one drawn once stays what it is, for a particle and for the whole system: drawn anew
+                // for each frame, the pictures of the rays over the hero flickered
+                let draw = |salt| match d.varying {
+                    false => hash(p.map_or(0, |p| p.born) + s.node().seed, salt),
+                    true => s.random(),
                 };
                 let value = lerp(d.from, d.to, d.lean.of(draw(d.salt)));
                 if d.flips && draw(d.salt + 37) < 0.5 {
@@ -674,7 +676,7 @@ impl Vector {
             Way::InPoint(point, at) => s.point(*point).out(*at),
             Way::Along(point, way) => s.point(*point).turn.turn(*way),
             Way::Random { from, to, plus, salt } => {
-                let draw = |k: i64| p.map_or_else(|| s.random(), |p| hash(p.born + s.node().seed, salt + k));
+                let draw = |k: i64| hash(p.map_or(0, |p| p.born) + s.node().seed, salt + k);
                 let base = plus.zip(p).map_or(V3::default(), |((field, scale), p)| p.now.vector(field) * scale);
                 from.mix(*to, v3(draw(0), draw(1), draw(2))) + base
             }

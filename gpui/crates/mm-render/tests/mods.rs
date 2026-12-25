@@ -310,6 +310,8 @@ fn render_bare_prop(gpu: Arc<Gpu>, shaders: &[Index], material_system: &[u8], li
         turns: Default::default(),
         swaps: Default::default(),
         gems: vec![],
+        creature: false,
+        others: vec![],
         hero: Worn::default(),
         items: vec![],
         pedestal: None,
