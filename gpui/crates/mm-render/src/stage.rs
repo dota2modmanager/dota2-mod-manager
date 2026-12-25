@@ -10,6 +10,12 @@ use std::collections::HashMap;
 const AMBIENT_LIGHT: f32 = 1.5;
 /// The portrait camera's near plane, which no entry changes.
 const NEAR: f32 = 4.0;
+/// The side of the shadow picture in pixels, and what it takes in: so much across, so much along the
+/// light, around a point at the height of a hero's belt. Chosen by the edges of the game's shadows.
+pub const SHADOW_SIDE: u32 = 1024;
+const SHADOW_WIDTH: f32 = 560.0;
+const SHADOW_DEPTH: f32 = 1000.0;
+const SHADOW_MIDDLE: Vec3 = [0.0, 0.0, 100.0];
 
 pub const VIEW_SIZE: usize = 640;
 pub const LIGHT_SIZE: usize = 320;
@@ -38,6 +44,8 @@ pub struct Stage {
     pub fog: Vec3,
     /// The colour of the specks in the light over the hero.
     pub rays: Vec3,
+    /// Whether the light throws shadows.
+    pub shadows: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -152,14 +160,16 @@ impl Stage {
         let cameras = |key: &str| ["econ_set_preview", "default"].map(|c| format!("cameras/{c}/{key}"));
         let seen = |key: &str| cameras(key).iter().find_map(|k| three(k));
         let view = |key: &str| cameras(key).iter().find_map(|k| one(k)).filter(|v| *v > 0.0);
+        let light_angles = three("PortraitLightAngles").unwrap_or([55.38, 143.89, 0.0]);
         Stage {
+            shadows: true,
             camera: Camera {
                 position: seen("PortraitPosition").unwrap_or([668.1753, 0.0, 79.86814]),
                 angles: seen("PortraitAngles").unwrap_or([0.0, 180.0, 0.0]),
                 fov: view("PortraitFOV").unwrap_or(15.0),
                 far: view("PortraitFar").unwrap_or(2000.0),
             },
-            light_angles: three("PortraitLightAngles").unwrap_or_default(),
+            light_angles,
             light_color: three("PortraitLightColor").unwrap_or([255.0; 3]),
             light_scale: one("PortraitLightScale").unwrap_or(1.0),
             ambient_direction: three("PortraitAmbientDirection").unwrap_or([-27.23, -113.79, 24.22]),
@@ -189,7 +199,25 @@ impl Stage {
         four(96, linear(self.shadow_color), self.shadow_scale);
         four(272, linear(self.shadow_color), 0.0);
         four(288, [0.0; 3], 1.0);
+        if self.shadows {
+            put(&mut out, 192, onto_shadows(&lamp(self.light_angles)).as_flattened());
+            put(&mut out, 256, &[1.0 / SHADOW_SIDE as f32; 2]);
+        }
         out
+    }
+
+    /// Set 3, binding 1, for what the light sees.
+    pub fn view_of_lamp(&self, faces: [u32; 2], seconds: f32) -> Option<Vec<u8>> {
+        let side = SHADOW_SIDE as f32;
+        let camera = lamp(self.light_angles);
+        let turned = turned(&camera);
+        let seen = Stage { camera, ..self.clone() };
+        let mut out = seen.view([side; 2], [0.0, 0.0, side, side], faces, seconds);
+        let onto = times(&turned, &PARALLEL);
+        put(&mut out, 0, onto.as_flattened());
+        put(&mut out, 192, columns(&PARALLEL).as_flattened());
+        put(&mut out, 560, onto.as_flattened());
+        self.shadows.then_some(out)
     }
 
     /// Set 3, binding 0, for a model of the map's effects: the light of the map's zone (its colours
@@ -220,10 +248,9 @@ impl Stage {
     pub fn view_near(&self, size: [f32; 2], viewport: [f32; 4], faces: [u32; 2], seconds: f32, near: f32) -> Vec<u8> {
         let Camera { position: eye, fov, far, .. } = self.camera;
         let [front, right, up] = self.camera.axes();
-        let back = front.map(|v| -v);
-        let turn = |i: usize| [right[i], up[i], back[i], 0.0];
-        let turned: Matrix = [turn(0), turn(1), turn(2), [0.0, 0.0, 0.0, 1.0]];
-        let place: Matrix = [turn(0), turn(1), turn(2), [-dot(eye, right), -dot(eye, up), -dot(eye, back), 1.0]];
+        let turned = turned(&self.camera);
+        let mut place = turned;
+        place[3] = [-dot(eye, right), -dot(eye, up), dot(eye, front), 1.0];
 
         let zoom = 1.0 / (f64::from(fov).to_radians() / 2.0).tan() as f32;
         let depth = far / (near - far);
@@ -241,8 +268,7 @@ impl Stage {
         put(&mut out, 0, onto.as_flattened());
         put(&mut out, 128, place.as_flattened());
         // this one alone lies by columns
-        let across: Matrix = std::array::from_fn(|i| std::array::from_fn(|j| lens[j][i]));
-        put(&mut out, 192, across.as_flattened());
+        put(&mut out, 192, columns(&lens).as_flattened());
         put(&mut out, 320, &viewport);
         put(&mut out, 336, &[1.0 / viewport[2], 1.0 / viewport[3], size[0], size[1]]);
         put(&mut out, 352, &[1.0 / size[0], 1.0 / size[1]]);
@@ -260,6 +286,46 @@ impl Stage {
         put(&mut out, 624, &[1.0; 4]);
         out
     }
+}
+
+/// The camera's turn, for a point its place is taken away from.
+fn turned(camera: &Camera) -> Matrix {
+    let [front, right, up] = camera.axes();
+    let turn = |i: usize| [right[i], up[i], -front[i], 0.0];
+    [turn(0), turn(1), turn(2), [0.0, 0.0, 0.0, 1.0]]
+}
+
+fn columns(m: &Matrix) -> Matrix {
+    std::array::from_fn(|i| std::array::from_fn(|j| m[j][i]))
+}
+
+/// Where the light looks from. Its rays run side by side, the way `PortraitLightAngles` look:
+/// compared with the game on 2026-12-25, the shadows of `PortraitLightPosition` and `PortraitLightFOV`
+/// come out a third too wide.
+fn lamp(angles: Vec3) -> Camera {
+    let front = ahead(angles);
+    let position = std::array::from_fn(|i| SHADOW_MIDDLE[i] - front[i] * SHADOW_DEPTH / 2.0);
+    Camera { position, angles, fov: 1.0, far: SHADOW_DEPTH }
+}
+
+/// The lens of the light's picture.
+const PARALLEL: Matrix = [
+    [2.0 / SHADOW_WIDTH, 0.0, 0.0, 0.0],
+    [0.0, 2.0 / SHADOW_WIDTH, 0.0, 0.0],
+    [0.0, 0.0, -1.0 / SHADOW_DEPTH, 0.0],
+    [0.0, 0.0, 0.0, 1.0],
+];
+
+/// Takes a point of the stage to its place in the light's picture and to its depth there, which the
+/// shaders want below zero. Each row holds what one of the four is made of.
+fn onto_shadows(lamp: &Camera) -> Matrix {
+    let [front, right, up] = lamp.axes();
+    let row = |axis: Vec3, by: f32, more: f32| {
+        let [x, y, z] = axis.map(|a| a * by);
+        [x, y, z, more - dot(axis, lamp.position) * by]
+    };
+    let across = 1.0 / SHADOW_WIDTH;
+    [row(right, across, 0.5), row(up, -across, 0.5), row(front, -1.0 / SHADOW_DEPTH, 0.0), [0.0, 0.0, 0.0, 1.0]]
 }
 
 #[cfg(test)]
@@ -289,6 +355,24 @@ mod tests {
         let stage = Stage::read(&entry.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect());
         assert_eq!((stage.light_color, stage.light_scale, stage.ambient_scale), ([10.0, 20.0, 30.0], 1.45, 2.5));
         assert_eq!((stage.camera.position, stage.camera.fov, stage.camera.far), ([1.0, 2.0, 3.0], 15.0, 2000.0));
+    }
+
+    #[test]
+    fn a_point_lands_in_the_lights_picture_where_the_light_draws_it() {
+        let stage = Stage::read(&HashMap::new());
+        let lamp = lamp(stage.light_angles);
+        let view = stage.view_of_lamp([2, 1], 0.0).unwrap();
+        let at = |i: usize| f32::from_le_bytes(view[i * 4..i * 4 + 4].try_into().unwrap());
+        for point in [[0.0, 0.0, 0.0], [30.0, -20.0, 120.0], [-40.0, 25.0, 60.0]] {
+            let gone: Vec3 = std::array::from_fn(|k| point[k] - lamp.position[k]);
+            // as the vertex shader does it: the camera's place taken away, then the first matrix
+            let drawn: [f32; 4] = std::array::from_fn(|j| (0..3).map(|i| gone[i] * at(i * 4 + j)).sum::<f32>() + at(12 + j));
+            let read = onto_shadows(&lamp).map(|r| r[0] * point[0] + r[1] * point[1] + r[2] * point[2] + r[3]);
+            let near = |a: f32, b: f32| assert!((a - b).abs() < 1e-3, "{a} {b} at {point:?}");
+            near(read[0] / read[3], 0.5 + 0.5 * drawn[0] / drawn[3]);
+            near(read[1] / read[3], 0.5 - 0.5 * drawn[1] / drawn[3]);
+            near(-read[2] / read[3], drawn[2] / drawn[3]);
+        }
     }
 
     #[test]

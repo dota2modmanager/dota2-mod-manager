@@ -32,6 +32,8 @@ fn lit() -> Stage {
         light_scale: 1.4,
         ambient_direction: [80.0, 60.0, 70.0],
         ambient_color: [150.0, 165.0, 180.0],
+        // the lamp of a portrait is set for a hero on his pedestal, not for a tower or a tree
+        shadows: false,
         ..Stage::read(&HashMap::new())
     }
 }
@@ -54,6 +56,7 @@ pub fn dress(models: &[(String, Option<String>)], effects: &[PlannedFx], files: 
         pedestal: None,
         ground: vec![],
         scale: 1.0,
+        place: None,
         fit: true,
         stage: lit(),
     }

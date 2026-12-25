@@ -49,7 +49,8 @@ fn colour(v: &str, css: &str) -> Option<[f64; 4]> {
     };
     let mut c = hex(name).or_else(|| {
         css.split(';').find_map(|line| {
-            let rest = line.trim().strip_prefix("@define ")?;
+            // the first one stands right after the file's binary head
+            let (_, rest) = line.split_once("@define ")?;
             let (k, val) = rest.split_once(':')?;
             (k.trim() == name).then(|| hex(val)).flatten()
         })
@@ -127,7 +128,7 @@ pub fn kept_path(user_data: &std::path::Path, image: &str) -> Option<std::path::
 mod tests {
     use super::*;
 
-    const CSS: &str = "@define teal: #00E0FF;\n@define royalBlue: #0029FF;\n\
+    const CSS: &str = "\u{3}\0@define teal: #00E0FF;\n@define royalBlue: #0029FF;\n\
         #HeroLoadoutBackgroundImageContainer #HeroLoadoutBackgroundImage{opacity-mask: url(\"x\");}\
         .tidehunter #HeroLoadoutBackgroundImageContainer #HeroLoadoutBackgroundImage{background-image: url(\"s2r://panorama/images/loadout_backgrounds/loadout_bg_water_002_jpg.vtex\");wash-color: teal&66;}\
         .broodmother #HeroLoadoutBackgroundImage{opacity: 0;}\

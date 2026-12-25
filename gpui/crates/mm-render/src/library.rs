@@ -7,12 +7,14 @@ use std::sync::Arc;
 use crate::assembly::Files;
 use crate::cards::CARDS;
 use crate::states::States;
-use crate::vcs::{features, states, ShaderFile};
+use crate::vcs::{features, in_scene, states, ShaderFile};
 use crate::{Error, Result};
 
 /// Both stages of a shader and the material switches it knows.
 pub struct Shaders {
     pub features: Vec<String>,
+    /// Whether it draws things of the scene, not the whole screen.
+    pub in_scene: bool,
     pub vertex: ShaderFile,
     pub pixel: ShaderFile,
     pub states: States,
@@ -79,5 +81,5 @@ fn unpacked(name: &str, files: Packed, dll: &[u8]) -> Result<Shaders> {
         (None, Some(own)) => own,
         (None, None) => return Err(Error::Shader(format!("{name} has no states"))),
     };
-    Ok(Shaders { features: features(&names)?, vertex: vertex?, pixel, states })
+    Ok(Shaders { in_scene: in_scene(&names)?, features: features(&names)?, vertex: vertex?, pixel, states })
 }

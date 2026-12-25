@@ -122,8 +122,9 @@ pub(crate) fn slot(listed: &[i64], number: i64) -> Option<usize> {
 /// What the switches ask of each other.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Rule {
-    /// `switch` works only with these set, each to the value it names or, with None, to any but zero.
-    Requires { switch: String, needs: Vec<(String, Option<i64>)> },
+    /// `switch` works only with `least` of these set, each to the value it names or, with None, to
+    /// any but zero.
+    Requires { switch: String, least: usize, needs: Vec<(String, Option<i64>)> },
     /// Of these, no more than `count` are on at once.
     AtMost { count: usize, of: Vec<String> },
 }
@@ -140,15 +141,13 @@ pub(crate) fn rules(root: Fields, name: &str, fixed: &[Combo], dynamic: &[Combo]
             let Some(c) = combos.get(at) else { return err("a rule about a switch the shader does not have") };
             args.push((c.name.clone(), values.get(k).copied().filter(|v| *v >= 0)));
         }
+        let count = rule.numbers("m_nExtraRuleData").first().map_or(1, |n| (*n).max(0) as usize);
         match rule.text("m_rule") {
             "VFX_RULE_REQUIRES" if !args.is_empty() => {
                 let (switch, _) = args.remove(0);
-                out.push(Rule::Requires { switch, needs: args });
+                out.push(Rule::Requires { switch, least: count, needs: args });
             }
-            "VFX_RULE_ALLOW_NUM" => {
-                let count = rule.numbers("m_nExtraRuleData").first().map_or(1, |n| (*n).max(0) as usize);
-                out.push(Rule::AtMost { count, of: args.into_iter().map(|a| a.0).collect() });
-            }
+            "VFX_RULE_ALLOW_NUM" => out.push(Rule::AtMost { count, of: args.into_iter().map(|a| a.0).collect() }),
             _ => {}
         }
     }
@@ -164,8 +163,8 @@ pub(crate) fn settle(on: &mut [(&str, i64)], rules: &[Rule]) {
         for rule in rules {
             let value = |name: &str| on.iter().find(|s| s.0 == name).map_or(0, |s| s.1);
             match rule {
-                Rule::Requires { switch, needs } => {
-                    if !needs.iter().all(|(n, v)| v.map_or(value(n) != 0, |v| value(n) == v)) {
+                Rule::Requires { switch, least, needs } => {
+                    if needs.iter().filter(|(n, v)| v.map_or(value(n) != 0, |v| value(n) == v)).count() < *least {
                         off.push(switch);
                     }
                 }
@@ -288,7 +287,7 @@ mod tests {
 
     #[test]
     fn a_switch_off_takes_those_that_need_it() {
-        let needs = |a: &str, b: &str| Rule::Requires { switch: a.into(), needs: vec![(b.into(), None)] };
+        let needs = |a: &str, b: &str| Rule::Requires { switch: a.into(), least: 1, needs: vec![(b.into(), None)] };
         let rules = [
             needs("MASK", "CUBE"),
             needs("CUBE", "QUALITY"),
@@ -297,5 +296,15 @@ mod tests {
         let mut on = [("MASK", 1), ("CUBE", 2), ("QUALITY", 0), ("TEST", 1), ("BLEND", 1)];
         settle(&mut on, &rules);
         assert_eq!(on.map(|s| s.1), [0, 0, 0, 0, 1]);
+    }
+
+    #[test]
+    fn a_switch_stays_with_as_many_of_its_needs_as_the_rule_asks() {
+        let needs = vec![("FORWARD".to_string(), None), ("VIEW".to_string(), None)];
+        for (least, left) in [(1, 1), (2, 0)] {
+            let mut on = [("SHADOWS", 1), ("FORWARD", 1), ("VIEW", 0)];
+            settle(&mut on, &[Rule::Requires { switch: "SHADOWS".into(), least, needs: needs.clone() }]);
+            assert_eq!(on[0].1, left);
+        }
     }
 }

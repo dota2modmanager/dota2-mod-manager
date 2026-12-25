@@ -22,6 +22,22 @@ fn round(x: f64) -> f64 {
     (x + 0.5).floor()
 }
 
+/// A mask as its 64 bits. "All of them" is past what a float holds, and rounds up to a number whose
+/// low 64 bits are none: read so, a mesh shown whatever the choice was never shown.
+fn bits(kv: &Block, node: &Node) -> i128 {
+    whole(kv.number_of(node).unwrap_or(0.0))
+}
+
+fn whole(n: f64) -> i128 {
+    let n = round(n);
+    i128::from(if n < 0.0 { n as i64 as u64 } else { n as u64 })
+}
+
+/// Those of the bits of a mask that have a choice, `count` of them.
+fn of_choices(mask: i128, count: usize) -> i128 {
+    mask & ((1 << count) - 1)
+}
+
 /// The default mask with these groups set; None when the model has none of them.
 fn mask_with(kv: &Block, groups: &IndexMap<String, f64>) -> Option<i128> {
     let names = kv.root.get("m_meshGroups")?;
@@ -30,7 +46,7 @@ fn mask_with(kv: &Block, groups: &IndexMap<String, f64>) -> Option<i128> {
     if items.len() > SAFE_BITS {
         return None;
     }
-    let mut mask = round(kv.number_of(held).unwrap_or(0.0)) as i128;
+    let mut mask = of_choices(bits(kv, held), items.len());
     let mut did = false;
     for (bit, n) in items.iter().enumerate() {
         let Some(c) = n.as_str().and_then(|s| choice().captures(s)) else { continue };
@@ -46,7 +62,7 @@ fn mask_with(kv: &Block, groups: &IndexMap<String, f64>) -> Option<i128> {
 fn default_mask(kv: &Block) -> Option<i128> {
     let Value::Array { items, .. } = &kv.root.get("m_meshGroups")?.value else { return None };
     let held = kv.root.get("m_nDefaultMeshGroupMask").filter(|n| matches!(n.value, Value::Number { .. }))?;
-    (!items.is_empty() && items.len() <= SAFE_BITS).then(|| round(kv.number_of(held).unwrap_or(0.0)) as i128)
+    (!items.is_empty() && items.len() <= SAFE_BITS).then(|| of_choices(bits(kv, held), items.len()))
 }
 
 fn placeholder() -> Node {
@@ -160,9 +176,8 @@ pub fn hidden_meshes(model: &[u8], groups: &IndexMap<String, f64>) -> Result<Vec
     };
     let Some(made) = made else { return Ok(Vec::new()) };
     let shows = |at: Option<usize>| {
-        let bits = at.and_then(|i| masks.get(i)).filter(|n| matches!(n.value, Value::Number { .. }))?;
-        // BigInt.asUintN(64, ...) of the mask: a negative one wraps
-        Some(round(kv.number_of(bits).unwrap_or(0.0)) as i128 as u64 as i128 & made != 0)
+        let held = at.and_then(|i| masks.get(i)).filter(|n| matches!(n.value, Value::Number { .. }))?;
+        Some(bits(&kv, held) & made != 0)
     };
     // an old model keeps its meshes in files of their own, and has no list of embedded ones
     if !crate::resource::blocks(model).map_err(|x| e(&x))?.iter().any(|b| b.name == "CTRL") {
@@ -204,7 +219,7 @@ pub fn first_choice(model: &[u8]) -> Option<(String, f64)> {
         Value::Array { items, .. } => Some(items),
         _ => None,
     };
-    let bits = |n: &Node| round(kv.number_of(n).unwrap_or(0.0)) as i128;
+    let bits = |n: &Node| bits(&kv, n);
     let (made, levels) = (default_mask(&kv)?, list("m_refLODGroupMasks")?);
     let near = || list("m_refMeshGroupMasks").into_iter().flatten().zip(levels).filter(|(_, l)| bits(l) & 1 != 0);
     if near().any(|(m, _)| bits(m) & made != 0) {
@@ -219,6 +234,15 @@ pub fn first_choice(model: &[u8]) -> Option<(String, f64)> {
 
 #[cfg(test)]
 mod tests {
+    /// A mod's body with the items sewn in: every mesh of it is of every choice, and none was shown.
+    #[test]
+    fn a_mask_of_every_choice_keeps_all_of_them() {
+        assert_eq!(super::whole(u64::MAX as f64), i128::from(u64::MAX));
+        assert_eq!(super::whole(-1.0), i128::from(u64::MAX));
+        assert_eq!(super::whole(5.0), 5);
+        assert_eq!(super::of_choices(super::whole(u64::MAX as f64), 2), 3);
+    }
+
     /// On the game's own files (MM_TEST_PAK01): Mars's own spear is out of sight until he strikes, his
     /// shield is not.
     #[test]

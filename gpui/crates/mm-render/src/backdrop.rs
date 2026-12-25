@@ -1,20 +1,28 @@
 //! What is behind a hero on the game's hero page (mm_core::hero_backdrop): the hero's gradient; over
 //! it the hero's painting, blurred, less coloured, tinted by its wash and seen through a mask bright at
-//! the top; all of it more coloured; dark edges. The game mixes them in linear light, so they are
+//! the top; dark edges; all of it blurred, more coloured and a little larger than the page. The game mixes them in linear light, so they are
 //! mixed here and drawn behind the hero in the same scene, where particles blend with them.
 
 use ash::vk;
 use mm_core::hero_backdrop::jpeg_from_vtex;
+use mm_core::vtex_decode::rgba_of;
 use serde_json::Value;
 
 use crate::assembly::{Assembly, FADE_BUFFER, PIXEL};
 use crate::scene::{Attribute, Binding, Blend, Draw, Image, Resource, Sampler, Shader, Shape, State, Stream};
 use crate::stage::Camera;
 
+/// The page is made at a quarter of its size.
 const WIDE: usize = 480;
 const TALL: usize = 270;
-/// The page's blur of the painting, 6 pixels at 1080 lines.
+/// Its lines under the top bar, those the hero's window shows.
+const SHOWN: usize = 255;
+/// The page's blur of the painting and of the whole, 6 pixels at 1080 lines.
 const BLUR: f32 = 6.0 * TALL as f32 / 1080.0;
+/// How much larger than the page it is drawn, from the middle.
+const LARGER: f32 = 1.04;
+/// Where the painting is seen.
+const PAINT_MASK: &str = "panorama/images/loadout_backgrounds/loadout_background_image_mask_psd.vtex_c";
 
 /// The page the hero's window is on, and the window in it: as wide, below the page's top bar.
 const PAGE: [f32; 2] = [1920.0, 1080.0];
@@ -24,7 +32,7 @@ const MASK: &str = "panorama/images/masks/hero_model_preview_mask_loadout_psd.vt
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Backdrop {
-    /// The finished picture, RGB in linear light, `WIDE` by `TALL`.
+    /// The finished picture, RGB in linear light, `WIDE` by `SHOWN`.
     picture: Vec<[f32; 3]>,
     /// The scene goes into it toward the sides and the bottom, as on the game's page.
     pub(crate) soft: bool,
@@ -103,13 +111,39 @@ fn blurred(from: &[[f32; 3]], width: usize) -> Vec<[f32; 3]> {
     out
 }
 
-/// The painting as the page shows it before its wash, in sRGB numbers.
+/// Blurred both ways.
+fn soften(from: &[[f32; 3]]) -> Vec<[f32; 3]> {
+    blurred(&blurred(from, WIDE), TALL)
+}
+
+/// The painting as the page shows it before its wash, in linear light.
 fn painting(file: &[u8]) -> Option<Vec<[f32; 3]>> {
     let big = image::load_from_memory_with_format(jpeg_from_vtex(file)?, image::ImageFormat::Jpeg).ok()?;
     let small = big.thumbnail_exact(WIDE as u32, TALL as u32).into_rgb8();
-    let pixels: Vec<[f32; 3]> = small.pixels().map(|p| p.0.map(f32::from)).collect();
-    let once = blurred(&pixels, WIDE);
-    Some(blurred(&once, TALL).into_iter().map(|c| saturated(c, 0.4)).collect())
+    let pixels: Vec<[f32; 3]> = small.pixels().map(|p| p.0.map(|v| linear(v.into()))).collect();
+    Some(soften(&pixels).into_iter().map(|c| saturated(c, 0.4)).collect())
+}
+
+/// How much of the painting each point of the page shows, 0 to 1.
+fn paint_mask(file: &[u8]) -> Option<Vec<f32>> {
+    let mask = rgba_of(file).ok()?;
+    let big = image::RgbaImage::from_raw(mask.width, mask.height, mask.pixels)?;
+    let small = image::imageops::thumbnail(&big, WIDE as u32, TALL as u32);
+    Some(small.pixels().map(|p| f32::from(p.0[0]) / 255.0).collect())
+}
+
+/// The lines the window shows of the page, larger by `LARGER`.
+fn shown(page: &[[f32; 3]]) -> Vec<[f32; 3]> {
+    let from = |at: f32, all: usize| ((at / all as f32 - 0.5) / LARGER + 0.5) * all as f32 - 0.5;
+    let at = |x: f32, y: f32| {
+        let (left, top) = (x.floor(), y.floor());
+        let pick = |x: f32, y: f32| page[y.clamp(0.0, TALL as f32 - 1.0) as usize * WIDE + x.clamp(0.0, WIDE as f32 - 1.0) as usize];
+        let mix = |a: [f32; 3], b: [f32; 3], by: f32| -> [f32; 3] { std::array::from_fn(|k| a[k] + (b[k] - a[k]) * by) };
+        let row = |y: f32| mix(pick(left, y), pick(left + 1.0, y), x - left);
+        mix(row(top), row(top + 1.0), y - top)
+    };
+    let lines = (TALL - SHOWN..TALL).flat_map(|y| (0..WIDE).map(move |x| (x, y)));
+    lines.map(|(x, y)| at(from(x as f32 + 0.5, WIDE), from(y as f32 + 0.5, TALL))).collect()
 }
 
 impl Backdrop {
@@ -119,25 +153,27 @@ impl Backdrop {
         let bottom = color(&stage["bottom"]).unwrap_or(if stage.is_null() { [12.0, 13.0, 18.0] } else { top });
         let (top, bottom) = (top.map(linear), bottom.map(linear));
         let paint = stage["image"].as_str().and_then(read).and_then(|f| painting(&f));
+        let mask = paint.as_ref().and_then(|_| read(PAINT_MASK)).and_then(|f| paint_mask(&f));
         let wash = color(&stage["wash"]).map(|c| c.map(linear));
         let wash_alpha = stage["wash"][3].as_f64().unwrap_or(0.0) as f32;
         let opacity = stage["opacity"].as_f64().unwrap_or(0.0) as f32;
-        let mut out = Vec::with_capacity(WIDE * TALL);
+        let mut page = Vec::with_capacity(WIDE * TALL);
         for i in 0..WIDE * TALL {
             let (x, y) = ((i % WIDE) as f32 / (WIDE - 1) as f32, (i / WIDE) as f32 / (TALL - 1) as f32);
             let mut c: [f32; 3] = std::array::from_fn(|k| top[k] + (bottom[k] - top[k]) * y);
             if let Some(paint) = &paint {
                 // gone toward the sides and the bottom
-                let mask = (1.0 - ((x - 0.5) / 0.75).hypot(y / 0.8)).clamp(0.0, 1.0);
+                let mask = mask.as_ref().map_or_else(|| (1.0 - ((x - 0.5) / 0.75).hypot(y / 0.8)).clamp(0.0, 1.0), |m| m[i]);
                 for k in 0..3 {
                     let tint = wash.map_or(1.0, |w| 1.0 + (w[k] - 1.0) * wash_alpha);
-                    c[k] += (linear(paint[i][k]) * tint - c[k]) * opacity * mask;
+                    c[k] += (paint[i][k] * tint - c[k]) * opacity * mask;
                 }
             }
             let edge = ((((x - 0.5) / 0.8).hypot(y - 0.5) - 0.2) / 0.8).clamp(0.0, 1.0);
-            out.push(saturated(c, 1.3).map(|v| v * (1.0 - edge)));
+            page.push(c.map(|v| v * (1.0 - edge)));
         }
-        Backdrop { picture: out, soft }
+        let page: Vec<_> = soften(&page).into_iter().map(|c| saturated(c, 1.3)).collect();
+        Backdrop { picture: shown(&page), soft }
     }
 }
 
@@ -146,7 +182,7 @@ impl Assembly<'_> {
     pub fn backdrop(&mut self, backdrop: &Backdrop) -> Vec<Binding> {
         let format = vk::Format::R32G32B32A32_SFLOAT;
         let pixels = backdrop.picture.iter().flat_map(|c| [c[0], c[1], c[2], 1.0]).flat_map(f32::to_le_bytes).collect();
-        let (width, height) = (WIDE as u32, TALL as u32);
+        let (width, height) = (WIDE as u32, SHOWN as u32);
         let image = self.image(Image { format, shape: Shape::Flat, width, height, mips: vec![pixels] });
         let sampler = self.sampler(&Sampler {
             filter: vk::Filter::LINEAR,
@@ -241,6 +277,7 @@ mod tests {
         let stage = json!({ "top": [0, 0, 255], "bottom": [0, 0, 0], "image": null, "wash": null, "opacity": 0.3 });
         let Backdrop { picture: b, .. } = Backdrop::read(&stage, &|_| None, true);
         assert!(b[TALL / 4 * WIDE + WIDE / 2][2] > 0.3);
-        assert!(b[WIDE * TALL - 1][2] < 0.01);
+        assert_eq!(b.len(), WIDE * SHOWN);
+        assert!(b[WIDE * SHOWN - 1][2] < 0.01);
     }
 }

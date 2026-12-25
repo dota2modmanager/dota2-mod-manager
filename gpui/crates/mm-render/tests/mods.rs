@@ -313,6 +313,7 @@ fn render_bare_prop(gpu: Arc<Gpu>, shaders: &[Index], material_system: &[u8], li
         pedestal: None,
         ground: vec![],
         scale: 1.0,
+        place: None,
         fit: false,
         stage: Stage::read(&HashMap::new()),
     };

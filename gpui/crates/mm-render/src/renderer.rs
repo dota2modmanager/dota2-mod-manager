@@ -11,6 +11,7 @@ use std::sync::Arc;
 use ash::{vk, Device};
 
 use crate::scene::{Attribute, Binding, Draw, Image, Resource, Sampler, Scene, Shader, Shape, State};
+use crate::spirv::discards;
 use crate::stage::Camera;
 use crate::{Error, Gpu, Result};
 
@@ -150,6 +151,7 @@ impl Occlusion {
     }
 }
 
+#[derive(Clone)]
 struct ReadyDraw {
     pipeline: vk::Pipeline,
     layout: vk::PipelineLayout,
@@ -175,16 +177,19 @@ struct PipelineKey {
     attributes: Vec<Attribute>,
     slots: Vec<(u32, u32, vk::DescriptorType)>,
     state: State,
+    /// It draws nothing but how far things are, for the light.
+    depth_only: bool,
 }
 
 impl PipelineKey {
-    fn of(draw: &Draw) -> PipelineKey {
+    fn of(draw: &Draw, depth_only: bool) -> PipelineKey {
         PipelineKey {
             shaders: [draw.vertex_shader, draw.pixel_shader],
             streams: draw.streams.iter().map(|s| (s.binding, s.stride, s.per_instance)).collect(),
             attributes: draw.attributes.clone(),
             slots: draw.bindings.iter().map(|b| (b.set, b.binding, kind(&b.resource))).collect(),
             state: State { viewport: [0.0; 4], ..draw.state },
+            depth_only,
         }
     }
 }
@@ -214,7 +219,16 @@ pub struct Renderer {
     /// Made once for all the draws that differ in nothing a pipeline holds.
     pipelines: Vec<(PipelineKey, vk::PipelineLayout, vk::Pipeline)>,
     draws: Vec<ReadyDraw>,
+    shadows: Option<Shadows>,
     occlusion: Option<Occlusion>,
+}
+
+/// The light's picture and what is drawn into it ahead of every frame.
+struct Shadows {
+    side: u32,
+    pass: vk::RenderPass,
+    framebuffer: vk::Framebuffer,
+    draws: Vec<ReadyDraw>,
 }
 
 /// What a frame is drawn into, the one part that depends on the picture's size.
@@ -268,10 +282,11 @@ impl Renderer {
             target: Target::default(),
             pipelines: Vec::new(),
             draws: Vec::new(),
+            shadows: None,
             occlusion: None,
         };
         r.load_buffers(&scene.buffers)?;
-        r.load_images(&scene.images)?;
+        r.load_images(&scene.images, scene.shadow.as_ref().map(|s| s.image))?;
         for s in &scene.samplers {
             let s = r.sampler(s)?;
             r.samplers.push(s);
@@ -282,10 +297,19 @@ impl Renderer {
             r.onward = r.make_pass(true, true)?;
         }
         r.make_target(scene.width, scene.height)?;
-        r.make_descriptor_pool(&scene.draws)?;
+        let shaded = scene.shadow.as_ref().map_or(&[][..], |s| &s.draws);
+        r.make_descriptor_pool(&[&scene.draws, shaded])?;
         for draw in &scene.draws {
-            let ready = r.ready(scene, draw)?;
+            let ready = r.ready(scene, draw, None)?;
             r.draws.push(ready);
+        }
+        if let Some(shadow) = &scene.shadow {
+            r.make_shadows(scene, shadow.image)?;
+            for draw in &shadow.draws {
+                let pass = r.shadows.as_ref().map(|s| s.pass);
+                let ready = r.ready(scene, draw, pass)?;
+                r.shadows.iter_mut().for_each(|s| s.draws.push(ready.clone()));
+            }
         }
         Ok(r)
     }
@@ -384,6 +408,7 @@ impl Renderer {
                 if let (Some((_, count)), Some(occ)) = (probing, self.occlusion.as_ref()) {
                     d.cmd_reset_query_pool(self.cmd, occ.pool, 0, (count * 2) as u32);
                 }
+                self.record_shadows(d);
                 d.cmd_begin_render_pass(self.cmd, &begin, vk::SubpassContents::INLINE);
                 let mut probed = probing.is_none();
                 for draw in self.draws.iter().filter(|d| d.instances > 0) {
@@ -399,7 +424,7 @@ impl Renderer {
                         let onward = begin.render_pass(self.onward);
                         d.cmd_begin_render_pass(self.cmd, &onward, vk::SubpassContents::INLINE);
                     }
-                    self.record(d, draw);
+                    self.record(d, draw, [self.target.width, self.target.height]);
                 }
                 if !probed {
                     if let (Some((viewport, count)), Some(occ)) = (probing, self.occlusion.as_ref()) {
@@ -579,7 +604,7 @@ impl Renderer {
         flags: vk::QueryControlFlags,
     ) {
         let cmd = self.cmd;
-        self.set_viewport(d, viewport);
+        self.set_viewport(d, viewport, [self.target.width, self.target.height]);
         d.cmd_bind_vertex_buffers(cmd, 0, &[occ.vertices.buffer], &[0]);
         // first pass: depth test on (visible samples); second pass: depth test off (all samples)
         for (pass, &pipeline) in occ.pipelines.iter().enumerate() {
@@ -603,8 +628,8 @@ impl Renderer {
     }
 
     /// SAFETY: `self.cmd` is recording inside the render pass.
-    unsafe fn set_viewport(&self, d: &Device, [x, y, width, height]: [f32; 4]) {
-        let (wide, tall) = (self.target.width as f32, self.target.height as f32);
+    unsafe fn set_viewport(&self, d: &Device, [x, y, width, height]: [f32; 4], whole: [u32; 2]) {
+        let [wide, tall] = whole.map(|v| v as f32);
         let port = vk::Viewport { x, y, width, height, min_depth: 0.0, max_depth: 1.0 };
         let left = x.clamp(0.0, wide);
         let top = y.clamp(0.0, tall);
@@ -620,9 +645,9 @@ impl Renderer {
     }
 
     /// SAFETY: `self.cmd` is recording inside the render pass.
-    unsafe fn record(&self, d: &Device, draw: &ReadyDraw) {
+    unsafe fn record(&self, d: &Device, draw: &ReadyDraw, whole: [u32; 2]) {
         let cmd = self.cmd;
-        self.set_viewport(d, draw.viewport);
+        self.set_viewport(d, draw.viewport, whole);
         d.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, draw.pipeline);
         if !draw.sets.is_empty() {
             d.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::GRAPHICS, draw.layout, 0, &draw.sets, &[]);
@@ -784,7 +809,8 @@ impl Renderer {
         Ok(view)
     }
 
-    fn load_images(&mut self, images: &[Image]) -> Result<()> {
+    /// `shadow` is the one that is drawn and not loaded.
+    fn load_images(&mut self, images: &[Image], shadow: Option<usize>) -> Result<()> {
         if images.is_empty() {
             return Ok(());
         }
@@ -797,6 +823,11 @@ impl Renderer {
             }
             let usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST;
             let (size, one) = ([picture.width, picture.height], vk::SampleCountFlags::TYPE_1);
+            if shadow == Some(i) {
+                let usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT;
+                self.image(picture.format, picture.shape, size, 1, one, usage)?;
+                continue;
+            }
             let image = self.image(picture.format, picture.shape, size, mips, one, usage)?;
             let mut regions = Vec::new();
             for (level, bytes) in picture.mips.iter().enumerate() {
@@ -955,6 +986,74 @@ impl Renderer {
         Ok(unsafe { self.gpu.device.create_render_pass(&pass, None) }?)
     }
 
+    /// The pass and the frame of the light's picture, whose place in the scene is `image`.
+    fn make_shadows(&mut self, scene: &Scene, image: usize) -> Result<()> {
+        use vk::{AccessFlags as A, ImageLayout as L, PipelineStageFlags as S};
+        let Some(picture) = scene.images.get(image) else { return scene_error("no picture for the shadows") };
+        let view = self.view(self.images[image], Shape::Flat, DEPTH, 1, false)?;
+        let attachments = [vk::AttachmentDescription::default()
+            .format(DEPTH)
+            .samples(vk::SampleCountFlags::TYPE_1)
+            .load_op(vk::AttachmentLoadOp::CLEAR)
+            .store_op(vk::AttachmentStoreOp::STORE)
+            .stencil_load_op(vk::AttachmentLoadOp::DONT_CARE)
+            .stencil_store_op(vk::AttachmentStoreOp::DONT_CARE)
+            .final_layout(L::SHADER_READ_ONLY_OPTIMAL)];
+        let depth = vk::AttachmentReference { attachment: 0, layout: L::DEPTH_STENCIL_ATTACHMENT_OPTIMAL };
+        let subpass = [vk::SubpassDescription::default()
+            .pipeline_bind_point(vk::PipelineBindPoint::GRAPHICS)
+            .depth_stencil_attachment(&depth)];
+        let tests = S::EARLY_FRAGMENT_TESTS | S::LATE_FRAGMENT_TESTS;
+        let waits = [
+            vk::SubpassDependency::default()
+                .src_subpass(vk::SUBPASS_EXTERNAL)
+                .dst_subpass(0)
+                .src_stage_mask(S::FRAGMENT_SHADER)
+                .dst_stage_mask(tests)
+                .dst_access_mask(A::DEPTH_STENCIL_ATTACHMENT_READ | A::DEPTH_STENCIL_ATTACHMENT_WRITE),
+            vk::SubpassDependency::default()
+                .src_subpass(0)
+                .dst_subpass(vk::SUBPASS_EXTERNAL)
+                .src_stage_mask(tests)
+                .src_access_mask(A::DEPTH_STENCIL_ATTACHMENT_WRITE)
+                .dst_stage_mask(S::FRAGMENT_SHADER)
+                .dst_access_mask(A::SHADER_READ),
+        ];
+        let info = vk::RenderPassCreateInfo::default().attachments(&attachments).subpasses(&subpass).dependencies(&waits);
+        let d = &self.gpu.device;
+        // SAFETY: the view matches the pass, and Drop frees both.
+        let (pass, framebuffer) = unsafe {
+            let pass = d.create_render_pass(&info, None)?;
+            let views = [view];
+            let frame = vk::FramebufferCreateInfo::default()
+                .render_pass(pass)
+                .attachments(&views)
+                .width(picture.width)
+                .height(picture.height)
+                .layers(1);
+            (pass, d.create_framebuffer(&frame, None).inspect_err(|_| d.destroy_render_pass(pass, None))?)
+        };
+        self.shadows = Some(Shadows { side: picture.width, pass, framebuffer, draws: vec![] });
+        Ok(())
+    }
+
+    /// SAFETY: `self.cmd` is recording outside a render pass.
+    unsafe fn record_shadows(&self, d: &Device) {
+        let Some(shadows) = &self.shadows else { return };
+        let clear = [vk::ClearValue { depth_stencil: vk::ClearDepthStencilValue { depth: 1.0, stencil: 0 } }];
+        let area = vk::Rect2D::default().extent(vk::Extent2D { width: shadows.side, height: shadows.side });
+        let begin = vk::RenderPassBeginInfo::default()
+            .render_pass(shadows.pass)
+            .framebuffer(shadows.framebuffer)
+            .render_area(area)
+            .clear_values(&clear);
+        d.cmd_begin_render_pass(self.cmd, &begin, vk::SubpassContents::INLINE);
+        for draw in &shadows.draws {
+            self.record(d, draw, [shadows.side; 2]);
+        }
+        d.cmd_end_render_pass(self.cmd);
+    }
+
     /// The pictures a frame is drawn into, in place of those before.
     fn make_target(&mut self, width: u32, height: u32) -> Result<()> {
         if width == 0 || height == 0 {
@@ -1047,12 +1146,12 @@ impl Renderer {
         Ok((picture, pixels))
     }
 
-    fn make_descriptor_pool(&mut self, draws: &[Draw]) -> Result<()> {
+    fn make_descriptor_pool(&mut self, draws: &[&[Draw]]) -> Result<()> {
         let mut counts: BTreeMap<i32, u32> = BTreeMap::new();
-        for b in draws.iter().flat_map(|d| &d.bindings) {
+        for b in draws.iter().copied().flatten().flat_map(|d| &d.bindings) {
             *counts.entry(kind(&b.resource).as_raw()).or_default() += 1;
         }
-        let sets: u32 = draws.iter().map(set_count).sum();
+        let sets: u32 = draws.iter().copied().flatten().map(set_count).sum();
         if sets == 0 {
             return Ok(());
         }
@@ -1070,7 +1169,8 @@ impl Renderer {
         self.places.get(buffer).copied().ok_or_else(|| Error::Scene(format!("no buffer {buffer}")))
     }
 
-    fn ready(&mut self, scene: &Scene, draw: &Draw) -> Result<ReadyDraw> {
+    /// `dark` is the pass of the light's picture for what is drawn into it.
+    fn ready(&mut self, scene: &Scene, draw: &Draw, dark: Option<vk::RenderPass>) -> Result<ReadyDraw> {
         let (index, size) = self.place(draw.index_buffer)?;
         let index_type = if draw.index_width == 4 { vk::IndexType::UINT32 } else { vk::IndexType::UINT16 };
         if size < draw.index_count as usize * draw.index_width as usize {
@@ -1107,11 +1207,11 @@ impl Renderer {
         for b in &draw.bindings {
             self.bind(scene, sets[b.set as usize], b)?;
         }
-        let key = PipelineKey::of(draw);
+        let key = PipelineKey::of(draw, dark.is_some());
         let (layout, pipeline) = match self.pipelines.iter().find(|p| p.0 == key) {
             Some(&(_, layout, pipeline)) => (layout, pipeline),
             None => {
-                let (layout, pipeline) = self.pipeline(scene, draw, &layouts)?;
+                let (layout, pipeline) = self.pipeline(scene, draw, &layouts, dark)?;
                 self.pipelines.push((key, layout, pipeline));
                 (layout, pipeline)
             }
@@ -1174,6 +1274,7 @@ impl Renderer {
         scene: &Scene,
         draw: &Draw,
         sets: &[vk::DescriptorSetLayout],
+        dark: Option<vk::RenderPass>,
     ) -> Result<(vk::PipelineLayout, vk::Pipeline)> {
         let shader = |i: usize| scene.shaders.get(i).ok_or_else(|| Error::Scene(format!("no shader {i}")));
         let (vs, ps) = (shader(draw.vertex_shader)?, shader(draw.pixel_shader)?);
@@ -1194,7 +1295,9 @@ impl Renderer {
                         stage.stage(vk::ShaderStageFlags::VERTEX).module(v).name(&vs_entry),
                         stage.stage(vk::ShaderStageFlags::FRAGMENT).module(p).name(&ps_entry),
                     ];
-                    self.graphics(draw, layout, &stages)
+                    // only a shader that leaves pixels out has a say in how far things are
+                    let used = if dark.is_some() && !discards(&ps.spirv) { &stages[..1] } else { &stages[..] };
+                    self.graphics(draw, layout, used, dark)
                 }
                 (Err(e), _) | (_, Err(e)) => Err(e),
             };
@@ -1217,6 +1320,7 @@ impl Renderer {
         draw: &Draw,
         layout: vk::PipelineLayout,
         stages: &[vk::PipelineShaderStageCreateInfo],
+        dark: Option<vk::RenderPass>,
     ) -> std::result::Result<vk::Pipeline, vk::Result> {
         let streams: Vec<_> = draw
             .streams
@@ -1250,7 +1354,8 @@ impl Renderer {
             .depth_bias_constant_factor(draw.state.depth_bias[0])
             .depth_bias_slope_factor(draw.state.depth_bias[1])
             .line_width(1.0);
-        let samples = vk::PipelineMultisampleStateCreateInfo::default().rasterization_samples(self.samples);
+        let samples = if dark.is_some() { vk::SampleCountFlags::TYPE_1 } else { self.samples };
+        let samples = vk::PipelineMultisampleStateCreateInfo::default().rasterization_samples(samples);
         let depth = vk::PipelineDepthStencilStateCreateInfo::default()
             .depth_test_enable(draw.state.depth_test)
             .depth_write_enable(draw.state.depth_write)
@@ -1268,7 +1373,8 @@ impl Renderer {
                 .dst_alpha_blend_factor(b.alpha[1]);
         }
         let targets = [target];
-        let blend = vk::PipelineColorBlendStateCreateInfo::default().attachments(&targets);
+        let targets = if dark.is_some() { &[][..] } else { &targets[..] };
+        let blend = vk::PipelineColorBlendStateCreateInfo::default().attachments(targets);
         let dynamic = vk::PipelineDynamicStateCreateInfo::default()
             .dynamic_states(&[vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR]);
         let info = vk::GraphicsPipelineCreateInfo::default()
@@ -1282,7 +1388,7 @@ impl Renderer {
             .color_blend_state(&blend)
             .dynamic_state(&dynamic)
             .layout(layout)
-            .render_pass(self.pass);
+            .render_pass(dark.unwrap_or(self.pass));
         match self.gpu.device.create_graphics_pipelines(vk::PipelineCache::null(), &[info], None) {
             Ok(p) => Ok(p[0]),
             Err((_, e)) => Err(e),
@@ -1297,6 +1403,10 @@ impl Drop for Renderer {
         unsafe {
             if let Some(occ) = &self.occlusion {
                 occ.free(&self.gpu);
+            }
+            if let Some(s) = &self.shadows {
+                d.destroy_framebuffer(s.framebuffer, None);
+                d.destroy_render_pass(s.pass, None);
             }
             for (_, layout, pipeline) in &self.pipelines {
                 d.destroy_pipeline(*pipeline, None);
@@ -1436,6 +1546,7 @@ mod tests {
                 Shader { spirv: words(include_bytes!("shaders/proxy.frag.spv")), entry: "main".into() },
             ],
             draws: vec![draw_quad(0, None), draw_quad(1, Some(blend))],
+            shadow: None,
         };
         let probes = [
             Probe { center: [50.0, 40.0, 40.0], radius: 15.0 },   // in front of top-right blocker
