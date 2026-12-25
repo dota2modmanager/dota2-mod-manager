@@ -279,7 +279,8 @@ impl Stand {
         let held = self.o.build_turn.lock().unwrap();
         let o = self.o.clone();
         let running = std::thread::spawn(move || action(&o));
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        // a loaded CI machine took more than ten seconds to get here
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
         while !self.o.building() {
             assert!(std::time::Instant::now() < until, "no build was asked for");
             std::thread::sleep(std::time::Duration::from_millis(5));
