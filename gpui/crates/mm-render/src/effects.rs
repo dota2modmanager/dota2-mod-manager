@@ -19,6 +19,7 @@ use crate::cards::Spot;
 use crate::cable::Cable;
 use crate::flock::{self, Carved, Flock};
 use crate::gems::{gem_point, Gem};
+use crate::lamps::{self, Lamp};
 use crate::prop::{made, widened, Box3};
 use crate::model::{Bone, Model};
 use crate::particle::card::{renderers, Card};
@@ -232,6 +233,8 @@ struct Running {
     cables: Vec<(usize, Cable)>,
     /// Those that melt together, by system.
     blobs: Vec<(usize, Blob)>,
+    /// Those that light what is round them, by system.
+    lamps: Vec<(usize, Lamp)>,
     /// The colour of the gem it goes by.
     gem: Option<[f64; 3]>,
     /// Where one placed on the map stands (its point 0), in place of the hero's origin.
@@ -334,6 +337,8 @@ pub struct Effects {
     groups: Vec<Vec<usize>>,
     /// The cards of a group, put together.
     joined: Vec<u8>,
+    /// The buffer of the scene that takes the lights; None where nothing is lit.
+    pub(crate) lamps: Option<usize>,
 }
 
 /// The pixel-visibility probes asked for across all effects in one frame.
@@ -479,7 +484,7 @@ impl Effects {
             let count = effect.systems().count();
             let root_drivers = if count > 0 { drivers(effect.tree(0)) } else { Vec::new() };
             let (mut cards, mut flocks) = (Vec::new(), Vec::new());
-            let (mut cables, mut blobs) = (Vec::new(), Vec::new());
+            let (mut cables, mut blobs, mut lamps) = (Vec::new(), Vec::new(), Vec::new());
             for system in 0..count {
                 let sys_drivers = if system > 0 { drivers(effect.tree(system)) } else { Vec::new() };
                 let cp_model_path = |cp: i32| -> Option<&str> {
@@ -521,6 +526,12 @@ impl Effects {
                         }
                         continue;
                     }
+                    if d.class() == "C_OP_RenderDeferredLight" {
+                        if !d.off() {
+                            lamps.push((system, Lamp::read(&d)));
+                        }
+                        continue;
+                    }
                     match Card::read(&d) {
                         Some(Ok(mut card)) => {
                             let sheeted = card.takes_sheets();
@@ -555,7 +566,7 @@ impl Effects {
             });
             let (placed, marks, active, off, warm) = (None, HashMap::new(), cue.is_none(), false, true);
             let running = Running {
-                effect, by: *by, drivers, children, cards, flocks, cables, blobs, gem, placed, marks, active, off, cue, warm,
+                effect, by: *by, drivers, children, cards, flocks, cables, blobs, lamps, gem, placed, marks, active, off, cue, warm,
             };
             out.running.push(running);
         }
@@ -574,6 +585,23 @@ impl Effects {
 
     pub fn is_empty(&self) -> bool {
         self.running.is_empty()
+    }
+
+    /// Whether any of them lights what is round it.
+    pub(crate) fn lights(&self) -> bool {
+        self.running.iter().any(|r| !r.lamps.is_empty())
+    }
+
+    /// The buffer of the lights and what goes into it now.
+    fn lit(&mut self) -> Option<(usize, Vec<u8>)> {
+        let buffer = self.lamps?;
+        let mut all = Vec::new();
+        for r in self.running.iter_mut().filter(|r| r.active) {
+            for (system, lamp) in &r.lamps {
+                r.effect.ask(*system, |particles, s| lamp.fill(particles, s, &mut all));
+            }
+        }
+        Some((buffer, lamps::bytes(&mut all)))
     }
 
     /// How many particles there are now.
@@ -876,6 +904,9 @@ impl Effects {
 
     /// The particles as they are now, into the scene they were assembled for.
     pub(crate) fn fill_scene(&mut self, scene: &mut Scene) -> Result<()> {
+        if let Some((buffer, bytes)) = self.lit() {
+            scene.buffers[buffer].copy_from_slice(&bytes);
+        }
         self.fill(|f| {
             scene.draws[f.spot.draw].instances = f.count;
             if f.count == 0 {
@@ -897,6 +928,9 @@ impl Effects {
 
     /// The same, into the renderer made of that scene.
     pub(crate) fn show(&mut self, renderer: &mut Renderer) -> Result<()> {
+        if let Some((buffer, bytes)) = self.lit() {
+            renderer.set_buffer(buffer, &bytes)?;
+        }
         self.fill(|f| {
             renderer.set_instances(f.spot.draw, f.count);
             if f.count == 0 {
