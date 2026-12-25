@@ -240,6 +240,7 @@ impl Assembly<'_> {
                 depth_bias: [0.0; 2],
                 blend,
             },
+            glow: false,
         });
     }
 }

@@ -310,6 +310,7 @@ impl Loading<'_> {
                 depth_bias: [0.0; 2],
                 blend: d.blend.on.then_some(blend),
             },
+            glow: false,
         };
         self.scene.draws.push(draw);
         Ok(())

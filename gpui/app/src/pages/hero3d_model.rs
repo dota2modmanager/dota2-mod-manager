@@ -17,8 +17,12 @@ pub const ZOOM: (f32, f32) = (0.12, 1.6);
 pub const LARGEST: f32 = 1600.;
 /// How often the window asks for a frame: 60 a second.
 pub const BEAT: Duration = Duration::from_micros(16_667);
-/// camera.ts viewControls: a drag turns the hero by this much a pixel, and the tilt by this.
-pub const TURN_PER_PX: f32 = 0.012;
+/// A drag turns the hero by half a degree a pixel, as in the game (`sf_loadout_rotate_grab_scale`).
+pub const TURN_PER_PX: f32 = 0.5 * std::f32::consts::PI / 180.;
+/// How much of the way to where the hand turned him he goes in a second, as in the game
+/// (`sf_loadout_rotate_frametime_multiplier`).
+const FOLLOW: f32 = 8.;
+/// The game's camera has no tilt; ours climbs by this much a pixel.
 pub const TILT_PER_PX: f32 = 0.006;
 /// How many times farther one notch of the wheel puts the camera.
 const ZOOM_PER_NOTCH: f32 = 1.12;
@@ -203,9 +207,10 @@ pub fn next_wake(due: Instant, now: Instant) -> Instant {
     if next > now { next } else { now + BEAT }
 }
 
-/// What the drag turned: the hero's yaw coasts a little after the hand lets go (camera.ts step).
-pub fn coast(yaw: f32, speed: f32, held: bool) -> (f32, f32) {
-    if !held && speed.abs() > 1e-4 { (yaw + speed, speed * 0.9) } else { (yaw, speed) }
+/// The yaw he is shown at, some seconds on: he follows the hand and slows down as he gets there.
+/// Letting go does not throw him.
+pub fn follow(yaw: f32, to: f32, seconds: f32) -> f32 {
+    yaw + (to - yaw) * (FOLLOW * seconds).clamp(0., 1.)
 }
 
 /// One motion of the list: the file's name, its activity and the modifiers that tell it apart.
@@ -414,10 +419,11 @@ mod tests {
     }
 
     #[test]
-    fn the_turn_coasts_only_when_the_hand_is_off() {
-        assert_eq!(coast(1., 0.5, true), (1., 0.5));
-        let (y, s) = coast(1., 0.5, false);
-        assert_eq!((y, s), (1.5, 0.45));
+    fn the_hero_follows_the_hand_and_stops_where_it_left_him() {
+        assert_eq!(follow(1., 2., 0.0625), 1.5);
+        // a long frame does not carry him past it
+        assert_eq!(follow(1., 2., 1.), 2.);
+        assert_eq!(follow(2., 2., 0.1), 2.);
     }
 
     #[test]

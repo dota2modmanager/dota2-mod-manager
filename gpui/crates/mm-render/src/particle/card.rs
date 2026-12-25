@@ -86,7 +86,8 @@ struct Rope {
 }
 
 struct Visibility {
-    /// How far toward the camera the place it asks about is moved, so the model around it does not hide it.
+    /// How far toward the camera the card is moved, and the place it asks about with it, so the model
+    /// around it does not hide it; away from the camera when negative.
     camera_bias: f64,
     input: [f64; 2],
     dist: [f64; 2],
@@ -178,6 +179,11 @@ pub struct Card {
     pub bend: Option<Number>,
     /// Drawn whatever is in front.
     pub through: bool,
+    /// Only its blurred light is seen.
+    pub glow: bool,
+    /// It grows thin where it comes close to something solid: nearest and farthest, and how much less
+    /// round its middle.
+    pub soft: Option<[Number; 3]>,
     strength: Strength,
     radius: Number,
     alpha: Number,
@@ -301,9 +307,6 @@ impl Card {
 
     fn whole(d: &Def) -> Result<Card, &'static str> {
         let kind = kind(d)?;
-        if d.flag("m_bOnlyRenderInEffectsBloomPass", false) {
-            return Err("cards only the glow shows");
-        }
         let over = over(d)?;
         let bend = d.flag("m_bRefract", false).then(|| d.number("m_flRefractAmount", 0.1));
         let mut layers = layers(d, over == Over::Modulate);
@@ -318,6 +321,15 @@ impl Card {
             layers,
             bend,
             through: d.flag("m_bDisableZBuffering", false),
+            soft: matches!(
+                d.text("m_nFeatheringMode"),
+                "PARTICLE_DEPTH_FEATHERING_ON_OPTIONAL" | "PARTICLE_DEPTH_FEATHERING_ON_REQUIRED"
+            )
+            .then(|| {
+                [("m_flFeatheringMinDist", 0.0), ("m_flFeatheringMaxDist", 15.0), ("m_flFeatheringFilter", 0.0)]
+                    .map(|(key, or)| d.number(key, or))
+            }),
+            glow: d.flag("m_bOnlyRenderInEffectsBloomPass", false),
             strength: Strength::read(*d),
             radius: scalar("m_flRadiusScale", 1.0),
             alpha: scalar("m_flAlphaScale", 1.0),
@@ -392,6 +404,16 @@ impl Card {
         if far > 0.0 && far.is_finite() { at + way * (step / far) } else { at }
     }
 
+    /// Where a card is drawn: the camera bias takes it that far toward the camera, or away from it.
+    fn nearer(&self, at: V3, s: &Scope) -> V3 {
+        let (by, way) = (self.visibility.camera_bias, s.world.camera - at);
+        let far = way.length();
+        if by == 0.0 || !far.is_finite() || far <= by.abs() {
+            return at;
+        }
+        at + way * (by / far)
+    }
+
     /// The switches of the vertex and of the pixel shader.
     pub fn switches(&self) -> [Vec<(&'static str, i64)>; 2] {
         let more = self.layers.len().saturating_sub(1) as i64;
@@ -410,6 +432,7 @@ impl Card {
         } else if self.kind != Kind::Rope {
             pixel.push(("D_FASTPATH", 1));
         }
+        pixel.push(("D_DEPTH_FEATHERING", i64::from(self.soft.is_some())));
         pixel.push(match self.over {
             Over::Modulate => ("S_MOD2X", 1),
             Over::Alpha(_) | Over::Lighten => ("S_SATURATE_COLOR_PRE_ALPHA_BLEND", i64::from(self.saturate)),
@@ -468,8 +491,10 @@ impl Card {
         // doubles what is behind it adds nothing
         let more = if self.over == Over::Modulate { 0.0 } else { of(&self.add_self) };
         put(&mut pixel, 0, &[0.0, 1.0, -1000.0, 1000.0]);
-        put(&mut pixel, 16, &[1.0, 1.0, 1.0 + more, hides]);
-        put(&mut pixel, 32, &[self.bend.as_ref().map_or(1.0, of), 0.0, 1.0, 1.0]);
+        let [near, far, middle] = self.soft.as_ref().map_or([1.0, 1.0, 0.0], |soft| soft.each_ref().map(of));
+        // the shader divides by what lies between the two
+        put(&mut pixel, 16, &[near, if self.soft.is_some() { far.max(near + 0.01) } else { far }, 1.0 + more, hides]);
+        put(&mut pixel, 32, &[self.bend.as_ref().map_or(1.0, of), middle, 1.0, 1.0]);
         let bright = of(&self.overbright);
         put(&mut pixel, 64, &[bright, bright, bright, 1.0]);
         put(&mut pixel, 96, &[1000.0, 0.0, 0.0, -1000.0]);
@@ -541,7 +566,7 @@ impl Card {
             return;
         }
         let [id, extra, age, extra2, first, second] = self.common(p, s);
-        let (color, at, normal) = (self.color_of(p, s, WHITE), p.now.pos, p.now.normal);
+        let (color, at, normal) = (self.color_of(p, s, WHITE), self.nearer(p.now.pos, s), p.now.normal);
         push(
             out,
             &[
@@ -575,7 +600,7 @@ impl Card {
         if long <= 0.0 || wide <= 0.0 {
             return;
         }
-        let head = p.now.pos - way * (long * t.shift);
+        let head = self.nearer(p.now.pos, s) - way * (long * t.shift);
         let [first, last] = [0, 1].map(|i| wide * t.tapers[i].get(p, s).max(0.0));
         let points = [(2.0, last), (1.0, last), (0.0, first), (-1.0, first)]
             .map(|(i, wide)| (head + way * (long * i), wide));
@@ -612,7 +637,7 @@ impl Card {
         from -= from.trunc();
         let point = |p: &Particle| {
             let (_, vr) = self.visibility.scale(s);
-            (p.now.pos, p.now.radius * self.radius.get(p, s) * vr)
+            (self.nearer(p.now.pos, s), p.now.radius * self.radius.get(p, s) * vr)
         };
         let end = |p: &Particle| {
             let (va, _) = self.visibility.scale(s);
@@ -726,7 +751,7 @@ mod tests {
     }
 
     #[test]
-    fn camera_bias_moves_the_probe_and_not_the_card() {
+    fn camera_bias_moves_the_probe_and_the_card() {
         for class in ["C_OP_RenderSprites", "C_OP_RenderTrails", "C_OP_RenderRopes"] {
             let card = card_of(json!({
                 "_class": class,
@@ -741,6 +766,16 @@ mod tests {
             let at = card.visibility_place(v3(0.0, 0.0, 0.0), v3(100.0, 0.0, 0.0));
             // 7.5 of camera bias and the default proxy radius of 1
             assert!((at.x - 8.5).abs() < 1e-9, "{class}");
+
+            // Ancient Apparition's mist is pushed back past the shards it hangs around
+            scope.world.camera = v3(100.0, 0.0, 0.0);
+            let far = |z: f64| Fields { pos: v3(0.0, 0.0, z), prev: v3(0.0, 0.0, z - 1.0), radius: 1.0, ..Default::default() };
+            let ps = [Particle::new(far(0.0), 0, 0.5), Particle::new(far(1.0), 1, 0.5)];
+            let mut out = Vec::new();
+            assert!(card.fill(&ps, &scope, &mut out) > 0, "{class}");
+            // the first point of a line's piece that is drawn is its second
+            let x = f32_at(&out, if class == "C_OP_RenderSprites" { 48 } else { 64 });
+            assert!((x - 7.5).abs() < 1e-3, "{class}: {x}");
         }
     }
 

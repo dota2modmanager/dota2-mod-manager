@@ -16,6 +16,7 @@ pub mod expression;
 pub mod face;
 mod flock;
 pub mod gems;
+mod glow;
 mod gpu;
 pub mod library;
 pub mod loadout;

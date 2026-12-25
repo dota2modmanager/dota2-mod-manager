@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use ash::{vk, Device};
 
+use crate::glow::{small, Glow, GlowTarget};
 use crate::scene::{Attribute, Binding, Draw, Image, Resource, Sampler, Scene, Shader, Shape, State};
 use crate::spirv::discards;
 use crate::stage::Camera;
@@ -166,6 +167,8 @@ struct ReadyDraw {
     looks_behind: bool,
     /// It blends over the picture, so it runs after the opaque draws and occlusion probes.
     transparent: bool,
+    /// It goes into the glow's picture, not into the frame.
+    glow: bool,
 }
 
 /// What a pipeline is made of: the shaders, the vertex streams and their fields, the slots of the sets,
@@ -213,14 +216,27 @@ pub struct Renderer {
     pass: vk::RenderPass,
     /// Goes on with the picture after a copy of it was taken; null when no draw asks for one.
     onward: vk::RenderPass,
+    /// Draws what only glows against the finished frame's depth, and what blurs it; None without such draws.
+    glow: Option<(vk::RenderPass, Glow)>,
     /// Where the sets name that copy.
     behind: Vec<(vk::DescriptorSet, u32)>,
+    /// How far the solid draws are, one sample a pixel; None when no draw asks for it.
+    solid: Option<Solid>,
     target: Target,
     /// Made once for all the draws that differ in nothing a pipeline holds.
     pipelines: Vec<(PipelineKey, vk::PipelineLayout, vk::Pipeline)>,
     draws: Vec<ReadyDraw>,
     shadows: Option<Shadows>,
     occlusion: Option<Occlusion>,
+}
+
+/// What is drawn ahead of a frame to know how far the solid part of it is.
+struct Solid {
+    pass: vk::RenderPass,
+    /// Which draw of the scene each is.
+    draws: Vec<(usize, ReadyDraw)>,
+    /// Where the sets name its picture.
+    seen: Vec<(vk::DescriptorSet, u32)>,
 }
 
 /// The light's picture and what is drawn into it ahead of every frame.
@@ -241,6 +257,8 @@ struct Target {
     picture: vk::Image,
     /// A copy of it halfway, and the view of that; null when no draw asks for one.
     behind: (vk::Image, vk::ImageView),
+    glow: Option<GlowTarget>,
+    solid: (vk::Framebuffer, vk::ImageView),
     images: Vec<vk::Image>,
     memory: Vec<(vk::DeviceMemory, u64)>,
     views: Vec<vk::ImageView>,
@@ -252,6 +270,10 @@ impl Target {
     unsafe fn free(&self, gpu: &Gpu) {
         let d = &gpu.device;
         d.destroy_framebuffer(self.framebuffer, None);
+        d.destroy_framebuffer(self.solid.0, None);
+        if let Some(glow) = &self.glow {
+            glow.steps.iter().chain([&glow.drawn]).for_each(|&x| d.destroy_framebuffer(x, None));
+        }
         self.views.iter().for_each(|&x| d.destroy_image_view(x, None));
         self.images.iter().for_each(|&x| d.destroy_image(x, None));
         self.memory.iter().for_each(|&(m, s)| gpu.free(m, s));
@@ -278,7 +300,9 @@ impl Renderer {
             samples: if samples > 1 { vk::SampleCountFlags::TYPE_4 } else { vk::SampleCountFlags::TYPE_1 },
             pass: vk::RenderPass::null(),
             onward: vk::RenderPass::null(),
+            glow: None,
             behind: Vec::new(),
+            solid: None,
             target: Target::default(),
             pipelines: Vec::new(),
             draws: Vec::new(),
@@ -292,16 +316,40 @@ impl Renderer {
             r.samplers.push(s);
         }
         let halfway = scene.draws.iter().any(looks_behind);
-        r.pass = r.make_pass(false, halfway)?;
+        let glows = scene.draws.iter().any(|d| d.glow);
+        r.pass = r.make_pass(false, halfway || glows)?;
         if halfway {
             r.onward = r.make_pass(true, true)?;
         }
+        if glows {
+            let blur = Glow::new(&r.gpu, COLOR)?;
+            match r.make_glow_pass() {
+                Ok(pass) => r.glow = Some((pass, blur)),
+                Err(e) => {
+                    // SAFETY: nothing has used it.
+                    unsafe { blur.free(&r.gpu.device) };
+                    return Err(e);
+                }
+            }
+        }
+        let soft = scene.draws.iter().any(|d| d.bindings.iter().any(|b| b.resource == Resource::Solid));
+        if soft {
+            r.solid = Some(Solid { pass: r.make_depth_pass()?, draws: vec![], seen: vec![] });
+        }
         r.make_target(scene.width, scene.height)?;
         let shaded = scene.shadow.as_ref().map_or(&[][..], |s| &s.draws);
-        r.make_descriptor_pool(&[&scene.draws, shaded])?;
+        let solid = |d: &&Draw| soft && d.state.blend.is_none() && d.state.depth_write && !d.glow;
+        let again: Vec<Draw> = scene.draws.iter().filter(solid).cloned().collect();
+        r.make_descriptor_pool(&[&scene.draws, shaded, &again])?;
         for draw in &scene.draws {
             let ready = r.ready(scene, draw, None)?;
             r.draws.push(ready);
+        }
+        if let Some(pass) = r.solid.as_ref().map(|s| s.pass) {
+            for (i, draw) in scene.draws.iter().enumerate().filter(|(_, d)| solid(d)) {
+                let ready = r.ready(scene, draw, Some(pass))?;
+                r.solid.iter_mut().for_each(|s| s.draws.push((i, ready.clone())));
+            }
         }
         if let Some(shadow) = &scene.shadow {
             r.make_shadows(scene, shadow.image)?;
@@ -318,7 +366,10 @@ impl Renderer {
     pub fn resize(&mut self, width: u32, height: u32) -> Result<()> {
         self.make_target(width, height)?;
         for &(set, binding) in &self.behind {
-            self.show_behind(set, binding);
+            self.show(self.target.behind.1, set, binding);
+        }
+        for &(set, binding) in self.solid.iter().flat_map(|s| &s.seen) {
+            self.show(self.target.solid.1, set, binding);
         }
         for draw in &mut self.draws {
             draw.viewport = [0.0, 0.0, width as f32, height as f32];
@@ -409,9 +460,10 @@ impl Renderer {
                     d.cmd_reset_query_pool(self.cmd, occ.pool, 0, (count * 2) as u32);
                 }
                 self.record_shadows(d);
+                self.record_solid(d);
                 d.cmd_begin_render_pass(self.cmd, &begin, vk::SubpassContents::INLINE);
                 let mut probed = probing.is_none();
-                for draw in self.draws.iter().filter(|d| d.instances > 0) {
+                for draw in self.draws.iter().filter(|d| d.instances > 0 && !d.glow) {
                     if !probed && draw.transparent {
                         if let (Some((viewport, count)), Some(occ)) = (probing, self.occlusion.as_ref()) {
                             self.record_probes(d, occ, viewport, count, query_flags);
@@ -432,6 +484,7 @@ impl Renderer {
                     }
                 }
                 d.cmd_end_render_pass(self.cmd);
+                self.record_glow(d, area);
                 self.copy_out(d);
             }
         })?;
@@ -699,6 +752,31 @@ impl Renderer {
         d.cmd_pipeline_barrier(self.cmd, S::TRANSFER, S::FRAGMENT_SHADER, none, &[], &[], &[after]);
     }
 
+    /// What only glows, against the depth of the finished frame, then its blur over the frame.
+    ///
+    /// SAFETY: `self.cmd` is recording, past the render pass.
+    unsafe fn record_glow(&self, d: &Device, area: vk::Rect2D) {
+        let (Some((pass, blur)), Some(target)) = (&self.glow, &self.target.glow) else { return };
+        let mut draws = self.draws.iter().filter(|d| d.instances > 0 && d.glow).peekable();
+        if draws.peek().is_none() {
+            return;
+        }
+        // the depth is kept, its clear value is not used
+        let clear = [vk::ClearValue::default(); 2];
+        let begin = vk::RenderPassBeginInfo::default()
+            .render_pass(*pass)
+            .framebuffer(target.drawn)
+            .render_area(area)
+            .clear_values(&clear);
+        d.cmd_begin_render_pass(self.cmd, &begin, vk::SubpassContents::INLINE);
+        let whole = [self.target.width, self.target.height];
+        for draw in draws {
+            self.record(d, draw, whole);
+        }
+        d.cmd_end_render_pass(self.cmd);
+        blur.record(d, self.cmd, target, whole);
+    }
+
     /// SAFETY: `self.cmd` is recording, past the render pass.
     unsafe fn copy_out(&self, d: &Device) {
         let color = vk::ImageSubresourceLayers::default().aspect_mask(vk::ImageAspectFlags::COLOR).layer_count(1);
@@ -913,6 +991,15 @@ impl Renderer {
     /// The pass a frame is drawn in. One that goes `on` takes up what the last one left; `halfway`
     /// leaves it for another.
     fn make_pass(&self, on: bool, halfway: bool) -> Result<vk::RenderPass> {
+        self.pass_of(on, halfway, false)
+    }
+
+    /// Takes up the depth of the finished frame and leaves a picture of its own to be read.
+    fn make_glow_pass(&self) -> Result<vk::RenderPass> {
+        self.pass_of(true, true, true)
+    }
+
+    fn pass_of(&self, on: bool, halfway: bool, glow: bool) -> Result<vk::RenderPass> {
         use vk::{AccessFlags as A, ImageLayout as L, PipelineStageFlags as S};
         let (load, store) = (vk::AttachmentLoadOp::LOAD, vk::AttachmentStoreOp::STORE);
         let attachment = |format, samples, end| {
@@ -942,6 +1029,11 @@ impl Renderer {
         }
         if smooth {
             attachments.push(finished(one).load_op(vk::AttachmentLoadOp::DONT_CARE));
+        }
+        if glow {
+            attachments[0] = attachments[0].load_op(vk::AttachmentLoadOp::CLEAR).initial_layout(L::UNDEFINED);
+            let seen = if smooth { 2 } else { 0 };
+            attachments[seen] = attachments[seen].final_layout(L::SHADER_READ_ONLY_OPTIMAL);
         }
         let color = [vk::AttachmentReference { attachment: 0, layout: L::COLOR_ATTACHMENT_OPTIMAL }];
         let depth = vk::AttachmentReference { attachment: 1, layout: L::DEPTH_STENCIL_ATTACHMENT_OPTIMAL };
@@ -988,9 +1080,28 @@ impl Renderer {
 
     /// The pass and the frame of the light's picture, whose place in the scene is `image`.
     fn make_shadows(&mut self, scene: &Scene, image: usize) -> Result<()> {
-        use vk::{AccessFlags as A, ImageLayout as L, PipelineStageFlags as S};
         let Some(picture) = scene.images.get(image) else { return scene_error("no picture for the shadows") };
         let view = self.view(self.images[image], Shape::Flat, DEPTH, 1, false)?;
+        let pass = self.make_depth_pass()?;
+        // SAFETY: the view matches the pass, and Drop frees both.
+        let framebuffer = unsafe {
+            let d = &self.gpu.device;
+            let views = [view];
+            let frame = vk::FramebufferCreateInfo::default()
+                .render_pass(pass)
+                .attachments(&views)
+                .width(picture.width)
+                .height(picture.height)
+                .layers(1);
+            d.create_framebuffer(&frame, None).inspect_err(|_| d.destroy_render_pass(pass, None))?
+        };
+        self.shadows = Some(Shadows { side: picture.width, pass, framebuffer, draws: vec![] });
+        Ok(())
+    }
+
+    /// Into a picture of how far things are, cleared first and left to be read.
+    fn make_depth_pass(&self) -> Result<vk::RenderPass> {
+        use vk::{AccessFlags as A, ImageLayout as L, PipelineStageFlags as S};
         let attachments = [vk::AttachmentDescription::default()
             .format(DEPTH)
             .samples(vk::SampleCountFlags::TYPE_1)
@@ -1020,21 +1131,29 @@ impl Renderer {
                 .dst_access_mask(A::SHADER_READ),
         ];
         let info = vk::RenderPassCreateInfo::default().attachments(&attachments).subpasses(&subpass).dependencies(&waits);
-        let d = &self.gpu.device;
-        // SAFETY: the view matches the pass, and Drop frees both.
-        let (pass, framebuffer) = unsafe {
-            let pass = d.create_render_pass(&info, None)?;
-            let views = [view];
-            let frame = vk::FramebufferCreateInfo::default()
-                .render_pass(pass)
-                .attachments(&views)
-                .width(picture.width)
-                .height(picture.height)
-                .layers(1);
-            (pass, d.create_framebuffer(&frame, None).inspect_err(|_| d.destroy_render_pass(pass, None))?)
-        };
-        self.shadows = Some(Shadows { side: picture.width, pass, framebuffer, draws: vec![] });
-        Ok(())
+        // SAFETY: plain values; Drop frees the pass.
+        Ok(unsafe { self.gpu.device.create_render_pass(&info, None) }?)
+    }
+
+    /// SAFETY: `self.cmd` is recording outside a render pass.
+    unsafe fn record_solid(&self, d: &Device) {
+        let Some(solid) = &self.solid else { return };
+        let whole = [self.target.width, self.target.height];
+        let clear = [vk::ClearValue { depth_stencil: vk::ClearDepthStencilValue { depth: 1.0, stencil: 0 } }];
+        let begin = vk::RenderPassBeginInfo::default()
+            .render_pass(solid.pass)
+            .framebuffer(self.target.solid.0)
+            .render_area(vk::Rect2D::default().extent(vk::Extent2D { width: whole[0], height: whole[1] }))
+            .clear_values(&clear);
+        d.cmd_begin_render_pass(self.cmd, &begin, vk::SubpassContents::INLINE);
+        for (i, draw) in &solid.draws {
+            // how many there are of it and where the picture lies change on the scene's own draw
+            let now = &self.draws[*i];
+            if now.instances > 0 {
+                self.record(d, &ReadyDraw { instances: now.instances, viewport: now.viewport, ..draw.clone() }, whole);
+            }
+        }
+        d.cmd_end_render_pass(self.cmd);
     }
 
     /// SAFETY: `self.cmd` is recording outside a render pass.
@@ -1073,16 +1192,36 @@ impl Renderer {
             })?,
             false => Default::default(),
         };
+        let drawn_into = self.views[drawn_into].to_vec();
+        let glow = self.glow_frames(width, height, &drawn_into).inspect_err(|_| {
+            // SAFETY: nothing uses it yet.
+            unsafe { pictures.1.free(&self.gpu) }
+        })?;
+        let undo = |r: &Self| {
+            // SAFETY: nothing uses them yet.
+            unsafe {
+                pictures.1.free(&r.gpu);
+                let glow = glow.unwrap_or_default();
+                glow.steps
+                    .iter()
+                    .chain([&glow.drawn])
+                    .for_each(|&x| r.gpu.device.destroy_framebuffer(x, None));
+            }
+        };
+        let solid = self.solid_frame(width, height).inspect_err(|_| undo(self))?;
         let d = &self.gpu.device;
         // SAFETY: the views match the pass, and the target frees the frame.
         let framebuffer = unsafe {
             let frame = vk::FramebufferCreateInfo::default()
                 .render_pass(self.pass)
-                .attachments(&self.views[drawn_into])
+                .attachments(&drawn_into)
                 .width(width)
                 .height(height)
                 .layers(1);
-            d.create_framebuffer(&frame, None).inspect_err(|_| pictures.1.free(&self.gpu))?
+            d.create_framebuffer(&frame, None).inspect_err(|_| {
+                d.destroy_framebuffer(solid.0, None);
+                undo(self);
+            })?
         };
         let made = Target {
             width,
@@ -1090,6 +1229,8 @@ impl Renderer {
             framebuffer,
             picture: pictures.0,
             behind,
+            glow,
+            solid,
             images: self.images.split_off(before.0),
             memory: self.memory.split_off(before.1),
             views: self.views.split_off(before.2),
@@ -1100,6 +1241,56 @@ impl Renderer {
         Ok(())
     }
 
+    /// The picture of how far the solid part is, and the frame it is drawn in; null when nothing asks.
+    fn solid_frame(&mut self, width: u32, height: u32) -> Result<(vk::Framebuffer, vk::ImageView)> {
+        let Some(pass) = self.solid.as_ref().map(|s| s.pass) else { return Ok(Default::default()) };
+        let usage = vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT | vk::ImageUsageFlags::SAMPLED;
+        let image = self.image(DEPTH, Shape::Flat, [width, height], 1, vk::SampleCountFlags::TYPE_1, usage)?;
+        let view = self.view(image, Shape::Flat, DEPTH, 1, false)?;
+        let views = [view];
+        let frame = vk::FramebufferCreateInfo::default()
+            .render_pass(pass)
+            .attachments(&views)
+            .width(width)
+            .height(height)
+            .layers(1);
+        // SAFETY: the view matches the pass, and the target frees the frame.
+        Ok((unsafe { self.gpu.device.create_framebuffer(&frame, None) }?, view))
+    }
+
+    /// The glow's pictures and frames over a target with these views, if anything glows.
+    fn glow_frames(&mut self, width: u32, height: u32, views: &[vk::ImageView]) -> Result<Option<GlowTarget>> {
+        if self.glow.is_none() {
+            return Ok(None);
+        }
+        use vk::ImageUsageFlags as U;
+        let (one, small) = (vk::SampleCountFlags::TYPE_1, small(width, height));
+        let mut picture = |size| {
+            let image = self.image(COLOR, Shape::Flat, size, 1, one, U::COLOR_ATTACHMENT | U::SAMPLED)?;
+            self.view(image, Shape::Flat, COLOR, 1, false)
+        };
+        let (drawn, blurred) = (picture([width, height])?, picture(small)?);
+        // several samples a pixel go into the frame's own picture, done with by then, and from it into this
+        let into = if views.len() > 2 { vec![views[0], views[1], drawn] } else { vec![drawn, views[1]] };
+        let finished = if views.len() > 2 { views[2] } else { views[0] };
+        let Some((pass, blur)) = &self.glow else { return Ok(None) };
+        let d = &self.gpu.device;
+        // SAFETY: the views match the passes, and the target frees the frames.
+        unsafe {
+            let steps = blur.frames(d, [drawn, blurred], [blurred, finished], [small, [width, height]])?;
+            let frame = vk::FramebufferCreateInfo::default()
+                .render_pass(*pass)
+                .attachments(&into)
+                .width(width)
+                .height(height)
+                .layers(1);
+            let drawn = d
+                .create_framebuffer(&frame, None)
+                .inspect_err(|_| steps.iter().for_each(|&x| d.destroy_framebuffer(x, None)))?;
+            Ok(Some(GlowTarget { drawn, small, steps }))
+        }
+    }
+
     /// A picture of that size to copy the target into and read.
     fn copy_of(&mut self, width: u32, height: u32) -> Result<(vk::Image, vk::ImageView)> {
         let usage = vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::SAMPLED;
@@ -1107,10 +1298,10 @@ impl Renderer {
         Ok((image, self.view(image, Shape::Flat, COLOR, 1, false)?))
     }
 
-    /// Names the copy of the target in a set.
-    fn show_behind(&self, set: vk::DescriptorSet, binding: u32) {
+    /// Names a picture of the target in a set.
+    fn show(&self, picture: vk::ImageView, set: vk::DescriptorSet, binding: u32) {
         let image = [vk::DescriptorImageInfo::default()
-            .image_view(self.target.behind.1)
+            .image_view(picture)
             .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
         let write = vk::WriteDescriptorSet::default()
             .dst_set(set)
@@ -1228,6 +1419,7 @@ impl Renderer {
             viewport: draw.state.viewport,
             looks_behind: looks_behind(draw),
             transparent: draw.state.blend.is_some(),
+            glow: draw.glow,
         })
     }
 
@@ -1260,7 +1452,12 @@ impl Renderer {
             }
             Resource::Behind => {
                 self.behind.push((set, b.binding));
-                self.show_behind(set, b.binding);
+                self.show(self.target.behind.1, set, b.binding);
+                return Ok(());
+            }
+            Resource::Solid => {
+                self.solid.iter_mut().for_each(|s| s.seen.push((set, b.binding)));
+                self.show(self.target.solid.1, set, b.binding);
                 return Ok(());
             }
         };
@@ -1408,6 +1605,13 @@ impl Drop for Renderer {
                 d.destroy_framebuffer(s.framebuffer, None);
                 d.destroy_render_pass(s.pass, None);
             }
+            if let Some(solid) = &self.solid {
+                d.destroy_render_pass(solid.pass, None);
+            }
+            if let Some((pass, blur)) = &self.glow {
+                d.destroy_render_pass(*pass, None);
+                blur.free(d);
+            }
             for (_, layout, pipeline) in &self.pipelines {
                 d.destroy_pipeline(*pipeline, None);
                 d.destroy_pipeline_layout(*layout, None);
@@ -1439,7 +1643,7 @@ fn kind(r: &Resource) -> vk::DescriptorType {
     match r {
         Resource::Uniform(_) => vk::DescriptorType::UNIFORM_BUFFER,
         Resource::Storage(_) => vk::DescriptorType::STORAGE_BUFFER,
-        Resource::Image { .. } | Resource::Behind => vk::DescriptorType::SAMPLED_IMAGE,
+        Resource::Image { .. } | Resource::Behind | Resource::Solid => vk::DescriptorType::SAMPLED_IMAGE,
         Resource::Sampler(_) => vk::DescriptorType::SAMPLER,
     }
 }
@@ -1528,6 +1732,7 @@ mod tests {
             instances: 1,
             bindings: vec![],
             state: State { viewport, cull_back: false, depth_test: true, depth_write: true, depth_bias: [0.0; 2], blend },
+            glow: false,
         };
         let blend = Blend {
             op: vk::BlendOp::ADD,

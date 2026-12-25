@@ -845,6 +845,22 @@ fn remap_transform_to_vector_respects_local_space_transform() {
     assert!(run(Value::Null).far(v3(10.0, 0.0, 0.0)) < 1e-5);
 }
 
+/// The second half of a Zinogre bow's string starts at its top, which its file names without saying the
+/// kind, and it went from the hand to the ground under the hero.
+#[test]
+fn a_point_is_set_from_the_one_named_unless_none_is_said() {
+    let run = |from: Value| {
+        let mut e = effect(one_shot(json!({ "m_PreEmissionOperators": [{
+            "_class": "C_OP_SetSingleControlPointPosition", "m_nCP1": 0, "m_vecCP1Pos": [0.0, 0.0, 5.0], "m_transformInput": from,
+        }] })));
+        e.world.points.insert(2, Place { at: v3(1.0, 2.0, 0.0), ..Default::default() });
+        e.update(0.05);
+        e.world.nodes[0].particles[0].now.pos
+    };
+    assert!(run(json!({ "m_nControlPoint": 2 })).far(v3(1.0, 2.0, 5.0)) < 1e-5);
+    assert!(run(json!({ "m_nType": "PT_TYPE_INVALID" })).far(v3(0.0, 0.0, 5.0)) < 1e-5);
+}
+
 #[test]
 fn instantaneous_emitter_max_emitted_per_frame_spreads_burst() {
     let mut e = effect(one_shot(json!({

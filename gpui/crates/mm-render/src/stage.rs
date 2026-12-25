@@ -269,6 +269,8 @@ impl Stage {
         put(&mut out, 128, place.as_flattened());
         // this one alone lies by columns
         put(&mut out, 192, columns(&lens).as_flattened());
+        // one over how far a point is, off its depth: what soft edges are measured by
+        put(&mut out, 264, &[1.0 / far - 1.0 / near, 1.0 / near]);
         put(&mut out, 320, &viewport);
         put(&mut out, 336, &[1.0 / viewport[2], 1.0 / viewport[3], size[0], size[1]]);
         put(&mut out, 352, &[1.0 / size[0], 1.0 / size[1]]);

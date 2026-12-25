@@ -22,7 +22,7 @@ use mm_render::map::MapShot;
 use serde_json::{json, Value};
 
 use super::hero3d_model::{
-    activity_word, coast, frame_size, motion_labels, next_wake, GameCamera, Keys, Named, Orbit, BEAT, TILT_PER_PX, TURN_PER_PX,
+    activity_word, follow, frame_size, motion_labels, next_wake, GameCamera, Keys, Named, Orbit, BEAT, TILT_PER_PX, TURN_PER_PX,
 };
 use super::thumb3d::Thumb;
 use super::widgets::{btn, Btn, Choice, Size};
@@ -298,7 +298,8 @@ pub struct Hero3d {
     /// when the frame being drawn was asked for
     asked: Option<Instant>,
     yaw: f32,
-    speed: f32,
+    /// Where the hand has turned him to. He is shown at `yaw`, on his way there.
+    yaw_to: f32,
     /// the button held on the stage and where the pointer was
     held: Option<(MouseButton, f32, f32)>,
     size: (f32, f32),
@@ -885,7 +886,7 @@ impl Shell {
             self.hero3d.motion.clear();
             self.hero3d.doing = None;
             self.hero3d.fresh = true;
-            (self.hero3d.speed, self.hero3d.empty) = (0., false);
+            (self.hero3d.yaw_to, self.hero3d.empty) = (0., false);
             self.hero3d.beside = None;
             self.hero3d.map = None;
         }
@@ -1009,10 +1010,8 @@ impl Shell {
             return false;
         }
         let h = &mut self.hero3d;
-        let (yaw, speed) = coast(h.yaw, h.speed, h.held.is_some());
-        h.yaw = yaw;
-        h.speed = speed;
         let passed = h.woke.replace(Instant::now()).map_or(0., |t| t.elapsed().as_secs_f32().min(LONGEST_STEP * 2.));
+        h.yaw = follow(h.yaw, h.yaw_to, passed);
         if let Some(map) = h.map.as_mut() {
             // the game's camera pans 3000 units a second (dota_camera_speed), Shift twice that
             let (ahead, right) = h.keys.walk();
@@ -1245,7 +1244,6 @@ impl Shell {
                     button,
                     cx.listener(move |this, ev: &gpui::MouseDownEvent, window, cx| {
                         focus.focus(window, cx);
-                        this.hero3d.speed = 0.;
                         if button == MouseButton::Left && ev.modifiers.control && this.hero3d.map.is_some() {
                             this.hero3d_pick(f32::from(ev.position.x), f32::from(ev.position.y), cx);
                         } else if button == MouseButton::Left && ev.click_count >= 2 {
@@ -1334,8 +1332,7 @@ impl Shell {
         let Some(o) = h.orbit.as_mut() else { return };
         if button == MouseButton::Left {
             // sideways turns the hero, up and down tilts the camera
-            h.speed = dx * TURN_PER_PX;
-            h.yaw += h.speed;
+            h.yaw_to += dx * TURN_PER_PX;
             o.tilt(dy * TILT_PER_PX);
         } else {
             o.pan(dx, dy, h.size.1);
@@ -1345,7 +1342,7 @@ impl Shell {
     /// Back to the game's own view of the hero.
     fn hero3d_home(&mut self) {
         self.hero3d.yaw = 0.;
-        self.hero3d.speed = 0.;
+        self.hero3d.yaw_to = 0.;
         if let Some(m) = self.hero3d.map.as_mut() {
             *m = MapShot::start(m.width, m.height);
         }

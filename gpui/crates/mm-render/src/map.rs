@@ -1248,6 +1248,7 @@ fn build(glb: &[u8]) -> Result<Built> {
                     Binding { set: 0, binding: 3, resource: Resource::Sampler(0) },
                 ],
                 state: State { viewport: [0.0, 0.0, 1.0, 1.0], cull_back: false, depth_test: true, depth_write: true, depth_bias: [0.0; 2], blend: None },
+                glow: false,
             });
             Some(sun.draws.len() - 1)
         } else {
@@ -1369,6 +1370,7 @@ fn build(glb: &[u8]) -> Result<Built> {
                 depth_bias: if material.overlay { OVERLAY_BIAS } else { [0.0; 2] },
                 blend,
             },
+            glow: false,
         });
         kept.push((material.path.clone(), copies));
     }
