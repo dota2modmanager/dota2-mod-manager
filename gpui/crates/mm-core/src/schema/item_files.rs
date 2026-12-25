@@ -167,6 +167,11 @@ pub fn pick_parts(block: &[u8], own: Option<&str>, unplaced: bool, level: f64) -
     })
 }
 
+/// The activity modifiers a block's visuals switch on for its hero.
+pub fn motions_of(block: &[u8]) -> Result<Vec<String>, KvError> {
+    Ok(unique(of_type(&modifiers(block)?, "activity").filter_map(|f| truthy(f.get("modifier")).cloned())))
+}
+
 fn extras_of_mods(mods: &[Fields]) -> Vec<String> {
     unique(of_type(mods, "additional_wearable").filter_map(|f| truthy(f.get("asset")).map(|a| normalize_asset_path(a))))
 }

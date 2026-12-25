@@ -101,11 +101,20 @@ runs your steps and closes the game, also when a step fails.
 
 ```
 python tools/live/dota/run.py shots/look <<'STEPS'
-match()
-unit("npc_dota_hero_techies"); shot("techies")
-unit("npc_dota_hero_mars"); shot("mars")
+hero("npc_dota_hero_techies")
+around("techies")
 STEPS
 ```
+
+- `hero(name)` starts a match without creeps, grass or HUD, with you as that hero, standing at the base
+  by day. `close(yaw, distance)` puts the camera beside him, as the game's Inspect Hero key does,
+  and turns him by that many degrees; `close(None)` goes back. `around(name, sides)` takes the close
+  shots from every side.
+- `match()` and `unit(name)` show units from the player's camera, several in one match:
+  `match(); unit("npc_dota_hero_mars"); shot("mars")`.
+- A local match does not show everything a player sees. Valve's servers know nothing of your
+  items: they pick the hero's plain animations and send their numbers. With `--online` Dota starts
+  without `-tools`, and Valve's servers let it into a lobby. The console works there too.
 
 - Give it a copy of the game with your mods in `MM_TEST_GAME`, not the one you play. Arguments after
   the prefix go to Dota: `-language russian` for mods kept in `dota_russian`.
@@ -168,7 +177,8 @@ Console commands worth knowing:
 - `cl_ent_skeleton`, `dota_unit_show_*`: skeleton and hitboxes under the cursor.
 
 Not reachable from the console: turning the camera (`dota_camera_disable_yaw 0` with
-`cam_idealyaw` does nothing) and `dota_toggle_free_camera` outside replays.
+`cam_idealyaw` does nothing, and the close camera's yaw limits work only on a mouse drag, so
+`close` turns the hero) and `dota_toggle_free_camera` outside replays.
 
 If `screenshot` keeps returning the same frame while `dota_camera_get_lookatpos` reports the new
 point, the game's rendering has stalled. Restart the game.
