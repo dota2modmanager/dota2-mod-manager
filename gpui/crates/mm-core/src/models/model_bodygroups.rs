@@ -24,7 +24,7 @@ fn round(x: f64) -> f64 {
 
 /// A mask as its 64 bits. "All of them" is past what a float holds, and rounds up to a number whose
 /// low 64 bits are none: read so, a mesh shown whatever the choice was never shown.
-fn bits(kv: &Block, node: &Node) -> i128 {
+pub(crate) fn bits(kv: &Block, node: &Node) -> i128 {
     whole(kv.number_of(node).unwrap_or(0.0))
 }
 
@@ -59,7 +59,7 @@ fn mask_with(kv: &Block, groups: &IndexMap<String, f64>) -> Option<i128> {
 }
 
 /// The mask the model is drawn with when no one sets a group; None when it has no groups.
-fn default_mask(kv: &Block) -> Option<i128> {
+pub(crate) fn default_mask(kv: &Block) -> Option<i128> {
     let Value::Array { items, .. } = &kv.root.get("m_meshGroups")?.value else { return None };
     let held = kv.root.get("m_nDefaultMeshGroupMask").filter(|n| matches!(n.value, Value::Number { .. }))?;
     (!items.is_empty() && items.len() <= SAFE_BITS).then(|| of_choices(bits(kv, held), items.len()))

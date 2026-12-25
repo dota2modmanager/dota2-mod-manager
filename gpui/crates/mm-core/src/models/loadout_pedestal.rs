@@ -113,11 +113,13 @@ fn number_of(o: Option<&Json>) -> f64 {
 }
 
 /// Whether a clip is one the loadout plays: its activity is the loadout's, or the hero's
-/// entrance (ACT_DOTA_SPAWN) with the loadout modifier. The statue's still pose is not.
+/// entrance, idle or taunt with the loadout modifier. The statue's still pose is not.
 fn is_loadout(acts: &[String]) -> bool {
     match acts.first().map(String::as_str) {
-        Some("ACT_DOTA_LOADOUT") => true,
-        Some("ACT_DOTA_SPAWN") => acts.iter().any(|a| a.eq_ignore_ascii_case("loadout")),
+        // the rare one plays in place of the usual: without it the pedestal went for its length
+        Some("ACT_DOTA_LOADOUT" | "ACT_DOTA_LOADOUT_RARE") => true,
+        // Crystal Maiden's arcana body has its loadout as an idle so marked
+        Some("ACT_DOTA_SPAWN" | "ACT_DOTA_IDLE" | "ACT_DOTA_IDLE_RARE" | "ACT_DOTA_TAUNT") => acts.iter().any(|a| a.eq_ignore_ascii_case("loadout")),
         _ => false,
     }
 }
@@ -129,6 +131,8 @@ fn loadout_sequences(model: &[u8]) -> Vec<String> {
         .into_iter()
         .filter(|s| is_loadout(&s.acts))
         .map(|s| s.name.to_lowercase())
+        // a sequence with layers over it (the ones on Dota Plus' backdrop) plays the clip "@" names
+        .flat_map(|name| [format!("@{name}"), name])
         .collect()
 }
 
@@ -374,6 +378,10 @@ mod tests {
         assert!(is_loadout(&acts(&["ACT_DOTA_LOADOUT"])));
         assert!(is_loadout(&acts(&["ACT_DOTA_LOADOUT", "faces_mask"])));
         assert!(is_loadout(&acts(&["ACT_DOTA_SPAWN", "loadout"])));
+        assert!(is_loadout(&acts(&["ACT_DOTA_LOADOUT_RARE"])));
+        // Crystal Maiden's arcana, who stood on the bare floor
+        assert!(is_loadout(&acts(&["ACT_DOTA_IDLE", "loadout"])));
+        assert!(!is_loadout(&acts(&["ACT_DOTA_IDLE"])));
         assert!(!is_loadout(&acts(&["ACT_DOTA_SPAWN"])));
         assert!(!is_loadout(&acts(&["ACT_DOTA_LOADOUT_STATUE"])));
         assert!(!is_loadout(&acts(&["ACT_DOTA_RUN", "loadout"])));
