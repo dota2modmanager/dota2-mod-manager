@@ -40,7 +40,7 @@ for everyone else. Dota 2 Mod Manager is one free, open-source app for all of th
 <h2><a name="what-it-does"></a><img src=".github/readme/head-what.svg" alt="One app for everything about mods" width="100%"></h2>
 
 <p align="center">
-  <a href="https://dota2modmanager.com/catalog/"><img src=".github/readme/card-catalog.svg" alt="A catalog of 1000+ mods: install in one click, or publish your own" width="49%"></a>
+  <a href="https://dota2modmanager.com/catalog/"><img src=".github/readme/card-catalog.svg" alt="A catalog of 2700+ mods: install in one click, or publish your own" width="49%"></a>
   <a href="https://dota2modmanager.com/docs/builder/"><img src=".github/readme/card-builder.svg" alt="Item builder with live 3D: any set, arcana or item on any hero" width="49%"></a>
   <a href="https://dota2modmanager.com/docs/builder/"><img src=".github/readme/card-effects.svg" alt="Recolour heroes and spells: any colour for each part, effect and icon" width="49%"></a>
   <a href="https://dota2modmanager.com/docs/workshop/"><img src=".github/readme/card-map.svg" alt="A map of your own: weather, trees, river and buildings, in 3D" width="49%"></a>
@@ -49,7 +49,7 @@ for everyone else. Dota 2 Mod Manager is one free, open-source app for all of th
 </p>
 
 <table>
-<tr><td width="60" align="center"><img src=".github/readme/do-find.svg" alt="" width="38"></td><td width="100"><b>Find</b></td><td>1000+ mods in 41 categories from the <a href="https://github.com/h6rd/Dota2PornFxWeb">D2PFX</a> catalog, and whole setups from other players. Like what you use, follow the authors</td></tr>
+<tr><td width="60" align="center"><img src=".github/readme/do-find.svg" alt="" width="38"></td><td width="100"><b>Find</b></td><td>2700+ mods in 44 categories from the <a href="https://github.com/h6rd/Dota2PornFxWeb">D2PFX</a> catalog, and whole setups from other players. Like what you use, follow the authors</td></tr>
 <tr><td width="60" align="center"><img src=".github/readme/do-create.svg" alt="" width="38"></td><td width="100"><b>Create</b></td><td>Put any item on any hero and recolour every part. Change spell effects, the map, the HUD, icons, sounds, the cursor and the menu. An <a href="#make-your-own-mods-with-ai">AI assistant</a> can build the rest</td></tr>
 <tr><td width="60" align="center"><img src=".github/readme/do-preview.svg" alt="" width="38"></td><td width="100"><b>Preview</b></td><td>Heroes, items, effects and the game's map in 3D, drawn with Dota's own shaders before anything goes into the game</td></tr>
 <tr><td width="60" align="center"><img src=".github/readme/do-publish.svg" alt="" width="38"></td><td width="100"><b>Publish</b></td><td>Send a mod to the catalog and update it from the same window. Publish a preset, or share it as one link</td></tr>
@@ -68,7 +68,7 @@ for everyone else. Dota 2 Mod Manager is one free, open-source app for all of th
 <br>
 
 <table>
-<tr><td width="210"><b>The whole catalog</b></td><td>1000+ mods in 41 categories, read live from the <a href="https://github.com/h6rd/Dota2PornFxWeb">D2PFX</a> repository, so a mod added today installs today</td></tr>
+<tr><td width="210"><b>The whole catalog</b></td><td>2700+ mods in 44 categories, read live from the <a href="https://github.com/h6rd/Dota2PornFxWeb">D2PFX</a> repository, so a mod added today installs today</td></tr>
 <tr><td width="210"><b>One click in, one click out</b></td><td>The app downloads it, picks a free pak slot and cleans up after itself. Categories that must load early get low slots by themselves</td></tr>
 <tr><td width="210"><b>A Workshop of editors</b></td><td>Change any of the game's 82,000 effects, move and resize HUD panels, build your own map, set your own cursor, hero portraits, menu background, music and sounds. All built from your own game files. <a href="https://dota2modmanager.com/docs/workshop/">The guide</a></td></tr>
 <tr><td width="210"><b>Looks for the default items</b></td><td>Weather, couriers, wards, Roshan, Ancients, map effects, emblems, loading screens, announcers, mega-kills: the default item every account has is drawn as any other item in the game, on your screen and nobody else's. The list comes from the game's own item table, so anything Valve adds appears by itself</td></tr>

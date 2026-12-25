@@ -40,7 +40,7 @@
 <h2><a name="что-умеет"></a><img src=".github/readme/ru/head-what.svg" alt="Всё для модов в одной программе" width="100%"></h2>
 
 <p align="center">
-  <a href="https://dota2modmanager.com/ru/catalog/"><img src=".github/readme/ru/card-catalog.svg" alt="Каталог на 1000+ модов: ставь в один клик или публикуй свои" width="49%"></a>
+  <a href="https://dota2modmanager.com/ru/catalog/"><img src=".github/readme/ru/card-catalog.svg" alt="Каталог на 2700+ модов: ставь в один клик или публикуй свои" width="49%"></a>
   <a href="https://dota2modmanager.com/ru/docs/builder/"><img src=".github/readme/ru/card-builder.svg" alt="Конструктор с живым 3D: любой сет, аркана или предмет на любого героя" width="49%"></a>
   <a href="https://dota2modmanager.com/ru/docs/builder/"><img src=".github/readme/ru/card-effects.svg" alt="Перекраска героев и заклинаний: свой цвет для каждой части, эффекта и иконки" width="49%"></a>
   <a href="https://dota2modmanager.com/ru/docs/workshop/"><img src=".github/readme/ru/card-map.svg" alt="Своя карта: погода, деревья, река и здания в 3D" width="49%"></a>
@@ -49,7 +49,7 @@
 </p>
 
 <table>
-<tr><td width="60" align="center"><img src=".github/readme/do-find.svg" alt="" width="38"></td><td width="100"><b>Находи</b></td><td>1000+ модов в 41 категории из каталога <a href="https://github.com/h6rd/Dota2PornFxWeb">D2PFX</a> и готовые сборки других игроков. Ставь лайки и подписывайся на авторов</td></tr>
+<tr><td width="60" align="center"><img src=".github/readme/do-find.svg" alt="" width="38"></td><td width="100"><b>Находи</b></td><td>2700+ модов в 44 категориях из каталога <a href="https://github.com/h6rd/Dota2PornFxWeb">D2PFX</a> и готовые сборки других игроков. Ставь лайки и подписывайся на авторов</td></tr>
 <tr><td width="60" align="center"><img src=".github/readme/do-create.svg" alt="" width="38"></td><td width="100"><b>Создавай</b></td><td>Надевай любой предмет на любого героя и крась каждую часть. Меняй эффекты заклинаний, карту, HUD, иконки, звуки, курсор и меню. Остальное соберёт <a href="#свои-моды-с-помощью-ии">ИИ-ассистент</a></td></tr>
 <tr><td width="60" align="center"><img src=".github/readme/do-preview.svg" alt="" width="38"></td><td width="100"><b>Смотри</b></td><td>Герои, предметы, эффекты и карта игры в 3D, на шейдерах самой Доты, ещё до установки</td></tr>
 <tr><td width="60" align="center"><img src=".github/readme/do-publish.svg" alt="" width="38"></td><td width="100"><b>Публикуй</b></td><td>Отправляй мод в каталог и обновляй его из того же окна. Пресет можно опубликовать или отправить одной ссылкой</td></tr>
@@ -68,7 +68,7 @@
 <br>
 
 <table>
-<tr><td width="210"><b>Весь каталог</b></td><td>1000+ модов в 41 категории, читается вживую из репозитория <a href="https://github.com/h6rd/Dota2PornFxWeb">D2PFX</a>, поэтому мод, добавленный сегодня, сегодня же и ставится</td></tr>
+<tr><td width="210"><b>Весь каталог</b></td><td>2700+ модов в 44 категориях, читается вживую из репозитория <a href="https://github.com/h6rd/Dota2PornFxWeb">D2PFX</a>, поэтому мод, добавленный сегодня, сегодня же и ставится</td></tr>
 <tr><td width="210"><b>Один клик туда, один обратно</b></td><td>Приложение скачивает мод, занимает свободный слот pak и убирает за собой. Категории, которым надо грузиться раньше, сами получают низкие слоты</td></tr>
 <tr><td width="210"><b>Мастерская с редакторами</b></td><td>Меняй любой из 82 000 эффектов игры, двигай панели HUD, собери свою карту, поставь свой курсор, портреты героев, фон меню, музыку и звуки. Всё собирается из файлов твоей игры. <a href="https://dota2modmanager.com/ru/docs/workshop/">Гайд</a></td></tr>
 <tr><td width="210"><b>Виды для стандартных предметов</b></td><td>Погода, курьеры, варды, Рошан, Древние, эффекты карты, эмблемы, экраны загрузки, аннонсеры, мега-киллы: стандартный предмет, который есть у любого аккаунта, рисуется как любой другой предмет игры, и видно это только тебе. Список читается из таблицы предметов самой игры, поэтому всё новое от Valve появляется само</td></tr>
