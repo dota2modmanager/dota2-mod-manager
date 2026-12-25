@@ -102,9 +102,13 @@ fn unpack_whole(src: &Path) -> Result<(Staged, PathBuf), String> {
     let tmp = mkdtemp("mm-arc-")?;
     let stem = src.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let stem = stem.trim_end_matches(['.', ' ']);
-    let into = tmp.0.join(if stem.is_empty() { "mod" } else { stem });
-    fs::create_dir(&into).map_err(io)?;
-    let src = std::path::absolute(src).map_err(io)?;
+    // an older tar takes no name outside the system's own code page, and the archive's or the user's
+    // often is: it works in the folder, on names of its own, and the folder is named after
+    let (link, bare) = (tmp.0.join("archive"), tmp.0.join("files"));
+    fs::create_dir(&bare).map_err(io)?;
+    if fs::hard_link(src, &link).is_err() {
+        fs::copy(src, &link).map_err(io)?;
+    }
     #[cfg(windows)]
     let mut cmd = {
         use std::os::windows::process::CommandExt;
@@ -118,32 +122,35 @@ fn unpack_whole(src: &Path) -> Result<(Staged, PathBuf), String> {
     let mut cmd = std::process::Command::new("/usr/bin/tar");
     #[cfg(not(any(windows, target_os = "macos")))]
     let mut cmd = std::process::Command::new("bsdtar");
-    let done = cmd.arg("-xf").arg(&src).arg("-C").arg(&into).stdin(std::process::Stdio::null()).output();
-    match done {
-        Ok(o) if o.status.success() => Ok((tmp, into)),
-        #[cfg(windows)]
-        _ if seven_zip(&src, &into) => Ok((tmp, into)),
-        _ => Err(t("Не получилось распаковать архив: распакуй его сам и перетащи сюда папку", &[])),
+    cmd.current_dir(&tmp.0).args(["-xf", "archive", "-C", "files"]).stdin(std::process::Stdio::null());
+    let done = cmd.output().is_ok_and(|o| o.status.success());
+    #[cfg(windows)]
+    let done = done || seven_zip(&tmp.0);
+    let _ = fs::remove_file(&link);
+    if !done {
+        return Err(t("Не получилось распаковать архив: распакуй его сам и перетащи сюда папку", &[]));
     }
+    let into = tmp.0.join("named").join(if stem.is_empty() { "mod" } else { stem });
+    fs::create_dir(tmp.0.join("named")).map_err(io)?;
+    fs::rename(&bare, &into).map_err(io)?;
+    Ok((tmp, into))
 }
 
 /// The same by the 7-Zip installed on this PC; false when there is none or it could not. It too keeps
 /// the paths inside the folder.
 #[cfg(windows)]
-fn seven_zip(src: &Path, into: &Path) -> bool {
+fn seven_zip(dir: &Path) -> bool {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let mut out = std::ffi::OsString::from("-o");
-    out.push(into);
     ["ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"]
         .iter()
         .filter_map(std::env::var_os)
-        .map(|dir| Path::new(&dir).join("7-Zip").join("7z.exe"))
+        .map(|programs| Path::new(&programs).join("7-Zip").join("7z.exe"))
         .find(|exe| exe.is_file())
         .is_some_and(|exe| {
             // -p-: an archive with a password fails instead of asking for it
             let mut cmd = std::process::Command::new(exe);
-            cmd.arg("x").arg("-y").arg("-p-").arg(&out).arg("--").arg(src);
+            cmd.current_dir(dir).args(["x", "-y", "-p-", "-ofiles", "--", "archive"]);
             cmd.creation_flags(CREATE_NO_WINDOW).stdin(std::process::Stdio::null());
             cmd.output().is_ok_and(|o| o.status.success())
         })
@@ -446,9 +453,9 @@ mod tests {
         fs::create_dir_all(game.join("dota")).unwrap();
         fs::write(game.join("dota").join("pak01_dir.vpk"), b"").unwrap();
         let inst = Installer::new(Some(game), "russian");
-        let pack = root.join("Моды").join("inside");
+        let pack = root.join("mods").join("inside");
         fs::create_dir_all(&pack).unwrap();
-        fs::write(pack.join("Клинки_dir.vpk"), crate::vpk::build(&[])).unwrap();
+        fs::write(pack.join("blades_dir.vpk"), crate::vpk::build(&[])).unwrap();
         let loose = root.join("loose").join("panorama").join("images");
         fs::create_dir_all(&loose).unwrap();
         fs::write(loose.join("x.vtex_c"), b"x").unwrap();
@@ -458,19 +465,21 @@ mod tests {
             // an older Windows writes no .7z: a plain tar under that name, which it reads all the same
             let made = |how: &[&str]| {
                 let mut cmd = std::process::Command::new(&tar);
-                cmd.args(how).arg("-cf").arg(&to).arg("-C").arg(dir).arg(what).status().unwrap().success()
+                let done = cmd.current_dir(dir).args(how).args(["-cf", "made.7z", what]).output().unwrap();
+                done.status.success().then_some(()).ok_or_else(|| String::from_utf8_lossy(&done.stderr).into_owned())
             };
-            assert!(made(&["-a"]) || made(&[]));
+            made(&["-a"]).or_else(|_| made(&[])).unwrap();
+            fs::rename(dir.join("made.7z"), &to).unwrap();
             to
         };
-        let whole = zip("мой мод.7z", &root, "Моды");
+        let whole = zip("мой мод.7z", &root, "mods");
         let files = zip("Clean Bar.7z", &root.join("loose"), "panorama");
         let broken = root.join("broken.rar");
         fs::write(&broken, b"not an archive").unwrap();
         let out = import_vpks(&inst, &[whole, files, broken], &mut |_, _| {}).unwrap();
         let _ = fs::remove_dir_all(&root);
         let names: Vec<_> = out.iter().filter_map(|m| m["name"].as_str()).collect();
-        assert_eq!(names, ["Клинки", "Clean Bar"], "{out:?}");
+        assert_eq!(names, ["blades", "Clean Bar"], "{out:?}");
         assert!(out.iter().any(|m| m["source"] == "broken.rar" && m["error"].is_string()), "{out:?}");
     }
 
