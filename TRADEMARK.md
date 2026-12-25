@@ -26,7 +26,7 @@ None of this stops you running, studying, changing or sharing the code.
 You may not present a build this project did not publish under either, or under a name a user can
 mistake for them, and you may not suggest this project endorses or maintains it.
 
-**The icon, the logo and the artwork as marks.** `.github/banner.svg`, the application icon and
+**The icon, the logo and the artwork as marks.** `.github/readme/banner.svg`, the application icon and
 the site's images sit in this repository under GPL-3.0 like the rest of it: copy them, study them,
 change them. Using them to identify your own build is a trademark use, and section 7(e) of the
 licence lets this project decline to grant it. Draw your own. A video about this app is the
