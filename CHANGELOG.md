@@ -2,6 +2,31 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 6.8.0
+
+### Highlights
+
+- **See your hero as he stands in Dota.** Items and the 3D preview open with what your account has equipped. Pick anything over an
+  item you own, even over an arcana, and you see your pick in the game. Before, the owned item always won. Other players still see yours.
+- **The preview wears your installed mods.** Catalog sets, your own mods and recolours are on the hero, and what you try on goes over them.
+- **The 3D camera is the one from Dota's hero page.** Drag to turn the hero, double-click to face him forward.
+- **Keep mods in a folder of your own.** In Settings, Game, press "Own folder" and type any name, even `dota_english`. It needs the item table.
+
+### New
+
+- **Press the wheel to scroll.** The page follows the pointer, as in a browser.
+
+### Fixed
+
+- **Effects added to an item**, such as Frostbloom, show in the game with the item table on.
+- **Weather** you picked plays while Optimization is on. Optimization used to turn it off.
+- **The glow around bright parts** in the 3D preview is as strong as in Dota.
+- **Creatures from items** have the right size in the 3D preview: Broodmother's spiderling, Beastmaster's boar and hawk.
+- **The tentacles from Bex's cauldron** hang over the rim. They used to stick out through the bottom.
+- **Enchantress's butterflies and the glow on Sven's Endless Fury shoulder** look as in Dota in the 3D preview.
+- **Dota's `gameinfo.gi`** comes back when it goes missing. Without that file Dota closes with an error at start.
+- **The mouse wheel** no longer throws a page to its end when Windows is set to scroll one screen at a time.
+
 ## 6.7.0
 
 ### Highlights
