@@ -30,7 +30,7 @@ launcher for Dota 2 mods. The window is `gpui/app`, the core `gpui/crates/mm-cor
 - No commits, pushes, branch switches or pull requests. The caller ships.
 
 ## Checks
-`node ai/q.mjs "cargo test -p mm-core -p mm-render"` or `cargo check -p <crate>
+`mm-ci quiet "cargo test -p mm-core -p mm-render"` or `cargo check -p <crate>
 --message-format=short`, then clippy as in `checker.md`.
 
 ## Answer

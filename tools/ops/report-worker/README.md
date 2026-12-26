@@ -53,9 +53,9 @@ GitHub requests send `User-Agent: d2mm-report-worker` and use `GITHUB_TOKEN` as 
 ## Reading the reports
 
 ```
-REPORT_ADMIN_TOKEN=... node tools/ops/report-worker/reports.mjs list [new|seen|fixed|...]
-REPORT_ADMIN_TOKEN=... node tools/ops/report-worker/reports.mjs get K7Q2MX      # saves K7Q2MX.zip
-REPORT_ADMIN_TOKEN=... node tools/ops/report-worker/reports.mjs mark K7Q2MX fixed 4.9.1
+REPORT_ADMIN_TOKEN=... mm-ci reports list [new|seen|fixed|...]
+REPORT_ADMIN_TOKEN=... mm-ci reports get K7Q2MX      # saves K7Q2MX.zip
+REPORT_ADMIN_TOKEN=... mm-ci reports mark K7Q2MX fixed 4.9.1
 ```
 
 Nothing is deleted when a fix ships: mark the report instead, so the next time the same bug comes

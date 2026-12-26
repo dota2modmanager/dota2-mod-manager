@@ -355,7 +355,7 @@ there too.
 Two pinned public keys, both in the source and both meant to be read: the catalog's author holds
 the private half of the first, this project holds the private half of the second outside the
 repository. `*.pem` is in `.gitignore` and a test walks the tree to make sure neither private
-half was ever committed. `tools/sign-catalog.js` is the whole signing side, has no dependencies,
+half was ever committed. `mm-ci sign-catalog` (`gpui/crates/mm-ci/src/sign_catalog/mod.rs`) is the whole signing side,
 and is what the catalog's author runs.
 
 Editing `config/app.json` without re-signing it would publish a file every client quietly

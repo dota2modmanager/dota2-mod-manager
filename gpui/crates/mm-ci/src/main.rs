@@ -14,6 +14,7 @@ macro_rules! tell {
     };
 }
 
+mod ai;
 mod bases;
 mod clean_bases;
 mod credentials;
@@ -25,20 +26,25 @@ mod fuzz;
 mod game;
 mod game_check;
 mod google_auth;
-mod labels;
+mod jc;
 mod js;
+mod labels;
 mod modkit;
+mod ops_stats;
 mod package;
 mod pick_audit;
+mod preset_bot;
 mod r2;
 mod radar;
 mod release;
-mod repo_docs;
 mod repo;
+mod repo_docs;
+mod reports;
 mod rollback;
 mod sandbox;
 mod scripts;
 mod seo;
+mod sign_catalog;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -92,7 +98,15 @@ for a person, answers in text:
   package-win --exe <mm-gpui.exe> [--version x.y.z] [--out dist] [--makensis <path>]
   sbom [--out <file>] [--target <triple>]...
   licences [--out <file>] [--target <triple>]...
-  aur [<version>]";
+  aur [<version>]
+  sign-catalog --keygen | <file>...
+  ops-stats [--offline] [--force] [--only=<part>]
+  reports list [status] | get <id> | mark <id> <status> [fixed_in]
+  preset-bot-register
+  jc <command>
+  worker <run|clean> <name> ...
+  quiet [--lines N] <command...>
+  delegate-nudge";
 
 /// The commands a person runs: the exit code, or None when the command is not one of them.
 fn by_hand(args: &[String], out: Out) -> Option<Result<u8, String>> {
@@ -143,6 +157,14 @@ fn by_hand(args: &[String], out: Out) -> Option<Result<u8, String>> {
         "sbom" => package::run_sbom(rest, out),
         "licences" => package::run_licences(rest, out),
         "aur" => package::run_aur(rest, out),
+        "sign-catalog" => sign_catalog::run(rest, out),
+        "ops-stats" => ops_stats::run(rest, out),
+        "reports" => reports::run(rest, out),
+        "preset-bot-register" => preset_bot::run(rest, out),
+        "jc" => jc::run(rest, out),
+        "worker" => ai::worker::run(rest, out),
+        "quiet" => ai::quiet::run(rest, out),
+        "delegate-nudge" => ai::delegate_nudge::run(rest, out),
         _ => return None,
     })
 }

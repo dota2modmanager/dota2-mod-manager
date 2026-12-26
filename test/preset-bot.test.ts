@@ -8,7 +8,6 @@ import crypto from 'node:crypto';
 
 import { decodePresetLink, encodePresetLink } from '../site/test/helpers/app-links.mjs';
 import worker, { answer, decodeCode, findCode, forgetCatalog } from '../tools/preset-bot/worker.mjs';
-import { COMMANDS } from '../tools/preset-bot/register.mjs';
 
 const MODS = [
   { categoryId: 'river', name: 'Frozen River' },
@@ -88,9 +87,4 @@ test('from a message, without the catalog, and with nothing to show', async () =
   const none = await (await answer({ ...fromMessage, data: { ...fromMessage.data, resolved: { messages: { 1: { content: 'no link' } } } } })).json();
   assert.equal(none.data.flags, 64, 'an error is shown only to whoever asked');
   assert.match(none.data.content, /no preset link/);
-});
-
-test('the commands are a slash command with a link and a message command', () => {
-  assert.deepEqual(COMMANDS.map((c) => [c.type, c.name]), [[1, 'preset'], [3, 'Show preset']]);
-  assert.ok(COMMANDS[0].options?.[0].required);
 });

@@ -3,7 +3,7 @@
  * That each is signed by the pinned key is held in gpui/crates/mm-core/tests/published_config.rs. Here
  * is what a signature made and checked on one machine cannot see.
  *
- * To re-sign after an edit: CATALOG_KEY=<path to the private key> node tools/sign-catalog.js config/app.json
+ * To re-sign after an edit: CATALOG_KEY=<path to the private key> cargo run --manifest-path gpui/Cargo.toml -p mm-ci -- sign-catalog config/app.json
  * The private key is not in this repository and must never be.
  */
 const test = require('node:test');

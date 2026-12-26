@@ -11,11 +11,9 @@ is required for building or testing; the project's general rules are in the root
 | `agents/scout.md` | read-only search subagent on a small model: answers "where is X" in at most 30 lines |
 | `agents/checker.md` | subagent that runs tests and clippy and returns only the verdict |
 | `agents/dev.md` | subagent that implements a fully specified task and returns a short summary |
-| `hooks/delegate-nudge.js` | hook that reminds the main session to delegate when it starts a check loop or a heavy read |
-| `hooks/settings.example.json` | how the hook is wired into `.claude/settings.json` |
+| `hooks/settings.example.json` | how the `mm-ci delegate-nudge` hook is wired into `.claude/settings.json` |
 | `skills/grilling/` | skill: an interview, one question at a time, that settles a plan before any code |
-| `worker/` | a second, headless agent that takes whole tasks in a worktree of its own |
-| `q.mjs` | quiet runner: one line on success, only the errors on failure |
+| `worker/` | rules and task template for `mm-ci worker`, a headless agent in a worktree of its own |
 | `../tools/live/` | the live map window and the game driven over its console |
 | `../docs/game-data.md` | where the game's numbers are read from |
 
@@ -25,14 +23,13 @@ Claude Code reads its project settings from `.claude/` at the repository root. T
 personal and not in the repository, so the files here are copied into it:
 
 ```
-mkdir -p .claude/agents .claude/hooks .claude/skills
+mkdir -p .claude/agents .claude/skills
 cp gpui/ai/agents/*.md .claude/agents/
-cp gpui/ai/hooks/delegate-nudge.js .claude/hooks/
 cp -r gpui/ai/skills/grilling .claude/skills/
 ```
 
 Then merge `hooks/settings.example.json` into `.claude/settings.json`. The agents, the hook and
-the skill load on the next start. `q.mjs` and `worker/run.mjs` run from the repository as they are.
+the skill load on the next start. `mm-ci quiet`, `mm-ci worker` and `mm-ci delegate-nudge` live in `gpui/crates/mm-ci`.
 
 ## Three levels of delegation
 
@@ -46,11 +43,11 @@ The main session writes a worker task from `worker/TASK_TEMPLATE.md` into `worke
 and starts it in the background:
 
 ```
-MM_WORKER_CMD='claude -p --permission-mode acceptEdits' node gpui/ai/worker/run.mjs run <name>
+MM_WORKER_CMD='claude -p --permission-mode acceptEdits' mm-ci worker run <name>
 ```
 
 When the run ends, the session reads the report and `git diff` in the worktree, fixes or sends a
-follow-up task under the same name, ships the branch, and runs `run.mjs clean <name> --branch`.
+follow-up task under the same name, ships the branch, and runs `mm-ci worker clean <name> --branch`.
 Independent tasks run in parallel, each in its own worktree. `worker/RULES.md` goes in front of
 every task: the worker never pushes, never writes into the game and never reads secrets.
 
@@ -74,7 +71,7 @@ An agent's context fills with whatever it reads. The setup above exists to keep 
 - **Searching and heavy reading go to `scout`.** CI logs, `items_game.txt`, entity dumps and other
   pull requests are boiled down on a small model, and only the answer comes back.
 - **Check loops go to `checker`.** A failing test run is hundreds of lines; the verdict is eight.
-- **Commands run through `q.mjs`.** The full log is saved to a temporary file and only the error
+- **Commands run through `mm-ci quiet`.** The full log is saved to a temporary file and only the error
   lines are printed.
 - **Pictures go in one sheet.** `tools/live/sheet.py` puts the game's shot and ours side by side
   with captions. One sheet costs about as much as one picture.
