@@ -318,6 +318,20 @@ fn cp_orientation_velocity_remap_random_active_per_child_and_offset() {
     assert_eq!(e.world.nodes[1].own[&10].at.x, 9.0, "SetPerChildControlPointFromAttribute");
 }
 
+/// Enchantress's butterfly: the first child holds to it, the second is a layer of it with no point set.
+#[test]
+fn only_as_many_children_as_asked_get_a_point_at_a_particle() {
+    let mut parent = one_shot(json!({
+        "m_Operators": [{ "_class": "C_OP_SetPerChildControlPoint", "m_nFirstControlPoint": 9 }],
+    }));
+    parent["children"] = json!([one_shot(json!({})), one_shot(json!({}))]);
+    let mut e = effect(parent);
+    e.update(0.1);
+    e.update(0.1);
+    assert!(e.world.nodes[1].own.contains_key(&9));
+    assert!(!e.world.nodes[2].own.contains_key(&9));
+}
+
 #[test]
 fn hitbox_initializers_move_dampen_and_cull() {
     let def = one_shot(json!({

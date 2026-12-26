@@ -117,14 +117,17 @@ pub fn read(d: Def, lock: Option<i32>) -> Option<Op> {
                 }
             })
         }
-        // each child gets a control point at one of this system's particles
+        // the first so many children get a control point, each at a particle of its own. The others keep
+        // theirs: the second layer of Enchantress's butterfly stays on it
         "C_OP_SetPerChildControlPoint" => {
-            let (first, by_count) = (d.int("m_nFirstControlPoint", 0), d.flag("m_bNumBasedOnParticleCount", false));
+            let (first, count) = (d.int("m_nFirstControlPoint", 0), d.int("m_nNumControlPoints", 1).max(0) as usize);
+            let by_count = d.flag("m_bNumBasedOnParticleCount", false);
+            let (from, by) = (d.number("m_nFirstSourcePoint", 0.0), d.number("m_nParticleIncrement", 1.0));
             Box::new(move |ps, s| {
-                let children = s.children(group);
-                let count = if by_count { children.len().min(ps.len()) } else { children.len() };
-                for (i, child) in children.into_iter().take(count).enumerate() {
-                    let Some(p) = ps.get(i % ps.len().max(1)) else { break };
+                let (from, by) = (from.system(s).max(0.0) as usize, by.system(s).max(0.0) as usize);
+                let count = if by_count { ps.len() } else { count };
+                for (i, child) in s.children(group).into_iter().take(count).enumerate() {
+                    let Some(p) = ps.get(from + i * by) else { break };
                     let turn = || lock.map_or_else(|| Quat::facing(p.now.normal), |point| s.point(point).turn);
                     let turn = orient.then(turn);
                     s.give_child(child, first, p.now.pos, turn, false);
