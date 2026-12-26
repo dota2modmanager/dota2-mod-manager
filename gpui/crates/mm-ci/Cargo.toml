@@ -15,13 +15,9 @@ crc32fast.workspace = true
 ed25519-dalek = "3"
 getrandom = "0.4"
 sha1 = "0.11"
-<<<<<<< HEAD
 base64 = "0.23"
 flate2 = "1"
-=======
 sha2 = "0.11"
-base64 = "0.23"
->>>>>>> 10e69efc (Port sandbox and GPUI end-to-end runner from JavaScript to mm-ci)
 indexmap = "2"
 # RS256 for Google service-account JWTs (not the `rsa` crate, which has open RUSTSEC-2023-0071)
 ring = "0.17"
