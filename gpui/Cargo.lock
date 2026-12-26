@@ -3288,6 +3288,7 @@ dependencies = [
  "flate2",
  "getrandom 0.4.4",
  "indexmap",
+ "md-5",
  "mm-core",
  "ring",
  "serde_json",

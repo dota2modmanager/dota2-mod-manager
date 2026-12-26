@@ -282,7 +282,7 @@ mod tests {
         );
     }
 
-    /// The file tools/portable-manifest.js writes, byte for byte as test/portable-update.test.ts pins it.
+    /// The file mm-ci package-win writes, byte for byte as the fixture pins it.
     #[test]
     fn the_manifest_the_release_writes_is_read() {
         let m = parse_manifest(

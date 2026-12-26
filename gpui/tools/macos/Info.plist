@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- The bundle's Info.plist, with its versions put in by gpui/tools/package-mac.mjs. The identifier
+<!-- The bundle's Info.plist, with its versions put in by mm-ci package-mac. The identifier
      is the one the Electron build had (3.x and 5.x): macOS keeps permissions, and what opens
      d2mm:// links, by it. -->
 <plist version="1.0">

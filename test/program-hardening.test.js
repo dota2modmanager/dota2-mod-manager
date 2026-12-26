@@ -2,7 +2,7 @@
  *
  * gpui/app is one executable with nothing of a runtime in it, so nobody can borrow it to run a script
  * of their own under this app's name. What is left to hold is where its libraries come from: each is
- * part of the exe, belongs to the system (package-win.mjs refuses any other), or is loaded at run time.
+ * part of the exe, belongs to the system (mm-ci package-win refuses any other), or is loaded at run time.
  * A library asked for by a bare name is looked for beside the exe first, and Downloads is where people
  * keep a portable exe, so anything saved there under that name would run. A load at run time is
  * therefore by the full path, or held to System32.

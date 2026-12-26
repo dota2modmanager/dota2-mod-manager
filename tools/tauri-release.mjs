@@ -9,7 +9,7 @@
  * build's own files, signed the same way, are what those copies install as their next version:
  * the Setup.exe on Windows (any NSIS exe will do; it is started with /P /UPDATE, which this
  * installer ignores), the AppImage over the AppImage, and the .deb and .rpm over the packages of
- * the same name (PACKAGE in gpui/tools/package-linux.mjs). From then on latest.yml takes over, as
+ * the same name (PACKAGE in gpui/crates/mm-ci/src/package/linux.rs). From then on latest.yml takes over, as
  * before 4.0.
  *
  * Usage:

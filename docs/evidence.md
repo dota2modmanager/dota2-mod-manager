@@ -33,7 +33,7 @@ measured.
 |---|---|---|---|
 | Every threat the project knows about has an answer and a test | [docs/assurance-case.md](assurance-case.md), a claim per threat with the test that holds it | Tests | read it, then run the tests it names |
 | The window can only ask the core for what the UI offers | `gpui/crates/mm-core/src/owner/channel_args.rs` | the Rust tests | `cargo test -p mm-core channel` in `gpui/` |
-| The program takes no code from beside itself | `gpui/tools/package-win.mjs` refuses an exe that needs a library Windows does not have | GPUI | read it |
+| The program takes no code from beside itself | `gpui/crates/mm-ci/src/package/win.rs` refuses an exe that needs a library Windows does not have | GPUI | read it |
 | No known weakness pattern in the code | CodeQL; no open alerts on 2026-10-11 | CodeQL: "Analyse JavaScript and TypeScript", required, and "Analyse Rust" | the Security tab |
 | The project follows OpenSSF practice | [Scorecard](https://scorecard.dev/viewer/?uri=github.com/dota2modmanager/dota2-mod-manager), [Best Practices silver](https://www.bestpractices.dev/projects/14721); [docs/openssf-answers.md](openssf-answers.md) has the answers given | Scorecard, weekly | the links |
 

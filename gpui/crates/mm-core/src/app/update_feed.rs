@@ -229,7 +229,7 @@ fn key_value(line: &str) -> Result<(&str, &str), String> {
     Ok((key.trim_end(), value))
 }
 
-/// A feed as electron-builder writes it (gpui/tools/lib/release.mjs `updateYml`): `version` and a
+/// A feed as electron-builder writes it (gpui/crates/mm-ci/src/package/release.rs `update_yml`): `version` and a
 /// list of `files`, each with `url`, `sha512` and `size`, in any order. Keys it does not know are
 /// passed over with whatever is indented under them. Anything missing, repeated or malformed among
 /// the ones it does is a feed refused whole.

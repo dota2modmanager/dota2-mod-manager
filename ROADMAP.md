@@ -34,7 +34,7 @@ and a licence and copyright line in every source file.
 
 ## Later
 
-**An Arch package, when the AUR lets anybody in again.** `tools/gen-aur.js` already builds the
+**An Arch package, when the AUR lets anybody in again.** `mm-ci aur` already builds the
 PKGBUILD from a release. Registration at the AUR has been closed since late August 2026 while
 they deal with a wave of automated accounts, with no queue and no date, so this is ready and
 parked rather than next.

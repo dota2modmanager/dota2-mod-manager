@@ -18,6 +18,8 @@ sha1 = "0.11"
 base64 = "0.23"
 flate2 = "1"
 sha2 = "0.11"
+# the .deb's md5sums
+md-5 = "0.11"
 indexmap = "2"
 # RS256 for Google service-account JWTs (not the `rsa` crate, which has open RUSTSEC-2023-0071)
 ring = "0.17"

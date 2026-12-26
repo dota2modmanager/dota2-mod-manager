@@ -73,7 +73,7 @@ jobs:
             merge_group) installs=false ;;
             pull_request)
               if git diff --quiet HEAD^1 HEAD -- gpui/installer gpui/tools build LICENSE NOTICE \
-                gpui/app/src/update.rs gpui/crates/mm-core/src/app gpui/crates/mm-core/src/install tools/portable-manifest.js \
+                gpui/app/src/update.rs gpui/crates/mm-core/src/app gpui/crates/mm-core/src/install gpui/crates/mm-ci/src/package \
                 .github/workflows/gpui.yml; then installs=false; fi ;;
           esac
           if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$FROM" = "$GITHUB_REPOSITORY" ]; then here=$installs; fi
@@ -90,9 +90,6 @@ jobs:
       RUSTFLAGS: -C target-feature=+crt-static
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 24
       # raise the number in the key when the program is built another way
       - name: The program, if this tree's was built already
         id: program
@@ -135,7 +132,7 @@ jobs:
           if (-not (Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe')) { choco install nsis --no-progress -y }
           & 'C:\Program Files (x86)\NSIS\makensis.exe' /VERSION
       - name: Pack the installer and the portable build
-        run: node gpui/tools/package-win.mjs --exe gpui/target/release/mm-gpui.exe --out dist
+        run: gpui/target/release/mm-ci.exe package-win --exe gpui/target/release/mm-gpui.exe --out dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: mm-gpui-windows-x64
@@ -335,9 +332,6 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 24
       # needed with the program out of the cache too: the AppImage carries some of these libraries
       - name: Libraries to link, and rpmbuild
         timeout-minutes: 10
@@ -396,7 +390,7 @@ jobs:
           NEXT: require('./package.json').version.replace(/(\d+)$/, (n) => Number(n) + 1)
         run: |
           # a version after the released one, as an update has: dnf leaves an equal one alone
-          node gpui/tools/package-linux.mjs --exe gpui/target/release/mm-gpui --out dist --version "$(node -p "$NEXT")" \
+          gpui/target/release/mm-ci package-linux --exe gpui/target/release/mm-gpui --out dist --version "$(node -p "$NEXT")" \
             --appimagetool "$RUNNER_TEMP/appimagetool" --runtime "$RUNNER_TEMP/runtime"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
