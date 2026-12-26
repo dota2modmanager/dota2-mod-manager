@@ -57,7 +57,7 @@ on PATH.
 
    **A sound** (`--sound <the wav>`, without `--short`, `--skills` naming the ability's key) is
    judged by ear of a kind: what the computer plays during the casts is recorded
-   (`tools/dota-bench/record.ps1`, WASAPI loopback), and the sound looked for in it by normalised
+   (`gpui/crates/mm-ci/src/dota_bench/win/record.rs`, WASAPI loopback), and the sound looked for in it by normalised
    cross-correlation (`gpui/crates/mm-ci/src/dota_bench/hear.rs`). `verdict.json` gets `sound: { heard, score, at }`;
    the recording stays as `heard.wav`. Leave the game's sound on.
 5. **Compare.** Run the bench on the plain hero (`--hero terrorblade`, no `--vpk`) and on a mod of

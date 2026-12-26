@@ -1,7 +1,6 @@
 //! Driving the real Dota window for dota-bench: `Session` primitives (clicks, shots, bursts,
 //! console commands), plus the `--menu` and `--fps` modes.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -9,11 +8,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use indexmap::IndexMap;
 use serde_json::{json, Value};
 
-use super::env::{card_busy, format_opt_f64, log_since, now_ms, ps, tail_chars, write_json};
+use super::env::{card_busy, format_opt_f64, log_since, now_ms, tail_chars, write_json};
 use super::fps::{self, SpotMetrics, SPOTS};
 use super::guard::{check_interrupted, sleep_checked, until, BenchGuard};
 use super::scene::{self, Bar, Skill};
-use super::verdict::read_diffs;
+use super::win;
 use crate::game::{latin1, read_file};
 use crate::Out;
 
@@ -38,7 +37,6 @@ pub struct BenchConfig {
     pub inspect_key: String,
     pub console_key: Option<u16>,
     pub out_dir: PathBuf,
-    pub ps_dir: PathBuf,
     pub steam: String,
     pub log: PathBuf,
     pub menu: bool,
@@ -79,37 +77,24 @@ impl<'a> Session<'a> {
         Ok(())
     }
 
-    pub fn ps(&self, script: &str, args: &[String]) -> Result<String, String> {
-        ps(&self.cfg.ps_dir, script, args)
-    }
-
-    fn input(&self, args: &[String]) -> Result<String, String> {
-        self.ps("input.ps1", args)
-    }
-
     pub fn click(&self, at: [i32; 2]) -> Result<(), String> {
-        self.input(&["click".into(), at[0].to_string(), at[1].to_string()])?;
-        Ok(())
+        win::click(at)
     }
 
     pub fn rclick(&self, at: [i32; 2]) -> Result<(), String> {
-        self.input(&["rclick".into(), at[0].to_string(), at[1].to_string()])?;
-        Ok(())
+        win::rclick(at)
     }
 
     pub fn hover(&self, at: [i32; 2]) -> Result<(), String> {
-        self.input(&["hover".into(), at[0].to_string(), at[1].to_string()])?;
-        Ok(())
+        win::hover(at)
     }
 
     pub fn key(&self, k: &str) -> Result<(), String> {
-        self.input(&["key".into(), k.into()])?;
-        Ok(())
+        win::key(k)
     }
 
     pub fn drag(&self, coords: &str, button: &str) -> Result<(), String> {
-        self.input(&["drag".into(), coords.into(), button.into()])?;
-        Ok(())
+        win::drag(coords, button)
     }
 
     pub fn launch_dota(&self, args: &[String]) -> Result<SystemTime, String> {
@@ -128,36 +113,15 @@ impl<'a> Session<'a> {
 
     pub fn shot(&mut self, name: &str, around: Option<[i32; 2]>) -> Result<Vec<Bar>, String> {
         let full = self.cfg.out_dir.join(format!("{name}.png"));
-        let full_s = full.to_string_lossy().into_owned();
-        self.ps("shot.ps1", &["-Out".into(), full_s.clone()])?;
+        let img = win::shot(Some(&full))?;
         if let Some(pt) = around {
             let [x, y, w, h] = scene::frame(&[pt], 0, [HERO[2], HERO[3]], [W, H]);
-            let cropped = self.cfg.out_dir.join(format!("{name}_hero.png"));
-            let args: Vec<String> = [
-                "-In",
-                &full_s,
-                "-Out",
-                &cropped.to_string_lossy(),
-                "-X",
-                &x.to_string(),
-                "-Y",
-                &y.to_string(),
-                "-W",
-                &w.to_string(),
-                "-H",
-                &h.to_string(),
-                "-Scale",
-                "1.5",
-            ]
-            .into_iter()
-            .map(String::from)
-            .collect();
-            self.ps("crop.ps1", &args)?;
+            let cropped = win::crop_scaled(&img, x, y, w, h, 1.5)?;
+            win::save_png(&self.cfg.out_dir.join(format!("{name}_hero.png")), &cropped)?;
         }
         self.shots.push(name.to_string());
         self.say(&format!("bench: {name}"))?;
-        let raw = self.ps("bars.ps1", &["-In".into(), full_s])?;
-        Ok(scene::read_bars(&raw))
+        Ok(win::find_bars_default(&img))
     }
 
     pub fn burst(
@@ -168,51 +132,10 @@ impl<'a> Session<'a> {
         every: u64,
         scale: f64,
     ) -> Result<Vec<f64>, String> {
-        let [x, y, w, h] = rect;
-        let out_s = self.cfg.out_dir.to_string_lossy().into_owned();
-        let burst_args: Vec<String> = [
-            "-Out",
-            &out_s,
-            "-Prefix",
-            name,
-            "-X",
-            &x.to_string(),
-            "-Y",
-            &y.to_string(),
-            "-W",
-            &w.to_string(),
-            "-H",
-            &h.to_string(),
-            "-Count",
-            &count.to_string(),
-            "-EveryMs",
-            &every.to_string(),
-        ]
-        .into_iter()
-        .map(String::from)
-        .collect();
-        let diffs = read_diffs(&self.ps("burst.ps1", &burst_args)?);
-        let parts: Vec<PathBuf> = (0..count)
-            .map(|i| self.cfg.out_dir.join(format!("{name}-{i:02}.png")))
-            .collect();
+        let (frames, diffs) = win::burst_capture(rect, count, every)?;
         let cols = if count > 8 { 8 } else { 4 };
-        let mut sheet_args = vec![
-            "-Out".into(),
-            self.cfg
-                .out_dir
-                .join(format!("{name}.png"))
-                .to_string_lossy()
-                .into_owned(),
-            "-Columns".into(),
-            cols.to_string(),
-            "-Scale".into(),
-            scale.to_string(),
-        ];
-        sheet_args.extend(parts.iter().map(|p| p.to_string_lossy().into_owned()));
-        self.ps("sheet.ps1", &sheet_args)?;
-        for f in &parts {
-            let _ = fs::remove_file(f);
-        }
+        let sheet = win::make_sheet(&frames, cols, scale)?;
+        win::save_png(&self.cfg.out_dir.join(format!("{name}.png")), &sheet)?;
         self.shots.push(name.to_string());
         self.say(&format!("bench: {name}, {count} pictures {every} ms apart"))?;
         Ok(diffs)
@@ -233,9 +156,10 @@ impl<'a> Session<'a> {
         let since = SystemTime::now()
             .checked_sub(Duration::from_secs(1))
             .unwrap_or(UNIX_EPOCH);
-        let mut args = vec!["-Key".into(), format!("0x{console_key:x}"), mark.clone()];
-        args.extend(cmds.iter().map(|c| (*c).to_string()));
-        self.ps("console.ps1", &args)?;
+        let mut all_cmds = Vec::with_capacity(1 + cmds.len());
+        all_cmds.push(mark.as_str());
+        all_cmds.extend_from_slice(cmds);
+        win::console(console_key, &all_cmds)?;
         let expected = format!("Unknown command: {mark}");
         let log = self.cfg.log.clone();
         let took = until(

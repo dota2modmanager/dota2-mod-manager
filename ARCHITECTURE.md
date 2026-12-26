@@ -512,7 +512,7 @@ The item builder was written by h6rd and is developed with TheFleece; see [NOTIC
 
 | Folder | Files | What is there |
 |---|---|---|
-| `tools/` | 87 | Scripts that are not shipped: sandbox, release, mirror, radar, signing, workers, the game bench |
+| `tools/` | 87 | Scripts that are not shipped: sandbox, release, mirror, radar, signing, workers |
 | `gpui/tools/` | 29 | Packing for Windows, Linux and macOS, the window e2e, fonts, the live view |
 | `site/` | 280 | The documentation site (Astro), separate from the app |
 | `packaging/` | 2 | The Arch package |
