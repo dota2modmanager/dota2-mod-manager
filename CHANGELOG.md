@@ -2,6 +2,25 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 6.9.0
+
+### Highlights
+
+- **Arcana gem colours reach everything.** The fire in the Techies cart takes the gem you chose. So do blades and armour from other
+  sets on Terrorblade with his arcana. They kept Valve's colour before.
+- **Match mode takes up to 15 heroes.** It used to stop at five.
+- **Add an effect to an item you own.** Open its slot and go to Effects: Frostbloom and the rest go on the item you wear in Dota.
+
+### New
+
+- **The app tells you when Dota did not start.** If the game is not there two minutes after Play, you see what to do next.
+
+### Fixed
+
+- **Signing in with Discord** no longer gets lost if you close the browser tab early. The tab says "Done" once the app has signed you in.
+- **Match mode's panel** scrolls in a small window.
+- **Names with an underscore**, such as `dota_english`, keep it in What's new.
+
 ## 6.8.0
 
 ### Highlights
