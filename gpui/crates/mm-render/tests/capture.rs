@@ -391,6 +391,7 @@ fn a_planned_hero_is_drawn_again_and_again() {
         read: &read,
         has: &|p| read(p).is_some(),
         paths: &|| game.pak.paths().map(|p| p.to_string()).collect(),
+        table: false,
     };
     let text = game.file("scripts/items/items_game.txt");
     let (gpu, mut library) = (Arc::new(Gpu::open().unwrap()), Library::default());

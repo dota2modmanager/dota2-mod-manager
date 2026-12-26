@@ -53,7 +53,7 @@ fn a_hero_with_several_forms_stands_in_the_one_on_show() {
     let script =
         b"\"npc_dota_hero_tiny\"\n{\n\t\"Model\"\t\"models/tiny_01.vmdl\"\n\t\"Model1\"\t\"models/tiny_02.vmdl\"\n}\n";
     let read = |p: &str| (p == "scripts/npc/heroes/npc_dota_hero_tiny.txt").then(|| script.to_vec());
-    let game = Game { read: &read, has: &|_| false, paths: &Vec::new };
+    let game = Game { read: &read, has: &|_| false, paths: &Vec::new, table: false };
 
     let slots = crate::item_builder_slots::item_slots(table.as_bytes()).unwrap();
     let form = |slot: &str| slots.iter().find(|s| s.equip_slot == slot).unwrap().form;

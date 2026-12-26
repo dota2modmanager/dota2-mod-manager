@@ -25,3 +25,4 @@ pub mod terrain_age;
 pub mod tree_hitboxes;
 pub mod update_impact;
 pub mod video_settings;
+pub mod worn_in_dota;

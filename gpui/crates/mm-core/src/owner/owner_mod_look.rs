@@ -202,7 +202,7 @@ pub fn stage_mod(
     let slots = stock_slots(text, hero).unwrap_or_default();
     let paths =
         || files.look.paths().map(String::from).chain(files.index.paths().map(String::from)).collect::<Vec<_>>();
-    let game = Game { read: &|p| files.read(p), has: &|p| files.has(p), paths: &paths };
+    let game = Game { read: &|p| files.read(p), has: &|p| files.has(p), paths: &paths, table: false };
     let (plan, _) = crate::hero_preview_staged::staged(text, &game, &[], hero, &slots, log)?;
     // a mod of a creature alone (Broodmother's spiderlings, the Spirit Bear) changes nothing on the
     // hero, so the creature stands next to him

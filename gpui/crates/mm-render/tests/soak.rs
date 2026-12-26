@@ -98,7 +98,7 @@ fn viewer_soak_does_not_leak_or_grow() {
         material_system: &dll,
     };
     let text = pak.read("scripts/items/items_game.txt").unwrap().unwrap();
-    let all = Game { read: files.game, has: &|p| pak.has(p), paths: &|| pak.paths().map(String::from).collect() };
+    let all = Game { read: files.game, has: &|p| pak.has(p), paths: &|| pak.paths().map(String::from).collect(), table: false };
 
     let mut all_heroes: Vec<String> = pak
         .paths()
@@ -198,7 +198,7 @@ fn viewer_handles_extreme_and_changing_sizes() {
         material_system: &dll,
     };
     let text = pak.read("scripts/items/items_game.txt").unwrap().unwrap();
-    let all = Game { read: files.game, has: &|p| pak.has(p), paths: &|| pak.paths().map(String::from).collect() };
+    let all = Game { read: files.game, has: &|p| pak.has(p), paths: &|| pak.paths().map(String::from).collect(), table: false };
     let (plan, _) = staged(&text, &all, &[], "npc_dota_hero_axe", &[], &|_| {}).unwrap();
 
     let gpu = Arc::new(Gpu::open().unwrap());

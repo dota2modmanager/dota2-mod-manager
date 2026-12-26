@@ -50,6 +50,10 @@ pub fn paint_first(inst: &Installer, lib: &mut Library, rec: Value, log: &mut dy
 /// that go under them.
 pub type StockFill<'a> = dyn Fn(&HashSet<String>) -> Result<Vec<Entry>, String> + 'a;
 
+/// What the player's hero has, put over the items they wear in Dota: told the picks' files, it gives
+/// those that go with them (worn_in_dota.rs).
+pub type WornFill<'a> = dyn Fn(&[Entry]) -> Result<Vec<Entry>, String> + 'a;
+
 /// The pak's one record over the installer and the library, and what the last build made.
 #[derive(Default)]
 pub struct ItemFilesPak {
@@ -64,12 +68,14 @@ impl ItemFilesPak {
 
     /// The picks' files, ready for `commit`: the paths they fill, lowercased. Each hero's
     /// pedestal is sewn into the model the picks leave it (hero_pedestals.rs).
+    #[allow(clippy::too_many_arguments)]
     pub fn build(
         &mut self,
         built: &Built,
         read: &dyn Fn(&str) -> Option<Vec<u8>>,
         picks: usize,
         pedestals: &PedestalAsk,
+        worn_over: &WornFill,
         stock: &StockFill,
         log: &mut dyn FnMut(String),
     ) -> Result<HashSet<String>, String> {
@@ -82,6 +88,8 @@ impl ItemFilesPak {
             let sewn = hero_pedestals::pedestal_files(&all, &pedestals.lifts, &current, read, pedestals.hide_base, log);
             entries = hero_pedestals::put_over(entries, sewn.entries);
         }
+        let over = worn_over(&entries)?;
+        entries.extend(over);
         // the default cosmetics of the other heroes, under what the picks fill
         let picked: HashSet<String> = entries.iter().map(|e| e.path().to_lowercase()).collect();
         entries.extend(stock(&picked)?);

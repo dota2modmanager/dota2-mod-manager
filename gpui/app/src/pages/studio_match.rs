@@ -322,6 +322,7 @@ impl Shell {
             if table_on && everyone_on && built.as_array().is_some_and(|b| !b.is_empty()) {
                 body = body.child(self.excluded_heroes("everyoneExcluded", built, &ids(&s["everyoneExcluded"]), &ids(&s["everyoneLeftOut"]), L!("Кроме героев"), L!("Все собранные герои, начиная с тех, что ты собирал последними, сколько выдержит игра. Исключи тех, кто не нужен."), cx));
             }
+            body = body.child(self.match_row(false, "replaceWornToggle", L!("Мой вид поверх надетого в Доте"), L!("Если на герое надета купленная вещь, на твоём экране вместо неё будет то, что ты выбрал здесь. Где ничего не выбрано, останется купленная. Другие игроки видят твои вещи из Доты."), s["replaceWorn"] == true, true, "replaceWorn", cx));
             let stock_on = s["stockLookOn"] == true;
             body = body.child(self.match_row(false, "stockLookToggle", L!("Стандартная косметика у всех"), L!("Только у тебя: все герои в стандартных предметах. Персоны и арканы, меняющие героя, не трогаются."), stock_on, true, "stockLookOn", cx));
             if stock_on && s["stockLookHeroes"].as_array().is_some_and(|h| !h.is_empty()) {

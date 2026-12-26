@@ -34,6 +34,8 @@ pub struct ItemSlot {
     /// the record's effect key (item_choice.rs), and the item it is drawn instead of
     pub picked_effect: String,
     pub picked_target: String,
+    /// the player's own item on it in Dota (`cosmetics:worn`)
+    pub in_dota: Option<String>,
     /// the hero's own item on it
     pub target_id: Option<String>,
     /// a persona's slot: the one it is picked in (false), or one of the persona's own (true)
@@ -137,6 +139,13 @@ impl ItemsData {
     pub fn note_targets(&mut self, targets: &std::collections::HashMap<String, String>) {
         for s in &mut self.slots {
             s.picked_target = s.record_id.as_ref().and_then(|id| targets.get(id)).cloned().unwrap_or_default();
+        }
+    }
+
+    /// The answer of `cosmetics:worn`.
+    pub fn note_worn(&mut self, worn: &std::collections::HashMap<String, String>) {
+        for s in &mut self.slots {
+            s.in_dota = worn.get(&s.slot).cloned();
         }
     }
 
@@ -257,6 +266,7 @@ pub fn parse_items(v: &Value) -> ItemsData {
             record_id: text(&s["recordId"]),
             picked_effect: text(&s["pickedEffect"]).unwrap_or_default(),
             picked_target: String::new(),
+            in_dota: None,
             target_id: text(&s["targetId"]),
             persona: s["persona"].is_object().then(|| s["persona"]["part"] == true),
             ability_fx: s["abilityFx"].as_f64().is_some_and(|n| n != 0.),

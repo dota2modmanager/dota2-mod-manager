@@ -118,6 +118,8 @@ pub fn turn(o: &Owner, open: bool) -> u64 {
         // Dota has just written its voice language: put right before anything is built or started
         if channel == "game:running" && value == Value::Bool(false) {
             o.keep_mod_folder();
+            // and the inventory, with what was put on in it
+            o.follow_worn();
         }
         // match mode builds what it waited for once Dota has closed (owner_match.rs)
         if channel == "game:running" {

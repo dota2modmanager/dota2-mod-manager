@@ -3,6 +3,7 @@
 //! pictures the window keeps. The work runs without the state's lock, which it holds only to read
 //! what it needs.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use base64::Engine;
@@ -10,7 +11,7 @@ use serde_json::{json, Value};
 
 use crate::hero_preview::Game;
 use crate::owner::{arg, Owner, R};
-use crate::worn_mods::WornMods;
+use crate::worn_mods::{Without, WornMods};
 
 pub const CHANNELS: &[&str] = &["preview3d:pedestalPicture", "preview3d:keepPedestalPicture"];
 
@@ -116,15 +117,50 @@ impl GameFiles {
     }
 }
 
+/// The worn items these picks go in place of.
+type Replaced<'a> = dyn Fn(&[Value]) -> Result<HashSet<String>, crate::kv::KvError> + 'a;
+
+/// The library with what the hero wears in Dota beside his picks: under them where the app writes
+/// the player's look over it, and over them where it does not, as the game draws it. What is tried
+/// on in `slots` is seen either way.
+fn with_worn(
+    library: Vec<Value>,
+    slots: &[Value],
+    mut worn: Vec<Value>,
+    over: Option<&Replaced>,
+) -> Result<Vec<Value>, crate::kv::KvError> {
+    let tried = |r: &Value| slots.iter().find(|s| s["slot"] == r["slot"]).and_then(|s| s.get("tryOn"));
+    let Some(over) = over else {
+        worn.retain(|w| tried(w).is_none_or(|t| !crate::js::truthy(&t["itemId"])));
+        worn.extend(library);
+        return Ok(worn);
+    };
+    // the picks as they would be with what is tried on
+    let mut picks: Vec<Value> = library.iter().filter(|r| tried(r).is_none()).cloned().collect();
+    for s in slots.iter().filter(|s| crate::js::truthy(&s["tryOn"]["itemId"])) {
+        let t = &s["tryOn"];
+        picks.push(json!({
+            "categoryId": "cosmetic", "slot": s["slot"], "itemId": crate::js::string(&t["itemId"]), "targetItemId": t["targetItemId"],
+        }));
+    }
+    let gone = over(&picks)?;
+    worn.retain(|w| !gone.contains(w["itemId"].as_str().unwrap_or("")));
+    Ok(library.into_iter().chain(worn).collect())
+}
+
 /// The hero for a renderer that needs no exported models, in the mods that are on. `repainted`: the
 /// recolour he has on is left out, as the window is about to show another.
 pub fn staged_for(o: &Owner, hero: &str, slots: &[Value], repainted: bool) -> Result<StagedHero, String> {
     let i = inputs(o);
-    let (paks, table_on) = {
+    let (paks, table_on, worn, own) = {
         let c = o.core();
         crate::hero_pedestals::set_preview_ask(crate::hero_pedestals::PedestalAsk::of(&c.settings));
         let table_on = c.settings.get("schemaPatch").is_some_and(crate::js::truthy);
-        (crate::worn_mods::paks(&c.installer, &i.library, repainted.then_some(hero)), table_on)
+        let paks = |w| crate::worn_mods::paks(&c.installer, &i.library, w);
+        let worn = c.game().map(|g| crate::worn_in_dota::read(&g)).unwrap_or_default();
+        let replaces = c.settings.get("replaceWorn").is_some_and(crate::js::truthy) && !worn.is_empty();
+        let without = if repainted { Without::RecolourOf(hero) } else { Without::Nothing };
+        (paks(without), table_on, worn, replaces.then(|| paks(Without::Recolours)))
     };
     let (Some(text), Some(pak)) = (i.text, i.index) else { return Err("no game".into()) };
     let log = |m: &str| o.diag(m);
@@ -134,9 +170,20 @@ pub fn staged_for(o: &Owner, hero: &str, slots: &[Value], repainted: bool) -> Re
         read: &|p| files.read(p),
         has: &|p| files.mods.has(p) || files.pak.has(p),
         paths: &|| files.mods.paths().chain(files.pak.paths()).map(String::from).collect(),
+        table: table_on,
     };
-    let (plan, _) = crate::hero_preview_staged::staged(&text.0, &game, &i.library, hero, slots, &log)?;
-    let beside = crate::hero_companions::beside(&text.0, &game, &i.library, hero, slots, &plan)?;
+    let short = hero.strip_prefix("npc_dota_hero_").unwrap_or(hero);
+    let mut worn = crate::worn_in_dota::records(&text.0, &worn).map_err(|e| e.to_string())?;
+    worn.retain(|w| w["slot"].as_str().is_some_and(|s| crate::match_hold::slot_heroes(s).contains(&short)));
+    let own = own.filter(|_| !worn.is_empty()).map(|p| WornMods::open(&p, &log));
+    let all = worn.clone();
+    let over = own.as_ref().map(|own| {
+        |picks: &[Value]| crate::worn_in_dota::replaced(&text.0, &all, picks, &|p| own.has(p), game.read)
+    });
+    let over = over.as_ref().map(|f| f as &Replaced);
+    let library = with_worn(i.library, slots, worn, over).map_err(|e| e.to_string())?;
+    let (plan, _) = crate::hero_preview_staged::staged(&text.0, &game, &library, hero, slots, &log)?;
+    let beside = crate::hero_companions::beside(&text.0, &game, &library, hero, slots, &plan)?;
     Ok(StagedHero { plan, beside, files })
 }
 

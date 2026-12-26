@@ -407,7 +407,8 @@ fn slot_text(r: &Value) -> String {
     r.get("slot").map_or("undefined".to_string(), crate::js::string)
 }
 
-/// The builder's picks tried on over the installed loadout, without changing either.
+/// The builder's picks tried on over the installed loadout, without changing either. What is worn in
+/// Dota comes here only where nothing tried on goes over it (owner_preview3d.rs).
 pub fn preview_equipment(text: &[u8], installed: &[Value], slots: &[Value]) -> R<Vec<Value>> {
     let places = crate::schema::places_of(text).map_err(err)?;
     let mut staged: IndexMap<String, Value> = IndexMap::new();
@@ -416,7 +417,7 @@ pub fn preview_equipment(text: &[u8], installed: &[Value], slots: &[Value]) -> R
             staged.insert(slot_text(s), t.clone());
         }
     }
-    let mut out: Vec<Value> = installed.iter().filter(|r| !staged.contains_key(&slot_text(r))).cloned().collect();
+    let mut out: Vec<Value> = installed.iter().filter(|r| r["inDota"] == true || !staged.contains_key(&slot_text(r))).cloned().collect();
     for (slot, pick) in &staged {
         let id = pick.get("itemId").filter(|i| crate::js::truthy(i)).map(crate::js::string);
         let Some(id) = id else { continue };

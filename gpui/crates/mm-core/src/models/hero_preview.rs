@@ -166,6 +166,9 @@ pub struct Game<'a> {
     pub read: &'a dyn Fn(&str) -> Option<Vec<u8>>,
     pub has: &'a dyn Fn(&str) -> bool,
     pub paths: &'a dyn Fn() -> Vec<String>,
+    /// The picks go in by the item table, which puts them in place of the stock items. Without it
+    /// the hero goes on wearing the stock item, with its effects, and only its model is the pick's.
+    pub table: bool,
 }
 
 /// The arcana level the items worn in `slots` give the hero; some effects are for one of them alone.
@@ -248,7 +251,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
         let rec_id = rec.as_ref().map(|r| js_str(r.get("itemId")));
         // a pick is put on as the model of the stock item, which the game goes on wearing with its effects
         let stock_fx = match &stock_item {
-            Some(f) if rec_id.as_ref().is_some_and(|id| *id != f.id) => {
+            Some(f) if !game.table && rec_id.as_ref().is_some_and(|id| *id != f.id) => {
                 crate::particle_spec::showcase_particles(&text[f.start..f.end], level)
             }
             _ => vec![],

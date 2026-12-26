@@ -159,7 +159,7 @@ impl Worker {
         let read = |p: &str| pak.read(p).ok().flatten();
         let has = |p: &str| pak.has(p);
         let paths = || pak.paths().map(String::from).collect::<Vec<_>>();
-        let game = Game { read: &read, has: &has, paths: &paths };
+        let game = Game { read: &read, has: &has, paths: &paths, table: false };
         let res = staged(&self.vanilla, &game, &[], hero, &slots, &|_| {}).and_then(|(plan, _)| {
             let files = Files {
                 game: &read,

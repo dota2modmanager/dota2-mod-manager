@@ -137,7 +137,7 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
     };
     let text = pak.read("scripts/items/items_game.txt")?.ok_or("no items_game.txt")?;
     let all =
-        Game { read: files.game, has: &|p| mods.iter().chain([&pak]).any(|m| m.has(p)), paths: &|| pak.paths().map(String::from).collect() };
+        Game { read: files.game, has: &|p| mods.iter().chain([&pak]).any(|m| m.has(p)), paths: &|| pak.paths().map(String::from).collect(), table: false };
     let (plan, _) = staged(&text, &all, &[], name, &slots, &|line| eprintln!("{line}"))?;
     let near = beside(&text, &all, &[], name, &slots, &plan)?;
     for (i, b) in near.iter().enumerate() {
@@ -251,7 +251,7 @@ fn bench(game: &Path, name: &str, rest: &[&str]) -> Result<(), AnyError> {
     };
     let text = pak.read("scripts/items/items_game.txt")?.ok_or("no items_game.txt")?;
     let all =
-        Game { read: files.game, has: &|p| mods.iter().chain([&pak]).any(|m| m.has(p)), paths: &|| pak.paths().map(String::from).collect() };
+        Game { read: files.game, has: &|p| mods.iter().chain([&pak]).any(|m| m.has(p)), paths: &|| pak.paths().map(String::from).collect(), table: false };
     let gpu = Arc::new(Gpu::open()?);
     let mut library = Library::default();
     let started = Instant::now();

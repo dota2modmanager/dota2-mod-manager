@@ -12,10 +12,10 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use regex::bytes::Regex;
 
-use crate::item_builder_everyone::stock_on_everyone;
+use crate::item_builder_everyone::{over_worn, stock_on_everyone, SchemaPatch};
 use crate::item_builder_slots::{is_persona_item, item_heroes};
 use crate::kv::latin1;
-use crate::schema::items_of;
+use crate::schema::{items_of, SchemaItem};
 use crate::vpk::{entry_at, Bytes, Entry};
 
 /// The effect put where a paid item adds one of its own.
@@ -119,18 +119,53 @@ pub fn stock_files(
     heroes: &[String],
     taken: &HashSet<String>,
 ) -> Result<StockFiles, String> {
-    let mut out = StockFiles::default();
     if heroes.is_empty() {
-        return Ok(out);
+        return Ok(StockFiles::default());
     }
-    let mut seen: HashSet<String> = taken.clone();
     // the models: each paid item's model is the hero's default model of its slot
-    for (_, p) in stock_on_everyone(text, read, heroes).map_err(|e| e.to_string())? {
-        for a in p.assets {
-            if seen.insert(a.path().to_lowercase()) {
-                out.models += 1;
-                out.entries.push(a);
-            }
+    let models = stock_on_everyone(text, read, heroes).map_err(|e| e.to_string())?;
+    let wanted: HashSet<&str> = heroes.iter().map(String::as_str).collect();
+    let dressed = |i: &SchemaItem| -> Result<bool, String> {
+        let worn_by = item_heroes(text, i.start).map_err(|e| e.to_string())?;
+        Ok(worn_by.iter().any(|h| wanted.contains(h.trim_start_matches("npc_dota_hero_"))))
+    };
+    laid_over(text, read, taken, models.into_iter().map(|(_, p)| p), &dressed, &|_| false)
+}
+
+/// The items `ids` the player wears in Dota laid over by what their hero has in those slots, `read`
+/// giving the player's own files ahead of the game's. The effects of an item in `picked` stay: the
+/// player's look has them itself.
+pub fn worn_files(
+    text: &[u8],
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    ids: &HashSet<String>,
+    picked: &HashSet<String>,
+    taken: &HashSet<String>,
+) -> Result<Vec<Entry>, String> {
+    if ids.is_empty() {
+        return Ok(vec![]);
+    }
+    let models = over_worn(text, &[], &[], read, ids).map_err(|e| e.to_string())?;
+    let dressed = |i: &SchemaItem| Ok(ids.contains(&i.id) && !picked.contains(&i.id));
+    Ok(laid_over(text, read, taken, models.into_iter(), &dressed, &|i| picked.contains(&i.id))?.entries)
+}
+
+/// The files of `models`, and those that turn off or swap back the effects of the items `dressed`
+/// names. The paths the game's default items use are its own, and so are those of `kept`.
+fn laid_over(
+    text: &[u8],
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    taken: &HashSet<String>,
+    models: impl Iterator<Item = SchemaPatch>,
+    dressed: &dyn Fn(&SchemaItem) -> Result<bool, String>,
+    kept: &dyn Fn(&SchemaItem) -> bool,
+) -> Result<StockFiles, String> {
+    let mut out = StockFiles::default();
+    let mut seen: HashSet<String> = taken.clone();
+    for a in models.flat_map(|p| p.assets) {
+        if seen.insert(a.path().to_lowercase()) {
+            out.models += 1;
+            out.entries.push(a);
         }
     }
     let items = items_of(text).map_err(|e| e.to_string())?;
@@ -142,7 +177,7 @@ pub fn stock_files(
             if let Some(a) = field(&c[1], "asset") {
                 own.insert(compiled(&a));
             }
-            if i.prefab == "default_item" {
+            if i.prefab == "default_item" || kept(i) {
                 if let Some(m) = field(&c[1], "modifier") {
                     own.insert(compiled(&m));
                 }
@@ -152,7 +187,6 @@ pub fn stock_files(
     let Some(empty) = read(EMPTY_PARTICLE).map(Bytes::from) else {
         return Ok(out);
     };
-    let wanted: HashSet<&str> = heroes.iter().map(String::as_str).collect();
     let mut copies: HashMap<String, Option<Bytes>> = HashMap::new();
     let mut copy = |path: &str| -> Option<Bytes> {
         copies.entry(path.to_string()).or_insert_with(|| read(path).map(Bytes::from)).clone()
@@ -161,8 +195,7 @@ pub fn stock_files(
         if item.prefab == "default_item" || item.prefab == "bundle" || is_persona_item(item) {
             continue;
         }
-        let worn_by = item_heroes(text, item.start).map_err(|e| e.to_string())?;
-        if !worn_by.iter().any(|h| wanted.contains(h.trim_start_matches("npc_dota_hero_"))) {
+        if !dressed(item)? {
             continue;
         }
         for c in re.captures_iter(&text[item.start..item.end]) {

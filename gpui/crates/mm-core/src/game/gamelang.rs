@@ -310,6 +310,11 @@ fn current_steam_user(root: &Path) -> Option<String> {
     Some((id.parse::<i128>().ok()? - 76561197960265728).to_string())
 }
 
+/// The 32-bit id of the account Steam has signed in, by any Steam folder that says.
+pub(crate) fn signed_in_account(game: &Path) -> Option<String> {
+    steam_roots(Some(game)).iter().find_map(|root| current_steam_user(root))
+}
+
 /// Dota's launch options as Steam stores them, with the escapes of the format undone.
 fn read_launch_options(file: &Path) -> Option<String> {
     let text = read_text(file)?;
