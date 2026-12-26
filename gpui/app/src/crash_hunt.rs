@@ -84,6 +84,8 @@ enum Bar {
     Hunt(Hunt),
 }
 
+const CHECK_FILES: &str = "steam://validate/570";
+
 /// A button of the bar.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Act {
@@ -91,6 +93,8 @@ enum Act {
     Off,
     /// begin the hunt
     Half,
+    /// Steam's own check of the game's files
+    Check,
     Report,
     /// start Dota, which is what the hunt waits for
     Play,
@@ -158,7 +162,7 @@ fn look(bar: &Bar) -> (&'static str, String, String) {
         Bar::Exit(e) if e.said.is_some() => {
             let said = e.said.as_deref().unwrap_or("");
             let why = if let Some(file) = &e.broken {
-                L!(". Повреждён файл самой игры, {0}: моды ни при чём. Проверь целостность файлов Dota в Steam.", file)
+                L!(". Файл самой игры, {0}, пропал или повреждён: моды ни при чём. Нажми «Проверить файлы», и Steam скачает его заново.", file)
             } else if !e.suspects.is_empty() {
                 L!(". Ей мешает файл мода {0}: выключи его и запусти игру снова.", quoted(e.suspects.iter().map(|(_, n)| n.as_str()), 3))
             } else if !e.foreign.is_empty() {
@@ -191,7 +195,8 @@ fn acts(bar: &Bar) -> Vec<Act> {
         Bar::Hunt(h) if h.found.is_some() => vec![Act::Done],
         Bar::Hunt(_) => vec![Act::Play, Act::Back, Act::Hide],
         Bar::Exit(e) if !e.suspects.is_empty() => vec![Act::Off, Act::Report, Act::Hide],
-        Bar::Exit(e) if e.hunting || e.broken.is_some() => vec![Act::Report, Act::Hide],
+        Bar::Exit(e) if e.broken.is_some() => vec![Act::Check, Act::Report, Act::Hide],
+        Bar::Exit(e) if e.hunting => vec![Act::Report, Act::Hide],
         Bar::Exit(_) => vec![Act::Half, Act::Report, Act::Hide],
     }
 }
@@ -201,6 +206,7 @@ fn label(act: Act, one: bool) -> String {
         Act::Off if one => L!("Выключить его"),
         Act::Off => L!("Выключить их"),
         Act::Half => L!("Выключить половину модов"),
+        Act::Check => L!("Проверить файлы"),
         Act::Report => L!("Сообщить"),
         Act::Play => L!("Играть"),
         Act::Back => L!("Остановить и вернуть моды"),
@@ -242,6 +248,10 @@ impl Shell {
         match act {
             Act::Hide => self.hunt.show(None),
             Act::Play => self.launch_game(cx),
+            Act::Check => match crate::backend::open_with_system(CHECK_FILES) {
+                Ok(_) => self.hunt.show(None),
+                Err(e) => self.toast(e, ToastKind::Error, cx),
+            },
             Act::Report => {
                 if let Some(Bar::Exit(e)) = &self.hunt.bar {
                     let note = e.note();
@@ -315,9 +325,9 @@ impl Shell {
             .child(div().font_family(HEAD).text_size(px(TEXT_BASE)).font_weight(FontWeight::BOLD).child(bold))
             .child(div().text_size(px(TEXT_SM)).text_color(muted()).child(rest.trim_start_matches(['.', '。', ' ']).to_string()));
         let buttons = acts(bar).into_iter().enumerate().map(|(i, act)| {
-            let kind = if matches!(act, Act::Off | Act::Half | Act::Play) { Btn::Primary } else { Btn::Ghost };
+            let kind = if matches!(act, Act::Off | Act::Half | Act::Play | Act::Check) { Btn::Primary } else { Btn::Ghost };
             // a press under way holds what switches mods; the bar can still be put away
-            let held = pressed && !matches!(act, Act::Hide | Act::Report);
+            let held = pressed && !matches!(act, Act::Hide | Act::Report | Act::Check);
             let button = btn(("huntAct", i), kind, Size::Sm, None, label(act, one))
                 .when(held, |d| d.opacity(0.5).cursor_default())
                 .when(!held, |d| d.on_click(cx.listener(move |this, _, window, cx| this.hunt_pressed(act, window, cx))));
@@ -377,7 +387,7 @@ mod tests {
         assert_eq!(acts(&mine), [Act::Off, Act::Report, Act::Hide]);
         let game = of(json!({ "text": "FATAL ERROR: x", "broken": "rendersystemdx11.dll" }), json!([]), json!([]));
         assert!(look(&game).2.contains("rendersystemdx11.dll"));
-        assert_eq!(acts(&game), [Act::Report, Act::Hide], "no mod is hunted for a damaged game");
+        assert_eq!(acts(&game), [Act::Check, Act::Report, Act::Hide], "no mod is hunted for a damaged game");
         let unknown = of(json!({ "text": "FATAL ERROR: out of memory", "broken": null }), json!([]), json!([]));
         assert!(look(&unknown).2.contains("out of memory"));
         let Bar::Exit(e) = &unknown else { unreachable!() };

@@ -109,6 +109,13 @@ pub fn turn(o: &Owner, open: bool) -> u64 {
                 let lang = c.installer.lang_folder().ok();
                 let fatal = crate::fatal_error::explain(&said, lang.as_deref(), &mods);
                 lines.push(format!("Dota said: {said}"));
+                // gone from the game's folder: the copy kept at the last patch lets Dota start
+                if fatal["broken"] == "gameinfo.gi" {
+                    let file = c.game().map(|g| g.join("dota").join("gameinfo.gi"));
+                    if file.is_some_and(|f| crate::patcher::rescue(&f, Some(&c.schema.backup_dir))) {
+                        lines.push("gameinfo.gi put back from the copy".into());
+                    }
+                }
                 if told.iter().all(|(ch, _)| *ch != "game:quickExit") {
                     told.push(("game:quickExit", json!({ "seconds": 0, "suspects": [] })));
                 }

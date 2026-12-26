@@ -18,21 +18,21 @@ use crate::overlays::files_of;
 pub enum Named {
     /// a panorama layout, as its path in a pak
     Layout(String),
-    /// a library of the game: the install is damaged, and no mod has a say in it
-    Library(String),
+    /// a file of the game's own that is gone or damaged: no mod has a say in it
+    Game(String),
 }
 
 /// The file in Dota's message, None when it names neither kind.
 pub fn named(message: &str) -> Option<Named> {
     static LAYOUT: OnceLock<Regex> = OnceLock::new();
-    static LIBRARY: OnceLock<Regex> = OnceLock::new();
+    static GAME: OnceLock<Regex> = OnceLock::new();
     let text = message.to_lowercase().replace('\\', "/");
     let layout = LAYOUT.get_or_init(|| Regex::new(r"layout file '(?:file://\{resources\}/|panorama/)([^']+)\.xml'").unwrap());
     if let Some(m) = layout.captures(&text) {
         return Some(Named::Layout(format!("panorama/{}.vxml_c", &m[1])));
     }
-    let library = LIBRARY.get_or_init(|| Regex::new(r"failed to load ([a-z0-9_]+\.dll)").unwrap());
-    library.captures(&text).map(|m| Named::Library(m[1].to_string()))
+    let game = GAME.get_or_init(|| Regex::new(r"(?:failed to load ([a-z0-9_]+\.dll)|unable to load (gameinfo\.gi) file)").unwrap());
+    game.captures(&text).and_then(|m| m.get(1).or(m.get(2))).map(|m| Named::Game(m.as_str().to_string()))
 }
 
 /// The pak whose copy of `path` the game loads: the first one of the mods' folder that has it.
@@ -53,11 +53,11 @@ fn holder(lang: &Path, path: &str) -> Option<String> {
 }
 
 /// What the window is told of the message: the words, and the mod (`suspects`), the file of another
-/// program (`foreignPaks`) or the library of the game (`broken`) they lead to.
+/// program (`foreignPaks`) or the file of the game (`broken`) they lead to.
 pub fn explain(message: &str, lang: Option<&Path>, mods: &[Value]) -> Value {
     let mut out = json!({ "text": message, "broken": null, "suspects": [], "foreignPaks": [] });
     match named(message) {
-        Some(Named::Library(file)) => out["broken"] = json!(file),
+        Some(Named::Game(file)) => out["broken"] = json!(file),
         Some(Named::Layout(path)) => {
             let Some(pak) = lang.and_then(|l| holder(l, &path)) else { return out };
             let of = |r: &&Value| {
@@ -159,13 +159,16 @@ mod tests {
     const SHOWCASE: &str = "FATAL ERROR: Unable to load layout file 'file://{resources}/layout/showcase/dashboard_page_showcase.xml'. This may indicate a problem with your local install files and validating your install through the Steam client may resolve the issue.";
     const LIBRARY: &str = "FATAL ERROR: Failed to load rendersystemdx11.dll, which is the default rendersystem and should not fail to load. Please verify the game install in Steam.";
 
-    /// The three messages of reports SN5CYE, E7SMJS and AQMJBF, as their screenshots show them.
+    const GAMEINFO: &str = "FATAL ERROR: Application unable to load gameinfo.gi file from directory \"dota\" Can't read 'dota\\gameinfo.gi'";
+
+    /// The messages of reports SN5CYE, E7SMJS, AQMJBF and QGJPFS.
     #[test]
     fn the_file_is_read_out_of_each_message() {
         assert_eq!(named(CHILD), Some(Named::Layout("panorama/layout/dashboard.vxml_c".into())));
         let showcase = "panorama/layout/showcase/dashboard_page_showcase.vxml_c";
         assert_eq!(named(SHOWCASE), Some(Named::Layout(showcase.into())));
-        assert_eq!(named(LIBRARY), Some(Named::Library("rendersystemdx11.dll".into())));
+        assert_eq!(named(LIBRARY), Some(Named::Game("rendersystemdx11.dll".into())));
+        assert_eq!(named(GAMEINFO), Some(Named::Game("gameinfo.gi".into())));
         assert_eq!(named("FATAL ERROR: out of memory"), None);
     }
 
