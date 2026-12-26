@@ -15,7 +15,8 @@ use indexmap::{IndexMap, IndexSet};
 use serde_json::{json, Value};
 use sha1::{Digest, Sha1};
 
-use crate::arcana_bases::{bases_attached, game_bases, wants_game_base, window_color, without_base_files, BasePick};
+use crate::arcana_bases::{bases_attached, game_bases, wants_game_base, window_color, without_base_files, BasePick, TERRORBLADE_BASE};
+use crate::game_base::pick_in_gem_color;
 use crate::courier_models::{look_patch, LookPick};
 use crate::i18n::t;
 use crate::item_builder::{effect_key, item_effect_patch, item_voices, worn_item_patch};
@@ -600,10 +601,10 @@ impl TableBuild {
         // the bases, made from the game's files (Terrorblade's in the arcana window's colour while
         // its record is on), with their models' attachments numbered as the game's
         let picks = Self::picks(records);
+        let window = window_color(records);
         let here = if !wants_game_base(&picks) || !pak.exists() {
             Vec::new()
         } else {
-            let window = window_color(records);
             let key = format!("{picks:?}|{window:?}");
             match &self.bases {
                 Some((k, made)) if *k == key => made.clone(),
@@ -712,6 +713,19 @@ impl TableBuild {
                             persona_assets(rec, pick.assets.clone(), &ready)
                         } else {
                             without_base_files(&item_id, pick.assets.clone(), &ready)
+                        };
+                        let hero = slot_of(rec).split(':').nth(1).unwrap_or("").to_string();
+                        let gem_base = ready
+                            .iter()
+                            .find(|b| b.base.recolor.is_some() && b.base.hero == hero && !b.base.parts.contains(&item_id));
+                        let assets = match gem_base {
+                            Some(b) if persona_of(rec).is_none() => {
+                                let ix = pak.index()?;
+                                let read = reader(ix.clone());
+                                let color = window.filter(|_| b.base.id == TERRORBLADE_BASE);
+                                pick_in_gem_color(&b.base, assets, color, &read)
+                            }
+                            _ => assets,
                         };
                         let is_worn = worn(rec);
                         let based = persona_of(rec).is_none()

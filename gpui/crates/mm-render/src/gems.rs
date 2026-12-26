@@ -53,10 +53,11 @@ fn tinted(gems: &[Gem], path: &str, file: Vec<u8>) -> Vec<u8> {
     made.map_or(file, |(made, _)| made)
 }
 
-/// The colour the game gives an effect, named by its file, when a gem is on.
+/// The colour the game gives an effect, named by its file, when a gem is on. One of the player's
+/// own is in the files already (`tinted`), in the game as here, and would come out twice.
 pub fn gem_point(gems: &[Gem], effect: &str) -> Option<[f64; 3]> {
     let path = format!("{}_c", effect.to_lowercase());
-    gem_of(gems, &path).filter(|g| g.whole()).map(Gem::target)
+    gem_of(gems, &path).filter(|g| g.whole() && g.stock).map(Gem::target)
 }
 
 /// Does something with the game's files in the colours of the gems.
@@ -88,7 +89,9 @@ mod tests {
     #[test]
     fn only_the_heros_gem_is_a_control_point() {
         let gems = [gem("terrorblade-arcana", [1, 2, 3]), gem("terrorblade-span", [4, 5, 6])];
-        assert_eq!(gem_point(&gems, "particles/units/heroes/hero_terrorblade/a.vpcf"), Some([1.0, 2.0, 3.0]));
+        assert_eq!(gem_point(&gems, "particles/units/heroes/hero_terrorblade/a.vpcf"), None);
+        let stock = [Gem { stock: true, ..gem("terrorblade-arcana", [1, 2, 3]) }];
+        assert_eq!(gem_point(&stock, "particles/units/heroes/hero_terrorblade/a.vpcf"), Some([1.0, 2.0, 3.0]));
         assert_eq!(gem_point(&gems, "particles/econ/items/terrorblade/terrorblade_back_ti8/a.vpcf"), None);
     }
 }

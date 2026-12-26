@@ -48,7 +48,7 @@ pub const WINDOWS: &[Window] = &[
     },
     Window {
         // the item's own icon is block-compressed; the set's picture is a PNG
-        set: "techies-arcana",
+        set: TECHIES_SET,
         picture: "panorama/images/econ/sets/v2/swine_of_the_sunken_galley_set_png.vtex_c",
         model: "models/items/techies/bigshot/bigshot.vmdl_c",
         base: None,
@@ -76,6 +76,10 @@ pub const WINDOWS: &[Window] = &[
         color_only: true,
     },
 ];
+
+const TECHIES_SET: &str = "techies-arcana";
+/// The Techies arcana, which is one item: the cart (Swine of the Sunken Galley).
+const TECHIES_CART: &str = "6879";
 
 /// Where the record sits in My mods and in the load order.
 const CATEGORY: &str = "hero-items";
@@ -124,6 +128,15 @@ fn color_of(g: &Generated) -> [u8; 3] {
 
 fn strings(v: Option<&Value>) -> Vec<String> {
     v.and_then(Value::as_array).map(|a| a.iter().map(crate::js::string).collect()).unwrap_or_default()
+}
+
+/// The key as true, or dropped.
+fn with_flag(g: &mut Generated, key: &str, on: bool) {
+    if on {
+        g.insert(key.into(), json!(true));
+    } else {
+        g.remove(key);
+    }
 }
 
 /// `{...g, [key]: list}` with an empty list as undefined: the key dropped.
@@ -202,6 +215,13 @@ impl ArcanaService {
         picked.into_iter().collect()
     }
 
+    /// Whether the app puts this set's item on him. A mod's item brings no gem, so what the gem would
+    /// have tinted is written with the colour whole (Terrorblade's base does so for itself).
+    fn worn_by_pick(lib: &Library, set: &str) -> bool {
+        let on = |r: &&Value| r.get("enabled") != Some(&Value::Bool(false)) && crate::schema_build::is_item_pick(r);
+        set == TECHIES_SET && lib.list().iter().filter(on).any(|r| r.get("itemId").map(crate::js::string).as_deref() == Some(TECHIES_CART))
+    }
+
     fn mine(lib: &Library, set: &str) -> Option<Value> {
         lib.list()
             .iter()
@@ -267,7 +287,8 @@ impl ArcanaService {
         let beside: Vec<_> = strings(params.get("beside")).iter().filter_map(|s| recolor_set(s)).collect();
         let skip = |p: &str| under.contains(p) || beside.iter().any(|s| crate::recolor::covers(s, p));
         if params.get("mode").and_then(Value::as_str) != Some("mod") {
-            return build_recolor(&index, set, color, skip).map(|(vpk, _)| vpk);
+            let baked = params.get("baked") == Some(&Value::Bool(true));
+            return build_recolor(&index, set, color, baked, skip).map(|(vpk, _)| vpk);
         }
         let forms = strings(params.get("forms"));
         // the base, made from the game's files in the chosen colour, under the plain paths
@@ -352,7 +373,9 @@ impl ArcanaService {
         let set = g.get("set").and_then(Value::as_str).unwrap_or("").to_string();
         let forms = Self::forms_picked(lib, &set);
         let same_code = self.code.as_ref().is_none_or(|c| g.get("code").and_then(Value::as_str) == Some(c.as_str()));
-        if under == was && forms == strings(g.get("forms")) && same_code {
+        let baked = Self::worn_by_pick(lib, &set);
+        let same_bake = baked == (g.get("baked") == Some(&Value::Bool(true)));
+        if same_bake && under == was && forms == strings(g.get("forms")) && same_code {
             return false;
         }
         let started = std::time::Instant::now();
@@ -360,6 +383,7 @@ impl ArcanaService {
         let mut params = g;
         with_list(&mut params, "under", under);
         with_list(&mut params, "forms", forms);
+        with_flag(&mut params, "baked", baked);
         match self.replace(inst, lib, (rec, params, true), log) {
             Ok(_) => {
                 log(format!(
@@ -442,6 +466,7 @@ impl ArcanaService {
             params.insert("under".into(), u);
         }
         with_list(&mut params, "forms", forms);
+        with_flag(&mut params, "baked", Self::worn_by_pick(lib, w.set));
         if w.set == "terrorblade-arcana" && mode == "recolor" {
             with_list(&mut params, "beside", vec!["terrorblade-span".into(), "terrorblade-scythes".into()]);
         }
