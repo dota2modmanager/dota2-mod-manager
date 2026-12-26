@@ -631,8 +631,8 @@ impl SchemaService {
         }
         let run = (|| -> Result<Refreshed, String> {
             // the mods are back on after the master switch took the search path out
-            if inputs.schema_patch && !patcher::state(&game, Some(patcher::FOLDER))?.patched {
-                patcher::apply(&game, patcher::FOLDER, &self.backup_dir)?;
+            if inputs.schema_patch && !patcher::state(&game, Some(&patcher::folders(ctx.settings)))?.patched {
+                patcher::apply(&game, &patcher::folders(ctx.settings), &self.backup_dir)?;
             }
             match making {
                 Making::Superseded => Ok(Refreshed { ok: true, superseded: Some(true), ..Default::default() }),
@@ -802,13 +802,13 @@ impl SchemaService {
                 }
                 return Ok(());
             }
-            let st = patcher::state(&game, Some(patcher::FOLDER))?;
+            let st = patcher::state(&game, Some(&patcher::folders(ctx.settings)))?;
             if !st.patched || st.outdated {
-                patcher::apply(&game, patcher::FOLDER, &self.backup_dir)?;
+                patcher::apply(&game, &patcher::folders(ctx.settings), &self.backup_dir)?;
                 out.healed.push("patch");
             } else if st.signable && !st.signed {
                 // a Dota update or Steam's check replaced dota.signatures: the line only, not gameinfo
-                patcher::resign(&game, patcher::FOLDER, &self.backup_dir)?;
+                patcher::resign(&game, &patcher::folders(ctx.settings), &self.backup_dir)?;
                 out.healed.push("patch");
             }
             if schema_deploy::sweep_unfinished(&game, patcher::FOLDER, std::process::id()) > 0 {
@@ -847,7 +847,7 @@ impl SchemaService {
             if on {
                 // under mods that are off the edit waits for them (`finish`)
                 if !ctx.mods_off() {
-                    patcher::apply(&game, patcher::FOLDER, &self.backup_dir)?;
+                    patcher::apply(&game, &patcher::folders(ctx.settings), &self.backup_dir)?;
                 }
                 ctx.set("schemaPatch", json!(true))?;
                 // refresh answers with its own ok, which is the one that counts
@@ -935,7 +935,7 @@ pub fn state(inst: &Installer, lib: &Library, settings: &Settings, with_files: b
         return Value::Object(out);
     };
     let run = (|| -> Result<(), String> {
-        let st = patcher::state(&game, Some(patcher::FOLDER))?;
+        let st = patcher::state(&game, Some(&patcher::folders(settings)))?;
         if let Value::Object(m) = serde_json::to_value(st).map_err(|e| e.to_string())? {
             out.extend(m);
         }

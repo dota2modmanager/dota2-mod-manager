@@ -67,7 +67,7 @@ fn path_line(key: &'static str, slot: &'static OnceLock<Regex>) -> &'static Rege
     })
 }
 
-/// Add our folder to a SearchPaths block: as the first Game path (which is also what the engine
+/// Add our folders (`;` between them) to a SearchPaths block: as the first Game path (which is also what the engine
 /// turns into the MOD path) and as the first Mod path.
 pub fn with_mod_folder(block: &str, folder: &str) -> Result<String, String> {
     static GAME: OnceLock<Regex> = OnceLock::new();
@@ -77,11 +77,11 @@ pub fn with_mod_folder(block: &str, folder: &str) -> Result<String, String> {
     let (mut added_game, mut added_mod) = (false, false);
     for line in js::lines(block) {
         if let Some(g) = game_re.captures(line).filter(|_| !added_game) {
-            out.push(format!("{}Game{}{folder}\t\t// {MARKER}", &g[1], &g[2]));
+            out.extend(folder.split(';').map(|f| format!("{}Game{}{f}\t\t// {MARKER}", &g[1], &g[2])));
             added_game = true;
         }
         if let Some(m) = mod_re.captures(line).filter(|_| !added_mod) {
-            out.push(format!("{}Mod{}{folder}\t\t// {MARKER}", &m[1], &m[2]));
+            out.extend(folder.split(';').map(|f| format!("{}Mod{}{f}\t\t// {MARKER}", &m[1], &m[2])));
             added_mod = true;
         }
         out.push(line.to_string());
@@ -116,6 +116,13 @@ pub fn search_path_lines(block: &str) -> Vec<String> {
         })
         .filter(|l| !l.is_empty() && l != "SearchPaths" && l != "{" && l != "}")
         .collect()
+}
+
+/// The folders our lines in the branch file name, as `with_mod_folder` takes them.
+pub fn our_folders(branch: &str) -> String {
+    let ours = js::lines(branch).into_iter().filter(|l| l.contains(MARKER));
+    let named = ours.filter_map(|l| l.split_whitespace().collect::<Vec<_>>().split_first_chunk().map(|([k, f], _)| (*k, *f)));
+    named.filter(|(k, _)| *k == "Game").map(|(_, f)| f).collect::<Vec<_>>().join(";")
 }
 
 /// Whether the search paths our patch put in the branch file are still the ones the game's

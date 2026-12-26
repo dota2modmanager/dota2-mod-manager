@@ -287,7 +287,7 @@ fn lang_folder_lock(v: Option<&Value>) -> Option<String> {
     match v {
         Some(Value::Null) => None,
         Some(Value::String(s)) if crate::gamelang::keepable_folder(s) => None,
-        _ => fail("null or a Dota language other than english"),
+        _ => fail("null, or a folder name of a-z, 0-9 and _"),
     }
 }
 

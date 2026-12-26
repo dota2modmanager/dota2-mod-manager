@@ -80,7 +80,14 @@ pub fn settings_view(v: ViewInput) -> Value {
     let mut out = v.settings;
     out.insert("dotaPathValid".into(), json!(game.is_some_and(crate::installer::validate_game_path)));
     // the folders the mods may be kept in (Settings, Mods folder): Valve's three and the user's own
-    out.insert("modFolders".into(), json!(gamelang::keepable_folders(game)));
+    // one the game reads by our line alone counts while the item table is on
+    let table = out.get("schemaPatch").is_some_and(crate::js::truthy);
+    let mut kept = gamelang::keepable_folders(game);
+    kept.retain(|f| gamelang::kept_folder(Some(f), table).is_some());
+    out.insert("modFolders".into(), json!(kept));
+    let lock = out.get("langFolderLock").and_then(Value::as_str);
+    let lock = json!(gamelang::kept_folder(lock, table));
+    out.insert("langFolderLock".into(), lock);
     // the heroes the look on everybody can be for: those the user built, picked last first
     let built: Vec<Value> = crate::item_builder_everyone_budget::heroes_by_recency(v.records)
         .into_iter()

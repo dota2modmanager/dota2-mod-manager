@@ -71,6 +71,9 @@ pub const DOTA_LANGUAGES: [&str; 28] = [
     "vietnamese",
 ];
 
+/// dota_* folders that are something else: the game's own, and dota_mods, the item table's.
+const NOT_FOR_MODS: [&str; 4] = ["addons", "lv", "core", "mods"];
+
 /// The folder mods go to and why: a user's lock, a launch option followed, or the voice language.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ModFolder {
@@ -97,11 +100,23 @@ pub fn mod_folder_for(launched: Option<&str>, audio: Option<&str>, lock: Option<
     ModFolder { suffix: folder_for(audio).to_string(), followed: false, locked: None }
 }
 
-/// A dota_<suffix> folder the user may keep the mods in: any language Dota knows but English, which
-/// is never read. Valve's three mount by the voice setting, the rest with a `-language` of that name
-/// (Minify's dota_dutch). A made-up name like dota_123 the game does not mount at all (VPK Format).
+/// A dota_<suffix> folder the user may keep the mods in. Valve's three mount by the voice setting,
+/// another language's with a `-language` of that name (Minify's dota_dutch), and any name at all,
+/// English too, by a line of ours in gameinfo (`by_line`).
 pub fn keepable_folder(suffix: &str) -> bool {
-    suffix != "english" && DOTA_LANGUAGES.contains(&suffix)
+    let fits = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'_';
+    (1..=32).contains(&suffix.len()) && suffix.bytes().all(fits) && !NOT_FOR_MODS.contains(&suffix)
+}
+
+/// Whether the game reads this folder only where our line in gameinfo names it.
+pub fn by_line(suffix: &str) -> bool {
+    suffix == "english" || !DOTA_LANGUAGES.contains(&suffix)
+}
+
+/// The folder the user keeps the mods in, or None to follow the game. One the game reads by our
+/// line alone counts while that line is there, which is while the item table is on (`table`).
+pub fn kept_folder(lock: Option<&str>, table: bool) -> Option<&str> {
+    lock.filter(|l| keepable_folder(l) && (table || !by_line(l)))
 }
 
 /// The folders offered in Settings: Valve's three, then every other one on disk that may be kept.
@@ -173,7 +188,7 @@ pub fn lang_folders(game: Option<&Path>) -> Vec<LangFolder> {
             continue;
         }
         let suffix = rest.to_lowercase();
-        if ["addons", "lv", "core", "mods"].contains(&suffix.as_str()) {
+        if NOT_FOR_MODS.contains(&suffix.as_str()) {
             continue; // not language layers; dota_mods is ours
         }
         let files: Vec<String> = crate::js::dir_names(&game.join(&name));
@@ -574,7 +589,13 @@ pub fn move_lang_folder(game: Option<&Path>, from: Option<&str>, to: Option<&str
             std::fs::rename(old.join(&f), dst)?;
             *moved += 1;
         }
-        // a folder we no longer use and that holds nothing else goes away
+        // a folder we no longer use and that holds nothing else goes away; one we made by the
+        // user's name goes with the file we put in it
+        let stub = old.join("gameinfo.gi");
+        let alone = || std::fs::read_dir(&old).is_ok_and(|d| d.count() == 1);
+        if by_line(from) && alone() && std::fs::read(&stub).is_ok_and(|b| b == gameinfo_stub(from).as_bytes()) {
+            std::fs::remove_file(&stub)?;
+        }
         if std::fs::read_dir(&old)?.next().is_none() {
             std::fs::remove_dir(&old)?;
         }

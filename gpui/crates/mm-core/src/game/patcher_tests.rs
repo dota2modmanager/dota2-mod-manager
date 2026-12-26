@@ -224,3 +224,27 @@ fn signing_again_is_a_no_op_for_a_signed_or_unpatched_install() {
     assert!(resign(&t.game, FOLDER, &t.backups).unwrap().signed);
     assert_eq!(read(&p.signatures), signed, "signed already, the list is left alone");
 }
+
+/// A folder for mods by any name, dota_english say, is read by a line of its own beside ours.
+#[test]
+fn a_folder_of_the_users_own_gets_its_lines_and_loses_them_with_the_patch() {
+    let t = tree("own-folder", Some(&list_for('A', BRANCH.as_bytes())));
+    let both = "dota_mods;dota_english";
+    apply(&t.game, FOLDER, &t.backups).unwrap();
+    assert!(state(&t.game, Some(both)).unwrap().outdated, "the folder is not named yet");
+    let st = apply(&t.game, both, &t.backups).unwrap();
+    assert!(st.signed && !st.outdated && t.game.join("dota_english").is_dir());
+    let branch = read(&paths(&t.game).branch);
+    let lines = crate::patcher_gameinfo::search_path_lines(&crate::patcher_gameinfo::search_paths_block(&branch).unwrap());
+    let ours: Vec<&str> = lines.iter().map(String::as_str).filter(|l| !l.contains("core") && !l.starts_with("Write")).collect();
+    assert_eq!(
+        ours[1..],
+        ["Game dota_mods", "Game dota_english", "Game dota", "Mod dota_mods", "Mod dota_english", "Mod dota"]
+    );
+    assert_eq!(crate::patcher_gameinfo::our_folders(&branch), both);
+    assert!(state(&t.game, Some(FOLDER)).unwrap().outdated, "the folder is given up again");
+    fs::write(t.game.join("dota_english").join("pak30_dir.vpk"), "a mod").unwrap();
+    revert(&t.game, Some(FOLDER), &t.backups).unwrap();
+    assert_eq!(read(&paths(&t.game).branch), BRANCH);
+    assert!(t.game.join("dota_english").join("pak30_dir.vpk").exists(), "the mods in it are not ours to delete");
+}

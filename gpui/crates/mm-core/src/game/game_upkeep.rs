@@ -105,7 +105,9 @@ impl GameUpkeep {
         let Some(game) = game_of(settings) else { return Ok(()) };
         let lang = gamelang::detect_lang_suffix(Some(&game));
         let launched = gamelang::launch_language(Some(&game)).filter(|l| !l.is_empty());
-        let lock = settings.get("langFolderLock").and_then(Value::as_str).map(str::to_string);
+        let lock = settings.get("langFolderLock").and_then(Value::as_str);
+        let table = settings.get("schemaPatch").is_some_and(crate::js::truthy);
+        let lock = gamelang::kept_folder(lock, table).map(str::to_string);
         let chosen = gamelang::mod_folder_for(launched.as_deref(), lang.suffix.as_deref(), lock.as_deref());
         self.lang_folder = chosen.suffix.clone();
         let folder = self.lang_folder.clone();

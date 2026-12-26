@@ -382,6 +382,8 @@ fn set_enabled(o: &Owner, on: bool) -> Value {
         };
         c.schema.set_enabled(&mut ctx, on)
     };
+    // a folder of the user's own is read by our line alone, which came or went just now
+    o.keep_mod_folder();
     for l in lines {
         o.diag(&l);
     }
