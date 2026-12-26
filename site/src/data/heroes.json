@@ -1003,6 +1003,17 @@
           "date": 1780692007
         },
         {
+          "name": "Shadow Fiend Desolation Gold",
+          "categoryId": "hero-items",
+          "styleLabel": null,
+          "group": "shadow-fiend",
+          "slots": ["arms"],
+          "image": {"src":"/mods/shadow-fiend-desolation-gold.webp","width":854,"height":480},
+          "author": "XIIIpsiblade",
+          "authorUrl": "https://t.me/XIIIpsibladeXIII",
+          "date": 1798304163
+        },
+        {
           "name": "Shadow Fiend Eternal Harvest",
           "categoryId": "hero-items",
           "styleLabel": null,
@@ -2836,6 +2847,17 @@
           "author": "Dota2VPK",
           "authorUrl": "https://t.me/dota2freevpk",
           "date": 1780816909
+        },
+        {
+          "name": "Tinker Iron-Man",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","back","arms","shoulder"],
+          "image": {"src":"/mods/tinker-iron-man.webp","width":854,"height":480},
+          "author": "kwazik",
+          "authorUrl": null,
+          "date": 1798304163
         },
         {
           "name": "Tinker Miku X Teto Slippers",
@@ -6901,6 +6923,332 @@
       ]
     },
     {
+      "id": "broodmother",
+      "name": "Broodmother",
+      "slug": "broodmother",
+      "mods": [
+        {
+          "name": "Broodmother Aranea Cucurbita",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["legs","head","misc","back"],
+          "image": {"src":"/mods/broodmother-aranea-cucurbita.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Broodmother Ardalan Ambusher",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","misc","legs","back"],
+          "image": {"src":"/mods/broodmother-ardalan-ambusher.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Broodmother Brood Carnivorous Mimicry",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","legs","back"],
+          "image": {"src":"/mods/broodmother-brood-carnivorous-mimicry.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Broodmother Brood Of The Sunless Abyss",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","legs","head","back"],
+          "image": {"src":"/mods/broodmother-brood-of-the-sunless-abyss.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Broodmother Gofren",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","legs","back"],
+          "image": {"src":"/mods/broodmother-gofren.webp","width":854,"height":480},
+          "author": "Mirik522",
+          "authorUrl": "https://t.me/Moggdeli",
+          "date": 1798309297
+        },
+        {
+          "name": "Broodmother Nightmare",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["legs","head","misc","back"],
+          "image": {"src":"/mods/broodmother-nightmare.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Broodmother Silksong Machine",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","legs","head","back"],
+          "image": {"src":"/mods/broodmother-silksong-machine.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Broodmother Undermount Candles",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","legs","head","back"],
+          "image": {"src":"/mods/broodmother-undermount-candles.webp","width":854,"height":480},
+          "author": "apathydxd",
+          "authorUrl": "https://discord.com/users/538760177470668810",
+          "date": 1778149447
+        },
+        {
+          "name": "Warcraft 3 Broodmother",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","legs","back"],
+          "image": {"src":"/mods/warcraft-3-broodmother.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1794600940
+        },
+        {
+          "name": "Broodmother Anathema",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","legs"],
+          "image": {"src":"/mods/broodmother-anathema.webp","width":854,"height":480},
+          "author": "твавт",
+          "authorUrl": "https://steamcommunity.com/id/myasu0/",
+          "date": 1791376639
+        },
+        {
+          "name": "Broodmother Anathema Reborn",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","legs"],
+          "image": {"src":"/mods/broodmother-anathema-reborn.webp","width":854,"height":480},
+          "author": "J0nathan550",
+          "authorUrl": "https://t.me/j0nvpk",
+          "date": 1791470872
+        },
+        {
+          "name": "Broodmother Epoch of the Abysm",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","misc","legs"],
+          "image": {"src":"/mods/broodmother-epoch-of-the-abysm.webp","width":854,"height":480},
+          "author": "hrdq",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
+          "date": 1766145785
+        },
+        {
+          "name": "Broodmother Golden Orbweaver",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","legs"],
+          "image": {"src":"/mods/broodmother-golden-orbweaver.webp","width":854,"height":480},
+          "author": "Dota2VPK",
+          "authorUrl": "https://t.me/dota2freevpk",
+          "date": 1780692007
+        },
+        {
+          "name": "Broodmother Gray Immortals",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","legs"],
+          "image": {"src":"/mods/broodmother-gray-immortals.webp","width":854,"height":480},
+          "author": "3atvorn1k",
+          "authorUrl": "https://discord.com/users/642254136053596200",
+          "date": 1791699101
+        },
+        {
+          "name": "Broodmother Immortal Antiquity",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","legs"],
+          "image": {"src":"/mods/broodmother-immortal-antiquity.webp","width":854,"height":480},
+          "author": "твавт",
+          "authorUrl": "https://steamcommunity.com/id/myasu0/",
+          "date": 1789927392
+        },
+        {
+          "name": "Broodmother Kringles Little Helper",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","legs","misc"],
+          "image": {"src":"/mods/broodmother-kringles-little-helper.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Broodmother Redan",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","legs"],
+          "image": {"src":"/mods/broodmother-redan.webp","width":854,"height":480},
+          "author": "arti4e",
+          "authorUrl": "https://t.me/d2modsreborn",
+          "date": 1756539017
+        },
+        {
+          "name": "Broodmother Sharp Rose",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","legs"],
+          "image": {"src":"/mods/broodmother-sharp-rose.webp","width":854,"height":480},
+          "author": "драг",
+          "authorUrl": "https://t.me/dragvpk",
+          "date": 1793620367
+        },
+        {
+          "name": "Broodmother Silken Queen",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","legs"],
+          "image": {"src":"/mods/broodmother-silken-queen.webp","width":854,"height":480},
+          "author": "hrdq",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
+          "date": 1770736101
+        },
+        {
+          "name": "Broodmother Undermount Gloom",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","legs"],
+          "image": {"src":"/mods/broodmother-undermount-gloom.webp","width":854,"height":480},
+          "author": "hrdq",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
+          "date": 1776821710
+        },
+        {
+          "name": "Broodmother Venomancer",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","legs"],
+          "image": {"src":"/mods/broodmother-venomancer.webp","width":854,"height":480},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1793227820
+        },
+        {
+          "name": "Broodmother White Widow",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","legs"],
+          "image": {"src":"/mods/broodmother-white-widow.webp","width":854,"height":480},
+          "author": "Kisilev",
+          "authorUrl": "https://vk.com/id363951132",
+          "date": 1766177291
+        },
+        {
+          "name": "Goffren Broodmother",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","legs"],
+          "image": {"src":"/mods/goffren-broodmother.webp","width":854,"height":480},
+          "author": "Dota2VPK",
+          "authorUrl": "https://t.me/dota2freevpk",
+          "date": 1781266231
+        },
+        {
+          "name": "Reverse Broodmother",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","legs"],
+          "image": {"src":"/mods/reverse-broodmother.webp","width":854,"height":480},
+          "author": "Миша Талант",
+          "authorUrl": "https://t.me/madberserker",
+          "date": 1789907693
+        },
+        {
+          "name": "SF Broodmother",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["legs"],
+          "image": {"src":"/mods/sf-broodmother.webp","width":854,"height":480},
+          "author": "laskotdota",
+          "authorUrl": "https://t.me/laskotdota",
+          "date": 1768065827
+        },
+        {
+          "name": "Broodmother Basic Bee",
+          "categoryId": "hero-items",
+          "styleLabel": null,
+          "group": "broodmother",
+          "slots": ["misc"],
+          "image": {"src":"/mods/broodmother-basic-bee.webp","width":854,"height":480},
+          "author": "beedota",
+          "authorUrl": "https://t.me/beedota",
+          "date": 1796300795
+        },
+        {
+          "name": "Broodmother Shaker Spiderlings",
+          "categoryId": "hero-items",
+          "styleLabel": null,
+          "group": "broodmother",
+          "slots": ["misc"],
+          "image": {"src":"/mods/broodmother-shaker-spiderlings.webp","width":854,"height":480},
+          "author": "Новомодный",
+          "authorUrl": null,
+          "date": 1791084718
+        },
+        {
+          "name": "Broodmother Bee Swarm",
+          "categoryId": "herofx",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/broodmother-bee-swarm.webp","width":854,"height":480},
+          "author": "beedota",
+          "authorUrl": "https://t.me/beedota",
+          "date": 1796304928
+        },
+        {
+          "name": "Spin Web Outline",
+          "categoryId": "herofx",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/spin-web-outline.webp","width":854,"height":480},
+          "author": "YZT",
+          "authorUrl": "https://t.me/YZTdota",
+          "date": 1796580237
+        }
+      ]
+    },
+    {
       "id": "crystal_maiden",
       "name": "Crystal Maiden",
       "slug": "crystal-maiden",
@@ -8517,321 +8865,6 @@
           "author": null,
           "authorUrl": null,
           "date": 1794152898
-        }
-      ]
-    },
-    {
-      "id": "broodmother",
-      "name": "Broodmother",
-      "slug": "broodmother",
-      "mods": [
-        {
-          "name": "Broodmother Aranea Cucurbita",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["legs","head","misc","back"],
-          "image": {"src":"/mods/broodmother-aranea-cucurbita.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Broodmother Ardalan Ambusher",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","misc","legs","back"],
-          "image": {"src":"/mods/broodmother-ardalan-ambusher.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Broodmother Brood Carnivorous Mimicry",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","head","legs","back"],
-          "image": {"src":"/mods/broodmother-brood-carnivorous-mimicry.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Broodmother Brood Of The Sunless Abyss",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","legs","head","back"],
-          "image": {"src":"/mods/broodmother-brood-of-the-sunless-abyss.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Broodmother Nightmare",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["legs","head","misc","back"],
-          "image": {"src":"/mods/broodmother-nightmare.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Broodmother Silksong Machine",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","legs","head","back"],
-          "image": {"src":"/mods/broodmother-silksong-machine.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Broodmother Undermount Candles",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","legs","head","back"],
-          "image": {"src":"/mods/broodmother-undermount-candles.webp","width":854,"height":480},
-          "author": "apathydxd",
-          "authorUrl": "https://discord.com/users/538760177470668810",
-          "date": 1778149447
-        },
-        {
-          "name": "Warcraft 3 Broodmother",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","head","legs","back"],
-          "image": {"src":"/mods/warcraft-3-broodmother.webp","width":854,"height":480},
-          "author": "Fr0dech",
-          "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1794600940
-        },
-        {
-          "name": "Broodmother Anathema",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","head","legs"],
-          "image": {"src":"/mods/broodmother-anathema.webp","width":854,"height":480},
-          "author": "твавт",
-          "authorUrl": "https://steamcommunity.com/id/myasu0/",
-          "date": 1791376639
-        },
-        {
-          "name": "Broodmother Anathema Reborn",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","head","legs"],
-          "image": {"src":"/mods/broodmother-anathema-reborn.webp","width":854,"height":480},
-          "author": "J0nathan550",
-          "authorUrl": "https://t.me/j0nvpk",
-          "date": 1791470872
-        },
-        {
-          "name": "Broodmother Epoch of the Abysm",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","misc","legs"],
-          "image": {"src":"/mods/broodmother-epoch-of-the-abysm.webp","width":854,"height":480},
-          "author": "hrdq",
-          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1766145785
-        },
-        {
-          "name": "Broodmother Golden Orbweaver",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","head","legs"],
-          "image": {"src":"/mods/broodmother-golden-orbweaver.webp","width":854,"height":480},
-          "author": "Dota2VPK",
-          "authorUrl": "https://t.me/dota2freevpk",
-          "date": 1780692007
-        },
-        {
-          "name": "Broodmother Gray Immortals",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","head","legs"],
-          "image": {"src":"/mods/broodmother-gray-immortals.webp","width":854,"height":480},
-          "author": "3atvorn1k",
-          "authorUrl": "https://discord.com/users/642254136053596200",
-          "date": 1791699101
-        },
-        {
-          "name": "Broodmother Immortal Antiquity",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","head","legs"],
-          "image": {"src":"/mods/broodmother-immortal-antiquity.webp","width":854,"height":480},
-          "author": "твавт",
-          "authorUrl": "https://steamcommunity.com/id/myasu0/",
-          "date": 1789927392
-        },
-        {
-          "name": "Broodmother Kringles Little Helper",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","legs","misc"],
-          "image": {"src":"/mods/broodmother-kringles-little-helper.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Broodmother Redan",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","head","legs"],
-          "image": {"src":"/mods/broodmother-redan.webp","width":854,"height":480},
-          "author": "arti4e",
-          "authorUrl": "https://t.me/d2modsreborn",
-          "date": 1756539017
-        },
-        {
-          "name": "Broodmother Sharp Rose",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","head","legs"],
-          "image": {"src":"/mods/broodmother-sharp-rose.webp","width":854,"height":480},
-          "author": "драг",
-          "authorUrl": "https://t.me/dragvpk",
-          "date": 1793620367
-        },
-        {
-          "name": "Broodmother Silken Queen",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","head","legs"],
-          "image": {"src":"/mods/broodmother-silken-queen.webp","width":854,"height":480},
-          "author": "hrdq",
-          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1770736101
-        },
-        {
-          "name": "Broodmother Undermount Gloom",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","head","legs"],
-          "image": {"src":"/mods/broodmother-undermount-gloom.webp","width":854,"height":480},
-          "author": "hrdq",
-          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1776821710
-        },
-        {
-          "name": "Broodmother Venomancer",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","head","legs"],
-          "image": {"src":"/mods/broodmother-venomancer.webp","width":854,"height":480},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1793227820
-        },
-        {
-          "name": "Broodmother White Widow",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","head","legs"],
-          "image": {"src":"/mods/broodmother-white-widow.webp","width":854,"height":480},
-          "author": "Kisilev",
-          "authorUrl": "https://vk.com/id363951132",
-          "date": 1766177291
-        },
-        {
-          "name": "Goffren Broodmother",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","head","legs"],
-          "image": {"src":"/mods/goffren-broodmother.webp","width":854,"height":480},
-          "author": "Dota2VPK",
-          "authorUrl": "https://t.me/dota2freevpk",
-          "date": 1781266231
-        },
-        {
-          "name": "Reverse Broodmother",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","head","legs"],
-          "image": {"src":"/mods/reverse-broodmother.webp","width":854,"height":480},
-          "author": "Миша Талант",
-          "authorUrl": "https://t.me/madberserker",
-          "date": 1789907693
-        },
-        {
-          "name": "SF Broodmother",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["legs"],
-          "image": {"src":"/mods/sf-broodmother.webp","width":854,"height":480},
-          "author": "laskotdota",
-          "authorUrl": "https://t.me/laskotdota",
-          "date": 1768065827
-        },
-        {
-          "name": "Broodmother Basic Bee",
-          "categoryId": "hero-items",
-          "styleLabel": null,
-          "group": "broodmother",
-          "slots": ["misc"],
-          "image": {"src":"/mods/broodmother-basic-bee.webp","width":854,"height":480},
-          "author": "beedota",
-          "authorUrl": "https://t.me/beedota",
-          "date": 1796300795
-        },
-        {
-          "name": "Broodmother Shaker Spiderlings",
-          "categoryId": "hero-items",
-          "styleLabel": null,
-          "group": "broodmother",
-          "slots": ["misc"],
-          "image": {"src":"/mods/broodmother-shaker-spiderlings.webp","width":854,"height":480},
-          "author": "Новомодный",
-          "authorUrl": null,
-          "date": 1791084718
-        },
-        {
-          "name": "Broodmother Bee Swarm",
-          "categoryId": "herofx",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/broodmother-bee-swarm.webp","width":854,"height":480},
-          "author": "beedota",
-          "authorUrl": "https://t.me/beedota",
-          "date": 1796304928
-        },
-        {
-          "name": "Spin Web Outline",
-          "categoryId": "herofx",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/spin-web-outline.webp","width":854,"height":480},
-          "author": "YZT",
-          "authorUrl": "https://t.me/YZTdota",
-          "date": 1796580237
         }
       ]
     },
@@ -10651,6 +10684,300 @@
       ]
     },
     {
+      "id": "enchantress",
+      "name": "Enchantress",
+      "slug": "enchantress",
+      "mods": [
+        {
+          "name": "Eiooossrt Enchantress",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","misc","head","weapon","belt","shoulder","legs"],
+          "image": {"src":"/mods/eiooossrt-enchantress.webp","width":854,"height":480},
+          "author": "eiooossrt",
+          "authorUrl": null,
+          "date": 1798304163
+        },
+        {
+          "name": "Enchantress Shiro",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","misc","head","weapon","belt","shoulder","legs"],
+          "image": {"src":"/mods/enchantress-shiro.webp","width":854,"height":480},
+          "author": null,
+          "authorUrl": null,
+          "date": 1771195327
+        },
+        {
+          "name": "Warcraft 3 Enchantress",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","misc","head","weapon","belt","shoulder","legs"],
+          "image": {"src":"/mods/warcraft-3-enchantress.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1794779021
+        },
+        {
+          "name": "Enchantress Nude",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","misc","head","belt","shoulder","legs"],
+          "image": {"src":"/mods/enchantress-nude.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1796045590,
+          "adult": true
+        },
+        {
+          "name": "Enchantress Coquettish Rose",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","misc","head","weapon","belt"],
+          "image": {"src":"/mods/enchantress-coquettish-rose.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Enchantress Forest Folks Friend",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["weapon","head","misc","arms","belt"],
+          "image": {"src":"/mods/enchantress-forest-folks-friend.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Enchantress Headland Huntress",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","misc","head","weapon","belt"],
+          "image": {"src":"/mods/enchantress-headland-huntress.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Enchantress Highlands Huntress",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","misc","head","weapon","belt"],
+          "image": {"src":"/mods/enchantress-highlands-huntress.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Enchantress Lady",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["weapon","misc","arms","head","belt"],
+          "image": {"src":"/mods/enchantress-lady.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Enchantress Caerula Silva",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","misc","arms","weapon"],
+          "image": {"src":"/mods/enchantress-caerula-silva.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Enchantress Darkwood Witness",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","misc","head","weapon"],
+          "image": {"src":"/mods/enchantress-darkwood-witness.webp","width":854,"height":480},
+          "author": "hrdq",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
+          "date": 1771681325
+        },
+        {
+          "name": "Enchantress Diretide Shimmer",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","misc","head","weapon"],
+          "image": {"src":"/mods/enchantress-diretide-shimmer.webp","width":854,"height":480},
+          "author": "Миша Талант",
+          "authorUrl": "https://t.me/madberserker",
+          "date": 1790895746
+        },
+        {
+          "name": "Enchantress Golubika",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","misc","head","weapon"],
+          "image": {"src":"/mods/enchantress-golubika.webp","width":854,"height":480},
+          "author": null,
+          "authorUrl": null,
+          "date": 1790623547
+        },
+        {
+          "name": "Enchantress Sematary",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["weapon","misc","head","arms"],
+          "image": {"src":"/mods/enchantress-sematary.webp","width":854,"height":480},
+          "author": "XIIIpsiblade",
+          "authorUrl": "https://t.me/XIIIpsibladeXIII",
+          "date": 1791908483
+        },
+        {
+          "name": "Aghanim Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/aghanim-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Black Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/black-diretide-ranged-attack.webp","width":854,"height":480},
+          "author": "cursedseizures",
+          "authorUrl": "https://t.me/cvrsxdseizures",
+          "date": 1793953543
+        },
+        {
+          "name": "Blue Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/blue-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Green Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/green-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Nemestice Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/nemestice-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Pink Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/pink-diretide-ranged-attack.webp","width":854,"height":480},
+          "author": "cursedseizures",
+          "authorUrl": "https://t.me/cvrsxdseizures",
+          "date": 1794145496
+        },
+        {
+          "name": "Red Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/red-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "TI10 Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/ti10-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "TI12 Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/ti12-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "TI9 Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/ti9-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "White Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/white-diretide-ranged-attack.webp","width":854,"height":480},
+          "author": "cursedseizures",
+          "authorUrl": "https://t.me/cvrsxdseizures",
+          "date": 1794043573
+        },
+        {
+          "name": "Yellow Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/yellow-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        }
+      ]
+    },
+    {
       "id": "grimstroke",
       "name": "Grimstroke",
       "slug": "grimstroke",
@@ -12287,289 +12614,6 @@
           "author": null,
           "authorUrl": null,
           "date": 1794152898
-        },
-        {
-          "name": "Blue Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/blue-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Green Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/green-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Nemestice Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/nemestice-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Pink Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/pink-diretide-ranged-attack.webp","width":854,"height":480},
-          "author": "cursedseizures",
-          "authorUrl": "https://t.me/cvrsxdseizures",
-          "date": 1794145496
-        },
-        {
-          "name": "Red Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/red-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "TI10 Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/ti10-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "TI12 Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/ti12-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "TI9 Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/ti9-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "White Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/white-diretide-ranged-attack.webp","width":854,"height":480},
-          "author": "cursedseizures",
-          "authorUrl": "https://t.me/cvrsxdseizures",
-          "date": 1794043573
-        },
-        {
-          "name": "Yellow Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/yellow-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        }
-      ]
-    },
-    {
-      "id": "enchantress",
-      "name": "Enchantress",
-      "slug": "enchantress",
-      "mods": [
-        {
-          "name": "Enchantress Shiro",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","misc","head","weapon","belt","shoulder","legs"],
-          "image": {"src":"/mods/enchantress-shiro.webp","width":854,"height":480},
-          "author": null,
-          "authorUrl": null,
-          "date": 1771195327
-        },
-        {
-          "name": "Warcraft 3 Enchantress",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","misc","head","weapon","belt","shoulder","legs"],
-          "image": {"src":"/mods/warcraft-3-enchantress.webp","width":854,"height":480},
-          "author": "Fr0dech",
-          "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1794779021
-        },
-        {
-          "name": "Enchantress Nude",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","misc","head","belt","shoulder","legs"],
-          "image": {"src":"/mods/enchantress-nude.webp","width":854,"height":480},
-          "author": "Fr0dech",
-          "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1796045590,
-          "adult": true
-        },
-        {
-          "name": "Enchantress Coquettish Rose",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","misc","head","weapon","belt"],
-          "image": {"src":"/mods/enchantress-coquettish-rose.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Enchantress Forest Folks Friend",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["weapon","head","misc","arms","belt"],
-          "image": {"src":"/mods/enchantress-forest-folks-friend.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Enchantress Headland Huntress",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","misc","head","weapon","belt"],
-          "image": {"src":"/mods/enchantress-headland-huntress.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Enchantress Highlands Huntress",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","misc","head","weapon","belt"],
-          "image": {"src":"/mods/enchantress-highlands-huntress.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Enchantress Lady",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["weapon","misc","arms","head","belt"],
-          "image": {"src":"/mods/enchantress-lady.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Enchantress Caerula Silva",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","misc","arms","weapon"],
-          "image": {"src":"/mods/enchantress-caerula-silva.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Enchantress Darkwood Witness",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","misc","head","weapon"],
-          "image": {"src":"/mods/enchantress-darkwood-witness.webp","width":854,"height":480},
-          "author": "hrdq",
-          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1771681325
-        },
-        {
-          "name": "Enchantress Diretide Shimmer",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","misc","head","weapon"],
-          "image": {"src":"/mods/enchantress-diretide-shimmer.webp","width":854,"height":480},
-          "author": "Миша Талант",
-          "authorUrl": "https://t.me/madberserker",
-          "date": 1790895746
-        },
-        {
-          "name": "Enchantress Golubika",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","misc","head","weapon"],
-          "image": {"src":"/mods/enchantress-golubika.webp","width":854,"height":480},
-          "author": null,
-          "authorUrl": null,
-          "date": 1790623547
-        },
-        {
-          "name": "Enchantress Sematary",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["weapon","misc","head","arms"],
-          "image": {"src":"/mods/enchantress-sematary.webp","width":854,"height":480},
-          "author": "XIIIpsiblade",
-          "authorUrl": "https://t.me/XIIIpsibladeXIII",
-          "date": 1791908483
-        },
-        {
-          "name": "Aghanim Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/aghanim-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Black Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/black-diretide-ranged-attack.webp","width":854,"height":480},
-          "author": "cursedseizures",
-          "authorUrl": "https://t.me/cvrsxdseizures",
-          "date": 1793953543
         },
         {
           "name": "Blue Diretide Ranged Attack",
@@ -17366,6 +17410,244 @@
       ]
     },
     {
+      "id": "kez",
+      "name": "Kez",
+      "slug": "kez",
+      "mods": [
+        {
+          "name": "Kez Nanami Yachiyo Kai",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","belt","misc","head","offhand","shoulder","weapon","back"],
+          "image": {"src":"/mods/kez-nanami-yachiyo-kai.webp","width":854,"height":480},
+          "author": null,
+          "authorUrl": null,
+          "date": 1771195327
+        },
+        {
+          "name": "Kez Ronin Rooster",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["offhand","weapon","belt","shoulder","head","misc","tail","arms"],
+          "image": {"src":"/mods/kez-ronin-rooster.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Kez Chicken Gun Napapiri",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["belt","misc","head","offhand","shoulder","weapon","back"],
+          "image": {"src":"/mods/kez-chicken-gun-napapiri.webp","width":854,"height":480},
+          "author": "Mirik522",
+          "authorUrl": "https://t.me/Moggdeli",
+          "date": 1791785647
+        },
+        {
+          "name": "Kez Guts",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","belt","head","offhand","misc","shoulder","weapon"],
+          "image": {"src":"/mods/kez-guts.webp","width":854,"height":480},
+          "author": "NahuiToSay",
+          "authorUrl": "https://t.me/NahuiToSay",
+          "date": 1798059683
+        },
+        {
+          "name": "Kez Zangetsu",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","belt","head","offhand","misc","shoulder","weapon"],
+          "image": {"src":"/mods/kez-zangetsu.webp","width":854,"height":480},
+          "author": "NahuiToSay",
+          "authorUrl": "https://t.me/NahuiToSay",
+          "date": 1786154739
+        },
+        {
+          "name": "Kez Chickez",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["belt","misc","head","offhand","shoulder","weapon"],
+          "image": {"src":"/mods/kez-chickez.webp","width":854,"height":480},
+          "author": "Миша Талант",
+          "authorUrl": "https://t.me/madberserker",
+          "date": 1790709328
+        },
+        {
+          "name": "Kez Itachi",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["belt","head","offhand","misc","shoulder","weapon"],
+          "image": {"src":"/mods/kez-itachi.webp","width":854,"height":480},
+          "author": "kostyan",
+          "authorUrl": "https://t.me/PrivetKakNastroenie",
+          "date": 1796125753
+        },
+        {
+          "name": "Kez Peacock",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["belt","head","offhand","shoulder","weapon","arms"],
+          "image": {"src":"/mods/kez-peacock.webp","width":854,"height":480},
+          "author": "Sarath",
+          "authorUrl": "https://steamcommunity.com/profiles/76561198127797541",
+          "date": 1770119477
+        },
+        {
+          "name": "Kez Rimuru Tempest",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["belt","misc","head","offhand","shoulder","weapon"],
+          "image": {"src":"/mods/kez-rimuru-tempest.webp","width":854,"height":480},
+          "author": "NahuiToSay",
+          "authorUrl": "https://t.me/NahuiToSay",
+          "date": 1798305328
+        },
+        {
+          "name": "Kez Wrath of the Sun",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["belt","head","offhand","misc","shoulder","weapon"],
+          "image": {"src":"/mods/kez-wrath-of-the-sun.webp","width":854,"height":480},
+          "author": "Flutter",
+          "authorUrl": "https://github.com/Ic3V0ke",
+          "date": 1797257197
+        },
+        {
+          "name": "Kez Captain Anchorbeak",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["belt","head","offhand","shoulder","weapon"],
+          "image": {"src":"/mods/kez-captain-anchorbeak.webp","width":854,"height":480},
+          "author": "HyrX",
+          "authorUrl": "https://steamcommunity.com/profiles/76561198016243370",
+          "date": 1770110417
+        },
+        {
+          "name": "Kez The Feathered Monk",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["offhand","weapon","shoulder","head","belt"],
+          "image": {"src":"/mods/kez-the-feathered-monk.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Warcraft 3 Kez",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["belt","head","offhand","shoulder","weapon"],
+          "image": {"src":"/mods/warcraft-3-kez.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1795161448
+        },
+        {
+          "name": "Kez Bersexer",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["belt","head","shoulder","weapon"],
+          "image": {"src":"/mods/kez-bersexer.webp","width":854,"height":480},
+          "author": "NahuiToSay",
+          "authorUrl": "https://t.me/NahuiToSay",
+          "date": 1795256907
+        },
+        {
+          "name": "Bare Kez",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["shoulder"],
+          "image": {"src":"/mods/bare-kez.webp","width":854,"height":480},
+          "author": "hrdq",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
+          "date": 1765999001
+        },
+        {
+          "name": "Kez Tensura",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["weapon"],
+          "image": {"src":"/mods/kez-tensura.webp","width":854,"height":480},
+          "author": "NahuiToSay",
+          "authorUrl": "https://t.me/NahuiToSay",
+          "date": 1783400379
+        },
+        {
+          "name": "Tanjiro Kez",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head"],
+          "image": {"src":"/mods/tanjiro-kez.webp","width":854,"height":480},
+          "author": "nobody",
+          "authorUrl": null,
+          "date": 1797674044
+        },
+        {
+          "name": "Kez Samurai Katana",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/kez-samurai-katana.webp","width":854,"height":480},
+          "author": "Akvyla",
+          "authorUrl": null,
+          "date": 1798170988
+        },
+        {
+          "name": "Kez 200",
+          "categoryId": "hero-items",
+          "styleLabel": null,
+          "group": "kez",
+          "slots": ["head"],
+          "image": {"src":"/mods/kez-200.webp","width":1280,"height":720},
+          "author": "CeoMods",
+          "authorUrl": "https://t.me/modsceo",
+          "date": 1786407605
+        },
+        {
+          "name": "Kez Guts Sword",
+          "categoryId": "hero-items",
+          "styleLabel": null,
+          "group": "kez",
+          "slots": ["weapon"],
+          "image": {"src":"/mods/kez-guts-sword.webp","width":854,"height":480},
+          "author": "laskotdota",
+          "authorUrl": "https://t.me/laskotdota",
+          "date": 1770564664
+        },
+        {
+          "name": "Kez Zangetsu Sword",
+          "categoryId": "hero-items",
+          "styleLabel": null,
+          "group": "kez",
+          "slots": ["weapon"],
+          "image": {"src":"/mods/kez-zangetsu-sword.webp","width":854,"height":480},
+          "author": "NahuiToSay",
+          "authorUrl": "https://t.me/NahuiToSay",
+          "date": 1775573454
+        }
+      ]
+    },
+    {
       "id": "lone_druid",
       "name": "Lone Druid",
       "slug": "lone-druid",
@@ -18779,233 +19061,6 @@
           "author": null,
           "authorUrl": null,
           "date": 1794152898
-        }
-      ]
-    },
-    {
-      "id": "kez",
-      "name": "Kez",
-      "slug": "kez",
-      "mods": [
-        {
-          "name": "Kez Nanami Yachiyo Kai",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","belt","misc","head","offhand","shoulder","weapon","back"],
-          "image": {"src":"/mods/kez-nanami-yachiyo-kai.webp","width":854,"height":480},
-          "author": null,
-          "authorUrl": null,
-          "date": 1771195327
-        },
-        {
-          "name": "Kez Ronin Rooster",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["offhand","weapon","belt","shoulder","head","misc","tail","arms"],
-          "image": {"src":"/mods/kez-ronin-rooster.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Kez Chicken Gun Napapiri",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["belt","misc","head","offhand","shoulder","weapon","back"],
-          "image": {"src":"/mods/kez-chicken-gun-napapiri.webp","width":854,"height":480},
-          "author": "Mirik522",
-          "authorUrl": "https://t.me/Moggdeli",
-          "date": 1791785647
-        },
-        {
-          "name": "Kez Guts",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","belt","head","offhand","misc","shoulder","weapon"],
-          "image": {"src":"/mods/kez-guts.webp","width":854,"height":480},
-          "author": "NahuiToSay",
-          "authorUrl": "https://t.me/NahuiToSay",
-          "date": 1798059683
-        },
-        {
-          "name": "Kez Zangetsu",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","belt","head","offhand","misc","shoulder","weapon"],
-          "image": {"src":"/mods/kez-zangetsu.webp","width":854,"height":480},
-          "author": "NahuiToSay",
-          "authorUrl": "https://t.me/NahuiToSay",
-          "date": 1786154739
-        },
-        {
-          "name": "Kez Chickez",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["belt","misc","head","offhand","shoulder","weapon"],
-          "image": {"src":"/mods/kez-chickez.webp","width":854,"height":480},
-          "author": "Миша Талант",
-          "authorUrl": "https://t.me/madberserker",
-          "date": 1790709328
-        },
-        {
-          "name": "Kez Itachi",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["belt","head","offhand","misc","shoulder","weapon"],
-          "image": {"src":"/mods/kez-itachi.webp","width":854,"height":480},
-          "author": "kostyan",
-          "authorUrl": "https://t.me/PrivetKakNastroenie",
-          "date": 1796125753
-        },
-        {
-          "name": "Kez Peacock",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["belt","head","offhand","shoulder","weapon","arms"],
-          "image": {"src":"/mods/kez-peacock.webp","width":854,"height":480},
-          "author": "Sarath",
-          "authorUrl": "https://steamcommunity.com/profiles/76561198127797541",
-          "date": 1770119477
-        },
-        {
-          "name": "Kez Wrath of the Sun",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["belt","head","offhand","misc","shoulder","weapon"],
-          "image": {"src":"/mods/kez-wrath-of-the-sun.webp","width":854,"height":480},
-          "author": "Flutter",
-          "authorUrl": "https://github.com/Ic3V0ke",
-          "date": 1797257197
-        },
-        {
-          "name": "Kez Captain Anchorbeak",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["belt","head","offhand","shoulder","weapon"],
-          "image": {"src":"/mods/kez-captain-anchorbeak.webp","width":854,"height":480},
-          "author": "HyrX",
-          "authorUrl": "https://steamcommunity.com/profiles/76561198016243370",
-          "date": 1770110417
-        },
-        {
-          "name": "Kez The Feathered Monk",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["offhand","weapon","shoulder","head","belt"],
-          "image": {"src":"/mods/kez-the-feathered-monk.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Warcraft 3 Kez",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["belt","head","offhand","shoulder","weapon"],
-          "image": {"src":"/mods/warcraft-3-kez.webp","width":854,"height":480},
-          "author": "Fr0dech",
-          "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1795161448
-        },
-        {
-          "name": "Kez Bersexer",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["belt","head","shoulder","weapon"],
-          "image": {"src":"/mods/kez-bersexer.webp","width":854,"height":480},
-          "author": "NahuiToSay",
-          "authorUrl": "https://t.me/NahuiToSay",
-          "date": 1795256907
-        },
-        {
-          "name": "Bare Kez",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["shoulder"],
-          "image": {"src":"/mods/bare-kez.webp","width":854,"height":480},
-          "author": "hrdq",
-          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1765999001
-        },
-        {
-          "name": "Kez Tensura",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["weapon"],
-          "image": {"src":"/mods/kez-tensura.webp","width":854,"height":480},
-          "author": "NahuiToSay",
-          "authorUrl": "https://t.me/NahuiToSay",
-          "date": 1783400379
-        },
-        {
-          "name": "Tanjiro Kez",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head"],
-          "image": {"src":"/mods/tanjiro-kez.webp","width":854,"height":480},
-          "author": "nobody",
-          "authorUrl": null,
-          "date": 1797674044
-        },
-        {
-          "name": "Kez Samurai Katana",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/kez-samurai-katana.webp","width":854,"height":480},
-          "author": "Akvyla",
-          "authorUrl": null,
-          "date": 1798170988
-        },
-        {
-          "name": "Kez 200",
-          "categoryId": "hero-items",
-          "styleLabel": null,
-          "group": "kez",
-          "slots": ["head"],
-          "image": {"src":"/mods/kez-200.webp","width":1280,"height":720},
-          "author": "CeoMods",
-          "authorUrl": "https://t.me/modsceo",
-          "date": 1786407605
-        },
-        {
-          "name": "Kez Guts Sword",
-          "categoryId": "hero-items",
-          "styleLabel": null,
-          "group": "kez",
-          "slots": ["weapon"],
-          "image": {"src":"/mods/kez-guts-sword.webp","width":854,"height":480},
-          "author": "laskotdota",
-          "authorUrl": "https://t.me/laskotdota",
-          "date": 1770564664
-        },
-        {
-          "name": "Kez Zangetsu Sword",
-          "categoryId": "hero-items",
-          "styleLabel": null,
-          "group": "kez",
-          "slots": ["weapon"],
-          "image": {"src":"/mods/kez-zangetsu-sword.webp","width":854,"height":480},
-          "author": "NahuiToSay",
-          "authorUrl": "https://t.me/NahuiToSay",
-          "date": 1775573454
         }
       ]
     },
@@ -27686,6 +27741,123 @@
       ]
     },
     {
+      "id": "abaddon",
+      "name": "Abaddon",
+      "slug": "abaddon",
+      "mods": [
+        {
+          "name": "Abaddon Sayaka Miki",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","back","head","mount","shoulder","weapon","wings"],
+          "image": {"src":"/mods/abaddon-sayaka-miki.webp","width":854,"height":480},
+          "author": null,
+          "authorUrl": null,
+          "date": 1767093656
+        },
+        {
+          "name": "Warcraft 3 Abaddon",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["back","head","mount","shoulder","weapon","misc","wings"],
+          "image": {"src":"/mods/warcraft-3-abaddon.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1794596240
+        },
+        {
+          "name": "Abaddon Abbaddon Everblack",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["mount","back","shoulder","head","weapon"],
+          "image": {"src":"/mods/abaddon-abbaddon-everblack.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Abaddon Anointed Armor",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["mount","back","head","shoulder","weapon"],
+          "image": {"src":"/mods/abaddon-anointed-armor.webp","width":854,"height":480},
+          "author": "J0nathan550",
+          "authorUrl": "https://t.me/j0nvpk",
+          "date": 1793525913
+        },
+        {
+          "name": "Abaddon Calavera",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["back","head","mount","shoulder","weapon"],
+          "image": {"src":"/mods/abaddon-calavera.webp","width":854,"height":480},
+          "author": "твавт",
+          "authorUrl": "https://steamcommunity.com/id/myasu0/",
+          "date": 1792860890
+        },
+        {
+          "name": "Abaddon Endless Night Reborn",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["back","head","mount","shoulder","weapon"],
+          "image": {"src":"/mods/abaddon-endless-night-reborn.webp","width":854,"height":480},
+          "author": "J0nathan550",
+          "authorUrl": "https://t.me/j0nvpk",
+          "date": 1790475709
+        },
+        {
+          "name": "Abaddon Wandering Poet",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["weapon","head","back","shoulder","mount"],
+          "image": {"src":"/mods/abaddon-wandering-poet.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Abaddon Weary Sovereign",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["back","head","mount","shoulder","weapon"],
+          "image": {"src":"/mods/abaddon-weary-sovereign.webp","width":854,"height":480},
+          "author": "драг",
+          "authorUrl": "https://t.me/dragvpk",
+          "date": 1796050467
+        },
+        {
+          "name": "Red Abaddon",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["back","head","mount","shoulder","weapon"],
+          "image": {"src":"/mods/red-abaddon.webp","width":854,"height":480},
+          "author": null,
+          "authorUrl": null,
+          "date": 1756972905
+        },
+        {
+          "name": "Abaddon Dark Souls Like",
+          "categoryId": "hero-items",
+          "styleLabel": null,
+          "group": "abaddon",
+          "slots": [],
+          "image": {"src":"/mods/abaddon-dark-souls-like.webp","width":854,"height":480},
+          "author": "Fraud",
+          "authorUrl": null,
+          "date": 1798304163
+        }
+      ]
+    },
+    {
       "id": "treant_protector",
       "name": "Treant Protector",
       "slug": "treant-protector",
@@ -27799,112 +27971,6 @@
           "author": "hizu",
           "authorUrl": "https://steamcommunity.com/id/digitalsilenc3/",
           "date": 1791607322
-        }
-      ]
-    },
-    {
-      "id": "abaddon",
-      "name": "Abaddon",
-      "slug": "abaddon",
-      "mods": [
-        {
-          "name": "Abaddon Sayaka Miki",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","back","head","mount","shoulder","weapon","wings"],
-          "image": {"src":"/mods/abaddon-sayaka-miki.webp","width":854,"height":480},
-          "author": null,
-          "authorUrl": null,
-          "date": 1767093656
-        },
-        {
-          "name": "Warcraft 3 Abaddon",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["back","head","mount","shoulder","weapon","misc","wings"],
-          "image": {"src":"/mods/warcraft-3-abaddon.webp","width":854,"height":480},
-          "author": "Fr0dech",
-          "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1794596240
-        },
-        {
-          "name": "Abaddon Abbaddon Everblack",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["mount","back","shoulder","head","weapon"],
-          "image": {"src":"/mods/abaddon-abbaddon-everblack.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Abaddon Anointed Armor",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["mount","back","head","shoulder","weapon"],
-          "image": {"src":"/mods/abaddon-anointed-armor.webp","width":854,"height":480},
-          "author": "J0nathan550",
-          "authorUrl": "https://t.me/j0nvpk",
-          "date": 1793525913
-        },
-        {
-          "name": "Abaddon Calavera",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["back","head","mount","shoulder","weapon"],
-          "image": {"src":"/mods/abaddon-calavera.webp","width":854,"height":480},
-          "author": "твавт",
-          "authorUrl": "https://steamcommunity.com/id/myasu0/",
-          "date": 1792860890
-        },
-        {
-          "name": "Abaddon Endless Night Reborn",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["back","head","mount","shoulder","weapon"],
-          "image": {"src":"/mods/abaddon-endless-night-reborn.webp","width":854,"height":480},
-          "author": "J0nathan550",
-          "authorUrl": "https://t.me/j0nvpk",
-          "date": 1790475709
-        },
-        {
-          "name": "Abaddon Wandering Poet",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["weapon","head","back","shoulder","mount"],
-          "image": {"src":"/mods/abaddon-wandering-poet.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Abaddon Weary Sovereign",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["back","head","mount","shoulder","weapon"],
-          "image": {"src":"/mods/abaddon-weary-sovereign.webp","width":854,"height":480},
-          "author": "драг",
-          "authorUrl": "https://t.me/dragvpk",
-          "date": 1796050467
-        },
-        {
-          "name": "Red Abaddon",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["back","head","mount","shoulder","weapon"],
-          "image": {"src":"/mods/red-abaddon.webp","width":854,"height":480},
-          "author": null,
-          "authorUrl": null,
-          "date": 1756972905
         }
       ]
     },
