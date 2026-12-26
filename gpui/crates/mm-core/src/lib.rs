@@ -49,10 +49,10 @@ pub(crate) use arcana::{
     arcana_bases, arcana_service, emblem_ring, persona_base_effects, rank_look,
     rank_look_service,
 };
-pub use catalog::{beta, catalog_signature, deep_links, net_fetch, preview_cache, remote_config};
+pub use catalog::{beta, catalog_signature, deep_links, manifest, net_fetch, preview_cache, remote_config};
 pub(crate) use catalog::{
     download_stats, event_game, event_gift, event_rewards, event_road, feature_gate, fingerprints, icon_match,
-    manifest, mod_preview, mod_preview_pick, mod_sounds, net_mirrors, patch_impact, service_kept, service_rest, social,
+    mod_preview, mod_preview_pick, mod_sounds, net_mirrors, patch_impact, service_kept, service_rest, social,
     submissions, wiki_icons,
 };
 pub use catalog::{Catalog, RAW_BASE};

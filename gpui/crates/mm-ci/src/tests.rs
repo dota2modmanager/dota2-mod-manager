@@ -1,9 +1,7 @@
-use std::path::PathBuf;
-
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
 use ed25519_dalek::{Signer, SigningKey};
-use mm_core::vpk;
+use mm_core::{beta, catalog_signature, hero_names, remote_config};
 use serde_json::{json, Value};
 
 use super::*;
@@ -19,47 +17,22 @@ fn json_of(args: &[&str], input: &str) -> Value {
     serde_json::from_str(&call(args, input).unwrap()).unwrap()
 }
 
-fn scratch(name: &str, bytes: &[u8]) -> PathBuf {
-    let file = std::env::temp_dir().join(format!("mm-ci-test-{}-{name}", std::process::id()));
-    std::fs::write(&file, bytes).unwrap();
-    file
-}
-
-fn pudge() -> Vec<u8> {
-    vpk::build(&[vpk::entry_at("models/heroes/pudge/pudge_weapon.vmdl_c", b"a hook".to_vec().into())])
-}
-
-#[test]
-fn a_broken_file_answers_with_an_error_and_the_next_one_is_still_read() {
-    let good = scratch("good.vpk", &pudge());
-    let bad = scratch("bad.vpk", b"not an archive");
-    let out = call(&["fingerprint"], &format!("{}\n{}\n", bad.display(), good.display())).unwrap();
-    let lines: Vec<Value> = out.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
-    assert!(lines[0]["error"].is_string() && lines[0].get("fp").is_none());
-    assert_eq!(lines[1]["fp"], json!(vpk::fingerprint_vpk(&pudge()).unwrap()));
-    assert_eq!(lines[1]["paths"], json!(["models/heroes/pudge/pudge_weapon.vmdl_c"]));
-    assert_eq!(lines[1]["subjects"][0]["id"], "pudge");
-    assert_eq!(json_of(&["vpk-paths", good.to_str().unwrap()], ""), lines[1]["paths"]);
-    let _ = (std::fs::remove_file(good), std::fs::remove_file(bad));
-}
-
-#[test]
-fn loose_files_hash_by_the_name_they_are_installed_under() {
-    let held = scratch("loose", b"glyphs");
-    let request = json!({ "files": [{ "name": "a.ttf", "path": held.to_str().unwrap() }] });
-    let out = json_of(&["fingerprint"], &format!("{request}\n"));
-    assert_eq!(out["fp"], json!(vpk::fingerprint_files(&[("a.ttf".to_string(), b"glyphs")])));
-    let _ = std::fs::remove_file(held);
-}
-
 #[test]
 fn a_folder_of_another_spelling_is_the_same_hero() {
-    let out = json_of(&["hero-names"], "nyx_assassin\nantimage_female\n");
-    assert_eq!(
-        out["nyx_assassin"],
-        json!({ "canon": "nerubian_assassin", "name": "Nyx Assassin", "key": "nyxassassin" })
-    );
-    assert_eq!(out["antimage_female"]["canon"], "antimage");
+    let cases = [
+        ("axe", "axe", "Axe", "axe"),
+        ("antimage_female", "antimage", "Anti-Mage", "antimage"),
+        ("nevermore", "nevermore", "Shadow Fiend", "shadowfiend"),
+        ("wisp", "wisp", "Io", "io"),
+        ("tiny_05", "tiny_05", "Tiny 05", "tiny05"),
+        ("some_new-hero", "some_new-hero", "Some New-Hero", "somenewhero"),
+        ("nyx_assassin", "nerubian_assassin", "Nyx Assassin", "nyxassassin"),
+    ];
+    for (id, canon, name, key) in cases {
+        assert_eq!(hero_names::canonical(id), canon, "{id}");
+        assert_eq!(hero_names::display_name(id), name, "{id}");
+        assert_eq!(hero_names::key(id), key, "{id}");
+    }
 }
 
 #[test]
@@ -70,24 +43,65 @@ fn every_pin_names_its_copy_in_the_bucket() {
 }
 
 #[test]
-fn a_signature_is_checked_against_the_key_it_is_given() {
+fn signed_config_rules_hold() {
+    for (a, b, sign) in [("2.6.12", "2.6.13", -1), ("10.0.0", "2.0.0", 1), ("2.7", "2.7.0", 0)] {
+        assert_eq!(remote_config::cmp_version(a, b).signum(), sign, "{a} against {b}");
+    }
+    assert_eq!(
+        beta::id_hash(" 123456789012345678 ", "salt"),
+        "1f875b2b55f806ac62083a2a28cb3c61caa00e5b875229e4ae84620e69a8c787"
+    );
+
+    let nothing = json!({ "features": {}, "notices": [], "blocks": [], "beta": null, "mirrors": [], "issues": [], "cloud": null });
+    for raw in [json!(null), json!(7), json!([]), json!({})] {
+        assert_eq!(remote_config::normalize(&raw), nothing);
+    }
+    assert_eq!(
+        remote_config::normalize(&json!({ "features": { "install": { "off": true, "en": "x" }, "other": { "off": true }, "voice": { "off": 1 } } }))["features"],
+        json!({ "install": { "off": true, "ru": "", "en": "x" } })
+    );
+    let mirrors: Vec<Value> = [
+        "https://a.example/x/",
+        "https://a.example/x/",
+        "http://b.example/",
+        "https://u@c.example/",
+        "https://d.example/?q=1",
+        "https://raw.githubusercontent.com/x/",
+        "https://e.example/file",
+        "nonsense",
+    ]
+    .iter()
+    .map(|base| json!({ "base": base }))
+    .collect();
+    let normalized = remote_config::normalize(&json!({ "mirrors": mirrors }));
+    let got_mirrors: Vec<&str> = normalized["mirrors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m["base"].as_str().unwrap())
+        .collect();
+    assert_eq!(got_mirrors, vec!["https://a.example/x/"]);
+    assert_eq!(remote_config::normalize(&json!({ "cloud": { "api": "http://api.example/" } }))["cloud"], Value::Null);
+    assert_eq!(
+        remote_config::normalize(&json!({ "beta": { "salt": "s", "ids": [format!("  {} ", "A".repeat(64)), "short", 7] } }))["beta"]["ids"],
+        json!(["a".repeat(64)])
+    );
+
     let key = SigningKey::from_bytes(&[7; 32]);
     let mut der = vec![0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00];
     der.extend_from_slice(key.verifying_key().as_bytes());
-    let ask = |data: &[u8], public: &str| {
-        let request = json!({ "verify": {
-            "data": STANDARD.encode(data), "sig": STANDARD.encode(key.sign(b"the config").to_bytes()), "key": public,
-        } });
-        json_of(&["config", "check"], &request.to_string())["verify"].clone()
-    };
-    assert_eq!(ask(b"the config", &STANDARD.encode(&der)), true);
-    assert_eq!(ask(b"another", &STANDARD.encode(&der)), false);
-    let pinned = json_of(&["config", "check"], "{}")["constants"]["publicKey"].as_str().unwrap().to_string();
-    assert_eq!(ask(b"the config", &pinned), false);
+    let pub_b64 = STANDARD.encode(&der);
+    let sig_b64 = STANDARD.encode(key.sign(b"the config").to_bytes());
+    assert!(catalog_signature::verify(b"the config", &format!("{sig_b64}\n"), &pub_b64));
+    assert!(!catalog_signature::verify(b"the config", "", &pub_b64));
+    assert!(!catalog_signature::verify(b"another", &sig_b64, &pub_b64));
+    assert!(!catalog_signature::verify(b"the config", &sig_b64, "junk"));
+    assert!(!catalog_signature::verify(b"the config", &sig_b64, remote_config::CONFIG_PUBLIC_KEY));
 }
 
 #[test]
 fn an_unknown_command_is_an_error() {
     assert!(call(&["sign"], "").unwrap_err().starts_with("usage"));
-    assert!(call(&["config", "check"], "nonsense").is_err());
+    assert!(call(&["fingerprint"], "").unwrap_err().starts_with("usage"));
+    assert!(call(&["hero-names"], "").unwrap_err().starts_with("usage"));
 }

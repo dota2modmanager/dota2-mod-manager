@@ -162,23 +162,6 @@ pub fn sandbox_item(pak: &Path, real: &Path, names: &[&str]) -> Result<Value, St
     Ok(json!({ "found": found, "files": files }))
 }
 
-/// vpk-build <out.vpk>, with {"files": [{"path", "text"} or {"path", "from"}]} on stdin: a small
-/// pack of the caller's own, each file's text given or read from disk.
-pub fn vpk_build(out: &Path, request: &Value) -> Result<Value, String> {
-    let mut entries = Vec::new();
-    for f in request["files"].as_array().ok_or("no list of files")? {
-        let path = f["path"].as_str().ok_or("a file without a path")?;
-        let data = match (f["text"].as_str(), f["from"].as_str()) {
-            (Some(text), _) => text.as_bytes().to_vec(),
-            (None, Some(from)) => read_file(Path::new(from))?,
-            _ => return Err(format!("{path}: neither text nor from")),
-        };
-        entries.push(entry_at(path, data.into()));
-    }
-    write_file(out, &vpk::build(&entries))?;
-    Ok(json!({ "files": entries.len() }))
-}
-
 /// strip-patch <gameinfo_branchspecific.gi>: the app's search path taken out of the file.
 pub fn strip_patch(file: &Path) -> Result<Value, String> {
     let before = latin1(&read_file(file)?);

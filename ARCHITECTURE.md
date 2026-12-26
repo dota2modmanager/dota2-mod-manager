@@ -408,7 +408,7 @@ this project heard about it from a Discord announcement that evening.
   reported becomes a comment there, and the issue body remembers the last one. A change to what
   the patch is built from also messages the maintainer on Discord.
 - The comment names the catalog mods that replace files the build changed or removed. Their file
-  lists come from `mod-paths.json`, which the fingerprint job (`tools/gen-fingerprints.js`) writes
+  lists come from `mod-paths.json`, which the fingerprint job (`mm-ci gen-fingerprints`) writes
   to the `catalog-data` branch out of the archives it already downloads.
 
 The app never asks GameTracking anything. If it goes away, the issue goes quiet and nothing a
