@@ -1,7 +1,7 @@
 name: Pull request rules
 
 # Rules that only make sense for a change on its way into main. The branch ruleset requires every
-# job here, the same way it requires the suite. tools/pr-test-rule.mjs says why the rule exists.
+# job here, the same way it requires the suite. mm-ci pr-test-rule says why the rule exists.
 
 on:
   pull_request:
@@ -21,17 +21,38 @@ jobs:
     name: A fix brings its test
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # most of it is for the runs that build mm-ci
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      # the judge comes from the default branch in a folder of its own, so a pull request cannot
+      # change the rule it is judged by without editing this workflow
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          node-version: 24
+          ref: ${{ github.event.repository.default_branch }}
+          path: judge
+          persist-credentials: false
 
-      # The title and description are text somebody typed, so they reach the script through the
+      # under a key of its own that only main-cache.yml writes, and read only here: no job that runs
+      # a pull request's code leaves anything where its judge is taken from
+      - name: Restore mm-ci
+        id: mm-ci
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: judge/gpui/target/release/mm-ci
+          key: mm-ci-judge-2-${{ runner.os }}-${{ hashFiles('judge/gpui/crates/**', 'judge/gpui/Cargo.toml', 'judge/gpui/Cargo.lock', 'judge/gpui/rust-toolchain.toml') }}
+      - name: Build mm-ci
+        if: steps.mm-ci.outputs.cache-hit != 'true'
+        working-directory: judge/gpui
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+        run: cargo build --release --locked -p mm-ci
+
+      # The title and description are text somebody typed, so they reach the program through the
       # environment and never through the command line, where they would be run by the shell.
       - name: Check that a fix changes a test, or says why it cannot
         env:
@@ -41,4 +62,4 @@ jobs:
           BODY: ${{ github.event.pull_request.body }}
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
-        run: node tools/pr-test-rule.mjs
+        run: judge/gpui/target/release/mm-ci pr-test-rule

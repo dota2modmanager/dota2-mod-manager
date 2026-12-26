@@ -268,7 +268,7 @@ by hand.
 | `updateable_reused_components` | Met | none needed |
 | `interfaces_current` | Met (SHOULD) | none needed |
 | `automated_integration_testing` | Met | repo .github/workflows/test.yml |
-| `regression_tests_added50` | Met | repo tools/pr-test-rule.mjs |
+| `regression_tests_added50` | Met | repo gpui/crates/mm-ci/src/pr_test_rule/rule.rs |
 | `test_statement_coverage80` | Unmet: coverage is not measured today | none needed |
 | `test_policy_mandated` | Met | repo CONTRIBUTING.md |
 | `tests_documented_added` | Met | repo CONTRIBUTING.md |

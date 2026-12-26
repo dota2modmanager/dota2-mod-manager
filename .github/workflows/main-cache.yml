@@ -118,6 +118,16 @@ jobs:
         if: steps.mm-ci.outputs.cache-hit != 'true'
         working-directory: gpui
         run: cargo build --release --locked -p mm-ci
+      # cla.yml and pull-request.yml take the program that judges a pull request from here and never
+      # write it themselves. They keep main's files in judge/, and a cache is found by its path too
+      - name: The same program for the judges
+        run: |
+          mkdir -p judge/gpui/target/release
+          cp gpui/target/release/mm-ci judge/gpui/target/release/mm-ci
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: judge/gpui/target/release/mm-ci
+          key: mm-ci-judge-2-${{ runner.os }}-${{ hashFiles('gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml') }}
       - name: The crates under the tests and clippy
         if: steps.crates.outputs.cache-hit != 'true'
         working-directory: gpui

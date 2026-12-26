@@ -431,7 +431,7 @@ new build next to the old one and says so (`app/portable_update.rs`).
 `cargo test --workspace` in `gpui/` runs the program's tests, and `cargo clippy --workspace
 --all-targets -- -D warnings` reads it. `npm run repo-check` (`mm-ci repo-check`) holds the
 repository's documents, changelogs, cache keys, configs and test suite to their rules; `npm test`
-is plain `node:test` for the scripts and workflows, no framework, more than 12 files; `npm run lint`
+is plain `node:test` for the scripts and workflows, no framework, more than 8 files; `npm run lint`
 is eslint with no style rules at all, over the JavaScript.
 
 `mm-ci sandbox` (`gpui/crates/mm-ci/src/sandbox/`) builds a throwaway Dota tree with the real game's `gameinfo.gi` and a
