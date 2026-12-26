@@ -22,7 +22,7 @@
     "trees": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- trees",
     "fuzz": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- fuzz",
     "rollback": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- rollback",
-    "docs": "node tools/gen-doc-facts.js && node tools/gen-incidents.js",
+    "docs": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- doc-facts && cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- incidents",
     "aur": "node tools/gen-aur.js",
     "modkit": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- modkit"
   },

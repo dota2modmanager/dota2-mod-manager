@@ -127,7 +127,7 @@ devDependencies in all. `vite` and
 that page once a screen imports them, which makes them part of the app in every sense but the
 installer's: Vite copies their code into `out/renderer`, and the packages themselves stay behind.
 `@types/react` and `@types/react-dom` only check it. The facts block in the README names which of
-them the window imports (`tools/gen-doc-facts.js` reads `git show v5.1.0:renderer/` for that).
+them the window imports (`git show v5.1.0:tools/gen-doc-facts.js` reads `git show v5.1.0:renderer/` for that).
 
 *Check:* `node -e "const p=require('./package.json');console.log(p.dependencies,p.devDependencies)"`
 and the `typecheck` script of that time
