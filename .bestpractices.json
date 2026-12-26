@@ -48,7 +48,7 @@
   "report_tracker_status": "Met",
   "report_tracker_justification": "GitHub Issues with templates: https://github.com/dota2modmanager/dota2-mod-manager/issues",
   "report_responses_status": "Met",
-  "report_responses_justification": "Every issue opened so far has an answer from the maintainer. CONTRIBUTING.md promises a first reply within 72 hours, and a daily job (tools/radar.mjs) measures the project against that promise and messages the maintainer when something is overdue.",
+  "report_responses_justification": "Every issue opened so far has an answer from the maintainer. CONTRIBUTING.md promises a first reply within 72 hours, and a daily job (mm-ci radar) measures the project against that promise and messages the maintainer when something is overdue.",
   "enhancement_responses_status": "Met",
   "enhancement_responses_justification": "Enhancement requests are answered, and the ones taken up are labelled and linked to the change that implemented them.",
   "report_archive_status": "Met",

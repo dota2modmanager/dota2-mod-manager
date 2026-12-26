@@ -83,7 +83,7 @@ Shorthand used below: **repo** is `https://github.com/dota2modmanager/dota2-mod-
 **Justification for `report_responses`**:
 
 > Every issue opened so far has an answer from the maintainer. CONTRIBUTING.md promises a first
-> reply within 72 hours, and a daily job (`tools/radar.mjs`) measures the project against that
+> reply within 72 hours, and a daily job (`mm-ci radar`) measures the project against that
 > promise and messages the maintainer when something is overdue.
 
 **Justification for `vulnerability_report_response`**:
@@ -298,7 +298,7 @@ both have to be changed on the form by hand.
 All three are done.
 
 - The badge is in both READMEs, beside Scorecard.
-- `tools/radar.mjs` reads the entry every morning and compares it with `.bestpractices.json`. An
+- `mm-ci radar` reads the entry every morning and compares it with `.bestpractices.json`. An
   answer written here that the entry never took is a line in the status issue, because the robot
   on the form fills blanks and leaves saved answers alone, so the two drift apart in silence.
 - Silver is written out above, and was awarded on 2026-09-23. It stood at 98% until

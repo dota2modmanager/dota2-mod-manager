@@ -26,6 +26,7 @@ mod game;
 mod game_check;
 mod modkit;
 mod pick_audit;
+mod radar;
 mod rollback;
 mod scripts;
 #[cfg(test)]
@@ -54,6 +55,7 @@ for a person, answers in text:
   dota-diff [<from>] [<to>] [--mods ...] [--json]
   dota-watch [--dry] [--catalog <file>] [<from> [<to>]]
   patch-impact [--catalog <file>] [--state <file>] [--out <file>] [--dry]
+  radar [--dry]
 
 for tools/, answers in JSON:
   fingerprint        stdin: one VPK path (or {\"files\":[{\"name\",\"path\"}]}) a line; a JSON line each
@@ -86,6 +88,7 @@ fn by_hand(args: &[String], out: Out) -> Option<Result<u8, String>> {
         "dota-diff" => dota_watch::diff_io::run(rest, out),
         "dota-watch" => dota_watch::watch::run(rest, out),
         "patch-impact" => dota_watch::patch_impact::run(rest, out),
+        "radar" => radar::run(rest, out),
         _ => return None,
     })
 }

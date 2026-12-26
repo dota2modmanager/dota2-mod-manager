@@ -16,7 +16,7 @@
  * call that changes anything is a purge of an address nothing ever caches.
  *
  * It writes credentials-status.json (state, the expiry a service reports, and one sentence on what
- * failed) for tools/radar.mjs. No secret, and no URL carrying one, is printed or written; details
+ * failed) for `mm-ci radar`. No secret, and no URL carrying one, is printed or written; details
  * pass through scrub() before they leave. test/credentials-check.test.js fails when
  * .github/credentials.json lists a secret this file has no check for.
  *

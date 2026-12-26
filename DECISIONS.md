@@ -325,7 +325,7 @@ on pull request branches as well, so without that a tag on a green branch that n
 would ship it.
 
 *Check:* `curl https://api.github.com/repos/dota2modmanager/dota2-mod-manager/rules/branches/main`, which
-needs no token, or `gh api repos/dota2modmanager/dota2-mod-manager/rulesets`. `tools/radar.mjs` compares
+needs no token, or `gh api repos/dota2modmanager/dota2-mod-manager/rulesets`. `gpui/crates/mm-ci/src/radar/` (`mm-ci radar`) compares
 that answer with `.github/required-checks.json` every morning and reports a rule that drifted.
 Note that `gh api repos/dota2modmanager/dota2-mod-manager/branches/main/protection` answers **404 Branch
 not protected**, because this is a ruleset and not classic branch protection. Reviewers have read
@@ -614,8 +614,8 @@ The acceptance is written in `osv-scanner.toml` with a date it runs out on, 2027
 Scorecard reads that file, and so does the radar: until the date the advisory is settled, after
 it the radar asks again.
 
-*Check:* `osv-scanner.toml`, `npm ls sprintf-js`, and `acceptedAdvisories` in `tools/radar.mjs`
-with its test in `test/radar.test.js`.
+*Check:* `osv-scanner.toml`, `npm ls sprintf-js`, and `accepted_advisories` in `gpui/crates/mm-ci/src/radar/parse.rs`
+with its test in `gpui/crates/mm-ci/src/radar/tests.rs`.
 
 ### A second advisory in the build tools, fixed only in a major they do not take
 
