@@ -164,27 +164,52 @@ pub fn write_atomic(file: &Path, buf: &[u8]) -> Result<(), String> {
             return Err(e.to_string());
         }
     }
-    let _ = fs::remove_file(file);
-    if fs::rename(&tmp, file).is_err() {
-        if let Err(e) = fs::write(file, buf) {
-            // the old file is still there: the copy beside it is only litter. If it went, the
-            // copy is the one left, and stays for whoever reads the error.
-            if file.exists() {
-                let _ = fs::remove_file(&tmp);
-                return Err(io(e));
-            }
-            return Err(format!("{} ({})", io(e), tmp.to_string_lossy()));
+    // moved aside and never deleted first: whoever holds it open can keep a deleted name taken, and
+    // Dota does not start without its gameinfo.gi
+    let old = crate::installer::with_suffix(file, ".mmold");
+    if fs::rename(file, &old).is_ok() {
+        if fs::rename(&tmp, file).is_ok() {
+            let _ = fs::remove_file(&old);
+            return Ok(());
         }
-        let _ = fs::remove_file(&tmp);
+        let _ = fs::rename(&old, file);
     }
+    // held against both: over what is in it, if it opens for writing at all
+    if let Err(e) = fs::OpenOptions::new().write(true).open(file) {
+        // the copy beside the old file is only litter, and with the old one gone the only one left
+        if file.exists() {
+            let _ = fs::remove_file(&tmp);
+        }
+        return Err(io(e));
+    }
+    fs::write(file, buf).map_err(|e| format!("{} ({})", io(e), tmp.to_string_lossy()))?;
+    let _ = fs::remove_file(&tmp);
     Ok(())
+}
+
+/// A file of the game's that is gone put back, from what a write cut short left beside it or from
+/// the copy kept at the last patch. One of an older build still lets Dota start and say what it
+/// wants checked, and Steam's own check replaces it. Answers whether it was put back.
+pub fn rescue(file: &Path, backup_dir: Option<&Path>) -> bool {
+    if file.exists() {
+        return false;
+    }
+    let kept = backup_dir.zip(file.file_name()).map(|(d, n)| d.join(format!("{}.orig", n.to_string_lossy())));
+    let beside = [".mmtmp", ".mmold"].map(|s| crate::installer::with_suffix(file, s));
+    let whole = |text: &str| text.contains('{') && text.matches('{').count() == text.matches('}').count();
+    beside
+        .into_iter()
+        .chain(kept)
+        .filter_map(|f| read_latin1(&f).ok())
+        .find(|text| whole(text))
+        .is_some_and(|text| write_atomic(file, &to_latin1(&text)).is_ok())
 }
 
 /// Register the folder, rebuilt from the current vanilla files each time, so patches never stack.
 pub fn apply(game: &Path, folder: &str, backup_dir: &Path) -> Result<PatchState, String> {
     let p = paths(game);
     for f in [&p.gameinfo, &p.branch] {
-        if !f.exists() {
+        if !f.exists() && !rescue(f, Some(backup_dir)) {
             return Err(t("Не найден {0}", &[json!(f.to_string_lossy())]));
         }
     }
@@ -192,7 +217,9 @@ pub fn apply(game: &Path, folder: &str, backup_dir: &Path) -> Result<PatchState,
     let want = if has_list { vanilla_branch_hashes(&read_latin1(&p.signatures)?) } else { None };
     let restore = |text: &str| restore_branch(text, want.as_ref()).0;
     let good = |text: &str| matches_vanilla(&restore_branch(text, want.as_ref()).0, want.as_ref());
-    backup_once(&p.branch, backup_dir, &restore, &|text: &str| text.contains(MARKER), Some(&good))?;
+    let is_ours = |text: &str| text.contains(MARKER);
+    backup_once(&p.branch, backup_dir, &restore, &is_ours, Some(&good))?;
+    backup_once(&p.gameinfo, backup_dir, &crate::gameinfo_convars::strip, &is_ours, None)?;
     if has_list {
         backup_once(&p.signatures, backup_dir, &strip_signatures, &has_signature_patch, None)?;
     }
