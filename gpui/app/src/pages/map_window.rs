@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, SharedString, Window};
+use mm_core::owner_preview3d::MapLook;
 use serde_json::{json, Value};
 
 use super::hero3d::{Look, Subject};
@@ -99,6 +100,8 @@ pub struct MapUi {
     installed_sets: [Sides; 2],
     which: [Which; 2],
     map_name: Option<String>,
+    /// what the 3D map was last asked to show of the catalog
+    drawn: MapLook,
     busy: bool,
     /// the mark whose colours are open under it
     colours: Option<&'static str>,
@@ -161,6 +164,15 @@ impl MapUi {
             0.75
         } else {
             1.0
+        }
+    }
+
+    /// The terrain and the trees picked, as the 3D map takes them.
+    fn look(&self) -> MapLook {
+        if self.kind == MapKind::Map {
+            MapLook { terrain: self.terrain.clone(), trees: self.mod_tree.clone() }
+        } else {
+            MapLook::default()
         }
     }
 
@@ -540,8 +552,16 @@ impl Shell {
             MapKind::Map => self.map_side(cx),
             MapKind::Optimize => self.opt_side(cx),
         };
-        let m = &self.studio.map;
-        let from_catalog = kind == MapKind::Map && (m.terrain.is_some() || m.mod_tree.is_some());
+        let look = self.studio.map.look();
+        let picked = look != MapLook::default();
+        // the game's own map is there already, a look of the catalog's is made when it is asked for
+        if !picked {
+            self.studio.map.drawn = look.clone();
+        }
+        let drawn = look == self.studio.map.drawn;
+        let making = picked && drawn && self.hero3d_opening();
+        // until a map is on the stage, the stage says itself what it waits for
+        let on_stage = self.hero3d.map.is_some();
         let body = div()
             .flex()
             .gap(px(16.))
@@ -557,11 +577,20 @@ impl Shell {
                     .border_1()
                     .border_color(border())
                     .child(stage)
-                    // the map beside a picked landscape did not change, and nothing said why
-                    .when(from_catalog, |d| {
-                        d.child(div().absolute().left_0().right_0().bottom(px(12.)).flex().justify_center().px(px(16.)).child(
-                            div().px(px(12.)).py(px(6.)).rounded(px(RADIUS_SM)).bg(alpha(gpui::rgb(0x000000), 0.72)).text_color(gpui::white()).text_size(px(TEXT_SM)).child(L!("3D рисует ландшафт и деревья игры. Моды из каталога увидишь в Доте")),
-                        ))
+                    // the first time takes a download and about half a minute, so it is asked for
+                    .when(on_stage && (!drawn || making), |d| {
+                        let line = if making {
+                            L!("Собираю карту с твоим выбором. В первый раз это около минуты")
+                        } else {
+                            L!("Твоего выбора на этой карте ещё нет")
+                        };
+                        let show = btn("mapShow3d", Btn::Primary, Size::Xs, Some("landscape"), L!("Показать в 3D")).on_click(cx.listener(|this, _, _, cx| {
+                            this.studio.map.drawn = this.studio.map.look();
+                            cx.notify();
+                        }));
+                        let strip = div().flex().items_center().gap(px(10.)).px(px(12.)).py(px(6.)).rounded(px(RADIUS_SM)).bg(alpha(gpui::rgb(0x000000), 0.72));
+                        let strip = strip.text_color(gpui::white()).text_size(px(TEXT_SM)).child(line).when(!making, |d| d.child(show));
+                        d.child(div().absolute().left_0().right_0().bottom(px(44.)).flex().justify_center().px(px(16.)).child(strip))
                     }),
             )
             .child(
@@ -612,8 +641,13 @@ impl Shell {
         if let Some(shot) = self.hero3d.map.as_mut() {
             shot.light = light;
         }
-        let look = Look { note: L!("Собираю 3D-карту из файлов игры…"), cover: true };
-        self.stage3d(Subject::Map { world: String::new() }, picture, look, window, cx)
+        let note = if self.studio.map.drawn == MapLook::default() {
+            L!("Собираю 3D-карту из файлов игры…")
+        } else {
+            L!("Собираю карту с твоим выбором. В первый раз это около минуты")
+        };
+        let look = Look { note, cover: true };
+        self.stage3d(Subject::Map(self.studio.map.drawn.clone()), picture, look, window, cx)
     }
 
     fn map_actions(&mut self, cx: &mut Context<Self>) -> AnyElement {

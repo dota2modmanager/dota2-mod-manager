@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use base64::Engine;
 use serde_json::{json, Value};
+use sha1::{Digest, Sha1};
 
 use crate::hero_preview::Game;
 use crate::owner::{arg, Owner, R};
@@ -19,50 +20,83 @@ pub fn handle(o: &Owner, channel: &str, args: &[Value]) -> Option<R> {
     CHANNELS.contains(&channel).then(|| Ok(answer(o, channel, args)))
 }
 
-/// The light copy of a map the window shows: the default one, a game terrain's ("winter" or
-/// "game:winter"), or a catalog terrain's ("catalog:LowPoly.zip"), downloaded as an install would
-/// the first time.
-fn world_of(o: &Owner, a0: &Value) -> Option<std::path::PathBuf> {
-    let name = Some(crate::js::string(a0)).filter(|w| !w.is_empty() && w != "undefined" && w != "null");
+/// What the 3D map shows besides the game's own map.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MapLook {
+    /// The terrain by its name in the record (map_base.rs): "catalog:LowPoly.zip".
+    pub terrain: Option<String>,
+    /// The archive of the catalog's trees.
+    pub trees: Option<String>,
+}
+
+/// How many looks of the map stay made; the game's own map is not among them.
+const LOOKS_KEPT: usize = 4;
+
+/// The light copy of the map in `look` and the archive that lights it, None for the game's own. What
+/// is not there yet is downloaded as an install would and made.
+fn world_of(o: &Owner, look: &MapLook) -> Result<(std::path::PathBuf, Option<std::path::PathBuf>), String> {
+    let failed = || crate::i18n::t("Не получилось собрать 3D-карту", &[]);
     let (glb, ud, game) = {
         let c = o.core();
         (c.glb.clone(), c.user_data.clone(), c.game())
     };
-    let base = name
-        .as_deref()
-        .map(|n| crate::map_base::Base::parse(n).unwrap_or_else(|| crate::map_base::Base::Game(n.to_string())));
-    match base {
-        None => glb.map_world(None),
-        Some(crate::map_base::Base::Game(w)) => glb.map_world(Some(&w)),
-        Some(crate::map_base::Base::Catalog(f)) => {
-            let file = crate::map_base::catalog_map(&ud, &f);
-            if !crate::map_base::catalog_kept(&ud, &f) {
-                let got = crate::owner_mods::download(o, "terrains", &f, &f)
-                    .and_then(|zip| crate::map_base::take_catalog_map(&zip, &file));
-                if let Err(e) = got {
-                    o.diag(&format!("decor scene: {e}"));
-                    return None;
-                }
-            }
-            let game = game?;
-            crate::map_base::point_at_game(&game, &ud, &f);
-            // "2": the copies made before the gameinfo.gi had no materials
-            let key = format!("map-cat2-{}", file.parent()?.file_name()?.to_string_lossy());
-            // a pak of materials draws on the default map, in its materials
-            if !file.is_file() {
-                let preview = crate::map_base::catalog_preview(&game, &ud, &f)?;
-                return glb.map_world_at(&preview, &key);
-            }
-            glb.map_world_at(&file, &key)
-        }
+    let base = look.terrain.as_deref().and_then(crate::map_base::Base::parse);
+    if base.is_none() && look.trees.is_none() {
+        return Ok((glb.map_world(None).ok_or_else(failed)?, None));
     }
+    let game = game.ok_or_else(|| crate::i18n::t("Не найдена папка игры", &[]))?;
+    if let Some(crate::map_base::Base::Catalog(f)) = &base {
+        crate::owner_studios::keep_terrain(o, f)?;
+    }
+    let map = crate::map_base::base_file(&game, &ud, base.as_ref()).ok_or_else(failed)?;
+    let trees = match &look.trees {
+        None => None,
+        Some(f) => Some((f, crate::owner_mods::download(o, "trees", f, f)?)),
+    };
+    // a new upload of either is another look
+    let of = |p: &std::path::Path| crate::mod_look::stamp_of(p);
+    let mut name = format!("{:?} {}", base, of(&map));
+    if let Some(crate::map_base::Base::Catalog(f)) = &base {
+        name += &of(&crate::map_base::catalog_pak(&ud, f));
+    }
+    if let Some((f, zip)) = &trees {
+        name += &format!(" {f} {}", of(zip));
+    }
+    let key = format!("map-look-{}", &hex::encode(Sha1::digest(name.as_bytes()))[..12]);
+    if let Some(kept) = glb.map_kept(&key) {
+        return Ok((kept, Some(map)));
+    }
+    let mut over = crate::map_base::catalog_entries(&ud, base.as_ref());
+    if let Some((f, zip)) = &trees {
+        let root = glb.loose_root(&format!("trees {f}")).ok_or_else(failed)?;
+        let files = crate::mod_look::unpack(zip, &root, &game.join("dota"))?;
+        let mod_files = crate::mod_look::Look::new(&root, files.clone());
+        over.extend(files.iter().filter_map(|p| Some(crate::vpk::entry_at(p, mod_files.read(p)?.into()))));
+        crate::model_glb::remove_soon(&root);
+    }
+    let made = if over.is_empty() {
+        glb.map_world_at(&map, &key)
+    } else {
+        // the game's map with the mods' files in it is a quarter of a gigabyte, needed only to read from
+        let whole = ud.join("map-bases").join(format!("{key}.vpk"));
+        std::fs::create_dir_all(ud.join("map-bases")).map_err(|e| e.to_string())?;
+        let written = crate::map_base::map_with(&map, over, &whole);
+        let made = written.map(|()| glb.map_world_at(&whole, &key));
+        let _ = std::fs::remove_file(&whole);
+        made?
+    };
+    glb.drop_old_maps("map-look-", LOOKS_KEPT);
+    Ok((made.ok_or_else(failed)?, Some(map)))
 }
 
-/// The light copy of a map's world, made first when there is none yet: the native window's 3D map
-/// reads it here, with no base64 on the way.
-pub fn map_world(o: &Owner, name: &str) -> Result<Vec<u8>, String> {
-    let path = world_of(o, &json!(name)).ok_or("the map could not be exported")?;
-    std::fs::read(path).map_err(|e| e.to_string())
+/// The light copy of the map in `look`, made first when there is none yet, with the light of its
+/// zones: the native window's 3D map reads it here, with no base64 on the way.
+pub fn map_world(o: &Owner, look: &MapLook) -> Result<(Vec<u8>, Value), String> {
+    let (path, map) = world_of(o, look)?;
+    let own = map_light(o);
+    // a whole map lights itself, a pak of materials lies in the game's light
+    let light = map.map(|m| crate::owner_studios::map_lights(&m)).filter(|v| !v.is_null()).unwrap_or(own);
+    Ok((std::fs::read(path).map_err(|e| e.to_string())?, light))
 }
 
 /// The light of the zones of the game's map, each weather's and the everyday one (map_build.rs

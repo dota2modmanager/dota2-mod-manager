@@ -113,8 +113,8 @@ pub(super) enum Subject {
         #[expect(dead_code, reason = "read through Debug, which is how one subject is told from another")]
         play: u32,
     },
-    /// The map's world (map_window.rs), the game's own or a terrain's, by its name for decor:map.
-    Map { world: String },
+    /// The map (map_window.rs), the game's own or in a terrain and trees of the catalog.
+    Map(mm_core::owner_preview3d::MapLook),
 }
 
 /// Who of the hero's page is on it: himself, or one of his forms and creatures in his place.
@@ -128,6 +128,13 @@ pub(super) enum Who {
     Slot(String),
     /// By `Beside::of`.
     Creature(String),
+}
+
+impl Shell {
+    /// Whether the 3D view is making what it was asked for.
+    pub(super) fn hero3d_opening(&self) -> bool {
+        self.hero3d.status == Status::Opening
+    }
 }
 
 impl Who {
@@ -201,7 +208,7 @@ impl Subject {
             Subject::Mod { category, file, .. } => format!("{category}/{file}"),
             Subject::Prop { category, file, index } => format!("{category}/{file} {index}"),
             Subject::Effect { path, .. } => path.clone(),
-            Subject::Map { world } => format!("map {world}"),
+            Subject::Map(_) => "map".into(),
         }
     }
 }
@@ -548,8 +555,8 @@ impl Workshop {
         use mm_render::{gems::with_gems, loadout, paint::with_paint, prop, viewer::Viewer};
         self.viewer = None;
         self.map = None;
-        if let Subject::Map { world } = subject {
-            return self.open_map(owner, world);
+        if let Subject::Map(look) = subject {
+            return self.open_map(owner, look);
         }
         let started = Instant::now();
         self.prepare(owner)?;
@@ -590,7 +597,7 @@ impl Workshop {
                 props.1 = defs;
                 read = Box::new(move |p| pak.read(p).ok().flatten());
             }
-            Subject::Map { .. } => return Err("the map opens on its own".into()),
+            Subject::Map(_) => return Err("the map opens on its own".into()),
         }
         let planned = started.elapsed();
         let shop = self.shop.as_ref().ok_or("closed")?;
@@ -659,15 +666,14 @@ impl Workshop {
 
     /// The map's light copy on the GPU: it needs Vulkan. Its standing effects (flames, fireflies,
     /// the river's foam) need the game's shaders too; without them it opens with none.
-    fn open_map(&mut self, owner: &mm_core::owner::Owner, world: &str) -> Result<Opened, String> {
+    fn open_map(&mut self, owner: &mm_core::owner::Owner, look: &mm_core::owner_preview3d::MapLook) -> Result<Opened, String> {
         let started = Instant::now();
         if self.gpu.is_none() {
             vulkan_survives()?;
             self.gpu = Some(Arc::new(mm_render::Gpu::open().map_err(|e| e.to_string())?));
         }
         let gpu = self.gpu.clone().ok_or("closed")?;
-        let bytes = mm_core::owner_preview3d::map_world(owner, world)?;
-        let lights = mm_core::owner_preview3d::map_light(owner);
+        let (bytes, lights) = mm_core::owner_preview3d::map_world(owner, look)?;
         if let Err(e) = self.prepare(owner) {
             log::warn!("render3d: the map's effects are off: {e}");
         }
@@ -690,7 +696,7 @@ impl Workshop {
         }
         .map_err(|e| e.to_string())?;
         log::info!(
-            "render3d: map {world} opened in {} ms, {} draws, effects {:?}",
+            "render3d: {look:?} opened in {} ms, {} draws, effects {:?}",
             started.elapsed().as_millis(),
             viewer.draws(),
             viewer.effect_counts()

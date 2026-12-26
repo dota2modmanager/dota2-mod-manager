@@ -53,16 +53,6 @@ pub fn catalog_pak(user_data: &Path, file: &str) -> PathBuf {
     catalog_map(user_data, file).with_file_name("pak.vpk")
 }
 
-/// A gameinfo.gi beside a kept terrain, sending the toolchain to the game for every material the
-/// map names and does not bring. Without it a map out of the user's data exported with no
-/// materials at all, and the window drew it grey and white.
-pub fn point_at_game(game: &Path, user_data: &Path, file: &str) {
-    let gi = catalog_map(user_data, file).with_file_name("gameinfo.gi");
-    if !gi.is_file() {
-        let _ = std::fs::write(gi, crate::model_glb::game_info(&game.join("dota").to_string_lossy()));
-    }
-}
-
 /// Whether a catalog terrain has been taken out of its archive, as a map or as a pak.
 pub fn catalog_kept(user_data: &Path, file: &str) -> bool {
     catalog_map(user_data, file).is_file() || catalog_pak(user_data, file).is_file()
@@ -122,28 +112,18 @@ pub fn base_file(game: &Path, user_data: &Path, base: Option<&Base>) -> Option<P
     p.is_file().then_some(p)
 }
 
-/// What the window's 3D map draws a catalog terrain that is a pak from: the default map with the
-/// pak's files in the same archive, made once beside the pak. The toolchain takes a material from
-/// the archive it exports before the game's, so the map comes out in the terrain's materials.
-pub fn catalog_preview(game: &Path, user_data: &Path, file: &str) -> Option<PathBuf> {
-    let pak = catalog_pak(user_data, file);
-    let out = pak.with_file_name("preview.vpk");
-    if out.is_file() {
-        return Some(out);
-    }
-    let default = crate::vpk::Index::open(&game.join("dota").join("maps").join("dota.vpk")).ok()?;
+/// The map archive `map` with `files` over its own, written to `out`: what the window's 3D map is
+/// drawn from when the look is made of a map and mods.
+pub fn map_with(map: &Path, files: Vec<crate::vpk::Entry>, out: &Path) -> Result<(), String> {
+    let own = crate::vpk::Index::open(map).map_err(|e| e.to_string())?;
     let mut entries: indexmap::IndexMap<String, crate::vpk::Entry> = indexmap::IndexMap::new();
-    for p in default.paths().map(str::to_string).collect::<Vec<_>>() {
-        let d = default.read(&p).ok()??;
-        entries.insert(p.clone(), crate::vpk::entry_at(&p, d.into()));
+    for p in own.paths() {
+        if let Some(d) = own.read(p).map_err(|e| e.to_string())? {
+            entries.insert(p.to_string(), crate::vpk::entry_at(p, d.into()));
+        }
     }
-    for e in catalog_entries(user_data, Some(&Base::Catalog(file.to_string()))) {
-        entries.insert(e.path(), e);
-    }
-    let part = out.with_extension("vpk.part");
-    std::fs::write(&part, crate::vpk::build(&entries.into_values().collect::<Vec<_>>())).ok()?;
-    std::fs::rename(&part, &out).ok()?;
-    Some(out)
+    entries.extend(files.into_iter().map(|e| (e.path(), e)));
+    std::fs::write(out, crate::vpk::build(&entries.into_values().collect::<Vec<_>>())).map_err(|e| e.to_string())
 }
 
 /// A catalog terrain's pak of materials, as entries for the Optimization pak; none for a map.
@@ -200,6 +180,22 @@ mod tests {
         assert_eq!(Base::parse("catalog:../x.zip"), None);
         assert_eq!(Base::parse("winter"), None);
         assert_eq!(Base::parse("catalog:LowPoly.zip").unwrap().name(), "catalog:LowPoly.zip");
+    }
+
+    #[test]
+    fn a_mods_file_goes_over_the_maps_own() {
+        let dir = std::env::temp_dir().join(format!("mm-map-with-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let e = |p: &str, b: &[u8]| crate::vpk::entry_at(p, b.to_vec().into());
+        let (map, out) = (dir.join("dota.vpk"), dir.join("out.vpk"));
+        std::fs::write(&map, crate::vpk::build(&[e("maps/dota/world.vwrld_c", b"w"), e("models/tree.vmdl_c", b"old")])).unwrap();
+        map_with(&map, vec![e("models/tree.vmdl_c", b"new"), e("models/more.vmdl_c", b"m")], &out).unwrap();
+        let ix = crate::vpk::Index::open(&out).unwrap();
+        let read = |p: &str| ix.read(p).unwrap().unwrap();
+        assert_eq!(read("maps/dota/world.vwrld_c"), b"w");
+        assert_eq!((read("models/tree.vmdl_c"), read("models/more.vmdl_c")), (b"new".to_vec(), b"m".to_vec()));
+        drop(ix);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The note beside a kept copy says which upload it is and when that upload's map was built;

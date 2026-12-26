@@ -749,7 +749,7 @@ impl Material {
         let vmat = m.pointer("/extras/vmat");
         let path = vmat.and_then(|v| v.get("Name")).and_then(Value::as_str).unwrap_or_default().to_lowercase();
         let image = m.pointer("/pbrMetallicRoughness/baseColorTexture/index").and_then(index);
-        let color = floats::<4>(m.pointer("/pbrMetallicRoughness/baseColorFactor")).unwrap_or([1.0; 4]);
+        let mut color = floats::<4>(m.pointer("/pbrMetallicRoughness/baseColorFactor")).unwrap_or([1.0; 4]);
         let additive = vmat.and_then(|v| v.pointer("/IntParams/F_ADDITIVE_BLEND")).and_then(Value::as_i64) == Some(1);
         let mode = match m.get("alphaMode").and_then(Value::as_str) {
             Some("MASK") => Mode::Mask(m.get("alphaCutoff").and_then(Value::as_f64).unwrap_or(0.5) as f32),
@@ -760,6 +760,11 @@ impl Material {
         let water = Water::of(m);
         // the water adds its shine onto the bed under it
         let mode = if water.is_some() { Mode::Add } else { mode };
+        // a terrain of the catalog puts out the game's marks on the ground by it
+        let opacity = vmat.and_then(|v| v.pointer("/FloatParams/g_flOpacityScale")).and_then(Value::as_f64);
+        if let (Mode::Blend, Some(scale)) = (&mode, opacity) {
+            color[3] *= scale as f32;
+        }
         // a lawn's cards (mm-core map_grass.rs): they sway, and fade as they get far
         let grass = vmat.and_then(|v| v.get("ShaderName")).and_then(Value::as_str) == Some("grasstile_preview.vfx");
         let overlay = vmat.and_then(|v| v.pointer("/IntParams/F_OVERLAY")).and_then(Value::as_i64) == Some(1);
@@ -1735,6 +1740,16 @@ mod tests {
         };
         assert!(of(1));
         assert!(!of(0));
+    }
+
+    #[test]
+    fn a_mark_put_out_by_its_opacity_is_not_seen() {
+        let of = |floats: Value| {
+            let vmat = serde_json::json!({ "Name": "materials/overlays/a.vmat", "FloatParams": floats });
+            Material::of(&serde_json::json!({ "alphaMode": "BLEND", "extras": { "vmat": vmat } })).color[3]
+        };
+        assert_eq!(of(serde_json::json!({ "g_flOpacityScale": 0.0 })), 0.0);
+        assert_eq!(of(serde_json::json!({})), 1.0);
     }
 
     #[test]
