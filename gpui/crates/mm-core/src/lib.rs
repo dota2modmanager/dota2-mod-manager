@@ -102,6 +102,7 @@ pub use looks::own_music::song_kind;
 pub use looks::own_music_service::MAX_SONG;
 pub use looks::{hero_paint_service, paint_art, paint_recipe, recolor, tower_looks, tree_sets, ward_rings};
 pub use models::loadout_pedestal::CONFIG as SEWN_PEDESTAL;
+pub use schema::match_hold::MAX_PLAN_HEROES;
 pub use models::model_bodygroups::hidden_meshes;
 pub(crate) use models::{
     courier_models, hero_particle_styles, hero_preview_picks,

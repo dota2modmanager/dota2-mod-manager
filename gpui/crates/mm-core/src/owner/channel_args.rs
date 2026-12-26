@@ -623,8 +623,8 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             ("match:setNotify", vec![bool_()]),
             ("match:setPlanStock", vec![bool_()]),
             ("match:restart", vec![optional(bool_())]),
-            // up to 5 hero ids (or one), or nothing/[] to clear the plan (owner_match_plan.rs)
-            ("match:plan", vec![optional(either(vec![str_(64, 1), list(str_(64, 1), 5)]))]),
+            // hero ids (or one), or nothing/[] to clear the plan (owner_match_plan.rs)
+            ("match:plan", vec![optional(either(vec![str_(64, 1), list(str_(64, 1), crate::match_hold::MAX_PLAN_HEROES)]))]),
             ("match:state", vec![optional(bool_())]),
             ("shuffle:roll", vec![optional(str_(200, 1))]),
             ("shuffle:member", vec![str_(200, 1), either(vec![str_(200, 1), list(str_(200, 1), 20000)]), bool_()]),

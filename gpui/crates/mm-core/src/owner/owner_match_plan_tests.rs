@@ -82,10 +82,9 @@ fn a_plan_is_refused_with_dota_open_with_match_mode_off_and_for_what_is_no_hero(
     for bad in ["", "Luna Moon", "../luna"] {
         assert!(plan::plan(o, &[bad])["error"].is_string(), "{bad:?}");
     }
-    assert!(
-        plan::plan(o, &["luna", "axe", "lina", "pudge", "invoker", "juggernaut"])["error"].is_string(),
-        "more than 5 heroes are refused"
-    );
+    let many: Vec<String> = (0..=crate::match_hold::MAX_PLAN_HEROES).map(|i| format!("hero_{i}")).collect();
+    let many: Vec<&str> = many.iter().map(String::as_str).collect();
+    assert!(plan::plan(o, &many)["error"].is_string(), "more heroes than the plan holds are refused");
     assert_eq!(applied(o), None);
     set_enabled(o, false);
     assert!(plan::plan(o, &["luna"])["error"].is_string(), "match mode is off");
@@ -315,7 +314,7 @@ fn multi_hero_plan_keeps_up_to_five_heroes_dedupes_and_ends_all_on_close() {
     wait_for("the 2-hero update", || step_now(o).is_null() && builds_asked(o) > built);
     assert_eq!(state(o, false)["appliedHeroes"], json!(["luna", "lina"]));
 
-    // up to 5 heroes are accepted
+    // several heroes are accepted
     let built = builds_asked(o);
     o.invoke("match:plan", &[json!(["luna", "axe", "lina", "pudge", "invoker"])]).unwrap().unwrap();
     wait_for("the 5-hero plan", || step_now(o).is_null() && builds_asked(o) > built);

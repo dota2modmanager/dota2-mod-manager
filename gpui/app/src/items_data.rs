@@ -103,6 +103,15 @@ pub struct ItemsData {
     pub by_letters: std::cell::OnceCell<std::collections::HashMap<String, String>>,
 }
 
+impl ItemSlot {
+    /// The player's own item on this slot, where an effect can go on it: seen while nothing is picked
+    /// over it, and never the empty one.
+    pub fn own_item(&self) -> Option<&str> {
+        let id = self.in_dota.as_deref().filter(|id| self.picked.is_none() && self.empty_id() != Some(id))?;
+        self.options.iter().any(|o| o.id == id).then_some(id)
+    }
+}
+
 impl ItemsData {
     pub fn hero(&self, id: &str) -> Option<&ItemHero> {
         self.heroes.iter().find(|h| h.id == id)

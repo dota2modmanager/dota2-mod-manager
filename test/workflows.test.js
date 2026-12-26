@@ -35,7 +35,8 @@ const watchSource = () => fs.readFileSync(path.join(ROOT, 'gpui', 'crates', 'mm-
 
 test('every release page ends with the code signing policy, on both roads the notes take', () => {
   // the draft gets it when it opens, and notify when it finds the page empty; the post drops it
-  const lines = read('release.yml').split('\n').filter((l) => l.includes(`echo '${releaseState('signing-policy')}'; } >> notes.md`));
+  const line = `echo '${releaseState('signing-policy')}'; } >> notes.md`; // asked once: a run of mm-ci a line took minutes
+  const lines = read('release.yml').split('\n').filter((l) => l.includes(line));
   assert.equal(lines.length, 2, 'release.yml appends the policy line in both notes steps');
 });
 

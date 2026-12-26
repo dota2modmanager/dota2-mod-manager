@@ -1,4 +1,4 @@
-//! "Plan to play as": the player names up to 5 heroes before Dota starts, and the game is built with
+//! "Plan to play as": the player names a few heroes before Dota starts, and the game is built with
 //! those heroes' looks and no other hero's, so a restart in the middle of the draft is not needed,
 //! and a Dota that reports nothing can still be narrowed. It uses the same hold Restart & play uses
 //! (`matchPlanHeroes` / `matchHero`, schema/match_hold.rs), set by hand and built here, with Dota
@@ -22,7 +22,7 @@ fn clean(hero: &str) -> Option<String> {
     fits.then(|| hero.to_string())
 }
 
-/// Entry from IPC (`match:plan`): accepts null/empty to clear, a single hero id, or a list of up to 5.
+/// Entry from IPC (`match:plan`): accepts null/empty to clear, a single hero id, or a list.
 pub fn plan_arg(o: &Owner, v: &Value) -> Value {
     match v {
         Value::Null => plan(o, &[]),
@@ -41,7 +41,7 @@ pub fn plan_arg(o: &Owner, v: &Value) -> Value {
     }
 }
 
-/// Plan up to 5 heroes, or with an empty slice clear the plan. The answer is the first step; the
+/// Plan these heroes, or with an empty slice clear the plan. The answer is the first step; the
 /// build runs on its own thread and the pill follows it in `step`.
 pub fn plan(o: &Owner, heroes: &[&str]) -> Value {
     let serial = o.core().match_watch.serial.clone();

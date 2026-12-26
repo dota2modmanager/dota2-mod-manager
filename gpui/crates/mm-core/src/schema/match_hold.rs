@@ -18,7 +18,7 @@ use crate::schema_build::is_item_pick;
 use crate::settings::Settings;
 
 /// Maximum heroes in a "Plan to play as" list.
-pub const MAX_PLAN_HEROES: usize = 5;
+pub const MAX_PLAN_HEROES: usize = 15;
 
 /// Whether match mode is on (settings matchMode).
 pub fn on(settings: &Settings) -> bool {
@@ -26,7 +26,7 @@ pub fn on(settings: &Settings) -> bool {
 }
 
 /// The heroes stored as the active narrowing, regardless of `matchMode`: the planned hero list
-/// (`matchPlanHeroes`, up to 5) or Restart & play's single `matchHero` (also a fallback for an
+/// (`matchPlanHeroes`) or Restart & play's single `matchHero` (also a fallback for an
 /// unmigrated single-hero plan).
 pub fn stored_targets(settings: &Settings) -> Vec<String> {
     let mut out = Vec::new();
@@ -52,7 +52,7 @@ pub fn stored_targets(settings: &Settings) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// The heroes the build is narrowed to: up to 5 planned heroes, or Restart & play's single hero.
+/// The heroes the build is narrowed to: the planned heroes, or Restart & play's single hero.
 /// Empty with match mode off, or on with no hero applied: every pick goes in.
 pub fn targets(settings: &Settings) -> Vec<String> {
     if !on(settings) {

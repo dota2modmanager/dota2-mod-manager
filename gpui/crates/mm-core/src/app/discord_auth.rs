@@ -35,14 +35,23 @@ pub fn is_configured() -> bool {
 const CALLBACK_PAGE: &str = r#"<!doctype html><meta charset="utf-8"><title>Dota 2 Mod Manager</title>
 <style>body{font:15px/1.6 system-ui,sans-serif;background:#0e0e14;color:#e8e6f0;display:grid;place-items:center;height:100vh;margin:0}
 .b{text-align:center;max-width:420px;padding:28px}.m{color:#a99ee0}</style>
-<div class="b"><h2 id="h">Готово</h2><p class="m" id="p">Можно закрыть эту вкладку и вернуться в Mod Manager.</p></div>
+<div class="b"><h2 id="h"></h2><p class="m" id="p"></p></div>
 <script>
   var f = [location.search.slice(1), location.hash.slice(1)].filter(Boolean).join('&');
-  if (!/(^|&)(access_token|d2pfx_token)=/.test(f)) {
-    document.getElementById('h').textContent = 'Не получилось';
-    document.getElementById('p').textContent = 'Вход не прошёл. Вернись в Mod Manager: там написано, почему.';
+  var ru = /^(ru|uk|be|kk)/.test(navigator.language || '');
+  function say(russian, english) {
+    var words = ru ? russian : english;
+    document.getElementById('h').textContent = words[0];
+    document.getElementById('p').textContent = words[1];
   }
-  fetch('/token', { method: 'POST', body: f }).catch(function () {});
+  say(['Входим…', 'Не закрывай эту вкладку.'], ['Signing in…', 'Keep this tab open.']);
+  var ok = /(^|&)(access_token|d2pfx_token)=/.test(f);
+  fetch('/token', { method: 'POST', body: f, keepalive: true }).then(function () {
+    if (ok) say(['Готово', 'Можно закрыть эту вкладку и вернуться в Mod Manager.'], ['Done', 'You can close this tab and go back to Mod Manager.']);
+    else say(['Не получилось', 'Вход не прошёл. Вернись в Mod Manager: там написано, почему.'], ['That did not work', 'Go back to Mod Manager: it says why.']);
+  }, function () {
+    say(['Не получилось', 'Mod Manager не ответил. Вернись в него и нажми «Войти» ещё раз.'], ['That did not work', 'Mod Manager did not answer. Go back to it and press Sign in again.']);
+  });
 </script>"#;
 
 /// Where sign-in goes: the loopback port and Discord's two hosts. Tests point them elsewhere.
@@ -157,7 +166,11 @@ pub fn listen(port: u16) -> Result<TcpListener, String> {
 pub fn await_token(listener: TcpListener, state: &str, timeout: Duration) -> Result<String, String> {
     listener.set_nonblocking(true).map_err(|e| e.to_string())?;
     let until = Instant::now() + timeout;
+    let (tell, told) = std::sync::mpsc::channel();
     loop {
+        if let Ok(answer) = told.try_recv() {
+            return answer;
+        }
         if Instant::now() >= until {
             return Err(t("Вход занял слишком много времени", &[]));
         }
@@ -169,28 +182,41 @@ pub fn await_token(listener: TcpListener, state: &str, timeout: Duration) -> Res
             }
             Err(e) => return Err(e.to_string()),
         };
-        let _ = sock.set_nonblocking(false);
-        let Some((method, path, body)) = read_request(&mut sock, BODY_MAX, Duration::from_secs(5)) else { continue };
-        match (method.as_str(), path.as_str()) {
-            ("GET", "/callback") => respond(&mut sock, 200, CALLBACK_PAGE),
-            ("POST", "/token") => {
-                respond(&mut sock, 204, "");
-                let q: Vec<(String, String)> = url::form_urlencoded::parse(&body).into_owned().collect();
-                let get = |k: &str| q.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone());
-                if get("state").as_deref() != Some(state) {
-                    return Err(t("Ответ Discord не совпал с запросом", &[]));
-                }
-                return match get("access_token").or_else(|| get("d2pfx_token")).filter(|x| !x.is_empty()) {
-                    Some(token) => Ok(token),
-                    None => Err(get("d2pfx_err")
-                        .map(|code| crate::social::sign_in_error(&code))
-                        .or_else(|| get("error_description").filter(|x| !x.is_empty()))
-                        .unwrap_or_else(|| t("Discord не выдал токен", &[]))),
-                };
+        // a browser opens connections ahead of need and says nothing on them: one of those must not
+        // hold up the token, or a tab closed meanwhile takes it along
+        let (tell, state) = (tell.clone(), state.to_string());
+        std::thread::spawn(move || {
+            let _ = sock.set_nonblocking(false);
+            if let Some(answer) = serve(&mut sock, &state) {
+                let _ = tell.send(answer);
             }
-            _ => respond(&mut sock, 404, "Not found"),
-        }
+        });
     }
+}
+
+/// One connection of the browser's: the page, or the token the page hands back.
+fn serve(sock: &mut TcpStream, state: &str) -> Option<Result<String, String>> {
+    let (method, path, body) = read_request(sock, BODY_MAX, Duration::from_secs(5))?;
+    match (method.as_str(), path.as_str()) {
+        ("GET", "/callback") => respond(sock, 200, CALLBACK_PAGE),
+        ("POST", "/token") => {
+            respond(sock, 204, "");
+            let q: Vec<(String, String)> = url::form_urlencoded::parse(&body).into_owned().collect();
+            let get = |k: &str| q.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone());
+            if get("state").as_deref() != Some(state) {
+                return Some(Err(t("Ответ Discord не совпал с запросом", &[])));
+            }
+            return Some(match get("access_token").or_else(|| get("d2pfx_token")).filter(|x| !x.is_empty()) {
+                Some(token) => Ok(token),
+                None => Err(get("d2pfx_err")
+                    .map(|code| crate::social::sign_in_error(&code))
+                    .or_else(|| get("error_description").filter(|x| !x.is_empty()))
+                    .unwrap_or_else(|| t("Discord не выдал токен", &[]))),
+            });
+        }
+        _ => respond(sock, 404, "Not found"),
+    }
+    None
 }
 
 /// The address the browser is sent to.
@@ -290,5 +316,18 @@ mod tests {
         assert!(answer("state=other&access_token=tok").is_err());
         assert!(answer("access_token=tok").is_err());
         assert!(answer("state=ab12").is_err());
+    }
+
+    /// Browsers connect ahead of need and stay silent: the token came five seconds late behind one.
+    #[test]
+    fn a_silent_connection_does_not_hold_up_the_token() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = listener.local_addr().unwrap();
+        let _silent = TcpStream::connect(at).unwrap();
+        let mut page = TcpStream::connect(at).unwrap();
+        page.write_all(b"POST /token HTTP/1.1\r\nContent-Length: 27\r\n\r\nstate=ab12&access_token=tok").unwrap();
+        let from = Instant::now();
+        assert_eq!(await_token(listener, "ab12", Duration::from_secs(10)).as_deref(), Ok("tok"));
+        assert!(from.elapsed() < Duration::from_secs(3), "{:?}", from.elapsed());
     }
 }

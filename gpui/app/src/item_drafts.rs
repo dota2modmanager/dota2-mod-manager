@@ -36,6 +36,10 @@ impl Drafts {
     pub fn change(&mut self, slot: &ItemSlot, change: impl FnOnce(&mut Choice)) {
         let mut choice = self.of(slot);
         change(&mut choice);
+        // an effect or a style with no item chosen goes on the one the player wears in Dota
+        if choice.item.is_empty() && (!choice.effects.is_empty() || !choice.donor.is_empty() || choice.style > 0) {
+            choice.item = slot.own_item().unwrap_or_default().to_string();
+        }
         if choice.is_on(slot) {
             self.0.remove(&slot.slot);
         } else {
@@ -177,6 +181,20 @@ mod tests {
         );
         // another hero's slots are not asked about
         assert!(d.waiting(&data, &[2]).is_empty());
+    }
+
+    #[test]
+    fn an_effect_goes_on_the_item_worn_in_dota() {
+        let (mut data, mut d) = (data(), Drafts::default());
+        data.slots[1].in_dota = Some("2".into());
+        d.change(&data.slots[1], |c| c.toggle_effect("snow"));
+        assert_eq!(
+            d.waiting(&data, &[1]),
+            vec![json!({ "slot": "item:axe:weapon", "itemId": "2", "name": "Item 2", "effectId": "snow" })]
+        );
+        // a pick over it is what the slot wears then
+        data.slots[1].picked = Some("3".into());
+        assert_eq!(data.slots[1].own_item(), None);
     }
 
     #[test]
