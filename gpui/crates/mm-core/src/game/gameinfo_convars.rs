@@ -118,7 +118,7 @@ pub fn target(text: &str, convars: &[(&str, &str)]) -> Result<String, String> {
 /// ask for. Writes nothing when both already agree. Answers whether a file was written.
 pub fn sync(game: &Path, convars: &[(&str, &str)]) -> Result<bool, String> {
     let p = paths(game);
-    if !p.gameinfo.exists() {
+    if !p.gameinfo.exists() && !crate::patcher::rescue(&p.gameinfo, None) {
         return Ok(false);
     }
     let text = latin1(&fs::read(&p.gameinfo).map_err(|e| e.to_string())?);

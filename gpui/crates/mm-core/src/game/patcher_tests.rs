@@ -248,3 +248,37 @@ fn a_folder_of_the_users_own_gets_its_lines_and_loses_them_with_the_patch() {
     assert_eq!(read(&paths(&t.game).branch), BRANCH);
     assert!(t.game.join("dota_english").join("pak30_dir.vpk").exists(), "the mods in it are not ours to delete");
 }
+
+/// A report from 25.12.2026: gameinfo.gi was gone and Dota would not start.
+#[test]
+fn a_lost_gameinfo_comes_back_from_the_copy_kept_at_the_last_patch() {
+    let t = tree("lost-gameinfo", None);
+    let gi = paths(&t.game).gameinfo;
+    fs::write(&gi, GAMEINFO.replace("\t}\n}", &format!("\t}}\n\t\"x\"\t\"1\"\t// {MARKER}\n}}"))).unwrap();
+    apply(&t.game, FOLDER, &t.backups).unwrap();
+    fs::remove_file(&gi).unwrap();
+    assert!(apply(&t.game, FOLDER, &t.backups).unwrap().patched);
+    assert_eq!(read(&gi), GAMEINFO, "Valve's own, without our lines");
+    // half a file is no file
+    fs::remove_file(&gi).unwrap();
+    fs::write(t.backups.join("gameinfo.gi.orig"), &GAMEINFO[..60]).unwrap();
+    assert!(apply(&t.game, FOLDER, &t.backups).is_err() && !gi.exists());
+}
+
+#[cfg(windows)]
+#[test]
+fn a_file_someone_holds_open_is_written_or_left_as_it_was() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let t = tree("held", None);
+    let gi = paths(&t.game).gameinfo;
+    // what the other program allows: 1 to read, 2 to write, 4 to move and delete
+    for (share, written) in [(1, false), (1 | 2, true), (1 | 4, true), (1 | 2 | 4, true)] {
+        fs::write(&gi, "old").unwrap();
+        let held = fs::OpenOptions::new().read(true).share_mode(share).open(&gi).unwrap();
+        assert_eq!(super::write_atomic(&gi, b"new").is_ok(), written, "{share}");
+        assert_eq!(read(&gi), if written { "new" } else { "old" }, "{share}");
+        drop(held);
+        assert_eq!(read(&gi), if written { "new" } else { "old" }, "{share}, let go");
+        assert_eq!(fs::read_dir(gi.parent().unwrap()).unwrap().count(), 2, "{share}: nothing left beside it");
+    }
+}
