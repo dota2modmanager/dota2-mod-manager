@@ -334,10 +334,11 @@ test('the checks leave the whole-program pass out, and only the release has it',
   assert.match(fs.readFileSync(path.join(ROOT, 'gpui', 'Cargo.toml'), 'utf8'), /\[profile\.release\]\r?\ncodegen-units = 16\r?\nlto = "thin"\r?\n/);
   const keys = workflows.flatMap((f) => [...read(f).matchAll(/key: (mm-ci-[^\n]+)/g)].map((m) => ({ f, key: m[1] })));
   assert.ok(keys.length >= 5, `mm-ci is kept in ${keys.length} places`);
-  // every workflow hashes the exact same inputs for mm-ci; gpui.yml and macos.yml include the image/arch
-  const hashes = keys.map(({ key }) => key.slice(key.indexOf('${{ hashFiles(')));
+  // every workflow hashes the exact same inputs for mm-ci; gpui.yml and macos.yml include the image/arch,
+  // and pull-request.yml checks out the default branch into judge/ so its binary sits under judge/gpui/
+  const hashes = keys.map(({ key }) => key.slice(key.indexOf('${{ hashFiles(')).replace(/'judge\//g, "'"));
   assert.equal(new Set(hashes).size, 1, 'mm-ci is hashed over different inputs across workflows');
-  const generic = keys.filter(({ f }) => f !== 'gpui.yml' && f !== 'macos.yml').map(({ key }) => key);
+  const generic = keys.filter(({ f }) => !['gpui.yml', 'macos.yml', 'pull-request.yml'].includes(f)).map(({ key }) => key);
   assert.equal(new Set(generic).size, 1, 'mm-ci is kept under two keys, and built once for each');
 });
 
@@ -346,7 +347,7 @@ test('no workflow keeps a whole target folder: the cache has 10 GB for everythin
   for (const f of workflows) {
     for (const step of read(f).split(/\n\s*- (?=name:|uses:|run:)/).filter((s) => /uses: actions\/cache/.test(s))) {
       for (const m of step.matchAll(/^\s+(?:path: )?(\S*target\S*)$/gm)) {
-        if (!/^gpui\/target\/(release\/mm-(gpui|ci)(\.exe)?|(tests|clippy)-passed)$/.test(m[1])) bad.push(`${f}: ${m[1]}`);
+        if (!/^(?:judge\/)?gpui\/target\/(release\/mm-(gpui|ci)(\.exe)?|(tests|clippy)-passed)$/.test(m[1])) bad.push(`${f}: ${m[1]}`);
       }
     }
   }
@@ -950,4 +951,18 @@ test('the release to update from is never the one that holds only the Mac files'
     assert.equal(picks.length, 1, f);
     assert.ok(picks[0].includes('startswith("v")'), f);
   }
+});
+
+test('the pull request judges run from the default branch and never hold a write token on pull_request', () => {
+  for (const f of ['cla-sign.yml', 'cla-remind.yml']) {
+    const text = read(f);
+    assert.ok(!/\n {2}pull_request(_target)?:/.test(text), `${f} runs on a pull request with a token that can write`);
+    assert.ok(!/ref: \$\{\{ github\.event\.(pull_request|workflow_run)\.head/.test(text), `${f} checks out the pull request`);
+  }
+  const cla = read('cla.yml');
+  assert.ok(!/contents: write|pull-requests: write/.test(cla), 'the check on the pull request has a token that can write');
+  assert.match(cla, /ref: \$\{\{ github\.event\.repository\.default_branch \}\}/, 'cla.yml does not check out the default branch');
+  const pr = read('pull-request.yml');
+  assert.match(pr, /ref: \$\{\{ github\.event\.repository\.default_branch \}\}\n\s+path: judge\n/, 'pull-request.yml does not build its judge from the default branch');
+  assert.match(pr, /run: judge\/gpui\/target\/release\/mm-ci pr-test-rule\n/, 'pull-request.yml does not run the judge built from the default branch');
 });
