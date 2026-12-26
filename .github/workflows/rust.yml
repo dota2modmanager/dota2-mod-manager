@@ -23,6 +23,8 @@ on:
       - 'build/icon.ico'
       - 'build/icon.png'
       - 'config/**'
+      - 'gpui/installer/windows/installer.nsi'
+      - 'test/fixtures/e2e/**'
       - '.github/workflows/rust.yml'
   schedule:
     - cron: '53 2 * * *'
@@ -56,7 +58,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: gpui/target/tests-passed
-          key: rust-tests-linux-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'config/**') }}
+          key: rust-tests-linux-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'config/**', 'gpui/installer/windows/installer.nsi', 'test/fixtures/e2e/**') }}
       - name: Libraries to link
         if: steps.passed.outputs.cache-hit != 'true'
         timeout-minutes: 10
@@ -93,7 +95,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: gpui/target/tests-passed
-          key: rust-tests-windows-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'config/**') }}
+          key: rust-tests-windows-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'config/**', 'gpui/installer/windows/installer.nsi', 'test/fixtures/e2e/**') }}
       - name: The crates main has built
         if: steps.passed.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -130,7 +132,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: gpui/target/tests-passed
-          key: rust-tests-macos-12-${{ matrix.arch }}-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'config/**') }}
+          key: rust-tests-macos-12-${{ matrix.arch }}-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'config/**', 'gpui/installer/windows/installer.nsi', 'test/fixtures/e2e/**') }}
       - name: Tests
         if: steps.passed.outputs.cache-hit != 'true'
         # in the folder, so rustup takes its rust-toolchain.toml
@@ -150,7 +152,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: gpui/target/clippy-passed
-          key: rust-clippy-linux-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'config/**') }}
+          key: rust-clippy-linux-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png', 'config/**', 'gpui/installer/windows/installer.nsi', 'test/fixtures/e2e/**') }}
       - name: Libraries to link
         if: steps.passed.outputs.cache-hit != 'true'
         timeout-minutes: 10

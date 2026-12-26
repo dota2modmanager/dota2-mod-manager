@@ -48,7 +48,7 @@ on PATH.
    **A build that changes the item table** (an unusual effect, another item's effect on the pick,
    anything the item builder writes into `items_game`) does nothing from the language folder: the
    game reads the table only through `dota_mods`, the folder the search-path patch registers. Build
-   it in the sandbox, after `node tools/sandbox.js item "<item name>"` has put that item's files
+   it in the sandbox, after `mm-ci sandbox item "<item name>"` has put that item's files
    into the sandbox's pak01, and pass what the app wrote there:
    `npm run dota:bench -- --schema "sandbox/steamapps/common/dota 2 beta/game/dota_mods/pak01_dir.vpk"`.
    The bench puts it in the game's `dota_mods` for the run and the owner's own table back after

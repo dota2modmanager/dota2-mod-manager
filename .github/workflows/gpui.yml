@@ -3,7 +3,7 @@
 # artifacts.
 #
 # 2.6.5 and 2.6.6 went out with Install dead while every check here was green, because nothing ever
-# pressed the button (issue #19). gpui/tools/e2e.mjs presses it in the packed program, in a sandbox
+# pressed the button (issue #19). `mm-ci e2e` presses it in the packed program, in a sandbox
 # game tree with a fixture catalog, so it needs no network and does not go red because the live catalog
 # changed overnight.
 #
@@ -113,6 +113,21 @@ jobs:
         # in the folder, so rustup takes its rust-toolchain.toml
         working-directory: gpui
         run: cargo build --release --locked -p mm-gpui
+      - name: Restore mm-ci
+        id: mm-ci
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: gpui/target/release/mm-ci.exe
+          key: mm-ci-windows-crt-static-2-${{ hashFiles('gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml') }}
+      - name: Build mm-ci
+        if: steps.mm-ci.outputs.cache-hit != 'true'
+        working-directory: gpui
+        run: cargo build --release --locked -p mm-ci
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mm-ci-windows
+          path: gpui/target/release/mm-ci.exe
+          if-no-files-found: error
       - name: NSIS
         timeout-minutes: 10
         shell: pwsh
@@ -144,13 +159,14 @@ jobs:
         run: |
           [ "$BUILT" = success ] || { echo "::error::nothing to try: the build ended as $BUILT"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 24
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mm-gpui-windows-x64
           path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mm-ci-windows
+          path: gpui/target/release
       # /S installs without asking anything, into the same per-user folder a person's click does.
       - name: Install it
         shell: pwsh
@@ -163,7 +179,7 @@ jobs:
           "installed: $($exe.FullName)"
       - name: Install, switch off, switch on and remove a mod by clicking
         shell: pwsh
-        run: node gpui/tools/e2e.mjs --app "$env:APP"
+        run: .\gpui\target\release\mm-ci.exe e2e --app "$env:APP"
       - name: What the window showed
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -224,13 +240,14 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 24
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: mm-gpui-windows-x64
           path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mm-ci-windows
+          path: gpui/target/release
       - name: Download the installer of the last release
         shell: bash
         env:
@@ -269,7 +286,7 @@ jobs:
       # new version where this installer puts it, which for a Rust copy is another folder.
       - name: Give it a mod and a favourite, update it, and find them in the new version
         shell: pwsh
-        run: node gpui/tools/e2e.mjs --app "$env:APP" --upgrade setup.exe
+        run: .\gpui\target\release\mm-ci.exe e2e --app "$env:APP" --upgrade setup.exe
       # One program in Windows' list afterwards, not two, and one program in the folder: the installer
       # removes a Tauri copy with its uninstall entry, and an Electron one with its files
       # (gpui/installer/windows/installer.nsi).
@@ -347,6 +364,21 @@ jobs:
         # in the folder, so rustup takes its rust-toolchain.toml
         working-directory: gpui
         run: cargo build --release --locked -p mm-gpui
+      - name: Restore mm-ci
+        id: mm-ci
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: gpui/target/release/mm-ci
+          key: mm-ci-ubuntu-22.04-2-${{ hashFiles('gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml') }}
+      - name: Build mm-ci
+        if: steps.mm-ci.outputs.cache-hit != 'true'
+        working-directory: gpui
+        run: cargo build --release --locked -p mm-ci
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mm-ci-linux
+          path: gpui/target/release/mm-ci
+          if-no-files-found: error
       - name: The AppImage tools
         timeout-minutes: 10
         env:
@@ -405,10 +437,6 @@ jobs:
         run: |
           [ "$BUILT" = success ] || { echo "::error::nothing to try: the build ended as $BUILT"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 24
-          cache: npm
       - name: A screen, a window manager and a software Vulkan
         timeout-minutes: 10
         run: |
@@ -418,6 +446,10 @@ jobs:
         with:
           name: mm-gpui-linux-packages
           path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mm-ci-linux
+          path: gpui/target/release
       # a runner has no FUSE to mount an AppImage with; AppRun is what the AppImage would have started
       - name: Unpack the AppImage
         run: |
@@ -426,7 +458,9 @@ jobs:
       # The tree only: the mods themselves are a few hundred megabytes and prove nothing about
       # whether the app starts.
       - name: Seed the sandbox
-        run: node tools/sandbox.js seed --no-mods
+        run: |
+          chmod +x gpui/target/release/mm-ci
+          gpui/target/release/mm-ci sandbox seed --no-mods
       - name: Start the window and photograph it
         run: |
           set -euo pipefail
@@ -513,9 +547,6 @@ jobs:
         run: |
           [ "$BUILT" = success ] || { echo "::error::nothing to try: the build ended as $BUILT"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 24
       - name: A screen, a window manager and a software Vulkan
         timeout-minutes: 10
         run: |
@@ -524,13 +555,17 @@ jobs:
         with:
           name: mm-gpui-linux-packages
           path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mm-ci-linux
+          path: gpui/target/release
       # a runner has no FUSE to mount an AppImage with; AppRun is what the AppImage would have started
       - name: Unpack the AppImage
         run: |
-          chmod +x dist/Dota-2-Mod-Manager.AppImage
+          chmod +x dist/Dota-2-Mod-Manager.AppImage gpui/target/release/mm-ci
           dist/Dota-2-Mod-Manager.AppImage --appimage-extract > /dev/null
       - name: Click through installing a mod, removing it, and the removal window
-        run: xvfb-run -a -s '-screen 0 1500x950x24' bash -c 'openbox & sleep 1; node gpui/tools/e2e.mjs --app squashfs-root/AppRun'
+        run: xvfb-run -a -s '-screen 0 1500x950x24' bash -c 'openbox & sleep 1; gpui/target/release/mm-ci e2e --app squashfs-root/AppRun'
       - name: What the window showed
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

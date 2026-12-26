@@ -21,6 +21,7 @@ mod bases;
 mod commands;
 mod dota_bench;
 mod dota_watch;
+mod e2e;
 mod fuzz;
 mod game;
 mod game_check;
@@ -29,6 +30,7 @@ mod modkit;
 mod pick_audit;
 mod radar;
 mod rollback;
+mod sandbox;
 mod scripts;
 mod seo;
 #[cfg(test)]
@@ -59,6 +61,8 @@ for a person, answers in text:
   patch-impact [--catalog <file>] [--state <file>] [--out <file>] [--dry]
   radar [--dry]
   seo-report [--dry] [--raw <endpoint>]
+  sandbox <seed|reset|status|pin|start|item> ...
+  e2e --app <program> [--upgrade <setup.exe>] [--keep]
 
 for tools/, answers in JSON:
   fingerprint        stdin: one VPK path (or {\"files\":[{\"name\",\"path\"}]}) a line; a JSON line each
@@ -93,6 +97,8 @@ fn by_hand(args: &[String], out: Out) -> Option<Result<u8, String>> {
         "patch-impact" => dota_watch::patch_impact::run(rest, out),
         "radar" => radar::run(rest, out),
         "seo-report" => seo::run(rest, out),
+        "sandbox" => sandbox::run(rest, out),
+        "e2e" => e2e::run(rest, out),
         _ => return None,
     })
 }

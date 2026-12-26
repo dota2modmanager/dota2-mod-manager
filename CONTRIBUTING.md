@@ -46,7 +46,7 @@ game in the usual Windows Steam folders; elsewhere, such as a Steam library on L
 writes stubs, and the item builder has nothing to build.
 
 CI installs, switches and removes a fixture mod by clicking in the packed program
-(`gpui/tools/e2e.mjs`) on Linux and on Windows, and a pull request cannot merge until both pass.
+(`mm-ci e2e`) on Linux and on Windows, and a pull request cannot merge until both pass.
 
 Nothing in `sandbox/` is committed, and nothing in it touches
 `steamapps/common/dota 2 beta`. `start:sandbox` passes `--write-jail=sandbox`, so the app itself

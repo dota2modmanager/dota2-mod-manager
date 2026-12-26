@@ -38,7 +38,7 @@ runs, so the file loaded and every handler registered.
 
 - `gpui/crates/mm-core/src/catalog/feature_gate.rs`: the remote switch has one definition.
 - `.github/workflows/rust.yml` "Rust clippy": the program is compiled, so a name that is not there does not build.
-- `gpui/tools/e2e.mjs`: installs, switches and removes a mod by clicking in the packed program.
+- `gpui/crates/mm-ci/src/e2e/mod.rs`: installs, switches and removes a mod by clicking in the packed program.
 - `eslint.config.js` "no-undef": an undefined name in a JavaScript file fails `npm run verify` and CI.
 - `.github/workflows/gpui.yml` "Install a mod through the window": runs it on Linux and Windows
   for every pull request, as a required check.

@@ -433,7 +433,7 @@ new build next to the old one and says so (`app/portable_update.rs`).
 workflows and the documents, no framework, more than 40 files; `npm run lint` is eslint with no
 style rules at all, over the JavaScript.
 
-`tools/sandbox.js` builds a throwaway Dota tree with the real game's `gameinfo.gi` and a
+`mm-ci sandbox` (`gpui/crates/mm-ci/src/sandbox/`) builds a throwaway Dota tree with the real game's `gameinfo.gi` and a
 `pak01_dir.vpk` built from its own item table, then downloads real catalog mods into it. Install,
 load order, packs, the schema patch and language folders are tested there rather than against
 anybody's actual installation. See [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -444,7 +444,7 @@ does not get past, and it does not search for the game Steam has. On 2026-10-03 
 saved path had gone stale wrote into the real game; that is what the jail is for.
 
 `.github/workflows/gpui.yml` builds and packs the program, starts it against the sandbox, and
-installs, switches and removes a mod by clicking in the packed program (`gpui/tools/e2e.mjs`) on
+installs, switches and removes a mod by clicking in the packed program (`mm-ci e2e`, `gpui/crates/mm-ci/src/e2e/`) on
 Linux and on Windows. The `update` job runs an installer built from the commit over the last
 release.
 
