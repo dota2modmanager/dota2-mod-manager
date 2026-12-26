@@ -54,6 +54,19 @@ impl ItemSlot {
     pub fn empty_id(&self) -> Option<&str> {
         self.target_id.as_deref().filter(|_| self.persona.is_none() && !self.ability_fx)
     }
+
+    /// The stock item is on with effects over it. Picked with none, it is the slot worn empty.
+    pub fn stock_with_effects(&self) -> bool {
+        self.empty_id().is_some() && self.picked.as_deref() == self.empty_id() && !self.picked_effect.is_empty()
+    }
+
+    /// The name of what is picked on it.
+    pub fn picked_name(&self) -> Option<SharedString> {
+        if self.stock_with_effects() {
+            return Some(crate::L!("Стандартный").into());
+        }
+        crate::item_choice::option_of(self, self.picked.as_deref()?).map(|o| o.name)
+    }
 }
 
 pub struct ItemHero {
@@ -142,6 +155,13 @@ impl ItemsData {
     pub fn set_is_on(&self, set: &ItemSet) -> bool {
         !set.wears.is_empty()
             && set.wears.iter().all(|(slot, item)| self.slots.iter().any(|s| &s.slot == slot && s.picked.as_ref() == Some(item)))
+    }
+
+    /// Whether the slots say exactly these looks are on, by their records and slots.
+    pub fn says(&self, on: &[(String, String)]) -> bool {
+        let gone = |s: &ItemSlot| s.record_id.as_deref().is_some_and(|r| !on.iter().any(|(id, _)| id == r));
+        let missing = |(id, slot): &(String, String)| self.slots.iter().any(|s| &s.slot == slot && s.record_id.as_ref() != Some(id));
+        !self.slots.iter().any(gone) && !on.iter().any(missing)
     }
 
     /// The record each slot's pick is drawn instead of, by the record's id (`mods:list`).
@@ -363,6 +383,11 @@ mod tests {
         let axe = d.hero("axe").unwrap();
         assert_eq!((axe.attr.as_str(), axe.slots.len(), d.worn(axe)), ("str", 2, 1));
         assert_eq!(d.slots[1].record_id.as_deref(), Some("r1"));
+        let says = |on: &[(&str, &str)]| d.says(&on.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<Vec<_>>());
+        assert!(says(&[("r1", "item:axe:head"), ("r9", "a slot not shown")]));
+        assert!(!says(&[]), "taken off in My mods");
+        assert!(!says(&[("r2", "item:axe:head")]), "another put on");
+        assert!(!says(&[("r1", "item:axe:head"), ("r3", "item:axe:weapon")]));
         assert_eq!((d.sets[0].id.as_str(), d.sets[0].fit, d.sets[0].pieces), ("7", 1, 2));
     }
 

@@ -63,7 +63,7 @@ impl Shell {
         if matches!(self.lib.overlay, Some(LibOverlay::StaleMap(_))) {
             return self.stalemap_layer(cx);
         }
-        None
+        self.inside_layer(cx)
     }
 
     pub(crate) fn lib_close_overlay(&mut self, cx: &mut Context<Self>) {

@@ -36,7 +36,8 @@ impl Drafts {
     pub fn change(&mut self, slot: &ItemSlot, change: impl FnOnce(&mut Choice)) {
         let mut choice = self.of(slot);
         change(&mut choice);
-        // an effect or a style with no item chosen goes on the one the player wears in Dota
+        // an effect or a style with no item chosen goes on the one the player wears in Dota, else
+        // on the stock one
         if choice.item.is_empty() && (!choice.effects.is_empty() || !choice.donor.is_empty() || choice.style > 0) {
             choice.item = slot.own_item().unwrap_or_default().to_string();
         }
@@ -79,6 +80,25 @@ impl Drafts {
             if slot.picked.as_deref() != Some(item) {
                 self.change(slot, |c| *c = Choice { item: item.to_string(), ..Default::default() });
             }
+        }
+    }
+
+    /// The hero as a preset has him: its picks with their effects, and the game's own on his other
+    /// slots.
+    pub fn try_preset(&mut self, data: &ItemsData, slots: &[usize], picks: &[Value]) {
+        self.clear();
+        let text = |p: &Value, key: &str| p[key].as_str().unwrap_or("").to_string();
+        let pick_of = |slot: &ItemSlot| picks.iter().find(|p| p["slot"] == slot.slot.as_str());
+        let named = |i: &usize| data.slots.get(*i);
+        let elsewhere = data.slots.iter().filter(|s| pick_of(s).is_some());
+        for slot in slots.iter().filter_map(named).filter(|s| pick_of(s).is_none()).chain(elsewhere) {
+            let want = pick_of(slot).map_or_else(Choice::default, |p| {
+                let (item, key) = (text(p, "itemId"), text(p, "effectId"));
+                // the stock item with effects is the game's own card with something on it
+                let item = if slot.empty_id() == Some(&item) && !key.is_empty() { String::new() } else { item };
+                Choice::with_key(item, &key, text(p, "targetItemId"))
+            });
+            self.change(slot, |c| *c = want);
         }
     }
 
@@ -126,12 +146,17 @@ impl Drafts {
             .filter_map(|&i| {
                 let slot = data.slots.get(i)?;
                 let c = &self.0.get(&slot.slot)?.choice;
+                let key = c.effect_key(slot);
+                if let Some(stock) = slot.empty_id().filter(|_| c.item.is_empty() && !key.is_empty()) {
+                    let name = format!("{}: {}", slot.label, crate::L!("Стандартный"));
+                    return Some(json!({ "slot": slot.slot, "itemId": stock, "name": name, "effectId": key }));
+                }
                 if c.item.is_empty() {
                     return Some(json!({ "slot": slot.slot, "itemId": "" }));
                 }
                 let name = option_of(slot, &c.item)?.name;
                 let mut pick =
-                    json!({ "slot": slot.slot, "itemId": c.item, "name": name.as_ref(), "effectId": c.effect_key(slot) });
+                    json!({ "slot": slot.slot, "itemId": c.item, "name": name.as_ref(), "effectId": key });
                 if !c.target.is_empty() {
                     pick["targetItemId"] = json!(c.target);
                 }
@@ -161,6 +186,16 @@ mod tests {
             slots: vec![slot("head", Some("1"), "fire"), slot("weapon", None, ""), slot("belt", None, "")],
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_presets_hero_is_tried_on_whole() {
+        let (data, mut d) = (data(), Drafts::default());
+        d.try_preset(&data, &[0, 1, 2], &[json!({ "slot": "item:axe:weapon", "itemId": "2", "effectId": "snow,style-1", "name": "x" })]);
+        let of = |i: usize| d.of(&data.slots[i]);
+        assert_eq!((of(1).item.as_str(), of(1).style, of(1).effects), ("2", 1, vec!["snow".to_string()]));
+        assert_eq!(of(0).item, "", "what he wears now and the preset does not have comes off");
+        assert_eq!(d.on(&data.slots[2]), None);
     }
 
     #[test]

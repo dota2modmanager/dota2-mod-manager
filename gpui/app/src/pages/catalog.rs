@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use gpui::{div, linear_color_stop, linear_gradient, point, prelude::*, px, rgba, AnyElement, Context, FontWeight, Image, ScrollHandle, SharedString, Window};
+use gpui::{AnimationExt as _, div, linear_color_stop, linear_gradient, point, relative, prelude::*, px, rgba, AnyElement, Context, FontWeight, Image, ScrollHandle, SharedString, Window};
 
 use serde_json::{json, Value};
 
@@ -407,6 +407,7 @@ impl Shell {
             self.motion.folds.pressed(section);
         }
         self.category = id;
+        self.items_ui.typing.clear();
         self.cat.reset(&self.kept);
         self.open_dropdown = None;
         // a category picked is the end of a search
@@ -848,12 +849,17 @@ impl Shell {
             )
     }
 
+    /// The Heroes category stands as the grid of heroes, not as a list of mods.
+    pub(super) fn catalog_shows_heroes(&self) -> bool {
+        self.category.as_deref() == Some("heroes") && self.query.is_empty() && !self.cat.all_recent && self.cat.hero.is_empty() && !self.cat.hero_list
+    }
+
     fn category_screen(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(cat) = self.catalog.category(id) else { return div().into_any_element() };
         let (label, mods) = (cat.label.to_string(), cat.mods.clone());
         let mods = self.shown(mods);
         // Heroes opens on the heroes themselves, until a hero or the list is picked
-        if id == "heroes" && self.cat.hero.is_empty() && !self.cat.hero_list {
+        if self.catalog_shows_heroes() {
             return self.catalog_heroes(label, mods, window, cx);
         }
         let back_heroes = id == "heroes" && !self.cat.hero.is_empty();
@@ -1582,6 +1588,7 @@ impl Shell {
             .child(seg_button("layoutList", "view_agenda", L!("Все моды списком"), list, Part::Last).on_click(cx.listener(|this, _, _, cx| {
                 this.kept.set(kept::HERO_LIST, json!(true));
                 this.cat.hero_list = true;
+                this.items_ui.typing.clear();
                 this.cat.hero.clear();
                 cx.notify();
             })))
@@ -1607,8 +1614,6 @@ impl Shell {
         }
         // A-Z, the mods that name no hero last
         heroes.sort_by(|a, b| a.0.is_empty().cmp(&b.0.is_empty()).then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase())));
-        let fold = |s: &str| s.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect::<String>();
-        let q = fold(&self.hero_query);
         let ids: Vec<(Option<String>, &'static str)> = heroes
             .iter()
             .map(|(h, _)| {
@@ -1621,29 +1626,30 @@ impl Shell {
                 (id, attr)
             })
             .collect();
+        // a set of his out of "Hero items" counts too: there the group is the hero
+        let sets = self.catalog.category("hero-items").map(|c| &c.mods[..]).unwrap_or_default();
+        let sets_on: HashSet<String> = sets.iter().filter(|m| self.is_worn(m)).filter_map(|m| m.group.clone()).collect();
         let flat = ids.iter().all(|(_, a)| *a == "other");
         let tiles: Vec<HeroTile> = heroes
             .into_iter()
             .zip(ids)
             .filter(|((h, _), _)| flat || !h.is_empty())
-            .filter(|((h, _), _)| q.is_empty() || fold(h).contains(&q))
             .map(|((hero, list), (id, attr))| HeroTile {
-                installed: list.iter().any(|m| self.is_installed(m)),
+                installed: list.iter().any(|m| self.is_worn(m)) || sets_on.contains(&hero),
                 held: false,
                 art: list[0].preview.clone().or_else(|| list[0].styles.first().and_then(|s| s.preview.clone())),
                 count: list.len(),
+                found: self.items_ui.typing.found(id.as_deref().unwrap_or_default(), &hero),
                 hero,
                 id,
                 attr,
             })
             .collect();
-        let empty = tiles.is_empty();
+        let count = self.items_ui.typing.count(&tiles);
         let body = if flat { self.hero_flat(tiles, window, cx) } else { self.hero_columns(tiles, window, cx) };
-        div()
+        let page = div()
             .id("heroes")
-            .flex_1()
-            .min_w_0()
-            .h_full()
+            .size_full()
             .overflow_y_scroll()
             .child(
                 div()
@@ -1657,31 +1663,13 @@ impl Shell {
                                 .flex()
                                 .items_center()
                                 .gap_2()
-                                .child(
-                                    div()
-                                        .w(px(240.))
-                                        .h(px(32.))
-                                        .px(px(12.))
-                                        .flex()
-                                        .items_center()
-                                        .gap(px(7.))
-                                        .rounded_full()
-                                        .bg(surface())
-                                        .border_1()
-                                        .border_color(border())
-                                        .child(icon("search", 16.).text_color(faint()))
-                                        .child(div().flex_1().min_w_0().text_size(px(13.)).child(self.hero_input.clone())),
-                                )
-                                .child(self.hero_layout_toggle(cx)),
+                                .child(self.hero_layout_toggle(cx))
+                                .child(div().ml_1().text_size(px(12.)).text_color(faint()).child(count)),
                         ),
                     )
-                    .when(empty, |d| {
-                        let clear = |this: &mut Self, cx: &mut Context<Self>| this.hero_input.update(cx, |i, cx| i.set_text("", cx));
-                        d.child(nothing_found("heroesReset", false, clear, cx))
-                    })
-                    .when(!empty, |d| d.child(body)),
-            )
-            .into_any_element()
+                    .child(body),
+            );
+        div().relative().flex_1().min_w_0().h_full().child(page).children(self.items_ui.typing.letters()).into_any_element()
     }
 
     /// `.hero-tile`'s entrance, quicker than a card's: there are over a hundred.
@@ -1704,6 +1692,8 @@ impl Shell {
                 };
                 let name = if t.hero.is_empty() { L!("Прочее") } else { t.hero.clone() };
                 hero_tile_frame(&t, 16. / 9., RADIUS_SM, false)
+                    .when(t.found == Some(false), |d| d.opacity(0.25))
+                    .when(t.found == Some(true), |d| d.border_color(rgba(FOUND << 8 | 0xff)))
                     // row after row aslant: one by one, all past the fortieth came at once
                     .enters(entrance, i / cols as usize * 2 + i % cols as usize)
                     .child(div().absolute().size_full().child(picture))
@@ -1728,6 +1718,7 @@ impl Shell {
                     .when(t.installed, |d| d.child(div().absolute().top(px(4.)).left(px(4.)).child(icon_filled("check_circle", 16.).text_color(installed_c()))))
                     .child(hero_name(name))
                     .on_click(cx.listener(move |this, _, _, cx| {
+                        this.items_ui.typing.clear();
                         this.cat.hero = t.hero.clone();
                         cx.notify();
                     }))
@@ -1746,9 +1737,10 @@ impl Shell {
     }
 
     /// `.hub-columns`: strength, agility, intelligence, universal side by side (two across under
-    /// 1100 px), five upright portraits a row, the name on hover; the rest across the width.
+    /// 1100 px), five upright portraits a row; the rest across the width.
     fn hero_columns(&mut self, tiles: Vec<HeroTile>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.hero_columns_with(tiles, window, cx, |this, t, cx| {
+            this.items_ui.typing.clear();
             this.cat.hero = t.hero.clone();
             cx.notify();
         })
@@ -1762,37 +1754,46 @@ impl Shell {
         cx: &mut Context<Self>,
         pick: impl Fn(&mut Self, &HeroTile, &mut Context<Self>) + Clone + 'static,
     ) -> AnyElement {
-        let names = [("str", L!("Сила"), 0xe5533d), ("agi", L!("Ловкость"), 0x3fcf54), ("int", L!("Интеллект"), 0x34b4e6), ("all", L!("Универсальные"), 0xb98cf3), ("other", L!("Другие"), 0)];
+        let names = [("str", L!("Сила"), "strength"), ("agi", L!("Ловкость"), "agility"), ("int", L!("Интеллект"), "intelligence"), ("all", L!("Универсальные"), "all"), ("other", L!("Другие"), "")];
         let wide = f32::from(window.viewport_size().width) > 1100.;
         let entrance = self.hero_tiles_in();
         let choosing = self.match_ui.choosing;
         let mut groups: Vec<AnyElement> = vec![];
         let mut other: Option<AnyElement> = None;
-        for (attr, title, colour) in names {
+        for (attr, title, sign) in names {
             let group: Vec<&HeroTile> = tiles.iter().filter(|t| t.attr == attr).collect();
             if group.is_empty() {
                 continue;
             }
-            let dot = if colour == 0 { faint() } else { rgba((colour << 8) | 0xff) };
-            let count = group.len();
+            // the game's own line: six heroes across and four of the last kind, in one row of kinds
+            let across: usize = if wide && attr == "all" { 4 } else { 6 };
+            let span = (across as f32) * HERO_W + (across as f32 - 1.) * HERO_GAP;
+            let page_w = f32::from(window.viewport_size().width) - crate::panels::rail_w() - 6. - 52. - 9.;
+            let tile_w = page_w * if wide { HERO_W / LINE } else { 0.48 * HERO_W / span };
+            let sign = (!sign.is_empty()).then(|| self.interface_picture(&format!("primary_attribute_icons/primary_attribute_icon_{sign}_psd.vtex"), cx)).flatten();
             let cells: Vec<AnyElement> = group
                 .into_iter()
                 .enumerate()
                 // counted anew in every group, so that all of them come in side by side
                 .map(|(i, t)| {
+                    let face = t.id.clone().unwrap_or_default();
                     let pic = match t.id.as_deref() {
-                        Some(id) => self.portrait(id, cx),
+                        Some(id) => self.hero_faces.still(id).or_else(|| self.portrait(id, cx)),
                         None => self.hero_named(t, cx),
                     };
+                    let edge = (i % across == across - 1 && (attr == "all" || !wide && attr == "agi")).then_some(35. + tile_w / 2.);
+                    let card = self.hero_card(&face, &t.hero, pic.clone(), tile_w, edge);
                     let art = match pic {
-                        Some(p) => crate::cover_of(Some(p), gpui::Corners::all(px(RADIUS_XS - 1.))),
+                        Some(p) if t.found == Some(false) => crate::grey_cover_of(Some(p), gpui::Corners::all(px(HERO_ROUND))),
+                        Some(p) => crate::cover_of(Some(p), gpui::Corners::all(px(HERO_ROUND))),
                         // no portrait in the game: the first of the hero's own mods stands in
                         None if t.id.is_none() && t.art.is_some() => self.cover_in(t.art.as_deref(), RADIUS_XS - 1., cx),
                         None => div().size_full().flex().items_center().justify_center().text_color(faint()).child(icon("person", 28.)).into_any_element(),
                     };
-                    let picked = HeroTile { hero: t.hero.clone(), id: t.id.clone(), attr: t.attr, count: t.count, installed: t.installed, held: t.held, art: None };
+                    let picked = HeroTile { hero: t.hero.clone(), id: t.id.clone(), attr: t.attr, count: t.count, installed: t.installed, held: t.held, art: None, found: None };
                     let pick = pick.clone();
-                    hero_tile_frame(t, 2. / 3., RADIUS_XS, choosing)
+                    hero_tile_frame(t, HERO_W / HERO_H, HERO_ROUND, choosing)
+                        .when(!t.installed && !choosing, |d| d.border_color(gpui::transparent_black()))
                         .enters(entrance, i)
                         .when(t.installed, |d| {
                             // builder.css `.hub-tile.held`: the same frame and tick gone grey
@@ -1801,29 +1802,47 @@ impl Shell {
                         })
                         .child(div().absolute().size_full().child(art))
                         .when(t.installed, |d| d.child(div().absolute().top(px(1.)).left(px(1.)).child(icon_filled("check_circle", 16.).text_color(if t.held { super::items::held_colour() } else { installed_c() }))))
-                        .child(hub_name(t.hero.clone()))
+                        .when(t.found == Some(false), |d| d.opacity(0.5))
+                        .when(t.found == Some(true), |d| {
+                            // HeroCardSelected: the light goes up and down again in 0.8 s
+                            let pulse = gpui::Animation::new(std::time::Duration::from_millis(800)).repeat().with_max_fps(30.);
+                            let light = div().absolute().top_0().left_0().size_full().bg(gpui::rgba(0xffffffff));
+                            let light = light.with_animation(SharedString::from(format!("found-{}", t.hero)), pulse, |d, k| d.opacity(0.28 * (1. - (2. * k - 1.).abs())));
+                            let ring = |alpha: u32, blur: f32| gpui::BoxShadow { spread_radius: px(4.), blur_radius: px(blur), ..shadow_of(gpui::rgba(FOUND << 8 | alpha), 0., 0., 0.) };
+                            d.shadow(vec![ring(0x88, 8.), ring(0xff, 0.)]).child(light)
+                        })
+                        .child(card)
+                        .on_hover(cx.listener(move |this, on: &bool, _, cx| this.hero_hovered(&face, *on, cx)))
                         .on_click(cx.listener(move |this, _, _, cx| pick(this, &picked, cx)))
                         .into_any_element()
                 })
                 .collect();
+            let mut rows: Vec<gpui::Div> = vec![];
+            for (i, cell) in cells.into_iter().enumerate() {
+                if i % across == 0 {
+                    rows.push(div().flex().w_full().gap(relative(HERO_GAP / span)).pb(relative(HERO_GAP / span)));
+                }
+                let row = rows.pop().expect("a row was begun");
+                rows.push(row.child(div().flex_none().w(relative(HERO_W / span)).child(cell)));
+            }
             let section = div()
                 .flex()
                 .flex_col()
-                .min_w_0()
+                .flex_none()
+                .w(relative(if wide { span / LINE } else { 0.48 }))
                 .child(
                     div()
-                        .mb_2()
+                        .mb(px(8.))
                         .flex()
                         .items_center()
-                        .gap_2()
+                        .gap(px(6.))
                         .font_family(HEAD)
                         .text_size(px(TEXT_BASE))
-                        .font_weight(FontWeight::BOLD)
-                        .child(div().size(px(12.)).flex_none().rounded_full().bg(dot).shadow(vec![shadow_of(alpha(dot, 0.6), 0., 0., 8.)]))
-                        .child(title)
-                        .child(div().font_family(FONT).text_size(px(TEXT_XS)).font_weight(FontWeight::MEDIUM).text_color(faint()).child(count.to_string())),
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(div().size(px(17.)).flex_none().children(sign.map(|p| gpui::img(p).size_full())))
+                        .child(spaced(&title.to_uppercase())),
                 )
-                .child(div().grid().grid_cols(5).gap_1().children(cells))
+                .children(rows)
                 .into_any_element();
             if attr == "other" {
                 other = Some(section);
@@ -1835,7 +1854,7 @@ impl Shell {
             .flex()
             .flex_col()
             .gap(px(24.))
-            .child(div().grid().grid_cols(if wide { 4 } else { 2 }).gap(px(24.)).children(groups))
+            .child(div().flex().flex_wrap().items_start().justify_between().gap_y(px(24.)).children(groups))
             .children(other)
             .into_any_element()
     }
@@ -1845,6 +1864,22 @@ impl Shell {
         let title = L!("Поиск: «{0}»", self.query);
         self.list_screen("search", title, None, found, true, false, None, window, cx)
     }
+}
+
+/// The game's grid of heroes (Dota's Heroes page at 1440 lines): a portrait, what is between two of
+/// them, and what is between two kinds. Only their proportions count, the line takes the page's width.
+const HERO_W: f32 = 66.;
+const HERO_H: f32 = 115.;
+const HERO_GAP: f32 = 12.;
+const KIND_GAP: f32 = 36.;
+const HERO_ROUND: f32 = 2.;
+const LINE: f32 = 22. * HERO_W + 18. * HERO_GAP + 3. * KIND_GAP;
+/// The ring round a hero found by typing.
+const FOUND: u32 = 0x00f0ff;
+
+/// Capitals set apart, as the game's headings are: GPUI has no letter spacing.
+fn spaced(word: &str) -> gpui::Div {
+    div().flex().gap(px(2.)).children(word.chars().map(|c| div().child(c.to_string())))
 }
 
 /// One hero of the heroes' grid (catalog/screen/model.ts HeroTileModel).
@@ -1857,6 +1892,8 @@ pub(super) struct HeroTile {
     /// what is on is kept out of the game by match mode
     pub held: bool,
     pub art: Option<String>,
+    /// whether his name is the one being typed; None while nothing is
+    pub found: Option<bool>,
 }
 
 /// `.hero-tile`: the frame both grids share, glowing under the pointer; brighter while the hero to
@@ -1901,33 +1938,6 @@ fn hero_name(name: String) -> gpui::Div {
         .text_color(white())
         .truncate()
         .child(name)
-}
-
-/// The name of the hero under the pointer. A portrait in the columns is some fifty pixels wide and
-/// most names are longer, so the name stands under it on one line, over what is there.
-fn hub_name(name: String) -> crate::feel::Felt {
-    crate::feel::felt("name", move |t| {
-        let over = div().absolute().top_0().left_0().size_full();
-        if t == 0. {
-            return over.into_any_element();
-        }
-        let word = div()
-            .px(px(10.))
-            .py(px(4.))
-            .rounded_full()
-            .border_1()
-            .border_color(alpha(primary(), 0.6))
-            .bg(surface_solid())
-            .shadow(vec![shadow_of(shadow_ink(0.6), 0., 6., 18.)])
-            .text_size(px(TEXT_SM))
-            .line_height(relative_h(1.2))
-            .font_weight(FontWeight::BOLD)
-            .text_color(text())
-            .whitespace_nowrap()
-            .child(name);
-        let foot = div().absolute().left(px(-90.)).right(px(-90.)).bottom(px(-22. - 6. * (1. - t))).flex().justify_center().opacity(t).child(word);
-        over.child(gpui::deferred(foot)).into_any_element()
-    })
 }
 
 fn relative_h(r: f32) -> gpui::DefiniteLength {

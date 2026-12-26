@@ -228,6 +228,8 @@ pub struct Swing {
     before: Vec<V>,
     /// The nodes before the last step as they were drawn, to show a moment between two steps.
     shown: Vec<V>,
+    /// Where they were the step before `shown`.
+    older: Vec<V>,
 }
 
 struct Reader<'a> {
@@ -582,7 +584,7 @@ impl Cloth {
     /// The nodes standing still where the animation has them.
     pub fn still(&self, stands: &[Rows]) -> Swing {
         let now: Vec<V> = self.animated(stands, &[]).iter().map(place).collect();
-        Swing { before: now.clone(), shown: now.clone(), now }
+        Swing { before: now.clone(), older: now.clone(), shown: now.clone(), now }
     }
 
     /// One step, to the moment when the bones stand so. `keep` is how much of its speed a node keeps
@@ -590,6 +592,7 @@ impl Cloth {
     pub fn step(&self, swing: &mut Swing, stands: &[Rows], keep: f32) {
         let moved = self.animated(stands, &swing.now);
         let goals: Vec<V> = moved.iter().map(place).collect();
+        std::mem::swap(&mut swing.older, &mut swing.shown);
         swing.shown.clone_from(&swing.now);
         let now = &mut swing.now;
         // the pulled ones: as fast as they went, and down
@@ -722,7 +725,12 @@ impl Cloth {
         let moved = self.animated(stands, &swing.now);
         let at = |i: usize| match i < self.fixed {
             true => place(&moved[i]),
-            false => add(by(swing.shown[i], 1.0 - part), by(swing.now[i], part)),
+            // the middle of each two steps, not the steps: where rods and the pull disagree a cloth
+            // jumps between two places with every step, and a cape was seen to tremble
+            false => {
+                let ends = add(by(swing.older[i], 1.0 - part), by(swing.now[i], part));
+                by(add(swing.shown[i], ends), 0.5)
+            }
         };
         let p: Vec<V> = (0..moved.len()).map(at).collect();
         let mut out = moved.clone();

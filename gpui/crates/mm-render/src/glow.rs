@@ -124,10 +124,12 @@ impl Glow {
     /// Blurs what was drawn into the glow's own picture and adds it to the finished one.
     ///
     /// SAFETY: `cmd` is recording outside a pass, and the frames of `target` are this glow's.
-    pub unsafe fn record(&self, d: &Device, cmd: vk::CommandBuffer, target: &GlowTarget, whole: [u32; 2]) {
+    pub unsafe fn record(&self, d: &Device, cmd: vk::CommandBuffer, target: &GlowTarget, whole: [u32; 2], finer: u32) {
         let small = target.small;
-        // both ways the step is a pixel of the small picture, as in the game
-        let ways = [[1.0 / small[0] as f32, 0.0], [0.0, 1.0 / small[1] as f32]];
+        // both ways the step is a pixel of the small picture, as in the game, and more of them where the
+        // whole is drawn finer: the glow is as wide as before
+        let step = finer.max(1) as f32;
+        let ways = [[step / small[0] as f32, 0.0], [0.0, step / small[1] as f32]];
         for (n, size) in [small, whole].into_iter().enumerate() {
             let area = vk::Rect2D::default().extent(vk::Extent2D { width: size[0], height: size[1] });
             let begin = vk::RenderPassBeginInfo::default()

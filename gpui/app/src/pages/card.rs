@@ -180,6 +180,12 @@ impl Shell {
         })
     }
 
+    /// It is in the library and switched on.
+    pub fn is_worn(&self, m: &ModCard) -> bool {
+        let named = |cat: &str, name: &str| cat == m.cat_id && name == m.name.as_ref();
+        self.installed.iter().filter(|i| i.enabled).any(|i| named(&i.category_id, &i.catalog_name) || i.pack && i.members.iter().any(|x| x.enabled && named(&x.category_id, &x.name)))
+    }
+
     /// catalog/looks.ts styleIndex: the look currently shown on this mod's card.
     pub fn card_style_index(&self, m: &ModCard) -> usize {
         if m.styles.is_empty() {

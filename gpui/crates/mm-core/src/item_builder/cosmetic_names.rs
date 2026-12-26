@@ -88,6 +88,29 @@ fn game_index(game: &std::path::Path) -> Option<crate::vpk::Index> {
     crate::vpk::Index::open(&game.join("dota").join("pak01_dir.vpk")).ok()
 }
 
+/// What the game's own hero search finds a hero by (npc_dota_hero_lina__name_alias), by hero: his
+/// names, nicknames and their first letters, in English, in Russian and in the app's language.
+pub fn hero_names(game: &std::path::Path, lang: &str) -> BTreeMap<String, Vec<String>> {
+    static ALIAS: OnceLock<Regex> = OnceLock::new();
+    let alias = ALIAS.get_or_init(|| Regex::new(r#""npc_dota_hero_(\w+?)__name_alias"\s*"([^"]*)""#).unwrap());
+    let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let Some(index) = game_index(game) else { return found };
+    let mut files = vec!["english", "russian", lang_file(lang)];
+    files.dedup();
+    for file in files {
+        let Ok(Some(data)) = index.read(&format!("resource/localization/dota_{file}.txt")) else { continue };
+        for hero in alias.captures_iter(&localization_text(&data)) {
+            let names = found.entry(hero[1].to_string()).or_default();
+            for name in hero[2].split([';', ',']).map(|n| n.trim().to_lowercase()).filter(|n| !n.is_empty()) {
+                if !names.contains(&name) {
+                    names.push(name);
+                }
+            }
+        }
+    }
+    found
+}
+
 /// Every text token of the game in the app's language, dota_*.txt before items_*.txt, read once per
 /// game build and language; empty with no game to read. Style, rarity and event names are in
 /// dota_*.txt, and items_*.txt has a few more.

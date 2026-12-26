@@ -46,6 +46,8 @@ pub struct GemItem {
     pub available: bool,
     /// the colour installed, how it was built, and whether that is on
     pub installed: Option<(Rgb, String, bool)>,
+    /// the library's record of it
+    pub record: Option<String>,
 }
 
 #[derive(Clone)]
@@ -76,6 +78,7 @@ fn items_from(v: &Value) -> Vec<GemItem> {
         Some(GemItem {
             set: a["set"].as_str()?.to_string(),
             available: a["available"] == true,
+            record: on["id"].as_str().map(str::to_string),
             installed: rgb_in(&on["color"])
                 .map(|c| (c, on["mode"].as_str().unwrap_or("recolor").to_string(), on["enabled"] != false)),
         })
@@ -259,6 +262,7 @@ mod tests {
         GemItem {
             set: set.into(),
             available: true,
+            record: None,
             installed: installed.map(|(c, on)| (c, "recolor".into(), on)),
         }
     }

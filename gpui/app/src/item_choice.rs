@@ -26,8 +26,15 @@ impl Choice {
     /// What the slot wears now.
     pub fn live(slot: &ItemSlot) -> Choice {
         let Some(item) = slot.picked.clone() else { return Choice::default() };
-        let mut c = Choice { item, target: slot.picked_target.clone(), ..Default::default() };
-        for token in slot.picked_effect.split(',').filter(|t| !t.is_empty()) {
+        // the stock item with effects is the game's own card with something on it
+        let item = if slot.stock_with_effects() { String::new() } else { item };
+        Choice::with_key(item, &slot.picked_effect, slot.picked_target.clone())
+    }
+
+    /// A choice out of its item, its effect key and what it is drawn instead of.
+    pub fn with_key(item: String, key: &str, target: String) -> Choice {
+        let mut c = Choice { item, target, ..Default::default() };
+        for token in key.split(',').filter(|t| !t.is_empty()) {
             if let Some(n) = number_after(token, "style-") {
                 c.style = n.parse().unwrap_or(0);
             } else if let Some(n) = number_after(token, "from-") {
@@ -88,7 +95,8 @@ impl Choice {
     pub fn is_on(&self, slot: &ItemSlot) -> bool {
         let live = Choice::live(slot);
         self.item == live.item
-            && (self.item.is_empty() || (self.target == live.target && self.effect_key(slot) == live.effect_key(slot)))
+            && self.target == live.target
+            && self.effect_key(slot) == live.effect_key(slot)
     }
 
     /// The button's glyph and words for this one choice (logic.ts stagedItemAction).
@@ -97,7 +105,7 @@ impl Choice {
         let key = |c: &Choice| Choice { style: 0, ..c.clone() }.effect_key(slot);
         if self.is_on(slot) {
             ("check", "Надето")
-        } else if self.item.is_empty() {
+        } else if self.item.is_empty() && self.effect_key(slot).is_empty() {
             ("undo", "Вернуть стандартный")
         } else if self.item != live.item {
             ("checkroom", "Надеть")

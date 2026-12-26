@@ -617,6 +617,9 @@ pub struct Installed {
     pub made: bool,
     /// the one file with every look of the item builder (generated.itemFiles)
     pub looks_pak: bool,
+    /// that file while its looks stand in the list themselves: it comes and goes with them, so it
+    /// has no row and no count of its own
+    pub behind_looks: bool,
     /// event:<id> for an event reward
     pub source: Option<String>,
     pub tags: Vec<Tag>,
@@ -795,17 +798,16 @@ pub fn installed_from(list: &Value, catalog: &CatalogData) -> (Vec<Installed>, V
     let kind_of = |cat: &str, m: &Value| -> String {
         match (cat, m["slot"].as_str().map(|s| s.split(':').collect::<Vec<_>>())) {
             ("cosmetic", Some(parts)) if parts.len() == 3 && parts[0] == "item" => {
-                format!("{} · {}", mm_core::hero_names::display_name(parts[1]), parts[2])
+                format!("{} · {}", mm_core::hero_names::display_name(parts[1]), crate::pages::slot_label(parts[2]))
             }
             // the file the app itself built out of the game's items
             ("imported", _) if m["generated"].is_object() => L!("Собрано приложением"),
             _ => catalog.category(cat).map(|c| c.label.to_string()).unwrap_or_else(|| crate::words::cat_name(cat, None)),
         }
     };
-    let mods = list["installed"]
-        .as_array()
-        .into_iter()
-        .flatten()
+    let records = || list["installed"].as_array().into_iter().flatten();
+    let looks_on = records().any(|m| m["categoryId"] == "cosmetic" && m["enabled"] != false);
+    let mods = records()
         .map(|m| {
             let cat = m["categoryId"].as_str().unwrap_or("");
             let enabled = m["enabled"].as_bool().unwrap_or(true);
@@ -855,6 +857,7 @@ pub fn installed_from(list: &Value, catalog: &CatalogData) -> (Vec<Installed>, V
                 matched: m["match"].as_array().is_some_and(|a| !a.is_empty()),
                 made: m["generated"].is_object(),
                 looks_pak: m["generated"]["itemFiles"] == true,
+                behind_looks: m["generated"]["itemFiles"] == true && enabled && looks_on,
                 source: m["source"].as_str().map(str::to_string),
                 tags: record_tags(m, enabled),
                 zone_priority: m["zone"] == "priority",
@@ -1009,6 +1012,7 @@ pub fn settings_from(v: &Value) -> SettingsView {
         toggles: vec![
             toggle("runInBackground"),
             toggle("discordPresence"),
+            toggle("restUnfocused"),
             toggle("autoPack"),
             toggle("modPreview3d"),
             toggle("countDownloads"),
@@ -1090,6 +1094,23 @@ mod tests {
         assert!(f.dup && f.splittable && f.adopt.is_none());
         assert_eq!(f.size.as_deref(), Some("2.0 MB"));
         assert!(f.tags.iter().any(|t| matches!(t.kind, TagKind::Dup)));
+    }
+
+    #[test]
+    fn the_file_built_of_the_looks_has_no_row_beside_them() {
+        let behind = |look_on: bool, file_on: bool| {
+            let list = serde_json::json!({ "installed": [
+                { "id": "l", "name": "Bladeform Legacy", "categoryId": "cosmetic", "enabled": look_on, "slot": "item:juggernaut:hero_base", "itemId": "9059" },
+                { "id": "f", "name": "x", "categoryId": "imported", "enabled": file_on, "generated": { "itemFiles": true, "picks": 1 },
+                  "files": [{ "root": "lang", "relPath": "pak02_dir.vpk" }] }
+            ] });
+            let mods = installed_from(&list, &CatalogData::default()).0;
+            assert!(!mods[0].behind_looks);
+            mods[1].behind_looks
+        };
+        assert!(behind(true, true));
+        assert!(!behind(true, false), "switched off, it needs a row to be switched on");
+        assert!(!behind(false, true), "with no look on, it holds the default cosmetics alone");
     }
 
     #[test]

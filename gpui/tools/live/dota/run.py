@@ -265,13 +265,28 @@ def profile():
     return {f: f.read_bytes() for f in files}
 
 
+def own_settings():
+    """The player's own gameplay settings that the steps name. Dota keeps these in Steam's cloud, where
+    a file put back is not enough: the game itself has to be told the old values before it closes."""
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as k:
+        users = Path(winreg.QueryValueEx(k, "SteamPath")[0]) / "userdata"
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam\ActiveProcess") as k:
+        cfg = users / str(winreg.QueryValueEx(k, "ActiveUser")[0]) / "570" / "local" / "cfg"
+    read = lambda name: re.findall(r'^\s*"(.+?)"\s+"(.*)"\s*$', (cfg / name).read_text("utf8", "replace"), re.M) if (cfg / name).exists() else []
+    told = steps + Path(__file__).read_text("utf8")
+    back = [f'{k} "{v}"' for k, v in read("user_convars_0_slot0.vcfg") if re.search(rf"\b{re.escape(k)}\b", told)]
+    if re.search(r"\b(un)?bind", steps):
+        back += ["unbindall"] + [f'bind "{k}" "{v}"' for k, v in read("user_keys_0_slot0.vcfg")]
+    return back
+
+
 if port_open():
     sys.exit("Dota with -vconsole already runs: close it first")
 os.environ.update(SteamAppId="570", SteamGameId="570")
 exe = GAME / "bin" / "win64" / "dota2.exe"
 # This Dota is signed in to the same account as the player's own: its size, sound and frame limit
 # would be waiting in the player's next game. A run that was killed leaves its copies there.
-kept, game = profile(), None
+kept, game, own = profile(), None, own_settings()
 copies = DOTA_DIR / f"profile-{int(began)}"
 for f, data in kept.items():
     copy = copies / f.parts[-5] / f.name
@@ -296,6 +311,8 @@ finally:
                 mute(game.p.pid, False)
             except OSError as e:
                 print("still muted in the volume mixer:", e)
+        if own:
+            vc(*own, wait=0.5)
         vc("quit", wait=1)
         if game.wait(10) is None:
             game.kill()

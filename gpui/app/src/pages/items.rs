@@ -18,7 +18,7 @@ use super::pref3d::Place;
 use super::catalog::HeroTile;
 use super::item_slot::SlotTab;
 use super::lib_banners::Kind;
-use super::widgets::{btn, fchip, nothing_found, sep, toolbar, view_title, Btn, Size};
+use super::widgets::{btn, fchip, nothing_found, toolbar, view_title, Btn, Size};
 use crate::feel::Lit;
 use crate::motion::{CardIn, Enters};
 use crate::data::matches;
@@ -65,6 +65,13 @@ pub struct ItemsUi {
     /// a world slot open from the rail, or the builder's hub
     pub world: Option<usize>,
     pub worn_only: bool,
+    /// the name being typed over the heroes
+    pub typing: super::hero_typing::HeroTyping,
+    /// a preset's hero to open once the items are in
+    pub preset_wanted: Option<super::preset_look::PresetHero>,
+    /// the looks the library has on, record and slot, and whether the slots were held against them
+    looks_on: Vec<(String, String)>,
+    looks_new: bool,
     /// the world slot whose cards are narrowed to those in its shuffle list
     pub shuffled_in: Option<String>,
     /// monotonic guard for `cosmetics:slots`, as lib_gen is for the library: a roll reads the items
@@ -102,14 +109,14 @@ pub struct ItemsUi {
     /// a gem set asked for before the items were read: its colours open once they are
     pub gems_wanted: Option<&'static str>,
     /// where a hero opened from another page goes back to when its window shuts
-    back: Option<crate::Page>,
+    pub(super) back: Option<crate::Page>,
 }
 
 impl Default for ItemsUi {
     fn default() -> Self {
         ItemsUi {
             world: None,
-            worn_only: false,
+            worn_only: false, typing: Default::default(), preset_wanted: None, looks_on: vec![], looks_new: false,
             shuffled_in: None,
             read_gen: 0,
             staged_set: None,
@@ -196,6 +203,9 @@ impl Shell {
         match r {
             Ok(mut data) => {
                 let first = self.items.is_none();
+                if first {
+                    self.load_hero_names(cx);
+                }
                 data.note_targets(&self.items_ui.targets);
                 data.note_worn(&self.items_ui.in_dota);
                 if first {
@@ -213,11 +223,13 @@ impl Shell {
                     }
                 }
                 self.items = Some(data);
+                self.follow_looks(cx);
                 self.event_place();
                 // a hero opened before the items were in (MM_GPUI_PAGE=hero:<id>) opens as a click would
                 if let Some(hero) = self.items_hero.clone().filter(|_| first) {
                     self.open_hero(hero, cx);
                 }
+                self.preset_hero_waited(cx);
                 if let Some(set) = self.items_ui.gems_wanted.take()
                     && !self.open_gems(set, cx)
                 {
@@ -252,12 +264,13 @@ impl Shell {
             if let Some(d) = this.items.as_mut() {
                 d.note_worn(&this.items_ui.in_dota);
             }
+            this.load_hero_faces(cx);
             cx.notify();
         });
     }
 
     /// What the library knows of the picks and the slots do not say (main.rs load_library).
-    pub fn note_picks(&mut self, list: &serde_json::Value) {
+    pub fn note_picks(&mut self, list: &serde_json::Value, cx: &mut Context<Self>) {
         let records = || list["installed"].as_array().into_iter().flatten();
         self.items_ui.dressed = records().any(|r| !r["dressedAll"].is_null());
         self.items_ui.targets = records()
@@ -267,6 +280,23 @@ impl Shell {
             d.note_targets(&self.items_ui.targets);
         }
         self.settle_drafts();
+        self.items_ui.looks_on = records()
+            .filter(|r| r["categoryId"] == "cosmetic" && r["enabled"] != false)
+            .filter_map(|r| Some((r["id"].as_str()?.to_string(), r["slot"].as_str()?.to_string())))
+            .collect();
+        self.items_ui.looks_new = true;
+        if !self.items_loading {
+            self.follow_looks(cx);
+        }
+    }
+
+    /// A look taken off or switched in My mods, by a preset or by the shuffle: the slots still say
+    /// what was on before, and are read again, once for each list of the library.
+    fn follow_looks(&mut self, cx: &mut Context<Self>) {
+        let Some(d) = self.items.as_ref() else { return };
+        if std::mem::take(&mut self.items_ui.looks_new) && !d.says(&self.items_ui.looks_on) {
+            self.load_items(cx);
+        }
     }
 
     /// catalog/lists.ts loadSlotEffects: what each slot of the hero offers on top, read once.
@@ -332,6 +362,7 @@ impl Shell {
     }
 
     pub fn open_hero(&mut self, hero: String, cx: &mut Context<Self>) {
+        self.items_ui.typing.clear();
         self.load_effects(&hero, cx);
         self.load_gems(&hero, cx);
         let data = self.items.as_ref();
@@ -534,33 +565,53 @@ impl Shell {
         self.wear(slot_ix, String::new(), cx);
     }
 
-    /// item-hero.ts resetAll: every slot of the hero back to the game's own, in one write, and the
-    /// hero's catalog mods switched off, not deleted: My mods turns them back on.
-    fn reset_hero(&mut self, hero: &str, cx: &mut Context<Self>) {
-        let Some(d) = self.items.as_ref() else { return };
-        let Some(h) = d.hero(hero) else { return };
-        let ids: Vec<String> = h.slots.iter().filter_map(|&i| d.slots[i].record_id.clone()).collect();
-        let off: Vec<String> = self.mods_over(hero).into_iter().map(|(id, _)| id).collect();
-        if (ids.is_empty() && off.is_empty()) || self.busy_item.is_some() {
-            return;
-        }
-        self.busy_item = Some(String::new());
-        if ids.is_empty() {
-            return self.switch_off(off, L!("Вернули как в игре"), cx);
-        }
-        self.call("mods:removeMany", vec![json!(ids)], cx, |this, r, cx| {
-            this.items_ui.staged_set = None;
-            match r {
-                Ok(_) if !off.is_empty() => this.switch_off(off, L!("Вернули как в игре"), cx),
-                r => this.after_change(r.map(|_| L!("Вернули как в игре")), cx),
+    /// What the builder has changed on the hero, as the library's records: the picks on its slots,
+    /// its recolour and the colours of the gems it wears.
+    fn builder_records(&self, hero: &str) -> Vec<String> {
+        let Some(d) = self.items.as_ref() else { return vec![] };
+        let Some(h) = d.hero(hero) else { return vec![] };
+        let picks = h.all.iter().filter_map(|&i| d.slots[i].record_id.clone());
+        // a recolour inside a pack is the pack's
+        let paints = self.installed.iter().filter(|m| !m.pack && m.paints.iter().any(|p| p.0 == hero)).map(|m| m.id.clone());
+        let worn = self.gems_worn(hero);
+        let gems = self.items_ui.gems.palette.iter().flat_map(|p| &p.items).filter(|i| worn.contains(&i.set.as_str())).filter_map(|i| i.record.clone());
+        let mut out: Vec<String> = vec![];
+        for id in picks.chain(paints).chain(gems) {
+            if !out.contains(&id) {
+                out.push(id);
             }
-        });
+        }
+        out
     }
 
-    /// Catalog mods off, then the window with what is on.
-    pub(super) fn switch_off(&mut self, ids: Vec<String>, done: String, cx: &mut Context<Self>) {
-        self.call("mods:setEnabledMany", vec![json!(ids), json!(false)], cx, move |this, r, cx| {
-            this.after_change(r.map(|_| done), cx);
+    /// Whether the builder has anything of its own on the hero, or waiting for it.
+    fn builder_changed(&self, hero: &str) -> bool {
+        !self.waiting(hero).is_empty() || self.settings.pedestals.contains_key(hero) || !self.builder_records(hero).is_empty()
+    }
+
+    /// Everything the builder did to the hero undone, in one write. A set of the catalog on the hero
+    /// is none of it, and stays as it is.
+    fn reset_hero(&mut self, hero: &str, cx: &mut Context<Self>) {
+        if self.busy_item.is_some() || !self.builder_changed(hero) {
+            return;
+        }
+        let ids = self.builder_records(hero);
+        self.items_ui.drafts.clear();
+        self.items_ui.staged_set = None;
+        self.items_ui.gems.drafts.clear();
+        if self.settings.pedestals.contains_key(hero) {
+            self.pedestal_off(hero, cx);
+        }
+        if ids.is_empty() {
+            self.toast(L!("Вернули как в игре"), crate::chrome::ToastKind::Info, cx);
+            return cx.notify();
+        }
+        self.busy_item = Some(String::new());
+        let hero = hero.to_string();
+        self.call("mods:removeMany", vec![json!(ids)], cx, move |this, r, cx| {
+            this.items_ui.gems.palette = None;
+            this.load_gems(&hero, cx);
+            this.after_change(r.map(|_| L!("Вернули как в игре")), cx);
         });
     }
 
@@ -808,14 +859,12 @@ impl Shell {
     /// BuilderHub.tsx: the title, the toolbar, and the heroes in the game's four columns.
     fn hub(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let data = self.items.as_ref().expect("items read");
-        let q = self.items_query.clone();
         // while the hero to play is picked every one is shown, one with nothing on too
         let choosing = self.match_ui.choosing;
         let worn_only = self.items_ui.worn_only && !choosing;
         let tiles: Vec<HeroTile> = data
             .heroes
             .iter()
-            .filter(|h| matches(&q, &h.label))
             .filter(|h| !worn_only || data.worn(h) > 0)
             .map(|h| HeroTile {
                 hero: h.label.to_string(),
@@ -825,14 +874,16 @@ impl Shell {
                 installed: data.worn(h) > 0,
                 held: self.hero_held(&h.id),
                 art: None,
+                found: self.items_ui.typing.found(&h.id, &h.label),
             })
             .collect();
-        let narrowed = !q.is_empty() || worn_only;
+        let typed = tiles.iter().any(|t| t.found.is_some());
+        let narrowed = typed || worn_only;
         let count = if narrowed {
-            let n = tiles.len() as i64;
+            let n = tiles.iter().filter(|t| t.found != Some(false)).count() as i64;
             format!("{n} {}", crate::i18n::plural(n, "герой", "героя", "героев"))
         } else {
-            String::new()
+            L!("Начни печатать имя героя").to_string()
         };
         let empty = tiles.is_empty();
         let dressing = self.items_ui.dressing;
@@ -851,11 +902,9 @@ impl Shell {
             })
         };
         let grid = if choosing { choose_frame(grid, cx) } else { grid };
-        div()
+        let page = div()
             .id("itemHub")
-            .flex_1()
-            .min_w_0()
-            .h_full()
+            .size_full()
             .overflow_y_scroll()
             .child(
                 div()
@@ -870,9 +919,8 @@ impl Shell {
                                 .flex_wrap()
                                 .items_center()
                                 .gap_2()
-                                .child(self.search_field(self.items_input.clone(), 240.))
                                 .when(!choosing, |d| {
-                                    d.child(sep()).child(fchip("cosInstalledChip", Some("check_circle"), L!("Надетые"), worn_only).on_click(
+                                    d.child(fchip("cosInstalledChip", Some("check_circle"), L!("Надетые"), worn_only).on_click(
                                         cx.listener(|this, _, _, cx| {
                                             this.items_ui.worn_only = !this.items_ui.worn_only;
                                             cx.notify();
@@ -900,8 +948,8 @@ impl Shell {
                         ),
                     )
                     .child(grid),
-            )
-            .into_any_element()
+            );
+        div().relative().flex_1().min_w_0().h_full().child(page).children(self.items_ui.typing.letters()).into_any_element()
     }
 
     /// A world slot from the rail: its looks in a grid, one put on with a press.
@@ -1047,7 +1095,7 @@ impl Shell {
                                     return div().into_any_element();
                                 };
                                 let choice = this.items_ui.drafts.of(slot);
-                                let on = tab == SlotTab::Items && slot.picked.as_deref().unwrap_or("") == o.id;
+                                let on = tab == SlotTab::Items && crate::item_choice::Choice::live(slot).item == o.id;
                                 let on = Worn::of(on, !o.id.is_empty() && this.match_now.held(&slot.slot));
                                 // the game does not read it with the item table off
                                 let unseen = !in_window && !o.id.is_empty() && !this.settings.schema_patch;
@@ -1145,11 +1193,12 @@ impl Shell {
         let colour = attr_colour(&attr);
         let state = if changed > 0 {
             L!("Изменено {0} из {1}", changed, slot_ixs.len())
-        } else if !over.is_empty() {
-            L!("Поверх стоит мод из каталога")
         } else {
             L!("Всё стандартное")
         };
+        // a set of the catalog is not the builder's: only said to be there
+        let over: Vec<_> = over.into_iter().map(|(_, name)| name.to_string()).collect();
+        let over = (!over.is_empty()).then(|| L!("Надет набор из каталога: {0}", over.join(", ")));
         let head = div()
             .flex()
             .items_center()
@@ -1158,6 +1207,17 @@ impl Shell {
             .child(div().size(px(8.)).flex_none().rounded_full().bg(colour).shadow(vec![shadow_of(alpha(colour, 0.6), 0., 0., 8.)]))
             .child(div().font_family(HEAD).text_size(px(TEXT_LG)).font_weight(FontWeight::BOLD).child(label.clone()))
             .child(div().text_size(px(TEXT_SM)).text_color(faint()).child(state))
+            .children(over.map(|t| {
+                div()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .text_size(px(TEXT_SM))
+                    .text_color(muted())
+                    .child(icon("layers", 16.))
+                    .child(div().min_w_0().truncate().child(t))
+            }))
             .when(pending > 0, |d| {
                 d.child(
                     div()
@@ -1205,8 +1265,8 @@ impl Shell {
             .child(div().flex_1())
             .child(close_button("modalCloseBtn").on_click(cx.listener(|this, _, _, cx| this.close_hero(cx))));
 
-        let stage = (!narrow).then(|| self.ward_stage(hero_id, &attr, changed > 0 || !over.is_empty(), stage_w, window, cx));
-        let rail = self.ward_rail(hero_id, &slot_ixs, sets, over, cx);
+        let stage = (!narrow).then(|| self.ward_stage(hero_id, &attr, self.builder_changed(hero_id), stage_w, window, cx));
+        let rail = self.ward_rail(hero_id, &slot_ixs, sets, cx);
         let pane = match self.items_view {
             ItemView::Slot(i) => self.ward_slot(hero_id, i, pane_w, cx),
             ItemView::Sets => self.ward_sets(hero_id, pane_w, cx),
@@ -1342,30 +1402,9 @@ impl Shell {
     }
 
     /// `.ward-rail`: the sets, then each slot with what is on it and a way to take it off.
-    fn ward_rail(&mut self, hero_id: &str, slot_ixs: &[usize], sets: usize, over: Vec<(String, SharedString)>, cx: &mut Context<Self>) -> AnyElement {
+    fn ward_rail(&mut self, hero_id: &str, slot_ixs: &[usize], sets: usize, cx: &mut Context<Self>) -> AnyElement {
         let busy = self.busy_item.is_some();
         let mut rows: Vec<AnyElement> = vec![];
-        let any_over = !over.is_empty();
-        for (id, name) in over {
-            let key = SharedString::from(format!("ward-over-{id}"));
-            rows.push(
-                div()
-                    .relative()
-                    .flex_none()
-                    .child(rail_tab(key.clone(), false, Mark::Stock, rail_thumb_icon("layers"), name.to_string(), None, L!("Мод из каталога").into()).pr(px(32.)))
-                    .child(rail_off(format!("{key}-off").into(), "power_settings_new").when(!busy, |d| {
-                        d.on_click(cx.listener(move |this, _, _, cx| {
-                            cx.stop_propagation();
-                            this.busy_item = Some(String::new());
-                            this.switch_off(vec![id.clone()], L!("Мод выключен, он остался в «Моих модах»"), cx);
-                        }))
-                    }))
-                    .into_any_element(),
-            );
-        }
-        if any_over {
-            rows.push(rail_sep());
-        }
         if sets > 0 {
             let staged = self.staged_set().map(|s| s.name.clone());
             let worn = self.items.as_ref().and_then(|d| d.sets_of(hero_id).find(|s| d.set_is_on(s)).map(|s| s.name.clone()));
@@ -1387,7 +1426,7 @@ impl Shell {
             let (label, on, in_dota, staged, fallback, count, held) = {
                 let s = &self.items.as_ref().expect("items read").slots[i];
                 let name_of = |id: &str| option_of(s, id).map(|o| o.name);
-                let on = s.picked.as_deref().and_then(name_of);
+                let on = s.picked_name();
                 // the player's own item, seen while nothing is picked over it
                 let in_dota = s.in_dota.as_deref().filter(|_| on.is_none()).and_then(name_of);
                 // chosen here, not on yet: the button at the bottom puts it on with the others

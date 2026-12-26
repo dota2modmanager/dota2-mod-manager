@@ -85,7 +85,7 @@ pub struct Motion {
     pub name: String,
     pub label: String,
     pub length: f32,
-    /// It ends, and the hero goes back to standing as the game has him.
+    /// It has an end, and starts over there: it was picked to be looked at.
     pub once: bool,
 }
 
@@ -224,6 +224,8 @@ pub(super) struct Look {
 pub(super) struct Opened {
     /// How wide a stage has to be, in heights; None for a hero, whom the game itself frames.
     wide: Option<f32>,
+    /// How far below the middle a creature stands, in halves of the height.
+    low: f32,
     camera: GameCamera,
     motions: Vec<Motion>,
     page: Page,
@@ -343,6 +345,8 @@ pub struct Hero3d {
     stale: Vec<Arc<RenderImage>>,
     waiting: bool,
     touched: Option<Instant>,
+    /// since when the window has been behind another (rest.rs)
+    rested: Option<Instant>,
     ticking: bool,
     /// the last wake of the loop
     woke: Option<Instant>,
@@ -652,6 +656,7 @@ impl Workshop {
             empty: viewer.is_empty(),
             creatures: (creature_names(&near), shown),
             wide: viewer.wide(),
+            low: viewer.low(),
             map: false,
         };
         log::info!(
@@ -705,6 +710,7 @@ impl Workshop {
         self.map_light = (lights, None, Some(Instant::now()));
         Ok(Opened {
             wide: None,
+            low: 0.,
             camera: GameCamera { position: [0.; 3], angles: [0.; 3], fov: 60. },
             motions: vec![],
             page: Page::default(),
@@ -966,7 +972,9 @@ impl Shell {
                     Ok(o) => {
                         let mut orbit = Orbit::new(o.camera);
                         if let Some(wide) = o.wide {
-                            orbit = orbit.free(wide, this.hero3d.size.0, this.hero3d.size.1);
+                            let (w, h) = this.hero3d.size;
+                            // a creature has the page of its hero, whose camera never moves
+                            orbit = if o.creatures.1.is_some() { orbit.fitted(wide, o.low, w, h) } else { orbit.free(wide, w, h) };
                         }
                         if let Some(now) = this.hero3d.orbit.as_ref().filter(|o| !o.is_home()) {
                             orbit.restore(now.state());
@@ -1023,6 +1031,9 @@ impl Shell {
             while !beat.try_send(()).is_err_and(|e| e.is_disconnected()) {
                 due = next_wake(due, Instant::now());
                 std::thread::sleep(due.saturating_duration_since(Instant::now()));
+                if crate::rest::resting() {
+                    std::thread::sleep(Duration::from_millis(250));
+                }
             }
         });
         cx.spawn(async move |this, cx| {
@@ -1036,10 +1047,26 @@ impl Shell {
         .detach();
     }
 
+    /// The pose goes on from where it stood, and the page counts as drawn until it is drawn anew.
+    pub(crate) fn hero3d_rest(&mut self, on: bool) {
+        let h = &mut self.hero3d;
+        if on {
+            h.rested = Some(Instant::now());
+        } else if let Some(at) = h.rested.take() {
+            h.motion_from = h.motion_from.map(|t| t + at.elapsed());
+            h.touched = h.touched.map(|_| Instant::now());
+            h.woke = None;
+        }
+    }
+
     /// One wake of the loop; false ends it.
     fn hero3d_step(&mut self, cx: &mut Context<Self>) -> bool {
         // the window has nothing to draw anew while someone opens, which is not the page being left
         if self.hero3d.status == Status::Opening {
+            return true;
+        }
+        // behind another window the last frame stays; the first one is still drawn
+        if crate::rest::resting() && self.hero3d.frame.is_some() {
             return true;
         }
         // a frame that came late was followed at once (below): the beat just after it is spent
@@ -1079,10 +1106,9 @@ impl Shell {
                 *map = map.moved(ahead * step, right * step);
             }
         }
-        // a swing or a spell ends, and he stands as before
+        // a swing or a spell ends and goes again, until another is picked
         let over = |m: &Motion| m.once && m.name == h.motion && h.motion_from.is_some_and(|t| t.elapsed().as_secs_f32() >= m.length);
         if h.motions.iter().any(over) {
-            h.motion.clear();
             h.motion_from = Some(Instant::now());
         }
         h.go_on();
@@ -1226,7 +1252,8 @@ impl Shell {
             .justify_center()
             .child(measure.absolute().inset_0())
             .child(div().size_full().flex().items_center().justify_center().overflow_hidden().child(body))
-            .when(shown, |d| d.child(move_hints(missing.is_some(), self.hero3d.map.is_some(), self.hero3d.orbit.as_ref().is_some_and(Orbit::is_free))))
+            // a hero has the one move, which needs no words
+            .when(shown && (self.hero3d.map.is_some() || self.hero3d.orbit.as_ref().is_some_and(Orbit::is_free)), |d| d.child(move_hints(missing.is_some(), self.hero3d.map.is_some(), self.hero3d.orbit.as_ref().is_some_and(Orbit::is_free))))
             .children(missing)
             .children(empty)
             .children(tools)
@@ -1430,9 +1457,10 @@ impl Shell {
         let picker = (!choices.is_empty()).then(|| {
             let ic = if busy { "progress_activity" } else { "animation" };
             let pick = |this: &mut Self, name: String, _: &mut Context<Self>| {
-                this.hero3d.motion = name;
-                this.hero3d.doing = None;
-                this.hero3d.motion_from = Some(Instant::now());
+                let h = &mut this.hero3d;
+                h.motion = name;
+                h.doing = None;
+                h.motion_from = Some(Instant::now());
             };
             self.dropdown(MOTIONS, ic, &motion, Some(L!("Как в игре")), None, choices, pick, cx)
         });
@@ -1447,15 +1475,15 @@ impl Shell {
         let creatures = (!h.creatures.0.is_empty()).then(|| {
             let choices = h.creatures.0.iter().map(|(of, name)| Choice { value: of.clone(), label: name.clone() }).collect();
             let now = h.creatures.1.and_then(|i| h.creatures.0.get(i));
-            // with the hero on it the button says what the list is
-            let display = now.map_or_else(|| L!("Облики и призывы"), |(_, name)| name.clone());
+            let display = now.map_or_else(|| L!("Герой"), |(_, name)| name.clone());
             let pick = |this: &mut Self, of: String, _: &mut Context<Self>| {
                 let who = if of.is_empty() { Who::Hero } else { Who::Creature(of) };
                 let name = this.hero3d.want.as_ref().map(|w| w.0.clone()).unwrap_or_default();
                 this.hero3d.wants = Some((name, this.items_view, who));
             };
             let value = now.map_or("", |(of, _)| of);
-            self.dropdown(CREATURES, "pets", value, Some(L!("Герой")), Some(display), choices, pick, cx)
+            // a long name is cut, for the tools to keep to one line
+            self.dropdown_max(CREATURES, "pets", value, Some(L!("Герой")), Some(display), choices, 150., pick, cx)
         });
         let (models, shown) = (&h.models.0, h.models.1);
         let many = (models.len() > TABS).then(|| {
@@ -1471,23 +1499,20 @@ impl Shell {
             }))
         });
         let tabs: Vec<_> = tabs.collect();
-        div()
+        // the 3D's own button keeps the corner, whatever the others take
+        let own = div().absolute().top_3().right_3().flex().gap_2().children(moves.then_some(home)).children(switch);
+        let tools = div()
             .absolute()
             .top_3()
             .left_3()
-            .right_3()
+            .right(px(if moves { 128. } else { 84. }))
             .flex()
-            // a narrow stage (the recolour's) takes the tools on two lines rather than lose some
-            .flex_wrap()
+            // always one line: where the names are long, each gives up some of its own
             .items_start()
             .gap_2()
-            .children(picker)
-            .children(many)
-            .children(creatures)
-            .child(div().flex_1().min_w_0().flex().flex_wrap().gap_1().children(tabs))
-            .children(switch)
-            .children(moves.then_some(home))
-            .into_any_element()
+            .children([picker, many, creatures].into_iter().flatten().map(|tool| div().min_w_0().child(tool)))
+            .child(div().flex_1().min_w_0().flex().flex_wrap().gap_1().children(tabs));
+        div().absolute().inset_0().child(tools).child(own).into_any_element()
     }
 }
 

@@ -13,7 +13,7 @@ use serde_json::{json, Map, Value};
 use crate::mod_preview::{ModPreviews, ART, TEX, VID};
 use crate::owner::{arg, Core, Owner, R};
 
-pub const CHANNELS: &[&str] = &["cosmetics:heroPortraits", "cosmetics:heroPortraitsByName", "cosmetics:icons"];
+pub const CHANNELS: &[&str] = &["cosmetics:heroFaces", "cosmetics:heroPortraits", "cosmetics:heroPortraitsByName", "cosmetics:icons"];
 
 pub fn handle(o: &Owner, channel: &str, args: &[Value]) -> Option<R> {
     CHANNELS.contains(&channel).then(|| Ok(answer(o, channel, args)))
@@ -167,10 +167,34 @@ fn portraits(o: &Owner, ids: &[Value], tall: bool) -> IndexMap<String, String> {
     got
 }
 
+/// Every hero as the game's grid shows him now (looks/hero_faces.rs).
+fn faces(o: &Owner) -> Result<Value, String> {
+    let (game, text, worn, library, paks, dir, stock) = {
+        let mut c = o.core();
+        let Some(game) = c.game() else { return Ok(json!({})) };
+        let text = c.schema.vanilla(&game)?;
+        let library = c.library.list().to_vec();
+        let paks = crate::worn_mods::paks(&c.installer, &library, crate::worn_mods::Without::Nothing);
+        let stock = c.settings.get("heroPortraitsStock").is_some_and(crate::js::truthy);
+        (game.clone(), text, crate::worn_in_dota::read(&game), library, paks, c.user_data.join("hero-movies"), stock)
+    };
+    let worn = crate::worn_in_dota::records(&text.0, &worn).map_err(|e| e.to_string())?;
+    let faces = crate::hero_faces::faces(&text.0, if stock { &[] } else { &library }, &worn).map_err(|e| e.to_string())?;
+    let mods = crate::worn_mods::WornMods::open(&paks, &|m| o.diag(m));
+    let ix = crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).map_err(|e| e.to_string())?;
+    let heroes = crate::hero_portrait_service::heroes(&ix);
+    let stills = |ids: &[String]| {
+        let ids: Vec<Value> = ids.iter().map(|i| json!(i)).collect();
+        portraits(o, &ids, true).into_iter().collect()
+    };
+    Ok(crate::hero_faces::shown(&game, &heroes, &faces, &mods, &dir, &stills))
+}
+
 fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
     let a0 = arg(args, 0);
     match channel {
         "cosmetics:heroPortraits" => to_object(portraits(o, &first(&a0, 300), arg(args, 1) == Value::Bool(true))),
+        "cosmetics:heroFaces" => faces(o).unwrap_or_else(|e| json!({ "error": e })),
         "cosmetics:heroPortraitsByName" => {
             let names: Vec<String> = first(&a0, 300).iter().map(crate::js::string).collect();
             let id_of: Vec<(String, Option<String>)> =

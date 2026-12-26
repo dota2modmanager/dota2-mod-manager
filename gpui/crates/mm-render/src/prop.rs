@@ -51,6 +51,7 @@ pub fn dress(models: &[(String, Option<String>)], effects: &[PlannedFx], files: 
         effects: effects.to_vec(),
         gems: vec![],
         turns: Default::default(),
+        motions: vec![],
         swaps: HashMap::new(),
         // no model at all is a place for an effect to be at
         hero: models.first().map(worn).unwrap_or_default(),
@@ -138,22 +139,31 @@ pub fn around([least, most]: Box3) -> Camera {
 const TALL: f32 = 0.72;
 
 /// The camera of a hero's page before one of his creatures, `points` being all of it: it looks the way
-/// it did, the creature is in the middle of the picture and takes as much of it as a hero does. With how
-/// wide a picture has to be for that, in heights.
-pub fn closed_in(from: &Camera, points: &[[f32; 3]]) -> (Camera, f32) {
+/// it did, the creature takes as much of the picture as a hero does and stands as low in it as he does
+/// at `feet`. With how wide a picture has to be for that, in heights, and how far below the middle that
+/// is, in halves of the height.
+pub fn closed_in(from: &Camera, feet: [f32; 3], points: &[[f32; 3]]) -> (Camera, f32, f32) {
     let axes = from.axes();
     let seen = |p: &[f32; 3]| axes.map(|axis| axis.iter().zip(p).map(|(a, b)| a * b).sum::<f32>());
     let all = points.iter().fold(None, |all, p| widened(all, seen(p), 0.0));
-    let Some([least, most]) = all else { return (from.clone(), SHAPE) };
+    let Some([least, most]) = all else { return (from.clone(), SHAPE, 0.0) };
     let middle: [f32; 3] = std::array::from_fn(|i| (least[i] + most[i]) / 2.0);
     let tall = (from.fov.to_radians() / 2.0).tan() * TALL;
     let near = || points.iter().map(|p| std::array::from_fn::<f32, 3, _>(|i| seen(p)[i] - middle[i]));
     let needs = |[ahead, right, up]: [f32; 3]| (right.abs() / (tall * SHAPE)).max(up.abs() / tall) - ahead;
     let back = near().map(needs).fold(1.0, f32::max);
     let wide = near().map(|[ahead, right, _]| right.abs() / tall / (back + ahead)).fold(0.0, f32::max);
-    let at = [middle[0] - back, middle[1], middle[2]];
+    let half = (from.fov.to_radians() / 2.0).tan();
+    let [ahead, _, up] = seen(&std::array::from_fn(|i| feet[i] - from.position[i]));
+    // where the page has its hero hang at the edge, what stands there still needs some floor
+    let low = (-up / (ahead.max(1.0) * half)).clamp(0.0, 0.85);
+    // under the middle of it, at its lowest: one that flies hangs no higher than the others stand
+    let [least, most] = points.iter().fold(None, |all, p| widened(all, *p, 0.0)).unwrap_or_default();
+    let under = seen(&[(least[0] + most[0]) / 2.0, (least[1] + most[1]) / 2.0, least[2]]);
+    let rise = under[2] - middle[2] + low * half * (back + under[0] - middle[0]);
+    let at = [middle[0] - back, middle[1], middle[2] + rise];
     let position = std::array::from_fn(|i| axes.iter().zip(at).map(|(axis, n)| axis[i] * n).sum());
-    (Camera { position, far: from.far.max(back * 3.0), ..from.clone() }, wide)
+    (Camera { position, far: from.far.max(back * 3.0), ..from.clone() }, wide, low)
 }
 
 #[cfg(test)]
@@ -176,10 +186,12 @@ mod tests {
         for size in [20.0, 200.0] {
             let sides = [-size, size];
             let cube = sides.map(|x| sides.map(|y| sides.map(|z| [x, 10.0 + y, size + z])));
-            let (c, wide) = closed_in(&page, cube.as_flattened().as_flattened());
+            let (c, wide, low) = closed_in(&page, [0.0; 3], cube.as_flattened().as_flattened());
             assert!((wide - 1.0).abs() < 0.01);
             let near = (c.position[0] - size) * 15f32.to_radians().tan();
-            assert!((c.position[1] - 10.0).abs() < 0.01 && (c.position[2] - size).abs() < 0.01);
+            assert!((c.position[1] - 10.0).abs() < 0.01);
+            // the hero's feet were 50 under the camera and 300 before it
+            assert!((c.position[2] / c.position[0] - 50.0 / 300.0).abs() < 0.001 && low > 0.6);
             assert!((size / near - TALL).abs() < 0.01, "{}", size / near);
         }
     }

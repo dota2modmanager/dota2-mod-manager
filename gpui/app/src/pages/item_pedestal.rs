@@ -107,6 +107,11 @@ impl Shell {
         cx.notify();
     }
 
+    /// The game's own pedestal back under the hero.
+    pub(super) fn pedestal_off(&mut self, hero: &str, cx: &mut Context<Self>) {
+        self.save_pedestal("heroPedestals", Some(hero), None, cx);
+    }
+
     pub(super) fn ward_pedestal(&mut self, hero: &str, width: f32, cx: &mut Context<Self>) -> AnyElement {
         let busy = self.items_ui.pedestal_busy;
         let note = |t: String| div().text_size(px(TEXT_XS)).text_color(faint()).child(t);

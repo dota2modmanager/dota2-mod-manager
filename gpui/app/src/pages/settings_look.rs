@@ -88,7 +88,19 @@ impl Shell {
             ),
         );
 
-        // 4. Discord status (SettingsScreen.tsx `presenceToggle`)
+        // 4. No motion while another program is in front (rest.rs)
+        let rest = self.settings.toggles.iter().find(|t| t.key == "restUnfocused").is_none_or(|t| t.on);
+        s = s.child(
+            row(L!("Останавливать анимации, когда окно не в фокусе"), L!("Пока ты в другой программе или в игре, 3D-превью, ролики и анимации замирают и не нагружают компьютер.")).child(
+                div()
+                    .id("restToggle")
+                    .cursor_pointer()
+                    .child(toggle_sw(rest, false))
+                    .on_click(cx.listener(move |this, _, _, cx| this.set_flag("restUnfocused", !rest, cx))),
+            ),
+        );
+
+        // 5. Discord status (SettingsScreen.tsx `presenceToggle`)
         let presence = self.settings.toggles.iter().find(|t| t.key == "discordPresence").map(|t| t.on).unwrap_or(true);
         s = s.child(
             row(L!("Показывать в Discord, что ты в Mod Manager"), L!("В самом Discord для этого включено «Отображать текущую активность как статус».")).child(
@@ -100,7 +112,7 @@ impl Shell {
             ),
         );
 
-        // 5. Beta builds, offered only to accounts on the signed tester list (SettingsScreen.tsx `betaToggle`)
+        // 6. Beta builds, offered only to accounts on the signed tester list (SettingsScreen.tsx `betaToggle`)
         if self.set_ui.beta.eligible {
             let on = self.set_ui.beta.on;
             let more = self.more(

@@ -4,7 +4,6 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use gpui::{div, img, prelude::*, AnyElement, Context, ObjectFit, RenderImage, Window};
 use serde_json::json;
@@ -144,6 +143,12 @@ impl Shell {
         cx.notify();
     }
 
+    pub(crate) fn movie_rest(&mut self, on: bool) {
+        if let Some(p) = &self.mod_info.movie.player {
+            p.pause(on);
+        }
+    }
+
     /// Starts the player on the clip's file, and the ticker that carries its pictures to the window.
     fn movie_play(&mut self, cx: &mut Context<Self>) {
         let Some(path) = self.mod_info.movie.file.as_ref().map(|f| f.0.clone()) else { return };
@@ -162,7 +167,7 @@ impl Shell {
         m.run = run;
         cx.spawn(async move |this, cx| {
             loop {
-                cx.background_executor().timer(Duration::from_millis(8)).await;
+                cx.background_executor().timer(crate::rest::tick(8)).await;
                 let go = this.update(cx, |this, cx| {
                     let open = this.modal.is_some();
                     let m = &mut this.mod_info.movie;

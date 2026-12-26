@@ -271,7 +271,7 @@ impl Shell {
 
     /// views/settings.ts removeEverything: asked once in words, nothing here can be undone.
     fn remove_everything(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
-        let n = self.installed.len();
+        let n = self.records_shown();
         let msg = L!("Удалить все моды ({0}) из папки игры и вернуть файлы Dota, которые меняло приложение? Образы из конструктора тоже удалятся. Вернуть это можно только установкой заново.", n);
         let d = Dialog::confirm(msg, L!("Удалить всё"), true, |this, cx| {
             this.call("mods:removeEverything", vec![], cx, |this, r, cx| match r {

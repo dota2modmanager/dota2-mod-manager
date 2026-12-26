@@ -8,7 +8,6 @@
 use gpui::{div, prelude::*, AnyElement, Context, Div, Window};
 use serde_json::{json, Value};
 
-use crate::icons::icon;
 use crate::{Shell, L};
 
 use super::settings::{row, row_first, section};
@@ -278,18 +277,9 @@ impl Shell {
     /// place opens from now on, or turns 3D off everywhere.
     pub(super) fn tools3d(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let (place, subject) = self.once3d.on_stage.clone()?;
-        let hide = btn("preview3dHide", Btn::Ghost, Size::Sm, None, "")
-            .px_2()
-            .child(icon("visibility_off", 16.))
-            .on_click(cx.listener({
-                let subject = subject.clone();
-                move |this, _, _, cx| {
-                    this.once3d.set(place, &subject, false);
-                    cx.notify();
-                }
-            }));
         let now = self.settings.preview3d.chosen(place);
         let choices = vec![
+            Choice { value: "hide".into(), label: L!("Скрыть 3D") },
             Choice { value: "auto".into(), label: L!("Открывать сразу") },
             Choice { value: "button".into(), label: L!("Открывать по кнопке") },
             Choice { value: "off".into(), label: L!("Не показывать здесь") },
@@ -298,13 +288,16 @@ impl Shell {
         let pick = move |this: &mut Self, value: String, cx: &mut Context<Self>| {
             let mut prefs = this.settings.preview3d.clone();
             match value.as_str() {
+                "hide" => {
+                    this.once3d.set(place, &subject, false);
+                    return cx.notify();
+                }
                 "all" => prefs.on = false,
                 v => prefs.set(place, Open::parse(v).unwrap_or(Open::Auto)),
             }
             this.set_prefs3d(prefs, cx);
         };
-        let menu = self.dropdown(MENU, "view_in_ar", now.key(), None, Some("3D".into()), choices, pick, cx);
-        Some(div().flex().gap_1().child(menu).child(hide).into_any_element())
+        Some(self.dropdown(MENU, "view_in_ar", now.key(), None, Some(String::new()), choices, pick, cx))
     }
 
     /// Keep the new way 3D opens, and `modPreview3d` beside it for the Electron app.

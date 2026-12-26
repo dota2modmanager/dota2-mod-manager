@@ -6,7 +6,6 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
 
 use base64::Engine;
 use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, RenderImage, Window};
@@ -141,6 +140,12 @@ impl Shell {
         self.portrait_play(cx);
     }
 
+    pub(crate) fn portrait_rest(&mut self, on: bool) {
+        if let Some(p) = &self.studio.portraits.movie.player {
+            p.pause(on);
+        }
+    }
+
     /// The movie the card has now, from its beginning, while the pointer is on it.
     pub(super) fn portrait_play(&mut self, cx: &mut Context<Self>) {
         let on = self.studio.portraits.movie.hovered;
@@ -160,7 +165,7 @@ impl Shell {
         m.run = run;
         cx.spawn(async move |this, cx| {
             loop {
-                cx.background_executor().timer(Duration::from_millis(8)).await;
+                cx.background_executor().timer(crate::rest::tick(8)).await;
                 let go = this.update(cx, |this, cx| {
                     let open = this.studio.tool == Some(super::studio::StudioTool::Portraits);
                     let m = &mut this.studio.portraits.movie;

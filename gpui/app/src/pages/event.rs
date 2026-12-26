@@ -1276,10 +1276,14 @@ impl Shell {
         cx.spawn(async move |this, cx| {
             let mut last = Instant::now();
             loop {
-                cx.background_executor().timer(Duration::from_millis(8)).await;
+                cx.background_executor().timer(crate::rest::tick(8)).await;
                 let now = Instant::now();
                 let dt = (now - last).as_secs_f64();
                 last = now;
+                // the run waits for the player to come back
+                if crate::rest::resting() {
+                    continue;
+                }
                 match this.update(cx, |this, cx| this.event_frame(run, dt, cx)) {
                     Ok(true) => {}
                     _ => break,

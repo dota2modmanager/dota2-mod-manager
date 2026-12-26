@@ -157,7 +157,7 @@ impl Shell {
     }
 
     pub(crate) fn banner_model(&self) -> Model {
-        let our_mods = self.installed.iter().filter(|x| x.category_id != "tools").count();
+        let our_mods = self.installed.iter().filter(|x| x.category_id != "tools" && !x.behind_looks).count();
         let mut m = Model {
             master_off: self.master_off,
             patch: patch_facts(&self.lib.banners.patch, self.settings.schema_patch, self.master_off),

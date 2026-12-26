@@ -90,7 +90,7 @@ fn deliver(backend: Backend, argv: Vec<String>, another: bool) {
 
 /// catalog/lists.ts findLinkedMod: the mod in the category the link names, or wherever it moved to
 /// since the link was made.
-fn find_linked<'a>(catalog: &'a CatalogData, cat: &str, name: &str, adult: bool) -> Option<&'a ModCard> {
+pub(crate) fn find_linked<'a>(catalog: &'a CatalogData, cat: &str, name: &str, adult: bool) -> Option<&'a ModCard> {
     let want = name.to_lowercase();
     let named = |m: &&ModCard| m.name.to_lowercase() == want;
     catalog

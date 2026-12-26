@@ -333,6 +333,12 @@ impl Shell {
         cx.notify();
     }
 
+    /// The mascot stands straight at once.
+    pub(crate) fn mascot_rest(&mut self) {
+        self.motion.spin = None;
+        self.motion.lean = Lean { from: REST, to: REST, since: Instant::now() };
+    }
+
     /// theme.ts spin: the mascot turns and `swap` runs half way; a turn already under way swaps at once.
     pub fn spin_then(&mut self, swap: impl FnOnce(&mut Self, &mut Context<Self>) + 'static, cx: &mut Context<Self>) {
         if self.motion.spin.is_some_and(|at| at.elapsed() < SPIN) {
@@ -389,7 +395,7 @@ impl Shell {
         cx.spawn(async move |this, cx| loop {
             cx.background_executor().timer(Duration::from_millis(HUE_MS)).await;
             let alive = this.update(cx, |this, cx| {
-                if rainbow_worn() {
+                if rainbow_worn() && !crate::rest::resting() {
                     let next = hue_at((hue() as u64 + 1) * HUE_MS);
                     this.spin_then(move |_, cx| {
                         set_hue(next);

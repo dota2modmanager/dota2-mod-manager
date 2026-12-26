@@ -215,6 +215,8 @@ pub struct Renderer {
     set_layouts: Vec<vk::DescriptorSetLayout>,
     descriptors: vk::DescriptorPool,
     samples: vk::SampleCountFlags,
+    /// How many pixels are drawn for one of the picture handed out, each way.
+    finer: u32,
     pass: vk::RenderPass,
     /// Goes on with the picture after a copy of it was taken; null when no draw asks for one.
     onward: vk::RenderPass,
@@ -257,6 +259,9 @@ struct Target {
     framebuffer: vk::Framebuffer,
     /// The finished picture, one sample a pixel.
     picture: vk::Image,
+    /// What it is brought down to, if it was drawn finer.
+    shown: Option<vk::Image>,
+    finer: u32,
     /// A copy of it halfway, and the view of that; null when no draw asks for one.
     behind: (vk::Image, vk::ImageView),
     glow: Option<GlowTarget>,
@@ -299,6 +304,7 @@ impl Renderer {
             samplers: Vec::new(),
             set_layouts: Vec::new(),
             descriptors: vk::DescriptorPool::null(),
+            finer: 1,
             samples: if samples > 1 { vk::SampleCountFlags::TYPE_4 } else { vk::SampleCountFlags::TYPE_1 },
             pass: vk::RenderPass::null(),
             onward: vk::RenderPass::null(),
@@ -366,7 +372,16 @@ impl Renderer {
 
     /// A picture of another size, drawn in whole.
     pub fn resize(&mut self, width: u32, height: u32) -> Result<()> {
-        self.make_target(width, height)?;
+        self.resize_finer(width, height, 1)
+    }
+
+    /// The same, drawn `finer` times larger each way and brought down to that size: a thin highlight
+    /// or the edge of a shadow then slides over the pixels, where it jumped from one to the next.
+    /// The scene's own view is the size that is drawn.
+    pub fn resize_finer(&mut self, width: u32, height: u32, finer: u32) -> Result<()> {
+        let was = std::mem::replace(&mut self.finer, finer);
+        let (width, height) = (width * finer, height * finer);
+        self.make_target(width, height).inspect_err(|_| self.finer = was)?;
         for &(set, binding) in &self.behind {
             self.show(self.target.behind.1, set, binding);
         }
@@ -776,19 +791,47 @@ impl Renderer {
             self.record(d, draw, whole);
         }
         d.cmd_end_render_pass(self.cmd);
-        blur.record(d, self.cmd, target, whole);
+        blur.record(d, self.cmd, target, whole, self.target.finer);
     }
 
     /// SAFETY: `self.cmd` is recording, past the render pass.
     unsafe fn copy_out(&self, d: &Device) {
         let color = vk::ImageSubresourceLayers::default().aspect_mask(vk::ImageAspectFlags::COLOR).layer_count(1);
-        let copy = vk::BufferImageCopy::default().image_subresource(color).image_extent(vk::Extent3D {
-            width: self.target.width,
-            height: self.target.height,
-            depth: 1,
-        });
+        let t = &self.target;
+        let (width, height) = (t.width / t.finer.max(1), t.height / t.finer.max(1));
+        let copy = vk::BufferImageCopy::default()
+            .image_subresource(color)
+            .image_extent(vk::Extent3D { width, height, depth: 1 });
         let drawn = vk::ImageLayout::TRANSFER_SRC_OPTIMAL;
-        d.cmd_copy_image_to_buffer(self.cmd, self.target.picture, drawn, self.target.pixels.buffer, &[copy]);
+        if let Some(shown) = t.shown {
+            use vk::{AccessFlags as A, ImageLayout as L, PipelineStageFlags as S};
+            let turned = |from, to, had, wants| {
+                [vk::ImageMemoryBarrier::default()
+                    .image(shown)
+                    .old_layout(from)
+                    .new_layout(to)
+                    .src_access_mask(had)
+                    .dst_access_mask(wants)
+                    .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                    .subresource_range(whole(vk::ImageAspectFlags::COLOR, 1, 1))]
+            };
+            let none = vk::DependencyFlags::empty();
+            let before = turned(L::UNDEFINED, L::TRANSFER_DST_OPTIMAL, A::empty(), A::TRANSFER_WRITE);
+            d.cmd_pipeline_barrier(self.cmd, S::TRANSFER, S::TRANSFER, none, &[], &[], &before);
+            let corner = |w: u32, h: u32| [vk::Offset3D::default(), vk::Offset3D { x: w as i32, y: h as i32, z: 1 }];
+            // twice as large, the middle of a pixel falls between four, and a linear look takes them evenly
+            let smaller = vk::ImageBlit::default()
+                .src_subresource(color)
+                .dst_subresource(color)
+                .src_offsets(corner(t.width, t.height))
+                .dst_offsets(corner(width, height));
+            let into = L::TRANSFER_DST_OPTIMAL;
+            d.cmd_blit_image(self.cmd, t.picture, drawn, shown, into, &[smaller], vk::Filter::LINEAR);
+            let after = turned(into, drawn, A::TRANSFER_WRITE, A::TRANSFER_READ);
+            d.cmd_pipeline_barrier(self.cmd, S::TRANSFER, S::TRANSFER, none, &[], &[], &after);
+        }
+        d.cmd_copy_image_to_buffer(self.cmd, t.shown.unwrap_or(t.picture), drawn, t.pixels.buffer, &[copy]);
         let done = vk::MemoryBarrier::default()
             .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
             .dst_access_mask(vk::AccessFlags::HOST_READ);
@@ -1230,6 +1273,8 @@ impl Renderer {
             height,
             framebuffer,
             picture: pictures.0,
+            shown: pictures.2,
+            finer: self.finer,
             behind,
             glow,
             solid,
@@ -1322,11 +1367,14 @@ impl Renderer {
     }
 
     /// The finished picture, and the memory it is copied to. The views stand in the pass's order.
-    fn target_pictures(&mut self, width: u32, height: u32) -> Result<(vk::Image, Mapped)> {
+    fn target_pictures(&mut self, width: u32, height: u32) -> Result<(vk::Image, Mapped, Option<vk::Image>)> {
         use vk::{ImageUsageFlags as U, MemoryPropertyFlags as M};
         let (size, one) = ([width, height], vk::SampleCountFlags::TYPE_1);
         let flat = |r: &mut Self, format, samples, usage| {
-            let image = r.image(format, Shape::Flat, size, 1, samples, usage)?;
+            // what is brought down is averaged as it is stored: in light one bright sample outweighs
+            // the rest, and a highlight finer than a pixel would still jump
+            let kept = if format == COLOR { PLAIN } else { format };
+            let image = r.image(kept, Shape::Flat, size, 1, samples, usage)?;
             r.view(image, Shape::Flat, format, 1, false).map(|_| image)
         };
         let finished = U::COLOR_ATTACHMENT | U::TRANSFER_SRC;
@@ -1335,15 +1383,20 @@ impl Renderer {
         if self.samples != one {
             picture = flat(self, COLOR, one, finished)?;
         }
+        let small = [width / self.finer, height / self.finer];
+        let shown = match self.finer {
+            1 => None,
+            _ => Some(self.image(PLAIN, Shape::Flat, small, 1, one, U::TRANSFER_DST | U::TRANSFER_SRC)?),
+        };
         let host = M::HOST_VISIBLE | M::HOST_COHERENT;
         let pixels = Mapped::new(
             &self.gpu,
-            u64::from(width) * u64::from(height) * 4,
+            u64::from(small[0]) * u64::from(small[1]) * 4,
             vk::BufferUsageFlags::TRANSFER_DST,
             // reading back memory the CPU does not cache is many times slower
             &[host | M::HOST_CACHED, host],
         )?;
-        Ok((picture, pixels))
+        Ok((picture, pixels, shown))
     }
 
     fn make_descriptor_pool(&mut self, draws: &[&[Draw]]) -> Result<()> {

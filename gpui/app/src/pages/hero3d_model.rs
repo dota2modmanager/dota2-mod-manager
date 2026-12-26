@@ -86,8 +86,16 @@ impl Orbit {
     /// where the stage is narrower than `wide` heights, so that all that is on it stays in sight.
     pub fn free(mut self, wide: f32, width: f32, height: f32) -> Orbit {
         self.free = true;
+        self.fitted(wide, 0., width, height)
+    }
+
+    /// The camera stays still, but stands as far back as a narrow stage asks: a creature on its
+    /// hero's page. What it stands on stays `low` halves of the height below the middle.
+    pub fn fitted(mut self, wide: f32, low: f32, width: f32, height: f32) -> Orbit {
         if width > 0. && height > 0. {
-            self.distance *= (wide / (width / height)).max(1.);
+            let back = self.distance * ((wide / (width / height)).max(1.) - 1.);
+            self.distance += back;
+            self.target[2] += low * (self.camera.fov * RADIANS / 2.).tan() * back / self.now.tilt.cos().powi(2);
         }
         self
     }

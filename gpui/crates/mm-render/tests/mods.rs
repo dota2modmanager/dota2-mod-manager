@@ -308,6 +308,7 @@ fn render_bare_prop(gpu: Arc<Gpu>, shaders: &[Index], material_system: &[u8], li
         backdrop: Some(Backdrop::read(&Value::Null, &|_| None, false)),
         effects: vec![],
         turns: Default::default(),
+        motions: vec![],
         swaps: Default::default(),
         gems: vec![],
         creature: false,

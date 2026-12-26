@@ -12,7 +12,11 @@ const AMBIENT_LIGHT: f32 = 1.5;
 const NEAR: f32 = 4.0;
 /// The side of the shadow picture in pixels, and what it takes in: so much across, so much along the
 /// light, around a point at the height of a hero's belt. Chosen by the edges of the game's shadows.
-pub const SHADOW_SIDE: u32 = 1024;
+/// With 1024 the shadow on a belt and under a chin was mottled, and boiled as the hero breathed.
+pub const SHADOW_SIDE: u32 = 4096;
+/// The game's shader softens an edge by steps of a pixel: of a picture with this side, whatever the
+/// real one has, or the finer the picture the harder the edges would be.
+const SHADOW_STEPS: f32 = 2048.0;
 const SHADOW_WIDTH: f32 = 560.0;
 const SHADOW_DEPTH: f32 = 1000.0;
 const SHADOW_MIDDLE: Vec3 = [0.0, 0.0, 100.0];
@@ -201,7 +205,7 @@ impl Stage {
         four(288, [0.0; 3], 1.0);
         if self.shadows {
             put(&mut out, 192, onto_shadows(&lamp(self.light_angles)).as_flattened());
-            put(&mut out, 256, &[1.0 / SHADOW_SIDE as f32; 2]);
+            put(&mut out, 256, &[1.0 / SHADOW_STEPS; 2]);
         }
         out
     }
