@@ -147,6 +147,14 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
+          # names the functions in a crash report, which holds addresses only (gpui/app/build.rs)
+          name: windows-function-map
+          path: gpui/target/release/mm-gpui.map
+          if-no-files-found: warn
+          retention-days: 90
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
           name: mm-ci-windows
           path: gpui/target/release/mm-ci.exe
           if-no-files-found: error

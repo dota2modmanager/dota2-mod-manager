@@ -13,6 +13,7 @@ const FILES: [&str; 4] =
 const NAME: &str = "Dota 2 Mod Manager";
 
 fn main() {
+    function_map();
     let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("..").join("..");
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     println!("cargo:rerun-if-changed=build.rs");
@@ -88,4 +89,19 @@ fn numbers_of(version: &str) -> String {
     let mut parts: Vec<u16> = plain.split('.').map(|p| p.parse().unwrap_or(0)).collect();
     parts.resize(4, 0);
     parts.iter().map(u16::to_string).collect::<Vec<_>>().join(",")
+}
+
+/// A release for Windows leaves `mm-gpui.map` beside the program: the linker's list of every function
+/// and its address. The program is stripped, so a crash report has nothing but addresses, and
+/// release.yml keeps the map to look them up in.
+fn function_map() {
+    let is = |name: &str, want: &str| std::env::var(name).is_ok_and(|v| v == want);
+    if !is("CARGO_CFG_TARGET_ENV", "msvc") || !is("PROFILE", "release") {
+        return;
+    }
+    // somewhere under <target>/release/build/
+    let out = std::path::PathBuf::from(std::env::var("OUT_DIR").expect("cargo gives OUT_DIR"));
+    if let Some(release) = out.ancestors().find(|p| p.ends_with("release")) {
+        println!("cargo:rustc-link-arg-bins=/MAP:{}", release.join("mm-gpui.map").display());
+    }
 }
