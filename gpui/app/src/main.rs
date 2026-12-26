@@ -1246,6 +1246,7 @@ impl Render for Shell {
             .children(self.toasts(window, cx))
             // feedback.css body.dropping: the hint over everything while files hang over the window
             .children(self.drop_hint(cx))
+            .children(smooth_scroll::mark())
             // a frameless window resizes from its edges
             .when(client, |d| {
                 d.child(
