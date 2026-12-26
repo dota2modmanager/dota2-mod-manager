@@ -182,7 +182,7 @@ fn run_raw(method: &str, clients: &SeoClients<'_>, now_ms: i64, out: Out) -> Res
                 .replace("{u}", &user_id)
                 .replace("{h}", &encode_uri_component(&host_id));
         }
-        clients.yandex(&where_path, &[])?
+        clients.yandex(rest, &where_path, &[])?
     } else {
         clients.bing(method, &[])?
     };

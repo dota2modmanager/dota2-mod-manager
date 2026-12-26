@@ -408,7 +408,7 @@ pub(crate) fn build_yandex(clients: &SeoClients<'_>, was: &SeoState, acc: &mut R
         let date_to = day_ago_from(acc.now_ms, 1);
 
         // Missing numbers print as n/a rather than zero, so a renamed API field stands out.
-        let summary = clients.yandex(&format!("{host}/summary"), &[])?;
+        let summary = clients.yandex("hosts/summary", &format!("{host}/summary"), &[])?;
         let sqi = summary.get("sqi").and_then(Value::as_f64);
         let in_search = summary
             .get("searchable_pages_count")
@@ -453,6 +453,7 @@ pub(crate) fn build_yandex(clients: &SeoClients<'_>, was: &SeoState, acc: &mut R
         acc.lines.push(String::new());
 
         let popular = clients.yandex(
+            "hosts/search-queries/popular",
             &format!("{host}/search-queries/popular"),
             &[
                 ("order_by", "TOTAL_SHOWS"),

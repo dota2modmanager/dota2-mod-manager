@@ -176,12 +176,14 @@ impl<'a> SeoClients<'a> {
     }
 
     /// Yandex Webmaster v4. The token is a header, so nothing secret can end up in a logged URL.
-    pub fn yandex(&self, pathname: &str, params: &[(&str, &str)]) -> Result<Value, String> {
+    /// `what` names the request in an error: the path itself carries the account's number, and the
+    /// log of a run is public.
+    pub fn yandex(&self, what: &str, pathname: &str, params: &[(&str, &str)]) -> Result<Value, String> {
         if self.env.yandex_token.is_empty() {
             return Err("YANDEX_OAUTH_TOKEN is not set".into());
         }
         let mut url = Url::parse(&format!("https://api.webmaster.yandex.net/v4/{pathname}"))
-            .map_err(|_| format!("{pathname}: invalid URL"))?;
+            .map_err(|_| format!("{what}: invalid URL"))?;
         if !params.is_empty() {
             let mut q = url.query_pairs_mut();
             for (k, v) in params {
@@ -192,7 +194,7 @@ impl<'a> SeoClients<'a> {
         let res = self
             .http
             .request(
-                pathname,
+                what,
                 "GET",
                 url.as_str(),
                 &[("Authorization", &auth), ("Accept", "application/json")],
@@ -202,14 +204,14 @@ impl<'a> SeoClients<'a> {
         let text = String::from_utf8_lossy(&res.body);
         if !res.ok() {
             return Err(format!(
-                "{pathname}: HTTP {} {}",
+                "{what}: HTTP {} {}",
                 res.status,
                 js_slice_prefix(&text, 200)
             ));
         }
         serde_json::from_str(&text).map_err(|_| {
             format!(
-                "{pathname}: answer was not JSON ({})",
+                "{what}: answer was not JSON ({})",
                 js_slice_prefix(&text, 120)
             )
         })
@@ -217,13 +219,13 @@ impl<'a> SeoClients<'a> {
 
     /// The host id is "https:example.com:443", colons and all, and it travels inside a path.
     pub fn yandex_host(&self) -> Result<(String, String), String> {
-        let user = self.yandex("user", &[])?;
+        let user = self.yandex("user", "user", &[])?;
         let user_id = match user.get("user_id") {
             Some(Value::Number(n)) if n.as_u64() != Some(0) => n.to_string(),
             Some(Value::String(s)) if !s.is_empty() => s.clone(),
             _ => return Err("the token did not resolve to a user".into()),
         };
-        let hosts_val = self.yandex(&format!("user/{user_id}/hosts"), &[])?;
+        let hosts_val = self.yandex("user/hosts", &format!("user/{user_id}/hosts"), &[])?;
         let hosts = hosts_val
             .get("hosts")
             .and_then(Value::as_array)

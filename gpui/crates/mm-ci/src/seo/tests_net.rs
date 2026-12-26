@@ -453,8 +453,8 @@ fn all_consoles_answering_first_and_second_week_with_no_secret_leaks() {
         "ya29.fake-token",
         "MIIEvQIBADAN",
     ] {
-        assert!(!md.contains(secret), "secret leaked in markdown: {secret}");
-        assert!(!st.contains(secret), "secret leaked in state: {secret}");
+        assert!(!md.contains(secret), "a secret leaked in markdown");
+        assert!(!st.contains(secret), "a secret leaked in state");
     }
 
     // Exact byte-for-byte match against Node 24 running tools/seo-report.mjs on the same canned data
@@ -654,6 +654,23 @@ fn raw_mode_dispatches_bing_google_yandex_and_rejects_missing_method() {
         0
     );
     assert!(String::from_utf8(out).unwrap().contains("\"sqi\": 20"));
+
+    http.on_json(
+        "GET",
+        "https://api.webmaster.yandex.net/v4/user/42/no-such-list",
+        404,
+        &json!({ "error_code": "RESOURCE_NOT_FOUND" }),
+    );
+    // a refusal names the request without the account's number: the log of a run is public
+    let refused = run_with(
+        &["--raw".into(), "yandex:user/{u}/no-such-list".into()],
+        &http,
+        &env,
+        NOW_MS,
+        &mut Vec::new(),
+    )
+    .unwrap_err();
+    assert!(refused.contains("user/{u}/no-such-list") && !refused.contains("42/"), "{refused}");
 
     let _ = std::fs::remove_dir_all(&dir);
 }
