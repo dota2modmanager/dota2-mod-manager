@@ -9,6 +9,7 @@
 ["В паке есть моды, сделанные не тобой: {0}. Выключи их или убери из пака","This pack has mods someone else made: {0}. Switch them off or take them out of the pack"],
 ["Для каталога здесь мало своей работы: добавь в пак перекраску по частям, свои звуки или эффект, или собери его хотя бы из {0} своих модов","Not enough of your own work for the catalog: add a hero painted part by part, your own sounds or an effect, or build the pack from at least {0} mods of your own"],
 ["Не найдена папка игры","The game folder was not found"],
+["Не получилось собрать 3D-карту","The 3D map could not be built"],
 ["Выбери папку game внутри dota 2 beta","Pick the \"game\" folder inside \"dota 2 beta\""],
 ["В этой папке не найдена Dota 2 (нет подпапки dota)","No Dota 2 here (there is no \"dota\" subfolder)"],
 ["Уже установлено","Already installed"],

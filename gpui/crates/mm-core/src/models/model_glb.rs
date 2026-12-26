@@ -50,14 +50,6 @@ pub fn found_glb(root: &Path, file: &str) -> Option<PathBuf> {
     (meta.is_dir() && inside.is_file()).then_some(inside)
 }
 
-/// A gameinfo.gi that sends the toolchain to this game folder for what a lone file refers to.
-pub fn game_info(dota: &str) -> String {
-    format!(
-        "\"GameInfo\"\n{{\n\tFileSystem\n\t{{\n\t\tSearchPaths\n\t\t{{\n\t\t\tGame\t\"{}\"\n\t\t}}\n\t}}\n}}\n",
-        dota.replace('\\', "/")
-    )
-}
-
 /// A folder of files just written, removed: a scanner reading a fresh file holds it a moment, and
 /// a folder still holding it is not removed, so this tries a few times before it leaves it.
 pub fn remove_soon(dir: &Path) {
@@ -604,6 +596,29 @@ impl ModelGlb {
             }
         });
         light.is_file().then_some(light)
+    }
+
+    /// The light copy kept under `key`, if it is there.
+    pub fn map_kept(&self, key: &str) -> Option<PathBuf> {
+        let light = self.build_root(&(self.game)()?).join(key).join(crate::map_scene::LIGHT_FILE);
+        light.is_file().then_some(light)
+    }
+
+    /// Lets go of the light copies whose key starts with `prefix`, but for the `keep` made last: each
+    /// is about 90 MB.
+    pub fn drop_old_maps(&self, prefix: &str, keep: usize) {
+        let Some(game) = (self.game)() else { return };
+        let mut made: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(self.build_root(&game))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with(prefix))
+            .filter_map(|e| Some((e.path().join(crate::map_scene::LIGHT_FILE).metadata().ok()?.modified().ok()?, e.path())))
+            .collect();
+        made.sort_by_key(|m| std::cmp::Reverse(m.0));
+        for (_, dir) in made.into_iter().skip(keep) {
+            remove_soon(&dir);
+        }
     }
 
     /// A folder of this build's cache for loose game files of one source (a catalog mod's
