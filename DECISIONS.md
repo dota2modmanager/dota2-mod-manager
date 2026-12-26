@@ -225,8 +225,8 @@ lowered: freshness is the point, and since 2026-09-08 the files are written one 
 with a subject naming what arrived or left, so the commits can be read like any other. They live
 on `catalog-data` now, and `git log catalog-data` reads them.
 
-*Check:* `git log --oneline catalog-data` for the subjects, `tools/json-lines.js` and `tools/index-delta.js`
-for how they are produced, and `test/json-lines.test.js` for what the formatter guarantees.
+*Check:* `git log --oneline catalog-data` for the subjects, `gpui/crates/mm-ci/src/fingerprints/` and
+`tools/json-lines.js` for how they are produced, and `test/json-lines.test.js` for what the formatter guarantees.
 
 ### Dota's builds are read from GameTracking-Dota2, and only by this repository's checks
 

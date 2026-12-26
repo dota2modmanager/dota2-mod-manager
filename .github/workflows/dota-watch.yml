@@ -39,7 +39,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # The catalog's file lists, written by the fingerprint job (tools/gen-fingerprints.js). Read
+      # The catalog's file lists, written by the fingerprint job (mm-ci gen-fingerprints). Read
       # only: the branch is checked out beside the code and nothing goes back to it from here.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

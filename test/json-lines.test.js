@@ -77,7 +77,7 @@ test('indentation nests, so a diff shows where in the file it happened', () => {
 });
 
 test('a real fingerprint map comes out one fingerprint per line', () => {
-  // the shape tools/gen-fingerprints.js writes: fp -> the catalog entries that share the file
+  // the shape mm-ci gen-fingerprints writes: fp -> the catalog entries that share the file
   const map = {
     count: 3,
     mods: Object.fromEntries(

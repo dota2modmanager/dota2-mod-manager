@@ -106,7 +106,7 @@ jobs:
         run: cargo build --release --locked -p mm-ci
 
       - name: Regenerate fingerprints (incremental)
-        run: node tools/gen-fingerprints.js --conc 8
+        run: gpui/target/release/mm-ci gen-fingerprints --conc 8
 
       # GameTracking-Dota2's listing of pak01 for every build newer than the one the file names, each
       # against the one before it, with the file lists just written. A no-op between Dota builds; a
@@ -158,7 +158,7 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add -A
             git show HEAD:fingerprints.json > /tmp/fp-data-before.json 2>/dev/null || true
-            subject="$(node ../tools/index-delta.js /tmp/fp-data-before.json fingerprints.json)"
+            subject="$(../gpui/target/release/mm-ci index-delta /tmp/fp-data-before.json fingerprints.json)"
             # a Dota build and nothing else: say so rather than "Refresh the catalog index"
             if [ "$(git diff --cached --name-only)" = "patch-impact.json" ]; then
               subject="Compare Dota $(node -p "require('./patch-impact.json').last.build") with the catalog"

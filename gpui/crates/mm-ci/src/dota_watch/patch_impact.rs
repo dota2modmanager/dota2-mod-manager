@@ -180,41 +180,9 @@ pub fn add_build(state: &State, to: &Commit, impact: &[ReachEntry], keep: usize)
     State { format: FORMAT, last: Some(LastBuild { build: to_build, sha: to.sha.clone() }), builds }
 }
 
-/// Renders `value` as JSON, keeping any value whose one-line form is at most `inline_at` UTF-16
-/// code units on a single line and expanding containers above it (matching `tools/json-lines.js`).
-pub fn json_lines(value: &Value, inline_at: usize, indent: &str) -> String {
-    let flat = serde_json::to_string(value).unwrap_or_default();
-    if (!value.is_array() && !value.is_object()) || flat.encode_utf16().count() <= inline_at {
-        return flat;
-    }
-    let pad = format!("{indent}  ");
-    match value {
-        Value::Array(arr) => {
-            if arr.is_empty() {
-                return "[]".into();
-            }
-            let parts: Vec<String> = arr.iter().map(|v| format!("{pad}{}", json_lines(v, inline_at, &pad))).collect();
-            format!("[\n{}\n{indent}]", parts.join(",\n"))
-        }
-        Value::Object(map) => {
-            if map.is_empty() {
-                return "{}".into();
-            }
-            let parts: Vec<String> = map
-                .iter()
-                .map(|(k, v)| {
-                    format!("{pad}{}: {}", serde_json::to_string(k).unwrap_or_default(), json_lines(v, inline_at, &pad))
-                })
-                .collect();
-            format!("{{\n{}\n{indent}}}", parts.join(",\n"))
-        }
-        _ => flat,
-    }
-}
-
-pub fn json_lines_file(value: &Value, inline_at: usize) -> String {
-    format!("{}\n", json_lines(value, inline_at, ""))
-}
+#[cfg(test)]
+pub use crate::fingerprints::json_lines::json_lines;
+pub use crate::fingerprints::json_lines::json_lines_file;
 
 pub fn state_to_json(state: &State) -> Value {
     let last = state.last.as_ref().map(|l| json!({ "build": l.build, "sha": l.sha }));

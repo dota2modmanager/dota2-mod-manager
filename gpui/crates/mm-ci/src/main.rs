@@ -22,6 +22,7 @@ mod commands;
 mod dota_bench;
 mod dota_watch;
 mod e2e;
+mod fingerprints;
 mod fuzz;
 mod game;
 mod game_check;
@@ -63,14 +64,11 @@ for a person, answers in text:
   seo-report [--dry] [--raw <endpoint>]
   sandbox <seed|reset|status|pin|start|item> ...
   e2e --app <program> [--upgrade <setup.exe>] [--keep]
+  gen-fingerprints [--conc N] [--limit N] [--fresh] [--out f] [--heroes f] [--paths f] [--progress f]
+  index-delta <before.json> <after.json>
 
 for tools/, answers in JSON:
-  fingerprint        stdin: one VPK path (or {\"files\":[{\"name\",\"path\"}]}) a line; a JSON line each
-  vpk-paths <file>   the paths inside a *_dir.vpk
-  vpk-build <out>    stdin: {\"files\":[{\"path\",\"text\" or \"from\"}]}
-  hero-names         stdin: one hero folder id a line; {id: {canon, name, key}}
   toolchain-pins     the pinned tools and their names in the bucket
-  config check       stdin: {cmp, normalize, idHash, verify}; answers each, and the constants
   strip-patch <file>, catalog <user data>,
   sandbox-pak <game> <out>, sandbox-item <pak01> <game> <name>...";
 
@@ -99,26 +97,16 @@ fn by_hand(args: &[String], out: Out) -> Option<Result<u8, String>> {
         "seo-report" => seo::run(rest, out),
         "sandbox" => sandbox::run(rest, out),
         "e2e" => e2e::run(rest, out),
+        "gen-fingerprints" => fingerprints::run_gen_fingerprints(rest, out),
+        "index-delta" => fingerprints::run_index_delta(rest, out),
         _ => return None,
     })
 }
 
 /// The commands the scripts under tools/ ask.
-fn run(args: &[String], input: &mut dyn BufRead, out: Out) -> Result<(), String> {
-    let text = |input: &mut dyn BufRead| {
-        let mut s = String::new();
-        input.read_to_string(&mut s).map_err(|e| e.to_string()).map(|_| s)
-    };
-    let request = |input: &mut dyn BufRead| -> Result<serde_json::Value, String> {
-        serde_json::from_str(&text(input)?).map_err(|e| format!("not a JSON request: {e}"))
-    };
+fn run(args: &[String], _input: &mut dyn BufRead, out: Out) -> Result<(), String> {
     let answer = match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
-        ["fingerprint"] => return commands::fingerprint(input, out),
-        ["vpk-paths", file] => commands::vpk_paths(Path::new(file))?,
-        ["vpk-build", file] => scripts::vpk_build(Path::new(file), &request(input)?)?,
-        ["hero-names"] => commands::hero_names(&text(input)?),
         ["toolchain-pins"] => commands::toolchain_pins(),
-        ["config", "check"] => commands::config_check(&request(input)?)?,
         ["strip-patch", file] => scripts::strip_patch(Path::new(file))?,
         ["catalog", user_data] => scripts::catalog(Path::new(user_data))?,
         ["sandbox-pak", game, file] => scripts::sandbox_pak(Path::new(game), Path::new(file))?,

@@ -25,8 +25,8 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { uniqueSlug } from '../src/lib/slug.ts';
 // One record per line, so the scheduled run that commits these two tables shows which mods
-// changed instead of one line the width of the file. Shared with tools/gen-fingerprints.js,
-// which writes the other two files that same workflow pushes.
+// changed instead of one line the width of the file. Matches mm-ci gen-fingerprints,
+// which writes the other files that same workflow pushes.
 import { jsonLinesFile } from '../../tools/json-lines.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -189,7 +189,7 @@ async function measure(file) {
 // ---------------------------------------------------------------------------
 
 if (!fs.existsSync(INDEX_IN)) {
-  console.error(`no ${INDEX_IN}. Run "node tools/gen-fingerprints.js" in the repo root first.`);
+  console.error(`no ${INDEX_IN}. Run "gpui/target/release/mm-ci gen-fingerprints" in the repo root first.`);
   process.exit(1);
 }
 
