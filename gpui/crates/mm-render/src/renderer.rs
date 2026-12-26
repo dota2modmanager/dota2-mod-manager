@@ -17,6 +17,8 @@ use crate::stage::Camera;
 use crate::{Error, Gpu, Result};
 
 const COLOR: vk::Format = vk::Format::R8G8B8A8_SRGB;
+/// The same bytes taken as they are: the game blurs its glow and adds it so, never in light.
+const PLAIN: vk::Format = vk::Format::R8G8B8A8_UNORM;
 const DEPTH: vk::Format = vk::Format::D32_SFLOAT;
 /// No device asks for a uniform or storage buffer to start on a larger step.
 const ALIGN: u64 = 256;
@@ -322,7 +324,7 @@ impl Renderer {
             r.onward = r.make_pass(true, true)?;
         }
         if glows {
-            let blur = Glow::new(&r.gpu, COLOR)?;
+            let blur = Glow::new(&r.gpu, PLAIN)?;
             match r.make_glow_pass() {
                 Ok(pass) => r.glow = Some((pass, blur)),
                 Err(e) => {
@@ -1193,7 +1195,7 @@ impl Renderer {
             false => Default::default(),
         };
         let drawn_into = self.views[drawn_into].to_vec();
-        let glow = self.glow_frames(width, height, &drawn_into).inspect_err(|_| {
+        let glow = self.glow_frames(width, height, pictures.0, &drawn_into).inspect_err(|_| {
             // SAFETY: nothing uses it yet.
             unsafe { pictures.1.free(&self.gpu) }
         })?;
@@ -1259,25 +1261,32 @@ impl Renderer {
     }
 
     /// The glow's pictures and frames over a target with these views, if anything glows.
-    fn glow_frames(&mut self, width: u32, height: u32, views: &[vk::ImageView]) -> Result<Option<GlowTarget>> {
+    fn glow_frames(
+        &mut self,
+        width: u32,
+        height: u32,
+        finished: vk::Image,
+        views: &[vk::ImageView],
+    ) -> Result<Option<GlowTarget>> {
         if self.glow.is_none() {
             return Ok(None);
         }
         use vk::ImageUsageFlags as U;
         let (one, small) = (vk::SampleCountFlags::TYPE_1, small(width, height));
+        let finished = self.view(finished, Shape::Flat, PLAIN, 1, false)?;
         let mut picture = |size| {
             let image = self.image(COLOR, Shape::Flat, size, 1, one, U::COLOR_ATTACHMENT | U::SAMPLED)?;
-            self.view(image, Shape::Flat, COLOR, 1, false)
+            Ok::<_, crate::Error>([COLOR, PLAIN].map(|format| self.view(image, Shape::Flat, format, 1, false)))
         };
-        let (drawn, blurred) = (picture([width, height])?, picture(small)?);
+        let ([drawn, read], [_, blurred]) = (picture([width, height])?, picture(small)?);
+        let (drawn, read, blurred) = (drawn?, read?, blurred?);
         // several samples a pixel go into the frame's own picture, done with by then, and from it into this
         let into = if views.len() > 2 { vec![views[0], views[1], drawn] } else { vec![drawn, views[1]] };
-        let finished = if views.len() > 2 { views[2] } else { views[0] };
         let Some((pass, blur)) = &self.glow else { return Ok(None) };
         let d = &self.gpu.device;
         // SAFETY: the views match the passes, and the target frees the frames.
         unsafe {
-            let steps = blur.frames(d, [drawn, blurred], [blurred, finished], [small, [width, height]])?;
+            let steps = blur.frames(d, [read, blurred], [blurred, finished], [small, [width, height]])?;
             let frame = vk::FramebufferCreateInfo::default()
                 .render_pass(*pass)
                 .attachments(&into)

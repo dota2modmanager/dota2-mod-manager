@@ -325,6 +325,8 @@ struct Swap {
     /// The unit's name, or the model of the form.
     of: String,
     to: Beside,
+    /// The item's own size of the unit ("entity_scale").
+    scale: Option<f32>,
 }
 
 /// The creatures and forms the items in `slots` change: "entity_model" names the unit (Warlock's
@@ -368,7 +370,14 @@ fn swaps(text: &[u8], slots: &[Value], library: &[Value], persona: bool) -> Resu
         };
         let fx = crate::particle_spec::item_particles(&visuals, 0.0);
         let mut some = false;
-        for m in picks::modifiers(&visuals)? {
+        let said = picks::modifiers(&visuals)?;
+        let size = |of: &str| {
+            let of_it = |m: &&IndexMap<String, String>| {
+                m.get("type").is_some_and(|t| t == "entity_scale") && m.get("asset").is_some_and(|a| norm(a) == of)
+            };
+            said.iter().find(of_it)?.get("scale_size")?.parse().ok()
+        };
+        for m in &said {
             let of = m.get("asset").map(|a| norm(a)).unwrap_or_default();
             let model = m.get("modifier").map(|a| norm(a)).filter(|m| m.ends_with(".vmdl"));
             let creature = match m.get("type").map(String::as_str) {
@@ -379,12 +388,13 @@ fn swaps(text: &[u8], slots: &[Value], library: &[Value], persona: bool) -> Resu
             let plain = m.get("style").is_none_or(|s| s == "0");
             if let Some(model) = model.filter(|_| creature && plain) {
                 some = true;
-                out.push(Swap { of, to: to(model, if own.is_none() { fx.clone() } else { vec![] }) });
+                let to = to(model, if own.is_none() { fx.clone() } else { vec![] });
+                out.push(Swap { scale: size(&of), of, to });
             }
         }
         // a spirit that is the item's own model, whatever unit it is
         if let Some(model) = own.clone().filter(|_| summon && !some) {
-            out.push(Swap { of: String::new(), to: to(model, fx) });
+            out.push(Swap { of: String::new(), to: to(model, fx), scale: None });
         }
     }
     Ok(out)
@@ -509,7 +519,7 @@ fn changed(mut list: Vec<(String, bool)>, swaps: Vec<Swap>, units: &IndexMap<Str
     let mut out: Vec<Beside> = Vec::new();
     // a unit by its name, a form by its model
     let called = |m: &str| units.iter().find(|(_, u)| u.model == m).map_or(m.to_string(), |(name, _)| name.clone());
-    for Swap { of, mut to } in swaps {
+    for Swap { of, mut to, .. } in swaps {
         let unit = units.get(&of).or_else(|| units.iter().find(|(name, _)| kind(name) == of).map(|(_, u)| u));
         let stock = unit.map_or(&of, |u| &u.model);
         let at = match of.is_empty() {
@@ -550,7 +560,13 @@ fn on_page(
             fx: unit.wearable.as_deref().map(worn).unwrap_or_default(),
             ..Beside::default()
         };
-        let to = swap.map(|at| swaps.remove(at).to).unwrap_or_else(own);
+        let swap = swap.map(|at| swaps.remove(at));
+        // an item's size of the unit stands for the page's and the unit's own together: Lycosidae's
+        // spiderling is 0.245 in the game, not 0.245 of the page's 0.633
+        if let Some(scale) = swap.as_ref().and_then(|s| s.scale) {
+            place.scale = scale;
+        }
+        let to = swap.map(|s| s.to).unwrap_or_else(own);
         // the same look for its other levels
         swaps.retain(|s| s.to.model != to.model);
         out.push(Beside { of: of.clone(), place: Some(place), ..to });
@@ -791,7 +807,7 @@ mod tests {
     fn a_chosen_creature_takes_the_place_of_its_own_unit_and_comes_first() {
         let units = IndexMap::from([("npc_bear".to_string(), Unit { model: "bear.vmdl".into(), ..Unit::default() })]);
         let list = || vec![("form.vmdl".to_string(), false), ("bear.vmdl".to_string(), true)];
-        let swap = |of: &str, to: &str, picked| Swap { of: of.into(), to: creature(to, picked) };
+        let swap = |of: &str, to: &str, picked| Swap { of: of.into(), to: creature(to, picked), scale: None };
         let got = changed(list(), vec![swap("npc_bear", "panda.vmdl", true)], &units);
         let of = |of: &str, b: Beside| Beside { of: of.into(), ..b };
         let form = || of("form.vmdl", creature("form.vmdl", false));
@@ -828,9 +844,13 @@ mod tests {
         let own = Beside { of: "npc_ward_1".into(), fx: vec!["7.vpcf".into()], place: Some(place), ..creature("ward.vmdl", false) };
         assert_eq!((got, list), (vec![own], vec![("form.vmdl".to_string(), false)]));
         // the items' look for all its levels is one ward
-        let swap = |of: &str| Swap { of: of.into(), to: creature("snake.vmdl", true) };
+        let swap = |of: &str| Swap { of: of.into(), to: creature("snake.vmdl", true), scale: None };
         let mut swaps = vec![swap("npc_ward_1"), swap("npc_ward_2")];
         let got = on_page(page(), &mut vec![], &mut swaps, &units, &worn);
         assert_eq!((got, swaps), (vec![Beside { of: "npc_ward_1".into(), place: Some(place), ..creature("snake.vmdl", true) }], vec![]));
+        // an item's own size stands for the page's and the unit's together
+        let sized = Swap { scale: Some(0.245), ..swap("npc_ward_1") };
+        let got = on_page(page(), &mut vec![], &mut vec![sized], &units, &worn);
+        assert_eq!(got[0].place, Some(Place { scale: 0.245, ..place }));
     }
 }

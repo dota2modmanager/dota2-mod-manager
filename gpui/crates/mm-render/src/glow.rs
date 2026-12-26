@@ -1,7 +1,8 @@
 //! What the game shows only as a glow: drawn apart from the picture, blurred both ways at a quarter
-//! of the size, and added to it. The game names the steps `EffectsBloomOpaque`,
-//! `EffectsBloomTranslucent`, `Bloom: Blur X` and `Bloom: Blur Y`; client.dll sets them up at a
-//! quarter of the picture's sides.
+//! of the size, and added to it. The blur and the sum are of the numbers the pictures hold and not of
+//! light, as in the game's `bloom_dota_cs`: in light the halo comes out half as strong. The game names
+//! the steps `EffectsBloomOpaque`, `EffectsBloomTranslucent`, `Bloom: Blur X` and `Bloom: Blur Y`;
+//! client.dll sets them up at a quarter of the picture's sides.
 
 use crate::Gpu;
 use ash::{vk, Device};
