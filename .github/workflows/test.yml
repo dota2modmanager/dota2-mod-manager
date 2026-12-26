@@ -32,7 +32,7 @@ jobs:
 
       # The workflows, read the way GitHub reads them.
       #
-      # test/workflows.test.js reads these files as text. On 2026-09-26 release.yml reached main
+      # mm-ci repo-check reads these files as text. On 2026-09-26 release.yml reached main
       # with two lines at column zero inside a run block: every test passed, GitHub could not read
       # the file, and the next tag would have started no release. actionlint parses each workflow,
       # checks every expression, `needs` and output against the jobs that exist, and hands each run
@@ -84,7 +84,7 @@ jobs:
 
       # The rest of what `npm run verify` runs, the command a person runs before pushing. Split only
       # because these steps need mm-ci and lint does not, so lint runs while mm-ci is compiled;
-      # test/workflows.test.js reads the script's list.
+      # mm-ci repo-check reads the script's list.
       - name: Run repository checks
         run: npm run repo-check
 

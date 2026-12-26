@@ -33,4 +33,4 @@ The copy ran before one of the two builds it copies had finished.
   `mm-ci r2-release --current`; the separate step that only asked for an answer of 200 is gone,
   because an old file answers 200 too.
 - `gpui/crates/mm-ci/src/release/tests.rs` "the_mirror_holds_the_release_and_the_beta_beside_it": the Linux feed and the AppImage are on the list the mirror is held to.
-- `test/workflows.test.js` "RELEASING.md names every job release.yml runs"
+- `gpui/crates/mm-ci/src/repo_check/workflows/release_after.rs` "workflows/releasing-doc-jobs"

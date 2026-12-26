@@ -43,8 +43,7 @@ project publishes one.
 - `.github/workflows/release.yml` "Ask for the antivirus check on this tag": `publish` starts
   `virustotal.yml` by name with `gh workflow run`, which is an API call rather than an event, and
   the job now asks for `actions: write` to be allowed to.
-- `test/workflows.test.js` "the release asks for the antivirus check by name, because the event
-  never comes"
+- `gpui/crates/mm-ci/src/repo_check/workflows/release_after.rs` "workflows/release-antivirus-dispatch"
 - `gpui/crates/mm-ci/src/radar/eval.rs`: a workflow with no schedule that runs on a release and has never run once is
   red on the status issue, with what to do about it.
 - `gpui/crates/mm-ci/src/radar/tests.rs` "a_workflow_that_only_runs_on_a_release_and_never_has_is_red"

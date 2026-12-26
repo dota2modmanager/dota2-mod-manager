@@ -26,6 +26,7 @@ mod program_inputs;
 mod release_contract;
 mod suite_integrity;
 mod uninstall_flags;
+mod workflows;
 
 /// One broken invariant reported by a rule.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -331,6 +332,7 @@ pub fn all_rules() -> Vec<Rule> {
     rules.extend(uninstall_flags::rules());
     rules.extend(error_help::rules());
     rules.extend(deps_check::rules());
+    rules.extend(workflows::rules());
     rules
 }
 

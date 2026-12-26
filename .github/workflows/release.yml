@@ -92,7 +92,7 @@ jobs:
 
   # The program is gpui/app, built here from the tagged commit and from nothing else: no job of this
   # workflow restores a cache. A pull request can write one, and what it left there must not be able to
-  # reach a release (test/workflows.test.js). The builds for the three systems run beside each other and
+  # reach a release (mm-ci repo-check). The builds for the three systems run beside each other and
   # beside the gate, with a token that only reads, and leave their files as this run's artifacts.
   windows:
     # not plain "windows": that is a required check of test.yml, and the gate takes the newest check of
