@@ -1,14 +1,14 @@
-/* The labels file, and the labels the project's own tools depend on. */
+/* The labels file, and the labels the project's own tools depend on.
+ * Sync planning and HTTP request tests live in gpui/crates/mm-ci/src/labels.rs. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const load = () => import('../tools/sync-labels.mjs');
+const desiredLabels = () => JSON.parse(fs.readFileSync(path.join(ROOT, '.github', 'labels.json'), 'utf8')).labels;
 
-test('every label has a unique name, a colour and a short description', async () => {
-  const { desiredLabels } = await load();
+test('every label has a unique name, a colour and a short description', () => {
   const labels = desiredLabels();
   const seen = new Set();
   for (const l of labels) {
@@ -20,7 +20,6 @@ test('every label has a unique name, a colour and a short description', async ()
 });
 
 test('the labels the radar, the pull request rule, the issue forms and the workflows rely on exist', async () => {
-  const { desiredLabels } = await load();
   const names = new Set(desiredLabels().map((l) => l.name));
   const { FIX_LABELS } = await import('../tools/pr-test-rule.mjs');
   const needed = new Set([...FIX_LABELS, 'good first issue']);
@@ -39,22 +38,4 @@ test('the labels the radar, the pull request rule, the issue forms and the workf
   }
   const missing = [...needed].filter((n) => !names.has(n));
   assert.deepEqual(missing, [], `used but not in .github/labels.json: ${missing.join(', ')}`);
-});
-
-test('syncing creates what is missing, updates what differs and deletes nothing', async () => {
-  const { plan } = await load();
-  const current = [
-    { name: 'bug', color: 'd73a4a', description: 'Something does not work as it should' },
-    { name: 'Enhancement', color: 'a2eeef', description: 'old words' },
-    { name: 'something old', color: '000000', description: '' },
-  ];
-  const desired = [
-    { name: 'bug', color: 'd73a4a', description: 'Something does not work as it should' },
-    { name: 'enhancement', color: 'a2eeef', description: 'A new feature or an improvement' },
-    { name: 'regression', color: 'b60205', description: 'Worked in an earlier release and stopped' },
-  ];
-  const r = plan(current, desired);
-  assert.deepEqual(r.create.map((l) => l.name), ['regression']);
-  assert.deepEqual(r.update.map((l) => [l.from, l.name]), [['Enhancement', 'enhancement']]);
-  assert.deepEqual(r.extra, ['something old']);
 });

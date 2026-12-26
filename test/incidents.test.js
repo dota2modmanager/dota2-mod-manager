@@ -5,11 +5,15 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
+const { findMmCi, mmCiPath, BUILD_HINT } = require('../tools/lib/mm-ci.mjs');
+
 const ROOT = path.resolve(__dirname, '..');
 const DIR = path.join(ROOT, 'docs', 'incidents');
+const noMmCi = findMmCi() ? false : `mm-ci is not built, ${BUILD_HINT}`;
 const FIELDS = ['Date', 'Versions', 'Fixed in', 'Impact'];
 const SECTIONS = ['What happened', 'Why', 'Why nothing caught it', 'What catches it now'];
 
@@ -91,22 +95,15 @@ test('every write-up names at least one test or workflow among its guards', () =
   }
 });
 
-test('the committed incident index is exactly what the generator produces', () => {
-  const generator = require('../tools/gen-incidents');
-  const expected = generator.build();
-  const actual = read(path.join(DIR, 'README.md'));
-
-  assert.equal(actual, expected, 'docs/incidents/README.md is out of date. Run: npm run docs');
+test('the committed incident index is exactly what the generator produces', { skip: noMmCi }, () => {
+  const out = execFileSync(mmCiPath(), ['incidents', '--check'], {
+    cwd: ROOT, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true,
+  });
+  assert.equal(out.trim(), 'docs/incidents/README.md is current');
 });
 
-test('the rebuilt index keeps the blank line before the heading after it', () => {
-  assert.match(require('../tools/gen-incidents').build(), /\|\n\n## Writing one/);
-});
-
-test('a README whose table cannot be found is refused, not handed back unchanged', () => {
-  // unchanged, it would equal what the test above compares it with, and pass on nothing
-  const { build } = require('../tools/gen-incidents');
-  assert.throws(() => build('# Incidents\n\n## Writing one\n'), /no incident table/);
+test('the committed incident index keeps the blank line before the heading after it', () => {
+  assert.match(read(path.join(DIR, 'README.md')), /\|\n\n## Writing one/);
 });
 
 test('the test-title reader sees the titles node:test prints', () => {

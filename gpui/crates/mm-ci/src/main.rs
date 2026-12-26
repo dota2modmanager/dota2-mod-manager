@@ -18,6 +18,7 @@ macro_rules! tell {
 }
 
 mod bases;
+mod clean_bases;
 mod commands;
 mod dota_bench;
 mod dota_watch;
@@ -27,9 +28,11 @@ mod fuzz;
 mod game;
 mod game_check;
 mod google_auth;
+mod labels;
 mod modkit;
 mod pick_audit;
 mod radar;
+mod repo_docs;
 mod rollback;
 mod sandbox;
 mod scripts;
@@ -57,6 +60,10 @@ for a person, answers in text:
   rollback <command>           edit and sign config/app.json
   arcana-bases-manifest <checkout> <key.pem>
   pack-arcana-vpks [name...]
+  clean-arcana-bases [--root <dir>] [--apply] [name...]
+  doc-facts [--check]
+  incidents [--check]
+  sync-labels [--dry]
   dota-diff [<from>] [<to>] [--mods ...] [--json]
   dota-watch [--dry] [--catalog <file>] [<from> [<to>]]
   patch-impact [--catalog <file>] [--state <file>] [--out <file>] [--dry]
@@ -85,6 +92,10 @@ fn by_hand(args: &[String], out: Out) -> Option<Result<u8, String>> {
         "base-parts" => bases::base_parts(rest, out),
         "arcana-bases-manifest" => bases::manifest(rest, out),
         "pack-arcana-vpks" => bases::pack_vpks(rest, out),
+        "clean-arcana-bases" => clean_bases::run(rest, out),
+        "doc-facts" => repo_docs::run_doc_facts(rest, out),
+        "incidents" => repo_docs::run_incidents(rest, out),
+        "sync-labels" => labels::run(rest, out),
         "pick-audit" => pick_audit::run(rest, out),
         "game-check" => game_check::run(rest, out),
         "dota-bench" => dota_bench::run(rest, out),

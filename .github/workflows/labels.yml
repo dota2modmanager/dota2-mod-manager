@@ -1,6 +1,6 @@
 name: Labels
 
-# Keeps the repository's labels equal to .github/labels.json. tools/sync-labels.mjs says why.
+# Keeps the repository's labels equal to .github/labels.json. `mm-ci sync-labels` says why.
 
 on:
   push:
@@ -15,7 +15,8 @@ permissions:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # most of it is for the runs that build mm-ci
+    timeout-minutes: 30
     # labels are issue metadata, so this needs issues: write and nothing else
     permissions:
       contents: read
@@ -23,11 +24,25 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      # The tools ask the app's own Rust code (gpui/crates/mm-ci). Built once per change under
+      # gpui/crates and kept in the cache.
+      - name: Restore mm-ci
+        id: mm-ci
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
-          node-version: 24
+          path: gpui/target/release/mm-ci
+          key: mm-ci-2-${{ runner.os }}-${{ hashFiles('gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml') }}
+      - name: Build mm-ci
+        if: steps.mm-ci.outputs.cache-hit != 'true'
+        # in the folder, so rustup takes its rust-toolchain.toml
+        working-directory: gpui
+        # the same as test.yml, whose build this usually finds in the cache
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+        run: cargo build --release --locked -p mm-ci
 
       - name: Make the labels match the file
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node tools/sync-labels.mjs
+        run: gpui/target/release/mm-ci sync-labels
