@@ -24,7 +24,7 @@ use crate::item_builder_slots::is_persona_slot;
 use crate::item_visuals::{item_visuals, AssetModifier};
 use crate::loadout_pedestal::EMPTY_MODEL;
 use crate::model_skin::with_skin;
-use crate::recolor::{recolor_one, recolor_paths, recolor_set, Rgb};
+use crate::recolor::{covers, recolor_one, recolor_paths, recolor_set, Rgb};
 use crate::schema::{items_of, SchemaItem};
 use crate::vpk::{entry_at, Entry};
 
@@ -392,6 +392,58 @@ pub fn in_gem_color(
     let colored = recolor_paths(rest, read, name, target, true)?;
     out.extend(colored.files.into_iter().map(|(p, f)| entry_at(&p, f.into())));
     Ok(out)
+}
+
+/// Another item's files on a hero whose base brings a gem (`in_gem_color`): the game gives the gem's
+/// colour to the materials and effects of everything the hero wears, so they take it too. `assets`
+/// are the pick's, made of the game's files; the materials its models name and the effects its own
+/// start go in too, with the colour whole. An item with a gem of its own keeps to that.
+pub fn pick_in_gem_color(
+    base: &ArcanaBase,
+    assets: Vec<Entry>,
+    color: Option<Rgb>,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> Vec<Entry> {
+    let Some(set) = base.recolor.as_ref().and_then(|name| recolor_set(name)) else { return assets };
+    let target = color.unwrap_or(set.gem);
+    let gems: Vec<_> = crate::data::recolor_sets().iter().map(|(_, s)| s).filter(|s| s.bake).collect();
+    let painted = |p: &str, file: &[u8]| -> Option<Vec<u8>> {
+        if gems.iter().any(|s| covers(s, p)) {
+            return None;
+        }
+        recolor_one(set, p, file, target, true)?.ok().filter(|(_, n)| n.changed > 0).map(|(made, _)| made)
+    };
+    let mut named = std::collections::BTreeSet::new();
+    for e in assets.iter().filter(|e| e.ext == "vmdl_c") {
+        let names = crate::resource::references(&e.data).unwrap_or_default();
+        named.extend(names.iter().filter(|n| n.starts_with("materials/models/items/")).map(|n| compiled_asset_path(n)));
+    }
+    let mut out: Vec<Entry> = Vec::with_capacity(assets.len());
+    for e in assets {
+        let p = e.path();
+        named.remove(&p.to_lowercase());
+        out.push(painted(&p.to_lowercase(), &e.data).map_or(e, |made| entry_at(&p, made.into())));
+    }
+    out.extend(named.iter().filter_map(|p| Some(entry_at(p, painted(p, &read(p)?)?.into()))));
+    // the effects those start: a blade's own names the beam, the embers and the rest
+    let children = |file: &[u8]| -> Vec<String> {
+        let names = crate::resource::references(file).unwrap_or_default();
+        names.iter().filter(|n| n.ends_with(".vpcf")).map(|n| compiled_asset_path(n)).filter(|p| covers(set, p)).collect()
+    };
+    let effects = out.iter().filter(|e| e.ext == "vpcf_c");
+    let mut queue: Vec<String> = effects.clone().flat_map(|e| children(&e.data)).collect();
+    let mut seen: std::collections::HashSet<String> = effects.map(|e| e.path().to_lowercase()).collect();
+    while let Some(p) = queue.pop() {
+        if !seen.insert(p.clone()) {
+            continue;
+        }
+        let Some(file) = read(&p) else { continue };
+        queue.extend(children(&file));
+        if let Some(made) = painted(&p, &file) {
+            out.push(entry_at(&p, made.into()));
+        }
+    }
+    out
 }
 
 /// The base of this id made from a pak01 on its own, its gem colour (or `color`) written in: for
@@ -812,6 +864,20 @@ mod tests {
         let red = in_gem_color(tb, game_base_entries(tb, &text, &read).unwrap(), None, &paths, &read).unwrap();
         assert!(red.iter().any(|e| e.path().contains("terrorblade_horns_arcana/")));
         assert!(!red.iter().any(|e| e.path().contains("back_ti8") || e.path().contains("corrupted_blades")));
+        // another item's own files take it as that item goes on: Rictus Ripper's blades stayed blue
+        let at = "models/items/terrorblade/dreadhunt_weapon/dreadhunt_weapon.vmdl_c";
+        let blades = vec![entry_at("models/heroes/terrorblade/weapon.vmdl_c", read(at).unwrap().into())];
+        let pink = pick_in_gem_color(tb, blades, Some([255.0, 40.0, 160.0]), &read);
+        let vmat = "materials/models/items/terrorblade/dreadhunt_weapon/dreadhunt_weapon.vmat_c";
+        assert!(pink.iter().any(|e| e.path() == vmat && e.data[..] != read(vmat).unwrap()[..]));
+        let started = "particles/units/heroes/hero_terrorblade/terrorblade_ambient_sword_blade.vpcf_c";
+        let blade = read("particles/econ/items/terrorblade/dreadhunt/dreadhunt_weapon_ambient_r.vpcf_c").unwrap();
+        let pink = pick_in_gem_color(tb, vec![entry_at(started, blade.into())], Some([255.0, 40.0, 160.0]), &read);
+        assert!(pink.iter().any(|e| e.path().ends_with("dreadhunt/dreadhunt_weapon_ambient_beam.vpcf_c")), "{}", pink.len());
+        // and the wings with a gem of their own do not
+        let own = "particles/econ/items/terrorblade/terrorblade_back_ti8/terrorblade_back_ambient_ti8_core.vpcf_c";
+        let wings = pick_in_gem_color(tb, vec![entry_at(own, read(own).unwrap().into())], Some([255.0, 40.0, 160.0]), &read);
+        assert_eq!(wings[0].data[..], read(own).unwrap()[..]);
     }
 
     #[test]

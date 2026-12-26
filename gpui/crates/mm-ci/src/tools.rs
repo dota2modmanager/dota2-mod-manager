@@ -133,7 +133,7 @@ pub fn recolor(args: &[String], out: Out) -> Result<u8, String> {
         let r = mm_core::build_arcana(&index, set, target, &|_| false, &[])?;
         (r.vpk, r.files, r.changed, 0, r.failed)
     } else {
-        let (vpk, r) = recolor::build_recolor(&index, set, target, |_| false)?;
+        let (vpk, r) = recolor::build_recolor(&index, set, target, false, |_| false)?;
         (vpk, r.files.len(), r.changed, r.skipped, r.failed)
     };
     write_file(Path::new(&file), &vpk)?;

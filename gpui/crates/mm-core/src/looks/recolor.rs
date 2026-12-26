@@ -178,10 +178,20 @@ fn gem_tints(kv: &Block) -> Vec<Tint> {
             m.get(k).is_some_and(|n| matches!(n.value, Value::Number { .. }) && num(kv, n) == want)
         };
         if let Some(cls) = m.get("_class").and_then(Node::as_str) {
-            if matches!(cls, "C_INIT_RemapCPtoVector" | "C_OP_RemapCPtoVector")
-                && is_num("m_nCPInput", 15.0)
-                && is_num("m_nFieldOutput", 6.0)
-            {
+            let point = match cls {
+                "C_INIT_RemapCPtoVector" | "C_OP_RemapCPtoVector" => is_num("m_nCPInput", 15.0),
+                // how Valve writes the same since: Rictus Ripper, half of the Techies arcana
+                "C_INIT_RemapTransformToVector" | "C_OP_RemapTransformToVector" => {
+                    m.get("m_TransformInput").is_some_and(|t| match &t.value {
+                        Value::Object(t) => t.get("m_nControlPoint").is_some_and(|n| {
+                            matches!(n.value, Value::Number { .. }) && num(kv, n) == 15.0
+                        }),
+                        _ => false,
+                    })
+                }
+                _ => false,
+            };
+            if point && is_num("m_nFieldOutput", 6.0) {
                 out.push(Tint {
                     hi: vector(m.get("m_vOutputMax")),
                     lo: vector(m.get("m_vOutputMin")),
@@ -540,15 +550,16 @@ pub fn recolor_paths<'a>(
     Ok(out)
 }
 
-/// A set recoloured into one VPK, from the game's pak01, for a hero whose item brings its gem (but
-/// the paths `skip` names), with how many files went in.
+/// A set recoloured into one VPK, from the game's pak01, for a hero whose item brings its gem, or
+/// with `baked` for one whose item does not (but the paths `skip` names), with how many files went in.
 pub fn build_recolor(
     index: &Index,
     set: &str,
     target: Rgb,
+    baked: bool,
     skip: impl Fn(&str) -> bool,
 ) -> Result<(Vec<u8>, Recolored), String> {
-    let mut r = recolor_files(index, set, target, recolor_set(set).is_some_and(|s| s.bake))?;
+    let mut r = recolor_files(index, set, target, baked || recolor_set(set).is_some_and(|s| s.bake))?;
     if r.files.is_empty() {
         return Err("recolor: nothing in the set took the colour".into());
     }
@@ -605,7 +616,7 @@ mod tests {
     fn the_games_techies_arcana_keeps_no_orange_picture() {
         let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
         let index = Index::open(std::path::Path::new(&pak)).unwrap();
-        let (vpk, r) = build_recolor(&index, "techies-arcana", [64.0, 128.0, 255.0], |_| false).unwrap();
+        let (vpk, r) = build_recolor(&index, "techies-arcana", [64.0, 128.0, 255.0], false, |_| false).unwrap();
         let mut embers = 0;
         for (p, f) in r.files.iter().filter(|(p, _)| p.contains("/techies_arcana/")) {
             let names = resource::references(f).unwrap();
@@ -616,6 +627,19 @@ mod tests {
         if let Ok(out) = std::env::var("MM_TEST_OUT") {
             std::fs::write(out, vpk).unwrap();
         }
+    }
+
+    /// The gem's point is read by an operator Valve has written two ways: the newer one was not known
+    /// here, so the blades of Rictus Ripper and the fire of Techies' cart kept their own colour.
+    #[test]
+    fn both_ways_of_reading_the_gem_are_tints() {
+        let tints = |op: &str| {
+            let text = format!("<!-- kv3 encoding:text:version{{e21c7f3c-8a33-41c5-9977-a76d3a32aa0d}} format:generic:version{{7412167c-06e9-4698-aff2-e63eb59037e7}} -->\n{{ m_Initializers = [ {{ {op} m_nFieldOutput = 6 m_vOutputMax = [ 1.0, 1.0, 1.0 ] }} ] }}");
+            gem_tints(&kv3::read(&crate::kv3_text::compile(&text).unwrap()).unwrap()).len()
+        };
+        assert_eq!(tints("_class = \"C_INIT_RemapCPtoVector\" m_nCPInput = 15"), 1);
+        assert_eq!(tints("_class = \"C_INIT_RemapTransformToVector\" m_TransformInput = { m_nControlPoint = 15 }"), 1);
+        assert_eq!(tints("_class = \"C_INIT_RemapTransformToVector\" m_TransformInput = { m_nControlPoint = 0 }"), 0);
     }
 
     /// Techies' arcana colours the cart and the abilities, not only the hero's ambient: their effects
