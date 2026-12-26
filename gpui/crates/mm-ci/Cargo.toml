@@ -14,12 +14,13 @@ serde_json.workspace = true
 ed25519-dalek = "3"
 getrandom = "0.4"
 sha1 = "0.11"
+base64 = "0.23"
+flate2 = "1"
 indexmap = "2"
+# RS256 for Google service-account JWTs (not the `rsa` crate, which has open RUSTSEC-2023-0071)
+ring = "0.17"
 ureq = { version = "3", default-features = false, features = ["native-tls", "gzip"] }
 url = "2"
-
-[dev-dependencies]
-base64 = "0.23"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.101", features = ["Win32_System_Console"] }

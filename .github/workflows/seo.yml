@@ -37,7 +37,8 @@ concurrency:
 jobs:
   report:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # most of it is for the runs that build mm-ci
+    timeout-minutes: 30
     # Reading the repository and writing one comment. It used to ask for contents: write, from the
     # days when the state was pushed back as a commit; nothing is pushed any more.
     permissions:
@@ -45,9 +46,24 @@ jobs:
       issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+
+      # The tools ask the app's own Rust code (gpui/crates/mm-ci). Built once per change under
+      # gpui/crates and kept in the cache.
+      - name: Restore mm-ci
+        id: mm-ci
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
-          node-version: 24
+          path: gpui/target/release/mm-ci
+          key: mm-ci-2-${{ runner.os }}-${{ hashFiles('gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml') }}
+      - name: Build mm-ci
+        if: steps.mm-ci.outputs.cache-hit != 'true'
+        # in the folder, so rustup takes its rust-toolchain.toml
+        working-directory: gpui
+        # the same as test.yml, whose build this usually finds in the cache
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+        run: cargo build --release --locked -p mm-ci
 
       # Answering "what does this endpoint really return" without anybody pasting the key into
       # a terminal. The key already lives here as a secret; a shell history is a worse place
@@ -61,7 +77,7 @@ jobs:
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
           YANDEX_OAUTH_TOKEN: ${{ secrets.YANDEX_OAUTH_TOKEN }}
           RAW: ${{ inputs.raw }}
-        run: node tools/seo-report.mjs --raw "$RAW"
+        run: gpui/target/release/mm-ci seo-report --raw "$RAW"
 
       # Find the issue by listing and matching exactly, not with --search: GitHub's search index
       # is eventually consistent, so an issue created seconds ago is not findable yet, and the
@@ -78,7 +94,7 @@ jobs:
           echo "number=$number" >> "$GITHUB_OUTPUT"
           echo "tracking issue: ${number:-none yet}"
 
-      # Last week's numbers live at the end of last week's comment (tools/seo-state.mjs says
+      # Last week's numbers live at the end of last week's comment (gpui/crates/mm-ci/src/seo/state.rs says
       # why). They used to be saved to the Actions cache by a step that had no matching restore,
       # so every report for a month said "first week" - and a restore would not have helped,
       # because GitHub evicts a cache nobody touched for seven days, which is exactly the gap
@@ -111,7 +127,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SEO_PREVIOUS: seo-previous.md
         run: |
-          node tools/seo-report.mjs
+          gpui/target/release/mm-ci seo-report
           cat seo-report.md
 
       # `gh issue create` prints the new issue's URL and takes no --json, so the number comes

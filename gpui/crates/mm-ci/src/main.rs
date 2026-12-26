@@ -24,11 +24,13 @@ mod dota_watch;
 mod fuzz;
 mod game;
 mod game_check;
+mod google_auth;
 mod modkit;
 mod pick_audit;
 mod radar;
 mod rollback;
 mod scripts;
+mod seo;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -56,6 +58,7 @@ for a person, answers in text:
   dota-watch [--dry] [--catalog <file>] [<from> [<to>]]
   patch-impact [--catalog <file>] [--state <file>] [--out <file>] [--dry]
   radar [--dry]
+  seo-report [--dry] [--raw <endpoint>]
 
 for tools/, answers in JSON:
   fingerprint        stdin: one VPK path (or {\"files\":[{\"name\",\"path\"}]}) a line; a JSON line each
@@ -89,6 +92,7 @@ fn by_hand(args: &[String], out: Out) -> Option<Result<u8, String>> {
         "dota-watch" => dota_watch::watch::run(rest, out),
         "patch-impact" => dota_watch::patch_impact::run(rest, out),
         "radar" => radar::run(rest, out),
+        "seo-report" => seo::run(rest, out),
         _ => return None,
     })
 }
