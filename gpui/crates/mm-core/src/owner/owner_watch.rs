@@ -31,6 +31,8 @@ pub fn turn(o: &Owner, open: bool) -> u64 {
         let mods = c.library.list().to_vec();
         let before = c.settings.get("lastGoodGameAt").and_then(Value::as_f64);
         let mut last_good = before;
+        let started = c.watches.crash.started();
+        let unanswered = c.watches.crash.never_came(open, now);
         let mut told =
             tell(&mut c.watches.game, &mut c.watches.crash, open, now, &mut last_good, &mods, &mut |l| lines.push(l));
         // a look at a hero and out again is over within the minute too: only a run that left a dump
@@ -38,18 +40,34 @@ pub fn turn(o: &Owner, open: bool) -> u64 {
         // are known on Windows; elsewhere the time is all there is
         if cfg!(windows) && c.watches.said.is_none() {
             let game = c.game();
+            let steam = crate::steam::steam_install_root().map(std::path::PathBuf::from);
+            let fell_since = |t: f64| {
+                game.as_deref().is_some_and(|g| crate::game_watch::left_a_dump(g, steam.as_deref(), t, now))
+            };
             told.retain(|(ch, exit)| {
                 // the seconds are rounded
                 let since = now - exit["seconds"].as_f64().unwrap_or(0.) * 1000. - 1000.;
-                let fell = *ch != "game:quickExit" || game.as_deref().is_some_and(|g| crate::game_watch::left_a_dump(g, since));
+                let fell = *ch != "game:quickExit" || fell_since(since);
                 if !fell {
                     lines.push("no crash dump: the player closed it".into());
                 }
                 fell
             });
+            // later than that the window says nothing: Dota also falls as it closes. A report should
+            if let Some(at) = started.filter(|at| !open && now - at >= c.watches.crash.quick_ms && fell_since(*at)) {
+                lines.push(format!("Dota left a crash dump, {} min after its start", ((now - at) / 60_000.0) as u64));
+            }
         }
         // the verdict for a hunt in flight: a quick exit blames the half that stayed on, a run of
         // a minute or more clears it (owner_bisect.rs)
+        if unanswered {
+            // an update under way was told of at Play (steam_appstate.rs)
+            let busy = crate::steam_appstate::launch_warning(c.game().as_deref()).is_some();
+            lines.push(format!("Dota did not start after Play{}", if busy { ": Steam is updating it" } else { "" }));
+            if !busy {
+                told.push(("game:notStarted", Value::Null));
+            }
+        }
         let mut hunt = if told.iter().any(|(ch, _)| *ch == "game:quickExit") {
             Some(true)
         } else if last_good != before {
@@ -286,6 +304,17 @@ mod tests {
             NOW.fetch_add(20_000, Ordering::SeqCst);
             turn(&o, false);
             assert!(take().iter().all(|(ch, _)| ch == "game:running"), "closing Dota is not a crash");
+        }
+        // Play that no Dota answered is told of once, and not when one was open or came
+        for (dota, told) in [(false, true), (true, false)] {
+            launched(&o);
+            turn(&o, dota);
+            NOW.fetch_add(130_000, Ordering::SeqCst);
+            take();
+            turn(&o, dota);
+            assert_eq!(take().iter().any(|(ch, _)| ch == "game:notStarted"), told);
+            turn(&o, false);
+            assert!(take().iter().all(|(ch, _)| ch == "game:running"));
         }
         launched(&o);
         assert_eq!(turn(&o, true), 1000);

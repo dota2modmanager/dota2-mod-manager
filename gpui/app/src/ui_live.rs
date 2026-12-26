@@ -137,7 +137,7 @@ fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context<She
                 "match-silent" => json!({ "on": true, "silent": true, "dotaRunning": true, "flag": false }),
                 "match-busy" => json!({ "on": true, "dotaRunning": true, "step": "closing", "appliedNames": ["Luna"], "appliedHeroes": ["luna"] }),
                 "match-force" => json!({ "on": true, "dotaRunning": true, "step": "force" }),
-                "match-full" => json!({ "on": true, "planned": true, "planStockOthers": true, "schemaPatch": false, "appliedHeroes": ["luna", "axe", "queenofpain", "keeper_of_the_light", "nevermore"], "appliedNames": ["Luna", "Axe", "Queen of Pain", "Keeper of the Light", "Shadow Fiend"] }),
+                "match-full" => json!({ "on": true, "planned": true, "planStockOthers": true, "schemaPatch": false, "appliedHeroes": ["luna", "axe", "queenofpain", "keeper_of_the_light", "nevermore", "juggernaut", "pudge", "lina", "sven", "invoker", "crystal_maiden", "earthshaker", "phantom_assassin", "rubick", "vengefulspirit"], "appliedNames": ["Luna", "Axe", "Queen of Pain", "Keeper of the Light", "Shadow Fiend", "Juggernaut", "Pudge", "Lina", "Sven", "Invoker", "Crystal Maiden", "Earthshaker", "Phantom Assassin", "Rubick", "Vengeful Spirit"] }),
                 "match-error" => json!({ "on": true, "dotaRunning": true, "error": "Матч-режим не видит матч: порты 53176-53185 заняты." }),
                 "match-hero" | "match-done" => hero,
                 _ => json!({ "on": true }),

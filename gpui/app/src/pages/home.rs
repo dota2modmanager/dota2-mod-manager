@@ -52,7 +52,14 @@ pub(super) fn plain(s: &str) -> String {
         }
     }
     out.push_str(rest);
-    out.chars().filter(|c| !matches!(c, '*' | '_' | '`')).collect::<String>().trim().to_string()
+    // `_` marks slanted words only at a word's edge: dota_english keeps its own
+    let chars: Vec<char> = out.chars().collect();
+    let in_word = |ix: usize| {
+        let letter = |at: Option<usize>| at.and_then(|at| chars.get(at)).is_some_and(|c| c.is_alphanumeric());
+        letter(ix.checked_sub(1)) && letter(Some(ix + 1))
+    };
+    let kept = chars.iter().enumerate().filter(|(ix, c)| !matches!(c, '*' | '`') && (**c != '_' || in_word(*ix)));
+    kept.map(|(_, c)| c).collect::<String>().trim().to_string()
 }
 
 /// Everything the changelog lists, for the "What's new" window: each item whole, the lines it was
@@ -659,6 +666,7 @@ mod tests {
         let section = "We moved.\n\n- On Mac do this.\n\n### New\n\n- **Shuffle.** Pick\n  looks.\n- Two\n\n### Fixed\n\n- Three in 6.0.0. Four";
         assert_eq!(note_points(section), vec!["Shuffle", "Two", "Three in 6.0.0"]);
         assert_eq!(note_points("- a *b*\n- c"), vec!["a b", "c"]);
+        assert_eq!(note_points("- _new_ dota_english"), vec!["new dota_english"]);
         let wrapped = "### Fixed\n\n- **One** and\n  its [end](http://x).\n- Two\n\nwords\n\n### New\n- Three";
         assert_eq!(full_notes(wrapped), vec!["One and its end.", "Two", "Three"]);
         assert_eq!(full_notes("### One\ntext"), vec!["One"]);

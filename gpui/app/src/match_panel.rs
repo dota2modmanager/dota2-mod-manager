@@ -72,6 +72,9 @@ fn step(n: usize, words: String) -> Div {
         .child(div().flex_1().min_w_0().line_height(gpui::relative(1.4)).child(words))
 }
 
+/// Over the panel's body: the title bar, the panel's header and the gaps.
+const ABOVE_BODY: f32 = 48. + 72. + 8. + 8.;
+
 impl Shell {
     pub fn match_dialog(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0., |d| d.as_millis() as f64);
@@ -94,6 +97,8 @@ impl Shell {
             parts.push(self.match_extras(cx));
         }
         let at = self.match_ui.at.clone();
+        // fifteen heroes are taller than a small window: what is under the header scrolls then
+        let room = (f32::from(at.get().top()) - ABOVE_BODY).max(200.);
         div()
             .id("matchDialog")
             .absolute()
@@ -138,7 +143,13 @@ impl Shell {
                                     .child(note(L!("Твои образы только на твоём герое"))),
                             ),
                     )
-                    .child(div().flex().flex_col().gap(px(14.)).px(px(20.)).py(px(18.)).children(parts)),
+                    .child(
+                        div()
+                            .id("matchBody")
+                            .max_h(px(room))
+                            .overflow_y_scroll()
+                            .child(div().flex().flex_col().gap(px(14.)).px(px(20.)).py(px(18.)).children(parts)),
+                    ),
             )
             .into_any_element()
     }

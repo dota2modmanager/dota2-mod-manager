@@ -235,6 +235,8 @@ impl GameWatch {
 pub const QUICK_MS: f64 = 60_000.0;
 /// Steam can take this long to start the game after Play; a start later than that was not ours.
 pub const LAUNCH_WINDOW_MS: f64 = 5.0 * 60_000.0;
+/// Play with no Dota for this long did nothing. Steam itself may have to start first.
+pub const NO_START_MS: f64 = 2.0 * 60_000.0;
 
 /// Dota closing seconds after Play. Only a launch from the app's Play button counts; a session of
 /// a minute or more is a normal one, whoever started it. Nothing is switched off on its own.
@@ -243,6 +245,8 @@ pub struct CrashWatch {
     launched_at: Option<f64>,
     started_at: Option<f64>,
     from_play: bool,
+    /// Play was pressed and no Dota has been seen since
+    waiting: Option<f64>,
     pub quick_ms: f64,
     pub launch_window_ms: f64,
 }
@@ -253,27 +257,29 @@ impl Default for CrashWatch {
             launched_at: None,
             started_at: None,
             from_play: false,
+            waiting: None,
             quick_ms: QUICK_MS,
             launch_window_ms: LAUNCH_WINDOW_MS,
         }
     }
 }
 
-/// Whether Dota crashed since `since` (ms): it writes a dump beside its program as it goes down
-/// (dota2_2026_1211_134624_0_accessviolation.mdmp), and none when the player closes it. The files
-/// are only listed; nothing of the game's process is opened.
-pub fn left_a_dump(game: &std::path::Path, since: f64) -> bool {
-    let Ok(dir) = std::fs::read_dir(game.join("bin").join("win64")) else { return false };
-    dir.flatten().any(|e| {
-        let name = e.file_name().to_string_lossy().to_lowercase();
-        name.starts_with("dota2")
-            && name.ends_with(".mdmp")
-            && e.metadata()
-                .and_then(|m| m.modified())
-                .ok()
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .is_some_and(|t| t.as_millis() as f64 >= since)
-    })
+/// Whether Dota crashed between `since` and `now` (ms): it writes a dump as it goes down, beside its
+/// program (dota2_2026_1211_134624_0_accessviolation.mdmp) or in Steam's own folder
+/// (dumps/crash_dota2.exe_20261211134624_1.dmp), and none when the player closes it. The files are only
+/// listed; nothing of the game's process is opened.
+pub fn left_a_dump(game: &std::path::Path, steam: Option<&std::path::Path>, since: f64, now: f64) -> bool {
+    let any = |dir: std::path::PathBuf, start: &str, end: &str| {
+        std::fs::read_dir(dir).into_iter().flatten().flatten().any(|e| {
+            let name = e.file_name().to_string_lossy().to_lowercase();
+            let at = || e.metadata().ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok();
+            name.starts_with(start)
+                && name.ends_with(end)
+                && at().is_some_and(|t| (since..=now + 10_000.0).contains(&(t.as_millis() as f64)))
+        })
+    };
+    any(game.join("bin").join("win64"), "dota2", ".mdmp")
+        || steam.is_some_and(|s| any(s.join("dumps"), "crash_dota2", ".dmp"))
 }
 
 /// Mods switched on and installed after the last normal session (`since`, ms).
@@ -418,6 +424,23 @@ impl CrashWatch {
     /// Play was pressed.
     pub fn launched(&mut self, now: f64) {
         self.launched_at = Some(now);
+        self.waiting = Some(now);
+    }
+
+    /// When the Dota that is open now was first seen.
+    pub fn started(&self) -> Option<f64> {
+        self.started_at
+    }
+
+    /// Whether Play has gone unanswered for `NO_START_MS`: true once for each Play. A computer that
+    /// slept in between proves nothing, so a wait past the launch window is dropped.
+    pub fn never_came(&mut self, open: bool, now: f64) -> bool {
+        let Some(at) = self.waiting else { return false };
+        let waited = now - at;
+        if open || waited >= NO_START_MS {
+            self.waiting = None;
+        }
+        !open && (NO_START_MS..self.launch_window_ms).contains(&waited)
     }
 
     /// The app is about to close Dota itself (match mode's Restart & play): this run is over by
@@ -759,5 +782,28 @@ mod bisect_tests {
             &json!({"original": ["m1","m2"], "pool": ["m1","m2"], "on": ["m1"], "step": 0, "found": null})
         )
         .is_none());
+    }
+}
+
+#[cfg(test)]
+mod dump_tests {
+    #[test]
+    fn a_crash_is_found_beside_the_game_and_in_steams_folder() {
+        let dir = std::env::temp_dir().join(format!("mm-dumps-{}", uuid::Uuid::new_v4().simple()));
+        let (game, steam) = (dir.join("game"), dir.join("steam"));
+        std::fs::create_dir_all(game.join("bin").join("win64")).unwrap();
+        std::fs::create_dir_all(steam.join("dumps")).unwrap();
+        let write = |name: &str| {
+            let f = std::fs::File::create(steam.join("dumps").join(name)).unwrap();
+            f.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_millis(500_000)).unwrap();
+        };
+        let fell = |since: f64, now: f64| super::left_a_dump(&game, Some(&steam), since, now);
+        write("assert_dota2.exe_20261226110123_1.dmp");
+        assert!(!fell(400_000.0, 501_000.0), "an assert closes nothing");
+        write("crash_dota2.exe_20261226110123_1.dmp");
+        assert!(fell(400_000.0, 501_000.0));
+        assert!(!fell(501_000.0, 600_000.0), "an older crash");
+        assert!(!super::left_a_dump(&game, None, 400_000.0, 501_000.0));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

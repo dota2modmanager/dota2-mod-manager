@@ -7,8 +7,8 @@ use serde_json::Value;
 use crate::match_state::MatchState;
 use crate::L;
 
-/// Heroes a "Plan to play as" list can hold (mm-core schema/match_hold.rs MAX_PLAN_HEROES).
-pub const MAX_PLAN: usize = 5;
+/// Heroes a "Plan to play as" list can hold.
+pub use mm_core::MAX_PLAN_HEROES as MAX_PLAN;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Act {

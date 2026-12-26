@@ -68,8 +68,10 @@ impl Shell {
             return div().into_any_element();
         };
         let choice = self.items_ui.drafts.of(slot);
-        let chosen = option_of(slot, &choice.item);
-        let has_item = !choice.item.is_empty();
+        // with nothing chosen the player's own item from Dota takes the effects (item_drafts.rs)
+        let on_own = choice.item.is_empty() && self.items_ui.drafts.on(slot).is_none() && slot.own_item().is_some();
+        let chosen = option_of(slot, if on_own { slot.own_item().unwrap_or("") } else { &choice.item });
+        let has_item = !choice.item.is_empty() || on_own;
         let gem = chosen.as_ref().and_then(|o| crate::item_gems::gem_set_of(&o.name));
         let equipped = slot.picked.as_deref() == Some(choice.item.as_str());
         let styles = chosen.as_ref().map_or(vec![], |o| o.styles.clone());
@@ -77,7 +79,7 @@ impl Shell {
         let donors: Vec<ItemOption> = slot.options.iter().filter(|o| o.fx && o.id != choice.item).cloned().collect();
         let title = slot.label.to_string();
         let items = slot.options.len();
-        let can_replace = slot.persona.is_none() && !slot.ability_fx && has_item;
+        let can_replace = slot.persona.is_none() && !slot.ability_fx && !choice.item.is_empty();
         let name_of = |id: &str| option_of(slot, id).map(|o| o.name.to_string());
         let target_name = name_of(&choice.target).unwrap_or_else(|| L!("Стандартный предмет"));
         let donor_name = name_of(&choice.donor);
@@ -265,6 +267,11 @@ impl Shell {
                     .when(live && !active, |d| d.cursor_pointer().hover(|s| s.text_color(text())).lit(state_hover(), None))
                     .child(label)
                     .when(!count.is_empty(), |d| d.child(count_pill(count)))
+                    .when(!live, |d| {
+                        d.on_click(cx.listener(|this, _, _, cx| {
+                            this.toast(L!("Сначала выбери предмет: эффект ложится на него"), crate::chrome::ToastKind::Info, cx)
+                        }))
+                    })
                     .when(live, |d| {
                         d.on_click(cx.listener(move |this, _, _, cx| {
                             this.items_ui.slot_tab = t;

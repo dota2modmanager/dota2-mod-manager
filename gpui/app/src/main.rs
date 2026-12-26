@@ -742,6 +742,13 @@ impl Shell {
             }
             "patch-repair" => self.repair_said(first, cx),
             "game:quickExit" => self.dota_closed_early(&first, cx),
+            "game:notStarted" => self.toast_with(
+                L!("Dota так и не запустилась. Открой Steam и запусти её оттуда: моды сработают так же"),
+                chrome::ToastKind::Info,
+                20000,
+                vec![],
+                cx,
+            ),
             "game:bisect" => self.hunt_said(&first, cx),
             // the sign-in got as far as the browser (it may be refused before)
             "account:browser" => self.toast(L!("Открыл Discord в браузере — подтверди вход там"), chrome::ToastKind::Ok, cx),
