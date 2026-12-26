@@ -535,13 +535,8 @@ fn release_file_names_match_tauri_release_constants() {
             "Dota-2-Mod-Manager-x86_64.rpm",
         ]
     );
-    let tauri = fs::read_to_string(repo_root().join("tools/tauri-release.mjs")).unwrap();
-    for (name, val) in [("APPIMAGE", APPIMAGE), ("DEB", DEB), ("RPM", RPM)] {
-        assert!(
-            tauri.contains(&format!("export const {name} = '{val}';")),
-            "tools/tauri-release.mjs disagrees on {name}"
-        );
-    }
+    use crate::release::tauri;
+    assert_eq!([APPIMAGE, DEB, RPM], [tauri::APPIMAGE, tauri::DEB, tauri::RPM], "the Rust copies' feeds disagree");
 }
 
 #[test]

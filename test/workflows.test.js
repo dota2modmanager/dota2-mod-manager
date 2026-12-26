@@ -14,6 +14,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('node:child_process');
+const { mmCiPath } = require('./helpers/mm-ci.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const DIR = path.join(ROOT, '.github', 'workflows');
@@ -26,6 +28,15 @@ const json = (rel) => JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
 
 test('there are workflows to check', () => {
   assert.ok(workflows.length >= 9, `found ${workflows.length} workflow files`);
+});
+
+const releaseState = (what) => execFileSync(mmCiPath(), ['release-state', what], { encoding: 'utf8' }).replace(/\r/g, '').trim();
+const watchSource = () => fs.readFileSync(path.join(ROOT, 'gpui', 'crates', 'mm-ci', 'src', 'release', 'watch.rs'), 'utf8');
+
+test('every release page ends with the code signing policy, on both roads the notes take', () => {
+  // the draft gets it when it opens, and notify when it finds the page empty; the post drops it
+  const lines = read('release.yml').split('\n').filter((l) => l.includes(`echo '${releaseState('signing-policy')}'; } >> notes.md`));
+  assert.equal(lines.length, 2, 'release.yml appends the policy line in both notes steps');
 });
 
 test('every action is pinned to a full commit SHA, with its version beside it', () => {
@@ -133,7 +144,7 @@ test('release.yml signs and releases nothing before the gate says the commit pas
   }
   const gate = /\n {2}gate:\n([\s\S]*?)(?=\n {2}[a-z][\w-]*:\n)/.exec(text);
   assert.ok(gate, 'release.yml has no gate job');
-  assert.match(gate[1], /node tools\/release-gate\.mjs/, 'the gate job does not run tools/release-gate.mjs');
+  assert.match(gate[1], /mm-ci release-gate "\$GITHUB_SHA"/, 'the gate job does not run mm-ci release-gate');
   assert.match(gate[1], /checks:\s*read/, 'the gate cannot read check runs without checks: read');
 });
 
@@ -152,7 +163,7 @@ test('one job signs and opens the draft, once every build is there', () => {
   assert.deepEqual([...jobs.get('draft').needs].sort(), ['gate', 'linux', 'program', 'rust', 'windows']);
   assert.deepEqual([...jobs].filter(([, j]) => /secrets\.TAURI_SIGNING_PRIVATE_KEY/.test(j.text)).map(([n]) => n), ['draft'], 'the key is handed to one job');
   const steps = stepsOf(draft);
-  const order = [/actions\/download-artifact@/, /no build brought/, /signer sign[\s\S]*tauri-release\.mjs verify \$SIGNED/, /gh release create/, /gh release upload "\$TAG" \$FILES/, /releases carry the tag/]
+  const order = [/actions\/download-artifact@/, /no build brought/, /signer sign[\s\S]*mm-ci tauri-release verify \$SIGNED/, /gh release create/, /gh release upload "\$TAG" \$FILES/, /releases carry the tag/]
     .map((what) => steps.findIndex((s) => what.test(s)));
   assert.ok(order.every((at, i) => at >= 0 && (!i || at > order[i - 1])), `out of order, or gone: ${order}`);
   // the key is in the step that signs, not in the job
@@ -239,9 +250,10 @@ test('each release job gives the program its tokens before it builds it, and pac
     const at = (what) => steps.findIndex((s) => what.test(s));
     const build = at(/run: cargo build --release --locked -p mm-gpui\n/);
     assert.ok(build > 0, `${name} does not build the program with the locked versions`);
+    const tools = at(/cargo build --release --locked -p mm-ci\n/);
     for (const token of ['stats-token', 'uploader-token']) {
-      const given = at(new RegExp(`run: node tools/${token}\\.mjs\\n`));
-      assert.ok(given >= 0 && given < build, `${name} runs ${token}.mjs after the build, or not at all`);
+      const given = at(new RegExp(`run: gpui/target/release/mm-ci(?:\\.exe)? ${token}\\n`));
+      assert.ok(tools >= 0 && tools < given && given < build, `${name} runs ${token} after the build, or before mm-ci is built, or not at all`);
     }
     // the stamp by which a new version builds the item builder's picks again
     assert.match(steps[build], /MM_BUILD_SHA: \$\{\{ github\.sha \}\}/, `${name}: a new version would keep what the old one built`);
@@ -257,20 +269,21 @@ test('the release is built clean: no job of it takes anything from a cache', () 
      attested as if this commit had made it. setup-node's npm cache is one as well. */
   const text = read('release.yml');
   assert.doesNotMatch(text, /actions\/cache|rust-cache|^\s+cache:|restore-keys/m);
-  // a file from another run is no better: only the publishing jobs and the try jobs (for mm-ci) take artifacts, and only this run's
+  // a file from another run is no better: only the publishing jobs and the try jobs take artifacts, and only this run's
   const { jobs } = releaseJobs();
-  assert.deepEqual([...jobs].filter(([, j]) => /actions\/download-artifact/.test(j.text)).map(([n]) => n), ['draft', 'checksums', 'try-windows', 'try-linux', 'try-update', 'macos-release']);
-  for (const [name, pattern] of [['draft', 'release-*'], ['macos-release', 'macos-image-*']]) {
+  assert.deepEqual([...jobs].filter(([, j]) => /actions\/download-artifact/.test(j.text)).map(([n]) => n), ['draft', 'checksums', 'try-windows', 'try-linux', 'try-update', 'publish', 'macos-release', 'mirror-update', 'notify']);
+  // each job takes these and nothing else
+  const linux = 'name: mm-ci-linux';
+  const windows = 'name: mm-ci-windows';
+  for (const [name, wanted] of [['draft', [linux, 'pattern: release-*']], ['macos-release', ['pattern: macos-image-*']],
+    ['checksums', [linux]], ['try-windows', [windows]], ['try-linux', [linux]], ['try-update', [windows]],
+    ['publish', [linux]], ['mirror-update', [linux]], ['notify', [linux]]]) {
     const takes = stepsOf(jobs.get(name).text).filter((s) => /download-artifact/.test(s));
-    assert.equal(takes.length, 1);
-    assert.ok(takes[0].includes(`pattern: ${pattern}\n`), `${name} takes other files than its own`);
-    assert.doesNotMatch(takes[0], /run-id|github-token|repository:/);
-  }
-  for (const [name, artifact] of [['checksums', 'mm-ci-linux'], ['try-windows', 'mm-ci-windows'], ['try-linux', 'mm-ci-linux'], ['try-update', 'mm-ci-windows']]) {
-    const takes = stepsOf(jobs.get(name).text).filter((s) => /download-artifact/.test(s));
-    assert.equal(takes.length, 1);
-    assert.ok(takes[0].includes(`name: ${artifact}\n`), `${name} takes other files than ${artifact}`);
-    assert.doesNotMatch(takes[0], /run-id|github-token|repository:/);
+    assert.equal(takes.length, wanted.length, `${name} takes more or fewer artifacts than it should`);
+    for (const [i, step] of takes.entries()) {
+      assert.ok(step.includes(`${wanted[i]}\n`), `${name} takes other files than ${wanted[i]}`);
+      assert.doesNotMatch(step, /run-id|github-token|repository:/);
+    }
   }
   assert.doesNotMatch(text, /gh run download/);
 });
@@ -280,7 +293,7 @@ test('a tag that is not the version in package.json stops every build before it 
      version it has already installed, again and again. */
   for (const [name] of BUILDERS) {
     const steps = stepsOf(jobOf('release.yml', name));
-    const check = steps.findIndex((s) => /\[ "\$TAG" = "v\$have" \]/.test(s) && /package\.json/.test(s) && /exit 1/.test(s));
+    const check = steps.findIndex((s) => /\[ "\$TAG" = "v\$have" \]/.test(s) && /jq -r \.version package\.json/.test(s) && /exit 1/.test(s));
     assert.equal(check, 1, `${name} does not compare them right after the checkout`);
   }
 });
@@ -356,7 +369,9 @@ test('only main writes the cache of built crates, and every check reads the one 
 });
 
 test('every file a release must carry is put on the draft by some job', () => {
-  const { REQUIRED_ASSETS, MAC } = require('../tools/release-state.js');
+  const REQUIRED_ASSETS = releaseState('required-assets').split('\n');
+  const MAC = releaseState('mac-assets').split('\n');
+  assert.ok(REQUIRED_ASSETS.length >= 19 && MAC.length === 2, 'mm-ci gave no list');
   const text = read('release.yml');
   const list = (name) => new RegExp(`\\n {6}${name}: >-\\n((?: {8}[^\\n]*\\n)+)`).exec(text)[1].trim().split(/\s+/);
   const uploads = [...text.matchAll(/gh release upload(?:[^\n]*\\\n)*[^\n]*/g)].map((m) => m[0]).join('\n')
@@ -379,7 +394,7 @@ test('a beta tag is published as a prerelease, and never as the latest release',
   const yml = read('release.yml');
   assert.match(yml, /\*-beta\.\*\) echo 'beta=true'/, 'nothing decides what a beta tag looks like');
   assert.match(yml, /-F prerelease=true -f make_latest=false/, 'a beta is published like a release');
-  assert.match(yml, /tools\/release-state\.js missing/, 'the files are not checked against the one list tools/release-state.js keeps');
+  assert.match(yml, /mm-ci release-state missing/, 'the files are not checked against the one list mm-ci release-state keeps');
   assert.match(yml, /is a beta - installed copies follow that endpoint/, 'nothing checks that the stable endpoint was left alone');
 });
 
@@ -411,7 +426,7 @@ test('the update mirror is brought to what GitHub serves, a beta included, and a
   const mirror = jobs.find((j) => j.startsWith('mirror-update:')) || '';
   assert.ok(mirror, 'no mirror-update job');
   assert.equal(/needs\.gate\.outputs\.beta != 'true'/.test(mirror), false, 'a beta has no second route');
-  assert.match(mirror, /node tools\/r2-release\.mjs --current/, 'the mirror is given one version rather than the state GitHub is in');
+  assert.match(mirror, /mm-ci r2-release --current/, 'the mirror is given one version rather than the state GitHub is in');
   assert.doesNotMatch(mirror, /continue-on-error/, 'a mirror that failed would look like one that worked');
 
   const notify = jobs.find((j) => j.startsWith('notify:')) || '';
@@ -680,15 +695,14 @@ test('nothing after publishing adds, replaces or removes a file of the release',
   assert.ok(out > 0, 'publish has no step that publishes');
   const check = publish.indexOf('- name: Check the draft carries every file');
   assert.ok(check > 0 && check < out, 'the draft is published without being checked for every file first');
-  assert.match(publish.slice(check, out), /node tools\/release-state\.js missing/);
+  assert.match(publish.slice(check, out), /mm-ci release-state missing/);
   const bad = [];
   const writes = /gh release (upload|delete-asset|delete)\b|--clobber|releases\/assets\/[^\n]*(DELETE|PATCH)|uploads\.github\.com/;
   for (const line of publish.slice(out).split('\n')) if (writes.test(line)) bad.push(`publish: ${line.trim()}`);
   for (const name of after) {
     for (const line of jobs.get(name).text.split('\n')) if (writes.test(line)) bad.push(`${name}: ${line.trim()}`);
   }
-  const watch = fs.readFileSync(path.join(ROOT, 'tools', 'release-watch.mjs'), 'utf8');
-  if (/uploads\.github\.com|releases\/assets/.test(watch)) bad.push('tools/release-watch.mjs touches release files');
+  if (/uploads\.github\.com|releases\/assets/.test(watchSource())) bad.push('mm-ci release-watch touches release files');
   assert.deepEqual(bad, [], bad.join('\n'));
 });
 
@@ -730,7 +744,7 @@ test('the gate checks what publishing will need, before anything is signed', () 
   const { jobs, after } = releaseJobs();
   const gate = jobs.get('gate').text;
   const step = gate.slice(gate.indexOf('- name: Check that everything after publishing will work'));
-  assert.match(step, /run: node tools\/release-preflight\.mjs/, 'the gate does not run the preflight');
+  assert.match(step, /run: gpui\/target\/release\/mm-ci release-preflight\n/, 'the gate does not run the preflight');
   assert.match(gate, /actions: read/, 'the preflight cannot see whether the workflows it relies on are switched on');
   const needed = new Set();
   for (const name of after) for (const m of jobs.get(name).text.matchAll(/secrets\.([A-Z0-9_]+)/g)) needed.add(m[1]);
@@ -744,10 +758,10 @@ test('what a release left undone is put right without anybody starting it', () =
   assert.match(text, /workflow_run:\n\s+workflows: \[Release\]\n\s+types: \[completed\]/, 'the watch does not run when a release run ends');
   assert.match(text, /schedule:\n\s+- cron:/, 'the watch does not run on its own either');
   assert.match(text, /concurrency:\n\s+group: release-watch\n\s+cancel-in-progress: false/, 'two watches could repair the mirror at once');
-  assert.match(text, /node tools\/release-watch\.mjs --repair/, 'the watch looks and repairs nothing');
-  const watch = fs.readFileSync(path.join(ROOT, 'tools', 'release-watch.mjs'), 'utf8');
-  assert.match(watch, /'--current'/, 'the watch does not bring the mirror up to date');
-  assert.match(watch, /postToDiscord\(stable\)/, 'the watch does not send a post the release run did not');
+  assert.match(text, /mm-ci release-watch --repair/, 'the watch looks and repairs nothing');
+  const watch = watchSource();
+  assert.match(watch, /behind\("--current"/, 'the watch does not bring the mirror up to date');
+  assert.match(watch, /post_to_discord\(w, stable\)/, 'the watch does not send a post the release run did not');
   assert.match(watch, /virustotal\.yml\/dispatches/, 'the watch does not ask for an antivirus check nothing ran');
   assert.match(read('virustotal.yml'), /run-name: VirusTotal \$\{\{ inputs\.tag/, 'the watch cannot tell which release an antivirus run was for');
 });

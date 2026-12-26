@@ -65,8 +65,17 @@ pub trait Http {
 
     /// HEAD request returning `(status, content_length)`.
     fn head_content_length(&self, what: &str, url: &str) -> Result<(u16, Option<u64>), String> {
-        let res = self.request(what, "HEAD", url, &[], None)?;
+        self.head_with(what, url, &[])
+    }
+
+    fn head_with(&self, what: &str, url: &str, headers: &[(&str, &str)]) -> Result<(u16, Option<u64>), String> {
+        let res = self.request(what, "HEAD", url, headers, None)?;
         Ok((res.status, None))
+    }
+
+    /// POST of a body that is `parts` end to end, so that a large file needs no second copy.
+    fn post_parts(&self, what: &str, url: &str, headers: &[(&str, &str)], parts: &[&[u8]]) -> Result<Response, String> {
+        self.request(what, "POST", url, headers, Some(&parts.concat()))
     }
 }
 
@@ -88,6 +97,26 @@ impl UreqHttp {
             .timeout_recv_response(Some(Duration::from_secs(60)))
             // pak01_dir.txt is ~40 MB: bound silence per read rather than whole-body duration
             .timeout_per_read(Some(Duration::from_secs(60)))
+            .tls_config(mm_core::net_fetch::tls())
+            .build()
+            .into();
+        Self { agent }
+    }
+}
+
+impl UreqHttp {
+    /// For the release tools, whose files are hundreds of megabytes: a server gets the five
+    /// minutes `fetch` gave it to answer, after an upload above all.
+    pub fn for_release() -> Self {
+        let head = Some(Duration::from_secs(30));
+        let slow = Some(Duration::from_secs(300));
+        let agent = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .timeout_resolve(head)
+            .timeout_connect(head)
+            .timeout_send_request(head)
+            .timeout_recv_response(slow)
+            .timeout_per_read(slow)
             .tls_config(mm_core::net_fetch::tls())
             .build()
             .into();
@@ -250,7 +279,9 @@ impl Http for UreqHttp {
             return Ok(Response { status, body: Vec::new() });
         }
         // read through `into_reader()` so ~40 MB pak01_dir.txt is not clipped by ureq's 10 MB body cap
-        let mut buf = Vec::new();
+        // sized from the answer, so that a large download is not copied as the buffer grows
+        let announced = res.body().content_length().unwrap_or(0).min(1 << 30);
+        let mut buf = Vec::with_capacity(announced as usize);
         res.into_body()
             .into_reader()
             .read_to_end(&mut buf)
@@ -258,12 +289,14 @@ impl Http for UreqHttp {
         Ok(Response { status, body: buf })
     }
 
-    fn head_content_length(&self, what: &str, url: &str) -> Result<(u16, Option<u64>), String> {
-        let res = self
-            .agent
-            .head(wire_url(url))
-            .call()
-            .map_err(|e| safe_ureq_error(&e, what, url))?;
+    fn head_with(&self, what: &str, url: &str, headers: &[(&str, &str)]) -> Result<(u16, Option<u64>), String> {
+        let mut req = self.agent.head(wire_url(url));
+        for (k, v) in headers {
+            if !skip_auto_header(k) {
+                req = req.header(*k, *v);
+            }
+        }
+        let res = req.call().map_err(|e| safe_ureq_error(&e, what, url))?;
         let status = res.status().as_u16();
         let len = res
             .headers()
@@ -271,6 +304,40 @@ impl Http for UreqHttp {
             .and_then(|v| v.to_str().ok())
             .and_then(|s| s.trim().parse::<u64>().ok());
         Ok((status, len))
+    }
+
+    fn post_parts(&self, what: &str, url: &str, headers: &[(&str, &str)], parts: &[&[u8]]) -> Result<Response, String> {
+        let mut req = self.agent.post(wire_url(url));
+        for (k, v) in headers {
+            if !skip_auto_header(k) {
+                req = req.header(*k, *v);
+            }
+        }
+        let length: usize = parts.iter().map(|p| p.len()).sum();
+        let mut body = Chain(parts.to_vec());
+        let res = req
+            .header("Content-Length", length.to_string())
+            .send(ureq::SendBody::from_reader(&mut body))
+            .map_err(|e| safe_ureq_error(&e, what, url))?;
+        let status = res.status().as_u16();
+        let mut buf = Vec::new();
+        res.into_body().into_reader().read_to_end(&mut buf).map_err(|e| format!("{what}: {e}"))?;
+        Ok(Response { status, body: buf })
+    }
+}
+
+/// Slices read one after another.
+struct Chain<'a>(Vec<&'a [u8]>);
+
+impl Read for Chain<'_> {
+    fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+        while let Some(first) = self.0.first_mut() {
+            if !first.is_empty() {
+                return first.read(out);
+            }
+            self.0.remove(0);
+        }
+        Ok(0)
     }
 }
 

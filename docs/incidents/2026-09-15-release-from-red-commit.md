@@ -28,10 +28,9 @@ well as on `fail 0`.
 
 ## What catches it now
 
-- `tools/release-gate.mjs`: the `gate` job of `release.yml` reads the check runs GitHub recorded for
+- `gpui/crates/mm-ci/src/release/gate.rs`: the `gate` job of `release.yml` reads the check runs GitHub recorded for
   the tagged commit, waits for the required ones and fails on any failure.
-- `test/release-gate.test.js` "the 2.6.11 case: Tests failed on the tagged commit, so nothing is
-  built"
+- `gpui/crates/mm-ci/src/release/tests.rs` "tests_failed_on_the_tagged_commit_so_nothing_is_built"
 - `test/workflows.test.js` "release.yml signs and releases nothing before the gate says the commit
   passed"
 - `.github/required-checks.json`: the checks the gate waits for. The branch rule on main requires

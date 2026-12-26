@@ -1,6 +1,6 @@
 //! The "What's new" window: a release's section of the changelog by weight. What stands under
 //! "Highlights" is cards, the first one the largest; "New" is rows, and "Fixed" is small print in two
-//! columns (RELEASING.md, "Writing the changelog"; tools/changelog-format.js holds a release to it).
+//! columns (RELEASING.md, "Writing the changelog"; mm-ci release-preflight holds a release to it).
 //! In a section from before 6.1.0 the first of its new things stand in for the highlights.
 
 use gpui::{div, linear_color_stop, linear_gradient, prelude::*, px, relative, AnyElement, Div, FontWeight, HighlightStyle, SharedString, StyledText};

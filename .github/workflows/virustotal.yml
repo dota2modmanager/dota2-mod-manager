@@ -3,12 +3,12 @@
 # An unsigned installer gets flagged, and twice a user asked whether the app was safe before
 # anybody here knew there was anything to answer. This looks each published file up on VirusTotal
 # by the SHA-256 the release already carries, uploads it when VirusTotal has never seen it, and
-# writes the verdict into the notes with a link per file. tools/virustotal.mjs says the rest.
+# writes the verdict into the notes with a link per file. `mm-ci virustotal` says the rest.
 #
 # Without VIRUSTOTAL_API_KEY the job says so and stops. A release is not held up by a check
 # nobody has set up yet, and the daily credential run reports the key as not set.
 name: VirusTotal
-# The tag in the run's title is how tools/release-watch.mjs tells which release a run was for.
+# The tag in the run's title is how `mm-ci release-watch` tells which release a run was for.
 run-name: VirusTotal ${{ inputs.tag || github.event.release.tag_name }}
 
 on:
@@ -31,16 +31,13 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # most of it is for the runs that build mm-ci
+    timeout-minutes: 45
     # the release notes are the one thing this writes
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 24
 
       # A secret cannot be read in a job-level `if`, so the skip is a step of its own and every
       # step below asks it whether there is a key.
@@ -56,10 +53,29 @@ jobs:
             echo "::notice::VIRUSTOTAL_API_KEY is not set, so nothing was checked. See .github/credentials.json."
           fi
 
+      # The tools ask the app's own Rust code (gpui/crates/mm-ci). Built once per change under
+      # gpui/crates and kept in the cache.
+      - name: Restore mm-ci
+        if: steps.key.outputs.have == 'true'
+        id: mm-ci
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: gpui/target/release/mm-ci
+          key: mm-ci-2-${{ runner.os }}-${{ hashFiles('gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml') }}
+      - name: Build mm-ci
+        if: steps.key.outputs.have == 'true' && steps.mm-ci.outputs.cache-hit != 'true'
+        # in the folder, so rustup takes its rust-toolchain.toml
+        working-directory: gpui
+        # the same as test.yml, whose build this usually finds in the cache
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+        run: cargo build --release --locked -p mm-ci
+
       - name: Read the engines and write the report
         if: steps.key.outputs.have == 'true'
         env:
           VIRUSTOTAL_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: node tools/virustotal.mjs "${{ github.event.release.tag_name || inputs.tag }}"
+        run: gpui/target/release/mm-ci virustotal "${{ github.event.release.tag_name || inputs.tag }}"

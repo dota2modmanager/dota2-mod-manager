@@ -18,8 +18,10 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
-const { changelogProblems } = require('../tools/changelog-format.js');
+const { execFileSync, spawnSync } = require('node:child_process');
+const { mmCiPath } = require('./helpers/mm-ci.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -42,23 +44,8 @@ test('the version in package.json has a section in both changelogs', () => {
 });
 
 test('every section since 6.1.0 has the shape the "What\'s new" window reads', () => {
-  const wrong = sections('CHANGELOG.md').flatMap((v) => changelogProblems(read, v));
-  assert.deepEqual(wrong, [], `RELEASING.md, "Writing the changelog":\n${wrong.join('\n')}`);
-});
-
-test('a changelog section of another shape is told apart', () => {
-  const both = (en, ru) => (file) => `# x\n\n## 6.2.0\n\n${file === 'CHANGELOG.md' ? en : ru}\n`;
-  const ru = '### Главное\n\n- **Раз.** Два.\n\n### Исправлено\n\n- **Три** работает.';
-  const wrong = (en) => changelogProblems(both(en, ru), '6.2.0').join('\n');
-  assert.equal(wrong('Words.\n\n### Highlights\n\n- **One.** Two\n  lines.\n\n### Fixed\n\n- **Three** works.'), '');
-  assert.match(wrong('### Fixed\n\n- **Three** works.\n\n### Highlights\n\n- **One.** Two.'), /in the order/);
-  assert.match(wrong('### New\n\n- **One.** Two.'), /without "Highlights"/);
-  assert.match(wrong('### Map\n\n- **One.** Two.'), /heading "Map"/);
-  assert.match(wrong('### Highlights\n\n- One.'), /without \*\*bold\*\*/);
-  assert.match(wrong('### Highlights\n\n- **One** two.'), /"\*\*Title\.\*\*/);
-  assert.match(wrong(`### Highlights\n\n${'- **One.** Two.\n'.repeat(6)}`), /at most 5/);
-  assert.match(wrong('### Highlights\n\n- **One.** Two.'), /different changes/);
-  assert.deepEqual(changelogProblems(both('- a', '- b').bind(null), '6.0.0'), [], 'an older section stays as it was');
+  const found = spawnSync(mmCiPath(), ['release-state', 'changelog', ...sections('CHANGELOG.md')], { cwd: ROOT, encoding: 'utf8' });
+  assert.equal(found.status, 0, `RELEASING.md, "Writing the changelog":\n${found.stdout}${found.stderr}`);
 });
 
 test('the two changelogs describe the same set of versions, in the same order', () => {
@@ -99,7 +86,7 @@ test('the version is one CI can turn into a tag', () => {
   assert.match(version(), new RegExp(`^${VERSION}$`), 'only -beta.N is a suffix release.yml knows');
 });
 
-test('the lookups that read a section find a beta by its own heading', () => {
+test('the lookups that read a section find a beta by its own heading', (t) => {
   /* release.yml's awk and the app's "What's new" (app_info.rs, tested there) both look for
    * "## <version>" followed by anything that cannot continue a version. Until 2026-09-26 that was "anything but a digit or a
    * dot", so "## 2.8.0" also matched the heading "## 2.8.0-beta.1", and the right section came first
@@ -119,8 +106,13 @@ test('the lookups that read a section find a beta by its own heading', () => {
     const end = rest.findIndex((l) => /^## /.test(l));
     return rest.slice(0, end === -1 ? undefined : end).join('\n').trim();
   };
-  const { changelogSection } = require('../tools/release-state.js');
-  const preflight = (v) => changelogSection(text, v); // what the gate checks before building
+  // what the gate checks before building
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mm-section-')), 'CHANGELOG.md');
+  t.after(() => fs.rmSync(path.dirname(file), { recursive: true, force: true }));
+  const preflight = (v) => {
+    fs.writeFileSync(file, text);
+    return execFileSync(mmCiPath(), ['release-state', 'section', file, v], { encoding: 'utf8' }).replace(/\r/g, '').trim();
+  };
   for (text of texts) {
     for (const find of [awk, preflight]) {
       assert.equal(find('2.8.0'), 'the release');

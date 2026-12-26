@@ -14,7 +14,7 @@ How a version goes out, what stops it on the way, and what to do when one that w
 ## Writing the changelog
 
 The app's "What's new" window opens after every update and sizes each change by the heading it stands
-under. The same section goes on the release page, the site and Discord. `tools/changelog-format.js`
+under. The same section goes on the release page, the site and Discord. `gpui/crates/mm-ci/src/release/changelog.rs`
 checks it, and a section of another shape fails the pull request and the release.
 
 ```markdown
@@ -54,18 +54,18 @@ The tag starts `.github/workflows/release.yml`:
 
 | Job | What it does | Who can see it |
 |---|---|---|
-| `gate` | Refuses a tagged commit that is not on main, then waits until it has passed every check in `.github/required-checks.json` (up to an hour), and fails if one failed. Then `tools/release-preflight.mjs` checks what the jobs after `publish` will need: `package.json` carries the tag's version, the tag is not published already, both changelogs have the section, the Discord webhook answers, the mirror's bucket takes the keys, and `virustotal.yml` and `release-watch.yml` are switched on | nobody |
+| `gate` | Refuses a tagged commit that is not on main, then waits until it has passed every check in `.github/required-checks.json` (up to an hour), and fails if one failed. Then `mm-ci release-preflight` checks what the jobs after `publish` will need: `package.json` carries the tag's version, the tag is not published already, both changelogs have the section, the Discord webhook answers, the mirror's bucket takes the keys, and `virustotal.yml` and `release-watch.yml` are switched on | nobody |
 | `windows` | Beside `gate`, like the next two. Stops if the tag is not `package.json`'s version, since that is the version the program says it is. Writes the two tokens `gpui/app/build.rs` builds in, builds the program with cargo and packs it with `mm-ci package-win` into the installer, the portable exe, `latest.yml` and `portable.yml`. Its token only reads: the files are left as an artifact of the run | anybody signed in to GitHub, as a file of the run |
 | `linux` | The same on Ubuntu 22.04, whose glibc is the oldest the program has to start on, packed with `mm-ci package-linux` into the AppImage, the `.deb`, the `.rpm` and `latest-linux.yml` | the same |
 | `macos` | The same for the Apple Silicon and the Intel `.dmg` (ad-hoc signed, not notarized), each on a runner of its kind with MoltenVK inside (`mm-ci package-mac`). Checks its version, architecture and signature, and runs `mm-ci e2e` against the app inside it. Only `macos-release` waits for it | the same |
 | `rust` | The program's tests on Linux and Windows, and clippy (the Macs' run at night): `rust.yml`, called for the tagged commit, so a release does not depend on what the last night found. A commit whose tests passed already on `main` is through in a minute | nobody |
 | `program` | `gpui.yml`, called the same way: installing over older versions, the update from the last release, and the AppImage, the `.deb` and the `.rpm` on their systems. Nothing it builds goes into the release | nobody |
-| `draft` | Waits for `gate`, for both sets of checks and for the Windows and Linux builds, so a commit that did not pass has no draft and no signature. Checks every file came, signs the installer, the AppImage and both packages with the Tauri key for the Rust copies' updater and checks the signatures (`tools/tauri-release.mjs`), opens the release as a draft with its changelog section, uploads everything, and checks the draft is the only release on the tag | the maintainer |
+| `draft` | Waits for `gate`, for both sets of checks and for the Windows and Linux builds, so a commit that did not pass has no draft and no signature. Checks every file came, signs the installer, the AppImage and both packages with the Tauri key for the Rust copies' updater and checks the signatures (`mm-ci tauri-release`), opens the release as a draft with its changelog section, uploads everything, and checks the draft is the only release on the tag | the maintainer |
 | `checksums` | Downloads every file on the draft, copies `latest.yml` and `latest-linux.yml` to `beta.yml` and `beta-linux.yml` for the beta channel, writes `latest.json` and `beta.json` from the signatures for the Rust copies, writes `SHA256SUMS` and an SBOM of the crates in the program (`mm-ci sbom`), attests the build provenance of every file and the SBOM through Sigstore, and puts all of it on the draft | the maintainer |
 | `try-windows` | Downloads the installer from the draft, checks it against `SHA256SUMS`, installs it, and runs `mm-ci e2e` against the installed app | the maintainer |
 | `try-linux` | Downloads the AppImage from the draft, checks it against `SHA256SUMS`, unpacks it, and runs `mm-ci e2e` against it on a software Vulkan | the maintainer |
 | `try-update` | Installs the last published stable release, gives it a mod and a favourite, runs the draft's installer over it the way an update arrives (`/S`, and for a Rust release also the `/P /UPDATE` its updater passes), checks the new version has them (`mm-ci e2e --upgrade`), checks the old copy, Electron or Tauri, is gone and Windows lists one program, answers the removal window three ways, and removes the app with its own uninstaller | the maintainer |
-| `publish` | Checks the draft carries every file in `tools/release-state.js`, takes it out of draft, then checks it is the latest | everybody |
+| `publish` | Checks the draft carries every file in `mm-ci release-state`, takes it out of draft, then checks it is the latest | everybody |
 | `macos-release` | Puts both `.dmg` files, their `SHA256SUMS` and its provenance bundle on a release of their own, `mac-vX.Y.Z`, which is never the latest. Runs once the release is public and a Mac has built them | everybody |
 | `antivirus` | Asks `virustotal.yml` to scan the release and put the verdict in its notes | everybody |
 | `mirror-update` | Brings the update mirror to what GitHub serves, the release and a newer beta together, and reads back each file's version and size | everybody |
@@ -108,11 +108,11 @@ of releases, so it hears of a version once its image is there, and it opens that
 
 The three jobs after `publish` do not wait on each other succeeding, and a failure in one is a red
 job, not a skipped release. What they leave undone, `release-watch.yml` does. It runs when a release
-run ends and every three hours, and `tools/release-watch.mjs` checks:
+run ends and every three hours, and `mm-ci release-watch` checks:
 
 - the release and the beta the updater reads carry every file;
 - the update mirror serves the same versions and the same sizes as GitHub, and if not, brings it up
-  to date with `tools/r2-release.mjs --current`;
+  to date with `mm-ci r2-release --current`;
 - the release was announced in Discord, and if the release run did not post it, posts it once;
 - the Mac images are out, and if not, starts their jobs again;
 - the antivirus report is in the notes, and if nothing ran the check, asks for it.
@@ -124,7 +124,7 @@ file, a webhook Discord keeps refusing, a check that ran and wrote nothing. Rele
 To see where the mirror stands without changing anything:
 
 ```bash
-node tools/r2-release.mjs --check
+cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- r2-release --check
 ```
 
 ## Betas
