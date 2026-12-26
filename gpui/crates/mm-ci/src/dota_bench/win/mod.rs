@@ -4,6 +4,9 @@
 //! anywhere without touching the display, mouse, keyboard or sound device. The Windows-only
 //! screen capture, SendInput, idle check and WASAPI loopback sit behind `#[cfg(windows)]`.
 
+// the helpers are built and tested everywhere, but only the Windows code calls them
+#![cfg_attr(not(any(windows, test)), allow(dead_code))]
+
 #[cfg(windows)]
 mod capture;
 #[cfg(windows)]
