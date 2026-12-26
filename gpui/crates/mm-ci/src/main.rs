@@ -16,11 +16,13 @@ macro_rules! tell {
 
 mod ai;
 mod bases;
+mod cla;
 mod clean_bases;
 mod credentials;
 mod dota_bench;
 mod dota_watch;
 mod e2e;
+mod edge_refresh;
 mod fingerprints;
 mod fuzz;
 mod game;
@@ -34,6 +36,7 @@ mod ops_stats;
 mod package;
 mod pick_audit;
 mod preset_bot;
+mod pr_test_rule;
 mod r2;
 mod radar;
 mod release;
@@ -45,6 +48,7 @@ mod sandbox;
 mod scripts;
 mod seo;
 mod sign_catalog;
+mod site_previews;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -52,7 +56,6 @@ mod tools_tests;
 mod tools;
 
 const USAGE: &str = "usage: mm-ci <command>
-
 for a person, answers in text:
   modkit <command>             making a mod of your own: modkit help lists the steps
   doctor <mod.vpk>             what is wrong with a mod, before the game is started
@@ -106,7 +109,11 @@ for a person, answers in text:
   jc <command>
   worker <run|clean> <name> ...
   quiet [--lines N] <command...>
-  delegate-nudge";
+  delegate-nudge
+  cla <check|sign|remind|backfill>
+  pr-test-rule
+  site-previews pull [--best-effort] | push
+  edge-refresh [--check]";
 
 /// The commands a person runs: the exit code, or None when the command is not one of them.
 fn by_hand(args: &[String], out: Out) -> Option<Result<u8, String>> {
@@ -165,6 +172,10 @@ fn by_hand(args: &[String], out: Out) -> Option<Result<u8, String>> {
         "worker" => ai::worker::run(rest, out),
         "quiet" => ai::quiet::run(rest, out),
         "delegate-nudge" => ai::delegate_nudge::run(rest, out),
+        "cla" => cla::run(rest, out),
+        "pr-test-rule" => pr_test_rule::run(rest, out),
+        "site-previews" => site_previews::run(rest, out),
+        "edge-refresh" => edge_refresh::run(rest, out),
         _ => return None,
     })
 }

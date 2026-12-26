@@ -241,3 +241,206 @@ pub fn format_amz_stamp(ms: i64) -> String {
     let (y, mo, d, hh, mm, ss, _) = split_utc_ms(ms);
     format!("{y:04}{mo:02}{d:02}T{hh:02}{mm:02}{ss:02}Z")
 }
+
+/// Match JS `Math.round`: halves round toward +Infinity.
+pub fn js_round(x: f64) -> i64 {
+    (x + 0.5).floor() as i64
+}
+
+/// UTF-16 code unit count, matching JS `String.prototype.length`.
+pub fn utf16_len(s: &str) -> usize {
+    s.encode_utf16().count()
+}
+
+/// UTC hour (0..=23) of epoch milliseconds, matching `new Date(ms).getUTCHours()`.
+pub fn utc_hour(ms: i64) -> u32 {
+    split_utc_ms(ms).3
+}
+
+/// Days since 1970-01-01 (Howard Hinnant's algorithm).
+fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
+    let y = y - i64::from(m <= 2);
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let m = i64::from(m);
+    let doy = (153 * (m + if m > 2 { -3 } else { 9 }) + 2) / 5 + i64::from(d) - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+fn month_abbr(s: &str) -> Option<u32> {
+    if s.len() < 3 {
+        return None;
+    }
+    match s[..3].to_ascii_lowercase().as_str() {
+        "jan" => Some(1),
+        "feb" => Some(2),
+        "mar" => Some(3),
+        "apr" => Some(4),
+        "may" => Some(5),
+        "jun" => Some(6),
+        "jul" => Some(7),
+        "aug" => Some(8),
+        "sep" => Some(9),
+        "oct" => Some(10),
+        "nov" => Some(11),
+        "dec" => Some(12),
+        _ => None,
+    }
+}
+
+fn is_leap(y: i64) -> bool {
+    (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0)
+}
+
+fn days_in_month(y: i64, m: u32) -> u32 {
+    match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => {
+            if is_leap(y) {
+                29
+            } else {
+                28
+            }
+        }
+        _ => 0,
+    }
+}
+
+fn parse_hms(s: &str) -> Option<(u32, u32, u32)> {
+    let mut parts = s.split(':');
+    let h: u32 = parts.next()?.parse().ok()?;
+    let m: u32 = parts.next()?.parse().ok()?;
+    let sec: u32 = parts.next()?.parse().ok()?;
+    if parts.next().is_some() || h > 23 || m > 59 || sec > 59 {
+        return None;
+    }
+    Some((h, m, sec))
+}
+
+fn parse_tz_offset_ms(s: &str) -> Option<i64> {
+    if s.eq_ignore_ascii_case("GMT") || s.eq_ignore_ascii_case("UTC") || s == "Z" || s == "z" {
+        return Some(0);
+    }
+    let b = s.as_bytes();
+    let sign: i64 = match *b.first()? {
+        b'+' => 1,
+        b'-' => -1,
+        _ => return None,
+    };
+    let rest = &s[1..];
+    let (h, m) = if rest.len() == 4 {
+        (
+            rest[..2].parse::<u32>().ok()?,
+            rest[2..4].parse::<u32>().ok()?,
+        )
+    } else if rest.len() == 5 && rest.as_bytes()[2] == b':' {
+        (
+            rest[..2].parse::<u32>().ok()?,
+            rest[3..5].parse::<u32>().ok()?,
+        )
+    } else {
+        return None;
+    };
+    if h > 23 || m > 59 {
+        return None;
+    }
+    Some(sign * (i64::from(h) * 60 + i64::from(m)) * 60_000)
+}
+
+/// Parse an HTTP-date (RFC 9110 IMF-fixdate, RFC 850, asctime) or ISO-8601 timestamp into UTC
+/// epoch milliseconds, matching JS `Date.parse` for `Last-Modified` headers.
+pub fn parse_http_date_ms(raw: &str) -> Option<i64> {
+    let s = raw.trim();
+    if s.is_empty() {
+        return None;
+    }
+    let iso = crate::radar::time::parse_date_ms(s);
+    if iso.is_finite() {
+        return Some(iso as i64);
+    }
+    let without_day = if let Some((_, after)) = s.split_once(',') {
+        after.trim()
+    } else {
+        s
+    };
+    let tokens: Vec<&str> = without_day.split_whitespace().collect();
+
+    // IMF-fixdate / RFC 2822: `26 Dec 2026 05:00:28 GMT`
+    if tokens.len() == 5 {
+        if let (Ok(day), Some(month), Ok(year), Some((hh, mm, ss)), Some(tz)) = (
+            tokens[0].parse::<u32>(),
+            month_abbr(tokens[1]),
+            tokens[2].parse::<i64>(),
+            parse_hms(tokens[3]),
+            parse_tz_offset_ms(tokens[4]),
+        ) {
+            if day >= 1 && day <= days_in_month(year, month) {
+                let days = days_from_civil(year, month, day);
+                return Some(
+                    days * 86_400_000
+                        + i64::from(hh) * 3_600_000
+                        + i64::from(mm) * 60_000
+                        + i64::from(ss) * 1_000
+                        - tz,
+                );
+            }
+        }
+        // asctime: `Sat Dec 26 05:00:28 2026`
+        if !s.contains(',') {
+            if let (Some(month), Ok(day), Some((hh, mm, ss)), Ok(year)) = (
+                month_abbr(tokens[1]),
+                tokens[2].parse::<u32>(),
+                parse_hms(tokens[3]),
+                tokens[4].parse::<i64>(),
+            ) {
+                if day >= 1 && day <= days_in_month(year, month) {
+                    let days = days_from_civil(year, month, day);
+                    return Some(
+                        days * 86_400_000
+                            + i64::from(hh) * 3_600_000
+                            + i64::from(mm) * 60_000
+                            + i64::from(ss) * 1_000,
+                    );
+                }
+            }
+        }
+        return None;
+    }
+
+    // RFC 850: `26-Dec-26 05:00:28 GMT`
+    if tokens.len() == 3 {
+        let mut dmy = tokens[0].split('-');
+        let day: u32 = dmy.next()?.parse().ok()?;
+        let month = month_abbr(dmy.next()?)?;
+        let y_raw: i64 = dmy.next()?.parse().ok()?;
+        if dmy.next().is_some() {
+            return None;
+        }
+        let year = if y_raw < 100 {
+            if y_raw >= 50 {
+                1900 + y_raw
+            } else {
+                2000 + y_raw
+            }
+        } else {
+            y_raw
+        };
+        let (hh, mm, ss) = parse_hms(tokens[1])?;
+        let tz = parse_tz_offset_ms(tokens[2])?;
+        if day < 1 || day > days_in_month(year, month) {
+            return None;
+        }
+        let days = days_from_civil(year, month, day);
+        return Some(
+            days * 86_400_000
+                + i64::from(hh) * 3_600_000
+                + i64::from(mm) * 60_000
+                + i64::from(ss) * 1_000
+                - tz,
+        );
+    }
+
+    None
+}

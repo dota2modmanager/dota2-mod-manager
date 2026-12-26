@@ -17,7 +17,8 @@ jobs:
   sign:
     if: github.event_name == 'workflow_dispatch' || github.event.comment.body == 'I have read the CLA Document and I hereby sign the CLA'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # most of it is for the runs that build mm-ci
+    timeout-minutes: 30
     # writes the signature to its branch, thanks the signer, and runs the failed check again
     permissions:
       actions: write
@@ -29,7 +30,21 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Restore mm-ci
+        id: mm-ci
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: gpui/target/release/mm-ci
+          key: mm-ci-2-${{ runner.os }}-${{ hashFiles('gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml') }}
+      - name: Build mm-ci
+        if: steps.mm-ci.outputs.cache-hit != 'true'
+        working-directory: gpui
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+        run: cargo build --release --locked -p mm-ci
+
       - name: Record the signature
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: node tools/ops/cla.mjs ${{ github.event_name == 'workflow_dispatch' && 'backfill' || 'sign' }}
+        run: gpui/target/release/mm-ci cla ${{ github.event_name == 'workflow_dispatch' && 'backfill' || 'sign' }}

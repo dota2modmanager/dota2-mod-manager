@@ -46,7 +46,7 @@ test-output/
 .thumb-cache/
 /work/
 
-# Catalog pictures the site build pulls from the bucket (tools/catalog/site-previews.mjs pull)
+# Catalog pictures the site build pulls from the bucket (mm-ci site-previews pull)
 /site/public/mods/
 __pycache__/
 

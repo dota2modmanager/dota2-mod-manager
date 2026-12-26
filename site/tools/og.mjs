@@ -17,7 +17,7 @@
  * Titles come from the same modules the pages use, so a card cannot claim a headline the page
  * does not have. Node reads the TypeScript directly.
  *
- * Usage: npm run og, after `node ../tools/catalog/site-previews.mjs pull` for the catalog's pictures
+ * Usage: npm run og, after `mm-ci site-previews pull` for the catalog's pictures
  */
 import fs from 'node:fs';
 import path from 'node:path';

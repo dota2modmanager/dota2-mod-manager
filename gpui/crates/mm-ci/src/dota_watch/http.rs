@@ -73,6 +73,13 @@ pub trait Http {
         Ok((res.status, None))
     }
 
+    /// HEAD request returning `(status, header_value)` for a single response header.
+    fn head_header(&self, what: &str, url: &str, header: &str) -> Result<(u16, Option<String>), String> {
+        let _ = header;
+        let res = self.request(what, "HEAD", url, &[], None)?;
+        Ok((res.status, None))
+    }
+
     /// POST of a body that is `parts` end to end, so that a large file needs no second copy.
     fn post_parts(&self, what: &str, url: &str, headers: &[(&str, &str)], parts: &[&[u8]]) -> Result<Response, String> {
         self.request(what, "POST", url, headers, Some(&parts.concat()))
@@ -117,6 +124,17 @@ impl UreqHttp {
             .timeout_send_request(head)
             .timeout_recv_response(slow)
             .timeout_per_read(slow)
+            .tls_config(mm_core::net_fetch::tls())
+            .build()
+            .into();
+        Self { agent }
+    }
+
+    /// Client bounded by a single total timeout per request (matching `AbortSignal.timeout`).
+    pub fn with_timeout(timeout: Duration) -> Self {
+        let agent = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .timeout_global(Some(timeout))
             .tls_config(mm_core::net_fetch::tls())
             .build()
             .into();
@@ -304,6 +322,21 @@ impl Http for UreqHttp {
             .and_then(|v| v.to_str().ok())
             .and_then(|s| s.trim().parse::<u64>().ok());
         Ok((status, len))
+    }
+
+    fn head_header(&self, what: &str, url: &str, header: &str) -> Result<(u16, Option<String>), String> {
+        let res = self
+            .agent
+            .head(wire_url(url))
+            .call()
+            .map_err(|e| safe_ureq_error(&e, what, url))?;
+        let status = res.status().as_u16();
+        let val = res
+            .headers()
+            .get(header)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
+        Ok((status, val))
     }
 
     fn post_parts(&self, what: &str, url: &str, headers: &[(&str, &str)], parts: &[&[u8]]) -> Result<Response, String> {

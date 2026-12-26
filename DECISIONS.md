@@ -451,13 +451,13 @@ now, under site/mods/, and git holds none of them.
 
 The public addresses do not change, which was the reason the old decision gave for keeping them.
 The bucket is where the files are kept, not where the site points: the site build downloads them
-into site/public/mods/ (`tools/catalog/site-previews.mjs pull`), so every page still shows
+into site/public/mods/ (`mm-ci site-previews pull`), so every page still shows
 `/mods/<file>` on our own domain, and what search engines indexed stays where it was. The catalog
 job sends each new picture up (`push`) after it rebuilds the pages. The cost is that a site build
 needs the bucket to answer, the same bucket every mod download already needs; a build that cannot
 get every picture fails instead of deploying pages with holes in them.
 
-*Check:* `git ls-files site/public/mods` prints nothing; `node tools/catalog/site-previews.mjs pull`
+*Check:* `git ls-files site/public/mods` prints nothing; `mm-ci site-previews pull`
 fetches what the page data names.
 
 ### TypeScript stays on 5.x, for its compiler API
