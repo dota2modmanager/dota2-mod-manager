@@ -84,11 +84,25 @@ jobs:
         working-directory: site
         run: npm ci
 
+      - name: Restore mm-ci
+        id: mm-ci
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: gpui/target/release/mm-ci
+          key: mm-ci-2-${{ runner.os }}-${{ hashFiles('gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml') }}
+      - name: Build mm-ci
+        if: steps.mm-ci.outputs.cache-hit != 'true'
+        working-directory: gpui
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+        run: cargo build --release --locked -p mm-ci
+
       # Every picture those pages name, from the bucket into site/public/mods (DECISIONS.md, "The
       # catalog's preview images live in the R2 bucket"). One missing fails the build, so no
       # deploy goes out with a hole where a mod's picture should be.
       - name: Bring in the catalog pictures
-        run: node tools/catalog/site-previews.mjs pull
+        run: gpui/target/release/mm-ci site-previews pull
 
       # The build reaches out to the catalogue and to the GitHub API for the four numbers on
       # the landing. If either is unreachable it falls back to committed figures rather than

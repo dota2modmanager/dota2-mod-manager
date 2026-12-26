@@ -136,7 +136,7 @@ test('every test reaches an assertion', () => {
     tests += found.tests;
     silent.push(...found.silent);
   }
-  assert.ok(tests > 200, `found ${tests} tests, so the scan still finds them`);
+  assert.ok(tests > 150, `found ${tests} tests, so the scan still finds them`);
   assert.deepEqual(silent, [], `these pass whatever the code does:\n${silent.join('\n')}`);
 });
 

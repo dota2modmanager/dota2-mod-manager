@@ -71,22 +71,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # The pictures the pages already have, from the bucket, so the rebuild below only fetches
-      # what the catalog gained. A gap is said and left for the rebuild to fill.
-      - name: Bring in the catalog pictures
-        run: node tools/catalog/site-previews.mjs pull --best-effort
-
-      # The per-mod checkpoint that makes this job incremental. It belongs to the job and to
-      # nothing else, so it is cached rather than committed - see .gitignore. The key moves
-      # every run and the restore-key takes the newest match, which is how a cache is used as
-      # a rolling state file.
-      - name: Restore the fingerprint checkpoint
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: fingerprints.state.json
-          key: fingerprint-state-${{ github.run_id }}
-          restore-keys: fingerprint-state-
-
       # The tools ask the app's own Rust code (gpui/crates/mm-ci). Built once per change under
       # gpui/crates and kept in the cache.
       - name: Restore mm-ci
@@ -104,6 +88,22 @@ jobs:
           CARGO_PROFILE_RELEASE_LTO: 'off'
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
         run: cargo build --release --locked -p mm-ci
+
+      # The pictures the pages already have, from the bucket, so the rebuild below only fetches
+      # what the catalog gained. A gap is said and left for the rebuild to fill.
+      - name: Bring in the catalog pictures
+        run: gpui/target/release/mm-ci site-previews pull --best-effort
+
+      # The per-mod checkpoint that makes this job incremental. It belongs to the job and to
+      # nothing else, so it is cached rather than committed - see .gitignore. The key moves
+      # every run and the restore-key takes the newest match, which is how a cache is used as
+      # a rolling state file.
+      - name: Restore the fingerprint checkpoint
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: fingerprints.state.json
+          key: fingerprint-state-${{ github.run_id }}
+          restore-keys: fingerprint-state-
 
       - name: Regenerate fingerprints (incremental)
         run: gpui/target/release/mm-ci gen-fingerprints --conc 8
@@ -134,9 +134,9 @@ jobs:
         run: npm run catalog --prefix site
 
       # The pictures those pages show live in the R2 bucket under site/mods/ and nowhere in git
-      # (tools/catalog/site-previews.mjs). Only what the bucket lacks at that size is sent.
+      # (mm-ci site-previews). Only what the bucket lacks at that size is sent.
       - name: Send the new previews to R2
-        run: node tools/catalog/site-previews.mjs push
+        run: gpui/target/release/mm-ci site-previews push
         env:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
