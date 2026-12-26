@@ -12,7 +12,7 @@
 # paths filter here. Building the program takes minutes on every system, so it is kept in the cache under the
 # hash of every file that goes into it: a change that touches none of them takes main's program and is
 # through in minutes. A file missing from that list would mean an old program is what gets checked, so
-# test/program-inputs.test.js reads the code for what it builds in and holds the list to it. release.yml
+# mm-ci repo-check (gpui/crates/mm-ci/src/repo_check/program_inputs.rs) reads the code for what it builds in and holds the list to it. release.yml
 # takes nothing from here.
 # A change to our own code builds only our own crates: the hundreds under them come as main-cache.yml built
 # them. Only main writes that cache, everything else reads it.

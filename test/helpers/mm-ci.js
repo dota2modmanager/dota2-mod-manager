@@ -20,4 +20,11 @@ function mmCiPath() {
   return found;
 }
 
+if (require.main === module) {
+  const { spawnSync } = require('node:child_process');
+  const r = spawnSync(mmCiPath(), process.argv.slice(2), { stdio: 'inherit' });
+  if (r.error) throw r.error;
+  process.exit(r.status ?? 1);
+}
+
 module.exports = { findMmCi, mmCiPath, BUILD_HINT };

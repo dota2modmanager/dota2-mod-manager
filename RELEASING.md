@@ -5,7 +5,7 @@ How a version goes out, what stops it on the way, and what to do when one that w
 ## The path
 
 1. Both changelogs get a section for the new version, `CHANGELOG.md` and `CHANGELOG.ru.md`, covering
-   everything since the last tag, in the shape described [below](#writing-the-changelog). `test/release-contract.test.js` fails the pull request if the
+   everything since the last tag, in the shape described [below](#writing-the-changelog). `mm-ci repo-check` fails the pull request if the
    version in `package.json` has no section or an empty one.
 2. The version in `package.json` goes up in the same pull request, which merges like any other.
 3. A maintainer puts two tags on the merged commit and pushes them together. `vX.Y.Z` starts the release,

@@ -62,22 +62,16 @@ pub fn parse_incident(name: &str, text: &str) -> Result<Incident, String> {
     })
 }
 
-pub fn build_table(dir: &Path) -> Result<String, String> {
-    let entries = fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let mut files: Vec<String> = Vec::new();
-    for entry in entries {
-        let entry = entry.map_err(|e| format!("{}: {e}", dir.display()))?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.ends_with(".md") && name != "README.md" {
-            files.push(name);
-        }
-    }
-    files.sort();
+pub fn build_table_from(files: &[(String, String)]) -> Result<String, String> {
+    let mut sorted: Vec<(&str, &str)> = files
+        .iter()
+        .map(|(n, t)| (n.as_str(), t.as_str()))
+        .collect();
+    sorted.sort_by(|a, b| a.0.cmp(b.0));
 
-    let mut incidents: Vec<Incident> = Vec::with_capacity(files.len());
-    for name in &files {
-        let text = read_lf(&dir.join(name))?;
-        incidents.push(parse_incident(name, &text)?);
+    let mut incidents: Vec<Incident> = Vec::with_capacity(sorted.len());
+    for (name, text) in sorted {
+        incidents.push(parse_incident(name, text)?);
     }
     incidents.sort_by(|a, b| cmp_ci(&a.date, &b.date));
 
@@ -97,7 +91,7 @@ pub fn build_table(dir: &Path) -> Result<String, String> {
 /// The README with its table rebuilt from the write-ups. A README where the table cannot be found
 /// is refused: handed back unchanged, it would still equal what a check compares it with, and the
 /// index would quietly stop following the folder.
-pub fn build(readme_text: &str, dir: &Path) -> Result<String, String> {
+pub fn build_from(readme_text: &str, files: &[(String, String)]) -> Result<String, String> {
     const TABLE_HEAD: &str =
         "| Found | Incident | Versions | Fixed in |\n| --- | --- | --- | --- |\n";
     const AFTER_TABLE: &str = "\n## Writing one";
@@ -112,13 +106,27 @@ pub fn build(readme_text: &str, dir: &Path) -> Result<String, String> {
     })?;
     let table_end = body_start + rel_end;
 
-    let table = build_table(dir)?;
+    let table = build_table_from(files)?;
     // The slice ends before the blank line that separates the table from the heading, so put it back.
     Ok(format!(
         "{}{table}\n{}",
         &norm[..table_start],
         &norm[table_end..]
     ))
+}
+
+pub fn build(readme_text: &str, dir: &Path) -> Result<String, String> {
+    let entries = fs::read_dir(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let mut files = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("{}: {e}", dir.display()))?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.ends_with(".md") && name != "README.md" {
+            let text = read_lf(&dir.join(&name))?;
+            files.push((name, text));
+        }
+    }
+    build_from(readme_text, &files)
 }
 
 pub fn run_in(root: &Path, args: &[String], out: Out, err: Out) -> Result<u8, String> {

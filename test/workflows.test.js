@@ -476,7 +476,7 @@ test('every required check also runs in the merge queue', () => {
 
 test('the required checks of the program start on every change, whatever it touches', () => {
   /* A paths filter on a required check holds every pull request it does not match in "Expected" for
-     ever. What a change costs is kept down by the cache instead (test/program-inputs.test.js). */
+     ever. What a change costs is kept down by the cache instead (mm-ci repo-check). */
   const text = read('gpui.yml');
   const on = text.slice(text.indexOf('\non:\n'), text.indexOf('\npermissions:\n'));
   assert.doesNotMatch(on, /paths(-ignore)?:/);

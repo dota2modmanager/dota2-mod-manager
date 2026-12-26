@@ -40,8 +40,9 @@ mod pr_test_rule;
 mod r2;
 mod radar;
 mod release;
-mod repo;
+mod repo_check;
 mod repo_docs;
+mod repo;
 mod reports;
 mod rollback;
 mod sandbox;
@@ -74,6 +75,7 @@ for a person, answers in text:
   clean-arcana-bases [--root <dir>] [--apply] [name...]
   doc-facts [--check]
   incidents [--check]
+  repo-check
   sync-labels [--dry]
   dota-diff [<from>] [<to>] [--mods ...] [--json]
   dota-watch [--dry] [--catalog <file>] [<from> [<to>]]
@@ -131,6 +133,7 @@ fn by_hand(args: &[String], out: Out) -> Option<Result<u8, String>> {
         "clean-arcana-bases" => clean_bases::run(rest, out),
         "doc-facts" => repo_docs::run_doc_facts(rest, out),
         "incidents" => repo_docs::run_incidents(rest, out),
+        "repo-check" => repo_check::run(rest, out),
         "sync-labels" => labels::run(rest, out),
         "pick-audit" => pick_audit::run(rest, out),
         "game-check" => game_check::run(rest, out),

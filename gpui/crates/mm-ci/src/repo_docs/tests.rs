@@ -1,5 +1,4 @@
-//! Tests for `doc-facts` and `incidents`, porting the unit cases from `test/doc-facts.test.js`
-//! and `test/incidents.test.js`.
+//! Tests for `doc-facts` and `incidents` (the repository-level rules live in `repo_check`).
 
 use std::collections::BTreeMap;
 use std::fs;

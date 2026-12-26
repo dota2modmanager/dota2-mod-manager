@@ -146,5 +146,5 @@ their decision, not a property of this code.
 ## Keeping this honest
 
 Every claim above names a file or a test, so a claim that stops being true breaks something.
-`test/docs-current.test.js` holds the documents against the
+`mm-ci repo-check` (`gpui/crates/mm-ci/src/repo_check/docs_current.rs`) holds the documents against the
 repository, and this file is reviewed whenever a boundary above moves.

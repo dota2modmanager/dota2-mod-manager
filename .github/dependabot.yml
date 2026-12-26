@@ -21,8 +21,7 @@ updates:
       app-dependencies:
         patterns: ['*']
         update-types: [minor, patch]
-    # test/suite-integrity.test.ts parses the tests with the compiler's JavaScript API
-    # (createSourceFile), and the typescript package has no such API from version 7 on.
+    # Keep typescript on 6.x until any remaining tooling is checked against version 7.
     ignore:
       - dependency-name: typescript
         versions: ['>=7']

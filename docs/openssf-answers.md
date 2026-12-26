@@ -245,7 +245,7 @@ by hand.
 | `documentation_architecture` | Met | repo ARCHITECTURE.md |
 | `documentation_security` | Met | repo SECURITY.md |
 | `documentation_quick_start` | Met | repo README.md |
-| `documentation_current` | Met | repo test/docs-current.test.js |
+| `documentation_current` | Met | repo gpui/crates/mm-ci/src/repo_check/docs_current.rs |
 | `documentation_achievements` | Met | repo README.md |
 | `accessibility_best_practices` | Unmet (SHOULD) | repo docs/accessibility.md |
 | `internationalization` | Met (SHOULD) | repo gpui/app/src/i18n.rs |

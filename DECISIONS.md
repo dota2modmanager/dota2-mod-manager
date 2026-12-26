@@ -11,7 +11,7 @@ is genuinely missing, and which claims keep coming back with the command that se
 disagrees with what is written above it, the check is right and the text is stale, and an issue
 saying so is welcome.
 
-`test/docs-current.test.js` fails when this file and the repository disagree about how many test
+`mm-ci repo-check` (`gpui/crates/mm-ci/src/repo_check/docs_current.rs`) fails when this file and the repository disagree about how many test
 files there are, whether there is a linter, which npm scripts exist, or whether a link in any
 document points at a file that is gone. The date below is left out of that on
 purpose: it records when the whole file was last read against the repository, and a test that kept
@@ -474,7 +474,7 @@ shapes first. That reason is gone. Measured again on 2026-10-14, now that the co
 7.0.2 checks all four projects with no errors, the main process's 304 files in a tenth of a second.
 
 What still holds it back is that 7 has no stable compiler API. `git show v5.1.0:test/api-types.test.ts` and
-`test/suite-integrity.test.ts` parse source through `ts.createSourceFile`, and the `typescript` 7
+`git show v6.8.0:test/suite-integrity.test.ts` parsed source through `ts.createSourceFile`, and the `typescript` 7
 package offers only an API it marks unstable. Moving those two tests to it, or keeping 5.x beside
 7 for them alone, is a piece of work rather than a dependency bump, so the bot is told to stop
 offering the major version until somebody does it.
@@ -765,7 +765,7 @@ by itself, and the radar reports it the next morning. The simulator runs only at
 The program takes minutes to build on every system, so the checks keep it in the cache under the hash of
 everything that goes into it, and a pull request that changes none of it checks the one built on `main`.
 What that costs: a file built in and not in the hash would have an old program checked, which
-`test/program-inputs.test.js` reads the code to rule out. A release takes nothing from the cache.
+`mm-ci repo-check` (`gpui/crates/mm-ci/src/repo_check/program_inputs.rs`) reads the code to rule out. A release takes nothing from the cache.
 
 The checks also build without the whole-program pass (`lto`) a release gets, which was most of the time
 (2026-12-22: 11.3 minutes of building on Windows and 8.6 on Linux, with three for the crates it is made
@@ -773,7 +773,7 @@ from). So what they try is the same code compiled another way, and a fault only 
 the release's own `try-windows`, `try-linux` and `try-update`, before anybody gets it.
 
 *Check:* `.github/workflows/gpui.yml` and the `e2e-linux` and `e2e-windows` artifacts it uploads;
-`test/program-inputs.test.js`; the `sim.yml` workflow.
+`gpui/crates/mm-ci/src/repo_check/program_inputs.rs`; the `sim.yml` workflow.
 
 ### The simulator runs at night
 

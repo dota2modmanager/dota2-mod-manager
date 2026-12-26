@@ -64,7 +64,7 @@ two people voting only ever tie.
 ## Who can merge
 
 <!-- Every handle here must also be in .github/CODEOWNERS, and the other way round;
-     test/docs-current.test.js fails when they disagree. -->
+     mm-ci repo-check fails when they disagree. -->
 
 | Person | Role | Since |
 | --- | --- | --- |

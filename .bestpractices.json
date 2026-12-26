@@ -156,7 +156,7 @@
   "documentation_quick_start_status": "Met",
   "documentation_quick_start_justification": "The README has an Install section that gets a new user to a working install and a first mod, and the site carries the same as illustrated guides: https://github.com/dota2modmanager/dota2-mod-manager/blob/main/README.md",
   "documentation_current_status": "Met",
-  "documentation_current_justification": "test/docs-current.test.js holds the hand-written documents against the repository, so a document that names something no longer here fails the build rather than ageing quietly: https://github.com/dota2modmanager/dota2-mod-manager/blob/main/test/docs-current.test.js",
+  "documentation_current_justification": "mm-ci repo-check (gpui/crates/mm-ci/src/repo_check/docs_current.rs) holds the hand-written documents against the repository, so a document that names something no longer here fails the build rather than ageing quietly: https://github.com/dota2modmanager/dota2-mod-manager/blob/main/gpui/crates/mm-ci/src/repo_check/docs_current.rs",
   "documentation_achievements_status": "Met",
   "documentation_achievements_justification": "The OpenSSF Best Practices badge, silver since 2026-09-23, is linked from the front page of both READMEs, beside the Scorecard badge: https://github.com/dota2modmanager/dota2-mod-manager/blob/main/README.md",
   "accessibility_best_practices_status": "Unmet",

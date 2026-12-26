@@ -105,7 +105,7 @@ before touching the parser, so the fix has proof.
 Fix it the way you fix anything else, with a test. Then add a file to
 [docs/incidents/](docs/incidents/README.md): what happened, why, why nothing caught it, and what
 catches it now. The last section names the tests, workflow steps and files that stand guard.
-`test/incidents.test.js` fails when one of them is renamed or deleted and the write-up still
+`mm-ci repo-check` (`gpui/crates/mm-ci/src/repo_check/incidents.rs`) fails when one of them is renamed or deleted and the write-up still
 points at it, so removing a guard means saying in the same change what replaced it.
 
 An issue labelled `regression` gets a write-up with its number in the `Issue` row. The radar lists
