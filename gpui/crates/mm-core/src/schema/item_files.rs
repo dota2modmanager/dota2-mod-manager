@@ -306,6 +306,20 @@ fn body_path(read: &dyn Fn(&str) -> Option<Vec<u8>>, hero: &str) -> Result<Strin
     })
 }
 
+/// A hero whose body can list no effect, and the model of his that lists them instead. Dota stops
+/// when a match with Monkey King ends and his body has made one, whichever it is (report CFDJVF,
+/// 2026-12-26); on what he wears the same effects are fine.
+const LISTED_ELSEWHERE: [(&str, &str); 1] =
+    [("npc_dota_hero_monkey_king", "models/heroes/monkey_king/monkey_king_hair.vmdl_c")];
+
+/// The compiled path of the model that lists a hero's own effects: his body, for all but the above.
+fn fx_host(read: &dyn Fn(&str) -> Option<Vec<u8>>, hero: &str) -> Result<String, String> {
+    match LISTED_ELSEWHERE.iter().find(|(h, _)| *h == hero) {
+        Some((_, at)) => Ok(at.to_string()),
+        None => body_path(read, hero),
+    }
+}
+
 /// In an item's visuals: the game does not sew it into the hero in a match (model_combine.rs).
 const KEPT_APART: &[u8] = b"\"skip_model_combine\"";
 
@@ -328,6 +342,10 @@ fn sew_in(
 ) -> Result<Option<(String, crate::item_in_body::Sewn)>, String> {
     let heroes = crate::item_builder_slots::item_heroes(block, 0).map_err(|e| e.to_string())?;
     let [hero] = heroes.as_slice() else { return Ok(None) };
+    // the effects would go into the body with it
+    if LISTED_ELSEWHERE.iter().any(|(h, _)| h == hero) {
+        return Ok(None);
+    }
     let Ok(body_at) = body_path(read, hero) else { return Ok(None) };
     let body = entries
         .get(&body_at)
@@ -851,7 +869,7 @@ pub fn item_files(
     }
     // couriers' effects on the body, and on the hero's stock mount unless an item sewn in took its place
     for (hero, systems) in &hero_fx {
-        let mut hosts = vec![body_path(read, hero)?];
+        let mut hosts = vec![fx_host(read, hero)?];
         if table.is_none() {
             table = read(crate::schema::SCHEMA_REL);
         }
@@ -870,7 +888,7 @@ pub fn item_files(
         }
     }
     // a body arcana's own effects on the body, and a form's on the form
-    let on_bodies = body_fx.iter().filter(|(_, s)| !s.is_empty()).map(|(hero, s)| Ok((hero, body_path(read, hero)?, s)));
+    let on_bodies = body_fx.iter().filter(|(_, s)| !s.is_empty()).map(|(hero, s)| Ok((hero, fx_host(read, hero)?, s)));
     let on_forms = form_fx.iter().map(|(at, s)| Ok((at, at.clone(), s)));
     for found in on_bodies.chain(on_forms).collect::<Vec<Result<_, String>>>() {
         let (hero, at, systems) = found?;
@@ -1001,6 +1019,44 @@ mod tests {
         assert!(!mounts.is_empty(), "the rider has a mount");
         assert!(mounts.iter().all(|m| m.ends_with(".vmdl_c") && ix.read(m).unwrap().is_some()), "{mounts:?}");
         assert!(stock_mounts(&text, "npc_dota_hero_lina").unwrap().is_empty());
+    }
+
+    /// On the game's own files (MM_TEST_PAK01): Monkey King's body lists no effect, neither his
+    /// arcana's nor a courier's nor one added to an item. Any there stops Dota as the match ends.
+    #[test]
+    fn monkey_kings_body_lists_no_effect_and_his_head_does() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let text = read(crate::schema::SCHEMA_REL).unwrap();
+        let of = |id: &str| {
+            let (s, e) = crate::schema_merge::items_by_id(&text).unwrap().find(&text, id).unwrap().unwrap();
+            TablePatch::worn_pick(id, &text[s..e], false)
+        };
+        let courier = "particles/econ/courier/courier_trail_lava/courier_trail_lava.vpcf";
+        let unusual = "particles/econ/items/monkey_king/arcana/monkey_king_arcana_crown.vpcf";
+        let weapon = "models/heroes/monkey_king/monkey_king_base_weapon.vmdl_c";
+        let item = |i: usize, fx: &str| format!("\"asset_modifier{i}\"\n{{\n\"type\" \"particle_create\"\n\"modifier\" \"{fx}\"\n}}\n");
+        let block = format!(
+            "\"1\"\n{{\n\"item_slot\" \"weapon\"\n\"model_player\" \"{}\"\n\"used_by_heroes\"\n{{\n\
+\"npc_dota_hero_monkey_king\" \"1\"\n}}\n\"visuals\"\n{{\n{}{}}}\n}}\n",
+            weapon.trim_end_matches("_c"),
+            item(1, courier),
+            item(2, unusual)
+        );
+        let mut held = TablePatch::worn_pick("1", block.as_bytes(), false);
+        held.own = Some(weapon.into());
+        held.assets = Some(vec![entry_at(weapon, read(weapon).unwrap().into())]);
+        held.added = Some(vec![courier.into(), unusual.into()]);
+        let made = item_files(&[of("9050"), held], &[], &read, None).unwrap();
+        let listed = |at: &str| -> Vec<String> {
+            let model = made.entries.iter().find(|e| e.path().eq_ignore_ascii_case(at)).map(|e| e.data.to_vec());
+            crate::model_particles::model_particle_entries(model.as_deref()).into_iter().map(|l| l.path).collect()
+        };
+        assert_eq!(listed(&body_path(&read, "npc_dota_hero_monkey_king").unwrap()), Vec::<String>::new());
+        let head = listed("models/heroes/monkey_king/monkey_king_hair.vmdl_c");
+        assert!(head.iter().any(|p| p == courier) && head.iter().any(|p| p.ends_with("/monkey_king_arcana.vpcf")), "{head:?}");
+        assert_eq!(listed(weapon).len(), 1, "the added effect stays on the weapon: {:?}", listed(weapon));
     }
 
     /// On the game's own files (MM_TEST_PAK01): Morphling's stock items have no model of their own,
