@@ -106,7 +106,7 @@ pub(crate) use models::{
     courier_models, hero_particle_styles, hero_preview_picks,
     loadout_pedestal, loadout_resources, mod_look, mod_props, model_attachments, model_bodygroups, model_combine,
     map_world_native, model_cloth, model_glb, model_glb_native, model_merge, model_parts, model_scale, model_sequences, model_skin,
-    model_snapshot_fallback, model_style_meshes, particle_snapshot, razor_crest_preview,
+    model_snapshot_fallback, model_style_meshes, particle_snapshot, razor_crest_preview, worn_mods,
 };
 pub use models::mod_props::PROPS as MODEL_CATEGORIES;
 pub use models::{

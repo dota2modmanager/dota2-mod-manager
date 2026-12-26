@@ -16,6 +16,7 @@ pub fn rest(o: &Owner) -> bool {
     crate::schema::stock_files::let_go();
     crate::vpk_shared::let_go();
     crate::memo::let_go();
+    crate::worn_mods::let_go();
     give_back();
     leave_memory();
     true

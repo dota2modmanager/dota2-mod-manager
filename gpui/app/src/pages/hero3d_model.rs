@@ -1,5 +1,5 @@
 //! What decides things in the hero's 3D view, apart from the drawing: the camera that orbits the
-//! hero (renderer/catalog/preview3d/orbit.ts, camera.ts), the motion list's words (motion-label.ts,
+//! hero, the motion list's words (motion-label.ts,
 //! stage-tools.tsx) and how often a frame is asked for (game-view.ts).
 
 use std::time::{Duration, Instant};
@@ -11,8 +11,8 @@ pub type Point = [f32; 3];
 const RADIANS: f32 = std::f32::consts::PI / 180.;
 /// camera.ts TILT: how far the camera climbs the arc, in radians.
 pub const TILT: (f32, f32) = (-0.2, 1.35);
-/// camera.ts ZOOM: the distance as a share of the framed one.
-pub const ZOOM: (f32, f32) = (0.12, 1.6);
+/// The distance as a share of the framed one.
+pub const ZOOM: (f32, f32) = (0.3, 1.2);
 /// game-view.ts LARGEST: the longest side of a frame, in pixels.
 pub const LARGEST: f32 = 1600.;
 /// How often the window asks for a frame: 60 a second.
@@ -22,7 +22,7 @@ pub const TURN_PER_PX: f32 = 0.5 * std::f32::consts::PI / 180.;
 /// How much of the way to where the hand turned him he goes in a second, as in the game
 /// (`sf_loadout_rotate_frametime_multiplier`).
 const FOLLOW: f32 = 8.;
-/// The game's camera has no tilt; ours climbs by this much a pixel.
+/// How much the camera climbs a pixel, on a stage where it does (`Orbit::free`).
 pub const TILT_PER_PX: f32 = 0.006;
 /// How many times farther one notch of the wheel puts the camera.
 const ZOOM_PER_NOTCH: f32 = 1.12;
@@ -47,15 +47,21 @@ pub struct GameCamera {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Pose {
-    target: Point,
     tilt: f32,
     zoom: f32,
 }
 
-/// orbit.ts orbit(): the game's x toward the player, y to the right, z up.
+/// The game's x toward the player, y to the right, z up.
+///
+/// A hero is seen as on the game's own page: the camera stands where the game puts it and the hand
+/// turns only him. From elsewhere the page falls apart: its backdrop is a picture, the pedestal ends
+/// under him, and the lamps are in sight. A model of the world or an effect has no page to be like,
+/// so the camera climbs around those and comes closer.
 #[derive(Clone, Debug)]
 pub struct Orbit {
     camera: GameCamera,
+    target: Point,
+    free: bool,
     distance: f32,
     view: (f32, f32),
     home: Pose,
@@ -72,48 +78,35 @@ impl Orbit {
         let flat = (look[0] * look[0] + look[1] * look[1]).max(1e-6);
         let distance = (-(px * look[0] + py * look[1]) / flat).max(1.);
         let target = [px + look[0] * distance, py + look[1] * distance, pz + look[2] * distance];
-        let home = Pose { target, tilt: pitch, zoom: 1. };
-        Orbit { camera, distance, view: (-yaw.cos(), -yaw.sin()), home, now: home }
+        let home = Pose { tilt: pitch, zoom: 1. };
+        Orbit { camera, target, free: false, distance, view: (-yaw.cos(), -yaw.sin()), home, now: home }
     }
 
-    /// Farther back, for a stage narrower than `wide` heights: all that is on it stays in sight.
-    pub fn framed(mut self, wide: f32, width: f32, height: f32) -> Orbit {
+    /// For a stage with no page of the game's to be like: the camera moves, and stands farther back
+    /// where the stage is narrower than `wide` heights, so that all that is on it stays in sight.
+    pub fn free(mut self, wide: f32, width: f32, height: f32) -> Orbit {
+        self.free = true;
         if width > 0. && height > 0. {
             self.distance *= (wide / (width / height)).max(1.);
         }
         self
     }
 
+    /// Whether the camera moves at all.
+    pub fn is_free(&self) -> bool {
+        self.free
+    }
+
     pub fn tilt(&mut self, by: f32) {
-        self.now.tilt = clamp_tilt(self.now.tilt + by);
+        if self.free {
+            self.now.tilt = clamp_tilt(self.now.tilt + by);
+        }
     }
 
     pub fn zoom(&mut self, dy: f32) {
-        self.now.zoom = step_zoom(self.now.zoom, dy);
-    }
-
-    /// The hero follows the hand: `dx`, `dy` in pixels of a stage `height` tall.
-    pub fn pan(&mut self, dx: f32, dy: f32, height: f32) {
-        let units = 2. * self.distance * self.now.zoom * (self.camera.fov * RADIANS / 2.).tan() / height.max(1.);
-        self.shift(-dx * units, dy * units);
-    }
-
-    fn shift(&mut self, right: f32, up: f32) {
-        let [x, y, z] = self.now.target;
-        let (vx, vz) = self.view;
-        self.now.target = [x - vz * right, y + vx * right, z + up];
-    }
-
-    /// The keys held carry the camera along (camera.ts keyMove): half its distance from the hero a
-    /// second, three times that with Shift. False when none is.
-    pub fn fly(&mut self, keys: &Keys, seconds: f32) -> bool {
-        let step = self.distance * self.now.zoom * 0.5 * seconds * if keys.fast { 3. } else { 1. };
-        let held = |plus: char, minus: char| f32::from(keys.held.contains(&plus)) - f32::from(keys.held.contains(&minus));
-        let (right, toward, up) = (held('d', 'a') * step, held('w', 's') * step, held('e', 'q') * step);
-        self.shift(right, up);
-        self.now.target[0] -= self.view.0 * toward;
-        self.now.target[1] -= self.view.1 * toward;
-        right != 0. || toward != 0. || up != 0.
+        if self.free {
+            self.now.zoom = step_zoom(self.now.zoom, dy);
+        }
     }
 
     pub fn reset(&mut self) {
@@ -122,7 +115,7 @@ impl Orbit {
 
     /// Where the camera stands and where it looks now: position and angles in the game's axes.
     pub fn at(&self) -> (Point, Point) {
-        let [x, y, z] = self.now.target;
+        let [x, y, z] = self.target;
         let distance = self.distance * self.now.zoom;
         let flat = self.now.tilt.cos() * distance;
         // orbit.ts swaps y and z for camera.ts's axes and back
@@ -135,17 +128,17 @@ impl Orbit {
         self.now == self.home
     }
 
-    /// The view as it is, kept while the hero changes clothes.
-    pub fn state(&self) -> (Point, f32, f32) {
-        (self.now.target, self.now.tilt, self.now.zoom)
+    /// The view as it is, kept while what stands there changes.
+    pub fn state(&self) -> (f32, f32) {
+        (self.now.tilt, self.now.zoom)
     }
 
-    pub fn restore(&mut self, state: (Point, f32, f32)) {
-        self.now = Pose { target: state.0, tilt: state.1, zoom: state.2 };
+    pub fn restore(&mut self, state: (f32, f32)) {
+        self.now = Pose { tilt: state.0, zoom: state.1 };
     }
 }
 
-/// The keys held on the stage, by their place on the keyboard.
+/// The keys held on the map, by their place on the keyboard.
 #[derive(Default)]
 pub struct Keys {
     held: Vec<char>,
@@ -160,8 +153,6 @@ impl Keys {
             "a" | "ф" => 'a',
             "s" | "ы" => 's',
             "d" | "в" => 'd',
-            "q" | "й" => 'q',
-            "e" | "у" => 'e',
             _ => return None,
         })
     }
@@ -311,9 +302,9 @@ mod tests {
     #[test]
     fn a_narrow_stage_sends_the_camera_back_and_a_wide_one_does_not() {
         let o = Orbit::new(cam());
-        assert_eq!(o.clone().framed(1.3, 1600., 900.).at(), o.at());
-        assert_eq!(o.clone().framed(1.3, 0., 0.).at(), o.at());
-        let narrow = o.clone().framed(1.3, 420., 630.);
+        assert_eq!(o.clone().free(1.3, 1600., 900.).at(), o.at());
+        assert_eq!(o.clone().free(1.3, 0., 0.).at(), o.at());
+        let narrow = o.clone().free(1.3, 420., 630.);
         assert!((narrow.distance / o.distance - 1.95).abs() < 0.01 && narrow.is_home());
     }
 
@@ -354,48 +345,29 @@ mod tests {
     }
 
     #[test]
-    fn reset_comes_back_from_a_moved_view() {
-        let mut o = Orbit::new(cam());
-        let home = o.at();
-        o.tilt(0.3);
-        o.zoom(1.);
-        o.pan(10., 5., 400.);
-        assert_ne!(o.at(), home);
-        o.reset();
-        assert_eq!(o.at(), home);
-    }
-
-    #[test]
-    fn a_pan_to_the_right_moves_the_target_along_the_screen() {
-        let mut o = Orbit::new(cam());
-        let before = o.state().0;
-        o.pan(-100., 0., 400.);
-        let after = o.state().0;
-        // looking along the game's +x, the right of the screen is -y
-        assert!(after[1] < before[1]);
-        assert_eq!(after[2], before[2]);
-    }
-
-    #[test]
-    fn the_keys_carry_the_camera_in_either_layout() {
-        let moved = |key: &str, fast: bool| {
-            let (mut o, mut keys) = (Orbit::new(cam()), Keys::default());
-            let before = o.at().0;
-            assert!(keys.down(key));
-            keys.fast = fast;
-            assert!(o.fly(&keys, 0.1));
-            let after = o.at().0;
-            keys.up(key);
-            assert!(!o.fly(&keys, 0.1));
-            [after[0] - before[0], after[1] - before[1], after[2] - before[2]]
+    fn a_heros_camera_stands_where_the_game_puts_it_and_a_free_one_comes_back() {
+        let moved = |mut o: Orbit| {
+            let home = o.at();
+            o.tilt(0.3);
+            o.zoom(-NOTCH_PX);
+            let away = o.at() != home;
+            o.reset();
+            assert_eq!(o.at(), home);
+            away
         };
-        // the camera looks along the game's +x
-        let ahead = moved("w", false);
-        assert!(ahead[0] > 0. && ahead[1].abs() < 0.01 && ahead[2] == 0., "{ahead:?}");
-        assert_eq!(moved("ц", false), ahead);
-        assert!((moved("w", true)[0] - ahead[0] * 3.).abs() < 0.01);
-        assert!(moved("d", false)[1] < 0.);
-        assert!(moved("e", false)[2] > 0.);
+        assert!(!moved(Orbit::new(cam())));
+        assert!(moved(Orbit::new(cam()).free(1.3, 1600., 900.)));
+    }
+
+    #[test]
+    fn the_keys_walk_the_map_in_either_layout() {
+        let walked = |key: &str| {
+            let mut keys = Keys::default();
+            assert!(keys.down(key));
+            keys.walk()
+        };
+        assert_eq!((walked("w"), walked("ц")), ((1., 0.), (1., 0.)));
+        assert_eq!(walked("a"), (0., -1.));
         assert!(!Keys::default().down("x"));
     }
 

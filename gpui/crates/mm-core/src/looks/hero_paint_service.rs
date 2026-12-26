@@ -242,19 +242,6 @@ impl HeroPaintService {
         lib.list().iter().find(|r| r["generated"]["paint"].as_str() == Some(hero)).cloned()
     }
 
-    /// The pak a hero's switched-on recolour is in: its own, or its copy inside a pack.
-    pub fn pak_of(inst: &Installer, records: &[Value], hero: &str) -> Option<PathBuf> {
-        let on = |r: &&Value| r.get("enabled") != Some(&Value::Bool(false));
-        let his = |r: &&Value| r["generated"]["paint"].as_str() == Some(hero);
-        if let Some(r) = records.iter().filter(on).find(his) {
-            return inst.lang_file_on_disk(r["files"][0]["relPath"].as_str()?).ok().filter(|p| p.is_file());
-        }
-        records.iter().filter(on).find_map(|pack| {
-            let member = pack["members"].as_array()?.iter().filter(on).find(his)?;
-            Some(inst.pack_member_file(pack["id"].as_str()?, member["id"].as_str()?)).filter(|p| p.is_file())
-        })
-    }
-
     /// The items picked for the hero in the item builder, and the stock ones the window says he
     /// wears, with the particles they name and their model's colour textures.
     fn picked(&self, lib: &Library, vanilla: &[u8], hero: &str, worn: &[String]) -> Result<Vec<WornItem>, String> {

@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 
 use crate::hero_preview::Game;
 use crate::owner::{arg, Owner, R};
+use crate::worn_mods::WornMods;
 
 pub const CHANNELS: &[&str] = &["preview3d:pedestalPicture", "preview3d:keepPedestalPicture"];
 
@@ -96,32 +97,47 @@ pub(crate) fn pack(o: &Owner, v: Value) -> Value {
     o.core().large.pack(v, now)
 }
 
-/// What the hero wears in `slots`, who can stand next to him, and the game's pak to read it
-/// all from.
+/// What the hero wears in `slots`, who can stand next to him, and the files to read it all from.
 pub struct StagedHero {
     pub plan: crate::hero_preview::Plan,
     pub beside: Vec<crate::hero_companions::Beside>,
-    pub pak: Arc<crate::vpk::Index>,
+    pub files: GameFiles,
 }
 
-/// The hero for a renderer that needs no exported models.
-pub fn staged_for(
-    o: &Owner,
-    hero: &str,
-    slots: &[Value],
-) -> Result<StagedHero, String> {
+/// The game's files with those of the mods that are on over them.
+pub struct GameFiles {
+    mods: WornMods,
+    pak: Arc<crate::vpk::Index>,
+}
+
+impl GameFiles {
+    pub fn read(&self, path: &str) -> Option<Vec<u8>> {
+        self.mods.read(path).or_else(|| self.pak.read(path).ok().flatten())
+    }
+}
+
+/// The hero for a renderer that needs no exported models, in the mods that are on. `repainted`: the
+/// recolour he has on is left out, as the window is about to show another.
+pub fn staged_for(o: &Owner, hero: &str, slots: &[Value], repainted: bool) -> Result<StagedHero, String> {
     let i = inputs(o);
-    crate::hero_pedestals::set_preview_ask(crate::hero_pedestals::PedestalAsk::of(&o.core().settings));
-    let (Some(text), Some(ix)) = (i.text, i.index) else { return Err("no game".into()) };
-    let game = Game {
-        read: &|p| ix.read(p).ok().flatten(),
-        has: &|p| ix.has(p),
-        paths: &|| ix.paths().map(String::from).collect(),
+    let (paks, table_on) = {
+        let c = o.core();
+        crate::hero_pedestals::set_preview_ask(crate::hero_pedestals::PedestalAsk::of(&c.settings));
+        let table_on = c.settings.get("schemaPatch").is_some_and(crate::js::truthy);
+        (crate::worn_mods::paks(&c.installer, &i.library, repainted.then_some(hero)), table_on)
     };
+    let (Some(text), Some(pak)) = (i.text, i.index) else { return Err("no game".into()) };
     let log = |m: &str| o.diag(m);
+    let text = if table_on { crate::worn_mods::table(&text, &i.library)? } else { text };
+    let files = GameFiles { mods: WornMods::open(&paks, &log), pak };
+    let game = Game {
+        read: &|p| files.read(p),
+        has: &|p| files.mods.has(p) || files.pak.has(p),
+        paths: &|| files.mods.paths().chain(files.pak.paths()).map(String::from).collect(),
+    };
     let (plan, _) = crate::hero_preview_staged::staged(&text.0, &game, &i.library, hero, slots, &log)?;
     let beside = crate::hero_companions::beside(&text.0, &game, &i.library, hero, slots, &plan)?;
-    Ok(StagedHero { plan, beside, pak: ix })
+    Ok(StagedHero { plan, beside, files })
 }
 
 /// The layers of a hero a colour can be picked for. Finding them reads hundreds of files, a colour
@@ -154,15 +170,6 @@ impl PaintLayers {
     ) -> Result<crate::hero_paint_service::Painted, String> {
         self.svc.painted(&self.hero, &self.layers, colors)
     }
-}
-
-/// The files of the recolour a hero has on, which the game reads before its own.
-pub fn paint_on(o: &Owner, hero: &str) -> Option<crate::vpk::Index> {
-    let pak = {
-        let c = o.core();
-        crate::hero_paint_service::HeroPaintService::pak_of(&c.installer, c.library.list(), hero)?
-    };
-    crate::vpk::Index::open(&pak).map_err(|e| o.diag(&format!("preview3d: {}: {e}", pak.display()))).ok()
 }
 
 /// The game's pak, for a renderer that reads its files itself.

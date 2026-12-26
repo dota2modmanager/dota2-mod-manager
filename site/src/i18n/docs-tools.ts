@@ -39,7 +39,7 @@ const en: Record<Slug, Doc> = {
         k: 'list',
         items: [
           'Items follow the hero\'s bones, the way they do in a match.',
-          'Drag to tilt, use the right button to shift and the wheel to zoom. WASD with Q and E flies the camera, and a double click puts it back.',
+          'The hero stands in the mods you have on. Drag to turn him, as on Dota\'s own hero page, and double click to face him forward again.',
           'The list above the stage plays any animation of the hero, and the motions follow what the hero wears.',
           'Wearables play their own animations, second models show, and parts an item hides disappear.',
         ],
@@ -206,7 +206,7 @@ const ru: Record<Slug, Doc> = {
         k: 'list',
         items: [
           'Предметы следуют за костями героя, как в матче.',
-          'Тяни, чтобы наклонить, правой кнопкой сдвигай, колесом приближай. WASD с Q и E двигают камеру в полёте, двойной щелчок возвращает её на место.',
+          'Герой стоит в тех модах, которые у тебя включены. Тяни, чтобы повернуть его, как на странице героя в Доте, двойной щелчок ставит его лицом.',
           'Список над сценой запускает любую анимацию героя, а движения зависят от того, что на нём надето.',
           'Предметы играют свои анимации, вторые модели видны, а части, которые предмет скрывает, исчезают.',
         ],
