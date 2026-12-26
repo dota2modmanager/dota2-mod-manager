@@ -139,6 +139,24 @@ fn mine(lib: &Library) -> Option<Value> {
     lib.list().iter().find(|r| r.get("generated").and_then(|g| g.get("decor")).is_some_and(Value::is_array)).cloned()
 }
 
+/// A weather is on: an item of the weather slot, or the one the map of one's own is built with. Both
+/// draw the game's own rain and snow (`particles/rain_fx/`), the files Optimization makes silent.
+fn weather_worn(lib: &Library) -> bool {
+    let set = |r: &Value| {
+        let of_map = r["generated"]["map"].as_array().into_iter().flatten().filter_map(Value::as_str);
+        r["slot"] == "weather" || of_map.into_iter().any(|n| n.starts_with("weather:"))
+    };
+    lib.list().iter().any(|r| r.get("enabled") != Some(&Value::Bool(false)) && set(r))
+}
+
+/// Optimization takes the weather off and was built before a weather was put on, or taken off.
+pub fn weather_moved(lib: &Library) -> bool {
+    mine(lib).is_some_and(|r| {
+        r["generated"]["decor"].as_array().is_some_and(|a| a.iter().any(|g| g == "weather"))
+            && (r["generated"]["weatherWorn"] == true) != weather_worn(lib)
+    })
+}
+
 /// Optimization is on and takes the grass off: the map of one's own then hides the Radiant bushes
 /// itself (map_build.rs MapLook::hide_bushes). A built `maps/dota.vpk` carries every world-node
 /// model, and the game reads those from it ahead of any pak, so the bush model rewritten in
@@ -351,8 +369,13 @@ impl MapDecor {
         let (pak, mut plan) = self.scan(inst)?;
         let mods = crate::fx_in_use::mods_particles(&other_mods_paks(inst, lib));
         crate::map_optimize::spare(&mut plan, &pak, &mods);
+        let mut g = json!({ "decor": groups });
+        // a weather someone has put on is one they want to see, whatever the level takes off
+        if weather_worn(lib) {
+            plan.insert("weather", vec![]);
+            g["weatherWorn"] = json!(true);
+        }
         let vpk = decor_pak(&pak, &plan, &groups, &[], &Look::default())?;
-        let g = json!({ "decor": groups });
         // the decor alone keeps the name it always had; anything more is Optimization
         let name = if groups.iter().all(|g| ["critters", "grass", "stains", "smallRocks", "rocks"].contains(g)) {
             t("Карта без декора", &[])
@@ -464,6 +487,35 @@ mod bush_tests {
         lib.set_enabled(&rec["id"], true, None).unwrap();
         lib.update(&rec["id"], &json!({ "generated": { "decor": ["critters"] } }), None).unwrap();
         assert!(!super::hides_bushes(&lib));
+        let _ = std::fs::remove_dir_all(&ud);
+    }
+
+    #[test]
+    fn a_weather_put_on_or_off_asks_for_optimization_again() {
+        let ud = std::env::temp_dir().join(format!("mm-decor-weather-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ud);
+        let mut lib = crate::library::Library::new(&ud);
+        let wear = |lib: &mut crate::library::Library, slot: &str| {
+            let rec = lib.add(&json!({ "name": "x", "categoryId": "cosmetic", "files": [] }), None).unwrap();
+            lib.update(&rec["id"], &json!({ "slot": slot }), None).unwrap();
+            rec
+        };
+        let decor = lib.add(&json!({ "name": "Optimization", "categoryId": "optimization", "files": [] }), None).unwrap();
+        lib.update(&decor["id"], &json!({ "generated": { "decor": ["weather"] } }), None).unwrap();
+        wear(&mut lib, "courier");
+        assert!(!super::weather_moved(&lib));
+        let rain = wear(&mut lib, "weather");
+        assert!(super::weather_moved(&lib));
+        lib.update(&decor["id"], &json!({ "generated": { "decor": ["weather"], "weatherWorn": true } }), None).unwrap();
+        assert!(!super::weather_moved(&lib));
+        lib.set_enabled(&rain["id"], false, None).unwrap();
+        assert!(super::weather_moved(&lib));
+        // the map of one's own has a weather too; a level that leaves the weather alone needs nothing
+        let map = lib.add(&json!({ "name": "Map", "categoryId": "terrains", "files": [] }), None).unwrap();
+        lib.update(&map["id"], &json!({ "generated": { "map": ["weather:snow"] } }), None).unwrap();
+        assert!(!super::weather_moved(&lib));
+        lib.update(&decor["id"], &json!({ "generated": { "decor": ["critters"] } }), None).unwrap();
+        assert!(!super::weather_moved(&lib));
         let _ = std::fs::remove_dir_all(&ud);
     }
 }

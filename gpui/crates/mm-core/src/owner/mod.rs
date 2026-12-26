@@ -744,6 +744,10 @@ impl Owner {
             let mut core = self.core();
             let c = &mut *core;
             let mut log = |m: String| lines.push(m);
+            if crate::map_decor::weather_moved(&c.library) {
+                let decor = crate::map_decor::MapDecor::new(c.game()).with_user_data(&c.user_data);
+                decor.rebuild_now(&c.installer, &mut c.library, &mut log);
+            }
             let mut deployed = |f: std::collections::HashSet<String>| filled = Some(f);
             let mut ctx = Ctx {
                 inst: &c.installer,
