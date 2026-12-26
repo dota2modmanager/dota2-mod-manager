@@ -51,6 +51,21 @@ jobs:
         with:
           node-version: 24
 
+      # The Mac images go out under a tag of their own, and a workflow's token may not put a tag on a commit
+      # whose workflows differ from main's. On 6.8.0 main moved on while the Macs were building, and every
+      # run of macos-release got a 403. So the maintainer pushes both tags, and this says so at once.
+      - name: Check that the Mac tag came with this one
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          at=$(gh api "repos/$GITHUB_REPOSITORY/commits/mac-$TAG" --jq .sha || true)
+          if [ "$at" != "$GITHUB_SHA" ]; then
+            echo "::error::mac-$TAG is not on this commit. Run: git tag mac-$TAG $GITHUB_SHA && git push origin mac-$TAG, then run this again"
+            exit 1
+          fi
+
       - name: Wait until the commit has passed every required check
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1088,7 +1103,7 @@ jobs:
             echo "- Apple Silicon (M1 and later): \`Dota-2-Mod-Manager-macOS-arm64.dmg\`"
             echo "- Intel: \`Dota-2-Mod-Manager-macOS-x64.dmg\`"
           } > ../notes.md
-          gh release create "mac-$TAG" *.dmg SHA256SUMS SHA256SUMS.intoto.jsonl --repo "$REPO" --target "$GITHUB_SHA" \
+          gh release create "mac-$TAG" *.dmg SHA256SUMS SHA256SUMS.intoto.jsonl --repo "$REPO" --verify-tag \
             --title "${TAG#v} for macOS" --notes-file ../notes.md --latest=false $EXTRA
 
   # The antivirus check, asked for by name.

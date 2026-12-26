@@ -8,8 +8,17 @@ How a version goes out, what stops it on the way, and what to do when one that w
    everything since the last tag, in the shape described [below](#writing-the-changelog). `test/release-contract.test.js` fails the pull request if the
    version in `package.json` has no section or an empty one.
 2. The version in `package.json` goes up in the same pull request, which merges like any other.
-3. A maintainer tags the merged commit `vX.Y.Z` and pushes the tag. Nothing else starts a release,
-   and the `gate` job refuses a tag on a commit that is not on main.
+3. A maintainer puts two tags on the merged commit and pushes them together. `vX.Y.Z` starts the release,
+   and nothing else does. The Mac images go out under `mac-vX.Y.Z`, which a workflow may not create
+   once main has newer workflows.
+
+   ```bash
+   git tag -a vX.Y.Z -m vX.Y.Z <commit>
+   git tag mac-vX.Y.Z <commit>
+   git push --atomic origin mac-vX.Y.Z vX.Y.Z
+   ```
+
+   The `gate` job refuses a commit that is not on main, and a release without its Mac tag.
 
 ## Writing the changelog
 
@@ -181,8 +190,8 @@ people with write access.
 3. Delete the tag, here and on GitHub:
 
    ```bash
-   git tag -d vX.Y.Z
-   git push origin :refs/tags/vX.Y.Z
+   git tag -d vX.Y.Z mac-vX.Y.Z
+   git push origin :refs/tags/vX.Y.Z :refs/tags/mac-vX.Y.Z
    ```
 
 4. Fix it through a pull request and tag the new merge commit with the same version. No copy ever

@@ -176,7 +176,7 @@ test('release.yml shows a release to nobody until both builds on it installed a 
   // one job makes the release and every other only uploads into it: two made one each on 2.2.0
   // and the Mac images are a release of their own, after it and never the latest
   assert.equal((text.replace(job('macos-release'), '').match(/gh release create/g) || []).length, 1, 'a second place creates a release');
-  assert.match(job('macos-release'), /gh release create "mac-\$TAG"[\s\S]*--latest=false/);
+  assert.match(job('macos-release'), /gh release create "mac-\$TAG"[\s\S]*--verify-tag[\s\S]*--latest=false/);
   for (const n of ['publish', 'macos']) assert.ok(needs(job('macos-release')).includes(n), `the Mac images do not wait for ${n}`);
   assert.match(job('macos-release'), /subject-checksums: dist\/SHA256SUMS/);
   assert.doesNotMatch(text, /electron-builder|--publish/, 'something builds or publishes outside the steps checked here');
