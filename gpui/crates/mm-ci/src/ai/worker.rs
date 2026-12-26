@@ -55,7 +55,7 @@ fn parse_args(args: &[String]) -> ParsedArgs {
         argv.drain(pos..end);
         val
     };
-    let base = take_flag("--base").unwrap_or_else(|| "feat/gpui-port".into());
+    let base = take_flag("--base").unwrap_or_else(|| "main".into());
     let timeout_min = take_flag("--timeout")
         .and_then(|s| s.parse::<f64>().ok())
         .unwrap_or(90.0);
@@ -106,19 +106,8 @@ pub fn clean_worktree(root: &Path, dir: &Path, branch: &str, drop_branch: bool, 
 }
 
 fn spawn_worker_shell(cmd: &str, cwd: &Path) -> std::io::Result<std::process::Child> {
-    #[cfg(windows)]
-    let mut c = {
-        let mut p = Command::new(std::env::var("ComSpec").unwrap_or_else(|_| "cmd.exe".into()));
-        p.args(["/d", "/s", "/c", cmd]);
-        p
-    };
-    #[cfg(not(windows))]
-    let mut c = {
-        let mut p = Command::new("sh");
-        p.args(["-c", cmd]);
-        p
-    };
-    c.current_dir(cwd)
+    super::shell(cmd)
+        .current_dir(cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -208,8 +197,11 @@ fn run_worker(opts: &RunOpts<'_>, out: Out) -> Result<u8, String> {
     eprintln!("[worker] {name} in {} ({branch})", dir.display());
     let mut child = spawn_worker_shell(worker_cmd, dir).map_err(|e| format!("spawn worker failed: {e}"))?;
 
+    // on a thread of its own: an agent that talks before it has read everything would block both
     if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(prompt.as_bytes());
+        thread::spawn(move || {
+            let _ = stdin.write_all(prompt.as_bytes());
+        });
     }
 
     let mut handles = Vec::new();
@@ -259,8 +251,11 @@ fn run_worker(opts: &RunOpts<'_>, out: Out) -> Result<u8, String> {
         }
     };
 
-    for h in handles {
-        let _ = h.join();
+    // The log takes the rest of the output. A program the agent left behind holds the pipes open
+    // for as long as it lives, so this waits a moment and not for the end of them.
+    let until = Instant::now() + Duration::from_secs(2);
+    while handles.iter().any(|h| !h.is_finished()) && Instant::now() < until {
+        thread::sleep(Duration::from_millis(20));
     }
 
     let mins = mm_core::js::to_fixed(t0.elapsed().as_secs_f64() / 60.0, 1);

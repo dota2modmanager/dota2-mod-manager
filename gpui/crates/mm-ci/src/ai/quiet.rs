@@ -6,7 +6,7 @@
 use std::collections::{BTreeSet, HashSet};
 use std::fs;
 use std::io::Read;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::Instant;
@@ -79,19 +79,7 @@ pub fn filter_failure_body(raw_output: &str, max_lines: usize) -> String {
 }
 
 fn spawn_shell(cmd: &str) -> std::io::Result<std::process::Child> {
-    #[cfg(windows)]
-    let mut command = {
-        let mut c = Command::new(std::env::var("ComSpec").unwrap_or_else(|_| "cmd.exe".into()));
-        c.args(["/d", "/s", "/c", cmd]);
-        c
-    };
-    #[cfg(not(windows))]
-    let mut command = {
-        let mut c = Command::new("sh");
-        c.args(["-c", cmd]);
-        c
-    };
-    command
+    super::shell(cmd)
         .env("FORCE_COLOR", "0")
         .env("NO_COLOR", "1")
         .stdin(Stdio::inherit())

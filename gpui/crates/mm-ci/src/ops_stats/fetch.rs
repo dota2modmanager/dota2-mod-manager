@@ -166,7 +166,8 @@ fn run_wrangler(runner: &dyn CmdRunner, wrangler_js: &Path, args: &[&str]) -> Re
     let mut full = Vec::with_capacity(args.len() + 1);
     full.push(w.as_str());
     full.extend_from_slice(args);
-    runner.run("node", &full, &[("WRANGLER_HIDE_BANNER", "true")])
+    // a login that sees more than one account has to be told which
+    runner.run("node", &full, &[("WRANGLER_HIDE_BANNER", "true"), ("CLOUDFLARE_ACCOUNT_ID", ACCOUNT)])
 }
 
 fn last_quoted_text(s: &str) -> Option<String> {
