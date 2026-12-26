@@ -335,10 +335,10 @@ test('the checks leave the whole-program pass out, and only the release has it',
   const keys = workflows.flatMap((f) => [...read(f).matchAll(/key: (mm-ci-[^\n]+)/g)].map((m) => ({ f, key: m[1] })));
   assert.ok(keys.length >= 5, `mm-ci is kept in ${keys.length} places`);
   // every workflow hashes the exact same inputs for mm-ci; gpui.yml and macos.yml include the image/arch,
-  // and pull-request.yml checks out the default branch into judge/ so its binary sits under judge/gpui/
+  // and the judges of a pull request check out the default branch into judge/
   const hashes = keys.map(({ key }) => key.slice(key.indexOf('${{ hashFiles(')).replace(/'judge\//g, "'"));
   assert.equal(new Set(hashes).size, 1, 'mm-ci is hashed over different inputs across workflows');
-  const generic = keys.filter(({ f }) => !['gpui.yml', 'macos.yml', 'pull-request.yml'].includes(f)).map(({ key }) => key);
+  const generic = keys.filter(({ f, key }) => !['gpui.yml', 'macos.yml'].includes(f) && !key.startsWith('mm-ci-judge-')).map(({ key }) => key);
   assert.equal(new Set(generic).size, 1, 'mm-ci is kept under two keys, and built once for each');
 });
 
@@ -961,8 +961,17 @@ test('the pull request judges run from the default branch and never hold a write
   }
   const cla = read('cla.yml');
   assert.ok(!/contents: write|pull-requests: write/.test(cla), 'the check on the pull request has a token that can write');
-  assert.match(cla, /ref: \$\{\{ github\.event\.repository\.default_branch \}\}/, 'cla.yml does not check out the default branch');
+  assert.match(cla, /ref: \$\{\{ github\.event\.repository\.default_branch \}\}\n\s+path: judge\n/, 'cla.yml does not build its judge from the default branch');
+  assert.match(cla, /run: judge\/gpui\/target\/release\/mm-ci cla check\n/, 'cla.yml does not run the judge built from the default branch');
   const pr = read('pull-request.yml');
   assert.match(pr, /ref: \$\{\{ github\.event\.repository\.default_branch \}\}\n\s+path: judge\n/, 'pull-request.yml does not build its judge from the default branch');
   assert.match(pr, /run: judge\/gpui\/target\/release\/mm-ci pr-test-rule\n/, 'pull-request.yml does not run the judge built from the default branch');
+  // a job that runs a pull request's code could leave a program of its own under a key it can write
+  for (const f of workflows) {
+    for (const step of read(f).split(/\n\s*- (?=name:|uses:|run:)/).filter((x) => x.includes('mm-ci-judge-'))) {
+      const uses = /uses: (actions\/cache\S*)@/.exec(step)?.[1];
+      assert.equal(uses, f === 'main-cache.yml' ? 'actions/cache' : 'actions/cache/restore', `${f} keeps the judges' program`);
+    }
+  }
+  assert.ok(read('main-cache.yml').includes('mm-ci-judge-'), 'nothing keeps the judges a program, and every pull request builds it');
 });

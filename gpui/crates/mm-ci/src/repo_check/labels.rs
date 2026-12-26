@@ -77,26 +77,6 @@ fn valid_entries(repo: &dyn Repo) -> Vec<Problem> {
     out
 }
 
-fn parse_fix_labels(src: &str) -> Option<Vec<String>> {
-    let pos = src.find("FIX_LABELS")?;
-    let after = &src[pos..];
-    let lb = after.find('[')?;
-    let rb = after[lb + 1..].find(']')?;
-    let body = &after[lb + 1..lb + 1 + rb];
-    let mut out = Vec::new();
-    for part in body.split(',') {
-        let s = part.trim();
-        let unquoted = s
-            .strip_prefix('\'')
-            .and_then(|x| x.strip_suffix('\''))
-            .or_else(|| s.strip_prefix('"').and_then(|x| x.strip_suffix('"')));
-        if let Some(label) = unquoted.filter(|x| !x.is_empty()) {
-            out.push(label.to_string());
-        }
-    }
-    (!out.is_empty()).then_some(out)
-}
-
 fn extract_add_labels(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let needle = "--add-label";
@@ -154,17 +134,7 @@ fn used_labels_defined(repo: &dyn Repo) -> Vec<Problem> {
     let mut needed: BTreeSet<String> = BTreeSet::new();
     needed.insert("good first issue".to_string());
 
-    match repo.read_lf("tools/pr-test-rule.mjs") {
-        Ok(src) => match parse_fix_labels(&src) {
-            Some(list) => needed.extend(list),
-            None => out.push(Problem::new(
-                ID,
-                "tools/pr-test-rule.mjs",
-                "could not read FIX_LABELS array",
-            )),
-        },
-        Err(e) => out.push(Problem::new(ID, "tools/pr-test-rule.mjs", e)),
-    }
+    needed.extend(crate::pr_test_rule::rule::FIX_LABELS.iter().map(|l| l.to_string()));
 
     match repo.list_dir(".github/ISSUE_TEMPLATE") {
         Ok(entries) => {
@@ -242,10 +212,6 @@ mod tests {
                   {"name":"good first issue","color":"7057ff","description":"Starter"},
                   {"name":"major-update","color":"e99695","description":"Major"}
                 ]}"#,
-            )
-            .with_file(
-                "tools/pr-test-rule.mjs",
-                "export const FIX_LABELS = ['bug', 'regression'];\n",
             )
             .with_file(".github/ISSUE_TEMPLATE/bug.yml", "labels: [\"bug\"]\n")
             .with_file(

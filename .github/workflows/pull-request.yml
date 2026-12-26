@@ -36,9 +36,11 @@ jobs:
           path: judge
           persist-credentials: false
 
+      # under a key of its own that only main-cache.yml writes, and read only here: no job that runs
+      # a pull request's code leaves anything where its judge is taken from
       - name: Restore mm-ci
         id: mm-ci
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: judge/gpui/target/release/mm-ci
           key: mm-ci-judge-2-${{ runner.os }}-${{ hashFiles('judge/gpui/crates/**', 'judge/gpui/Cargo.toml', 'judge/gpui/Cargo.lock', 'judge/gpui/rust-toolchain.toml') }}
