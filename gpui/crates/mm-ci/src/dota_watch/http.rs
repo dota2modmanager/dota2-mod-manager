@@ -25,6 +25,22 @@ impl Response {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HttpError {
+    /// The remote host gave no answer (DNS failure, refused/reset socket, timeout, I/O error).
+    Unreachable(String),
+    /// Any other failure (bad URI, TLS handshake error, protocol error, unsupported method).
+    Other(String),
+}
+
+impl HttpError {
+    pub fn into_message(self) -> String {
+        match self {
+            Self::Unreachable(m) | Self::Other(m) => m,
+        }
+    }
+}
+
 pub trait Http {
     fn request(
         &self,
@@ -34,6 +50,24 @@ pub trait Http {
         headers: &[(&str, &str)],
         body: Option<&[u8]>,
     ) -> Result<Response, String>;
+
+    /// Like `request`, keeping an unanswered network failure apart from any other error as a value.
+    fn request_classified(
+        &self,
+        what: &str,
+        method: &str,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: Option<&[u8]>,
+    ) -> Result<Response, HttpError> {
+        self.request(what, method, url, headers, body).map_err(HttpError::Other)
+    }
+
+    /// HEAD request returning `(status, content_length)`.
+    fn head_content_length(&self, what: &str, url: &str) -> Result<(u16, Option<u64>), String> {
+        let res = self.request(what, "HEAD", url, &[], None)?;
+        Ok((res.status, None))
+    }
 }
 
 /// Real HTTP client backed by `ureq` with the system's TLS roots. Does not retry requests, matching
@@ -102,6 +136,24 @@ fn safe_ureq_error(err: &ureq::Error, what: &str, url: &str) -> String {
     format!("{what}: {reason}")
 }
 
+fn classify_ureq_error(err: &ureq::Error, what: &str, url: &str) -> HttpError {
+    let msg = safe_ureq_error(err, what, url);
+    match err {
+        ureq::Error::HostNotFound
+        | ureq::Error::ConnectionFailed
+        | ureq::Error::Timeout(_)
+        | ureq::Error::Io(_) => HttpError::Unreachable(msg),
+        _ => HttpError::Other(msg),
+    }
+}
+
+/// Skip `Host` and `Content-Length` when forwarding headers to `ureq`: `ureq` always emits them
+/// itself from the URL and the body slice, so passing them again would send duplicate headers and
+/// break SigV4 verification.
+fn skip_auto_header(name: &str) -> bool {
+    name.eq_ignore_ascii_case("host") || name.eq_ignore_ascii_case("content-length")
+}
+
 impl Http for UreqHttp {
     fn request(
         &self,
@@ -111,35 +163,101 @@ impl Http for UreqHttp {
         headers: &[(&str, &str)],
         body: Option<&[u8]>,
     ) -> Result<Response, String> {
-        let map_err = |e: ureq::Error| safe_ureq_error(&e, what, url);
+        self.request_classified(what, method, url, headers, body)
+            .map_err(HttpError::into_message)
+    }
+
+    fn request_classified(
+        &self,
+        what: &str,
+        method: &str,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: Option<&[u8]>,
+    ) -> Result<Response, HttpError> {
+        let map_err = |e: ureq::Error| classify_ureq_error(&e, what, url);
         let res = match method {
             "GET" => {
                 let mut req = self.agent.get(url);
                 for (k, v) in headers {
-                    req = req.header(*k, *v);
+                    if !skip_auto_header(k) {
+                        req = req.header(*k, *v);
+                    }
+                }
+                req.call().map_err(map_err)?
+            }
+            "HEAD" => {
+                let mut req = self.agent.head(url);
+                for (k, v) in headers {
+                    if !skip_auto_header(k) {
+                        req = req.header(*k, *v);
+                    }
+                }
+                req.call().map_err(map_err)?
+            }
+            "DELETE" => {
+                let mut req = self.agent.delete(url);
+                for (k, v) in headers {
+                    if !skip_auto_header(k) {
+                        req = req.header(*k, *v);
+                    }
                 }
                 req.call().map_err(map_err)?
             }
             "POST" => {
                 let mut req = self.agent.post(url);
                 for (k, v) in headers {
-                    req = req.header(*k, *v);
+                    if !skip_auto_header(k) {
+                        req = req.header(*k, *v);
+                    }
+                }
+                req.send(body.unwrap_or_default()).map_err(map_err)?
+            }
+            "PUT" => {
+                let mut req = self.agent.put(url);
+                for (k, v) in headers {
+                    if !skip_auto_header(k) {
+                        req = req.header(*k, *v);
+                    }
                 }
                 req.send(body.unwrap_or_default()).map_err(map_err)?
             }
             "PATCH" => {
                 let mut req = self.agent.patch(url);
                 for (k, v) in headers {
-                    req = req.header(*k, *v);
+                    if !skip_auto_header(k) {
+                        req = req.header(*k, *v);
+                    }
                 }
                 req.send(body.unwrap_or_default()).map_err(map_err)?
             }
-            other => return Err(format!("{what}: unsupported method {other}")),
+            other => return Err(HttpError::Other(format!("{what}: unsupported method {other}"))),
         };
         let status = res.status().as_u16();
+        if method == "HEAD" {
+            return Ok(Response { status, body: Vec::new() });
+        }
         // read through `into_reader()` so ~40 MB pak01_dir.txt is not clipped by ureq's 10 MB body cap
         let mut buf = Vec::new();
-        res.into_body().into_reader().read_to_end(&mut buf).map_err(|e| format!("{what}: {e}"))?;
+        res.into_body()
+            .into_reader()
+            .read_to_end(&mut buf)
+            .map_err(|e| HttpError::Unreachable(format!("{what}: {e}")))?;
         Ok(Response { status, body: buf })
+    }
+
+    fn head_content_length(&self, what: &str, url: &str) -> Result<(u16, Option<u64>), String> {
+        let res = self
+            .agent
+            .head(url)
+            .call()
+            .map_err(|e| safe_ureq_error(&e, what, url))?;
+        let status = res.status().as_u16();
+        let len = res
+            .headers()
+            .get("content-length")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.trim().parse::<u64>().ok());
+        Ok((status, len))
     }
 }

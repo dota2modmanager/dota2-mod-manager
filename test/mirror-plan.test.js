@@ -1,96 +1,8 @@
-/* What the archive mirror decides to copy, apart from the bucket it copies into.
- *
- * On 2026-09-10 the mirror held 24 archives their authors had replaced: the sync skipped every
- * object already there under the same name. 2.6.5 had just started checking downloads against
- * the published checksum, so each of those copies was refused. tools/r2-sync.mjs runs only in
- * CI against the real bucket; these hold the two decisions it was missing.
+/* What the release mirror decides to publish and clean up (tools/mirror-plan.js).
+ * The preview-mirror decisions moved to gpui/crates/mm-ci/src/r2/tests.rs with `mm-ci r2-sync`.
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const crypto = require('crypto');
-
-const { staleCopies, publishedHash, checkBody, fits, previewPaths } = require('../tools/mirror-plan.js');
-
-test('the bucket copies every preview the repository lists, covers and clips with them', () => {
-  const tree = [
-    { path: 'assets/previews/categories/shaders.webp', type: 'blob' },
-    { path: 'assets/previews/heroes/clip.mp4', type: 'blob' },
-    { path: 'assets/previews/heroes', type: 'tree' },
-    { path: 'assets/files/heroes/mod.zip', type: 'blob' },
-  ];
-  assert.deepEqual(previewPaths({ tree }), ['assets/previews/categories/shaders.webp', 'assets/previews/heroes/clip.mp4']);
-  assert.deepEqual(previewPaths(null), []);
-});
-
-const sha = (text) => crypto.createHash('sha256').update(text).digest('hex');
-const KRATOS = 'assets/files/heroes/Axe Kratos.zip';
-const PREVIEW = 'assets/previews/heroes/axe.png';
-
-test('a mod its author replaced is copied again, and one that did not change is left alone', () => {
-  const present = [{ path: KRATOS }, { path: 'assets/files/heroes/Same.zip' }, { path: PREVIEW }];
-  const have = new Map([[KRATOS, 28_000_000], ['assets/files/heroes/Same.zip', 5_000], [PREVIEW, 900]]);
-  const upstream = new Map([[KRATOS, 31_500_000], ['assets/files/heroes/Same.zip', 5_000], [PREVIEW, 900]]);
-
-  assert.deepEqual([...staleCopies(present, upstream, have)], [KRATOS]);
-});
-
-test('an object whose upstream size could not be read is not taken for a changed one', () => {
-  /* The HEAD requests run sixteen at a time against GitHub. One that fails is a network error,
-     and copying the object again on that evidence would spend the free tier's budget on noise. */
-  const present = [{ path: KRATOS }];
-  assert.equal(staleCopies(present, new Map(), new Map([[KRATOS, 28_000_000]])).size, 0);
-});
-
-test('the published hash is found under the key the catalog uses for it', () => {
-  const published = {
-    'heroes/Axe Kratos.zip': sha('current').toUpperCase(),
-    'heroes/Broken.zip': 'not-a-hash',
-    'terrains/Short.zip': 'abc123',
-  };
-  assert.equal(publishedHash(published, KRATOS), sha('current'), 'upper-case hex is the same hash');
-  assert.equal(publishedHash(published, 'assets/files/heroes/Broken.zip'), null);
-  assert.equal(publishedHash(published, 'assets/files/terrains/Short.zip'), null);
-  assert.equal(publishedHash(published, 'assets/files/heroes/Unlisted.zip'), null);
-  assert.equal(publishedHash(published, PREVIEW), null, 'a preview has no published hash');
-});
-
-test('bytes that do not match the published hash are not uploaded', () => {
-  const want = sha('the file the author published');
-  assert.deepEqual(checkBody(Buffer.from('the file the author published'), want), { ok: true, got: want });
-
-  const stale = checkBody(Buffer.from('the file from August'), want);
-  assert.equal(stale.ok, false);
-  assert.equal(stale.got, sha('the file from August'), 'the log line names what the source hashed to');
-});
-
-test('with no published hash, a copy is still a copy', () => {
-  assert.deepEqual(checkBody(Buffer.from('anything'), null), { ok: true, got: null });
-});
-
-// ---------- how much room is left ----------
-
-test('a mirror that ran out of room says so on the run, rather than in the last line of a green log', () => {
-  /* The failure this guards is silence: the sync stops copying, the job is still green, and the
-     first anybody hears of it is somebody who cannot install a mod on the day GitHub is down. */
-  const { budgetNote } = require('../tools/mirror-plan.js');
-  const GB = 1024 ** 3;
-
-  const full = budgetNote({ used: 9 * GB, budget: 9 * GB, stopped: 'budget' });
-  assert.equal(full.warn, true);
-  assert.match(full.text, /full at 9\.00 GB of 9\.00/);
-  assert.match(full.text, /--budget/, 'and says what to do about it');
-
-  const nearly = budgetNote({ used: 8.7 * GB, budget: 9 * GB });
-  assert.equal(nearly.warn, true, 'within 5% is worth hearing before it arrives, not after');
-  assert.match(nearly.text, /0\.30 GB left/);
-
-  const fine = budgetNote({ used: 7 * GB, budget: 9 * GB });
-  assert.equal(fine.warn, false);
-  assert.match(fine.text, /2\.00 GB/);
-
-  assert.equal(budgetNote({ used: 1 * GB, budget: 9 * GB, stopped: 'limit' }).warn, false,
-    'stopping on --limit is somebody asking for a short run, not the bucket filling up');
-});
 
 // ---------- the release mirror ----------
 
@@ -196,11 +108,4 @@ test('clearing out the last version: a beta touches only its own copies', () => 
     ['updates/Dota-2-Mod-Manager-Setup-beta.exe'],
     'a release frees the beta binaries, which is where the bucket gets its space back',
   );
-});
-
-test('a full bucket still takes a new version of what it holds, at the cost of the difference', () => {
-  assert.equal(fits({ used: 100, budget: 90, already: 30, size: 20 }), true, 'smaller than the copy it replaces');
-  assert.equal(fits({ used: 100, budget: 90, size: 1 }), false, 'a new object does not fit');
-  assert.equal(fits({ used: 80, budget: 90, already: 10, size: 20 }), true, 'exactly at the budget');
-  assert.equal(fits({ used: 80, budget: 90, already: 10, size: 21 }), false);
 });

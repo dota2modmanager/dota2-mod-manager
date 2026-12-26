@@ -16,13 +16,58 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sitemap = path.resolve(here, '..', 'dist', 'sitemap-0.xml');
 const statePath = path.resolve(here, '..', '..', 'indexnow.state.json');
-const { purgeCache } = createRequire(import.meta.url)('../../tools/r2-client.js');
+
+/**
+ * Drop public URLs from Cloudflare's edge cache in batches of 30 (the API limit).
+ * Needs CLOUDFLARE_ZONE_ID and CLOUDFLARE_PURGE_TOKEN or CLOUDFLARE_API_TOKEN.
+ *
+ * @param {string[]} urls
+ * @param {object} [opts]
+ * @returns {Promise<{purged: number, failed?: number, skipped?: string}>}
+ */
+export async function purgeCache(urls, { env = process.env, log = console.log } = {}) {
+  const unique = [...new Set(urls)].filter(Boolean);
+  if (!unique.length) return { purged: 0 };
+
+  const zone = env.CLOUDFLARE_ZONE_ID || '';
+  const token = env.CLOUDFLARE_PURGE_TOKEN || env.CLOUDFLARE_API_TOKEN || '';
+  if (!zone || !token) {
+    log(`cache: ${unique.length} replaced object(s) want purging, and CLOUDFLARE_ZONE_ID / a token with Cache Purge are not set`);
+    return { purged: 0, skipped: 'no credentials' };
+  }
+
+  let purged = 0;
+  let failed = 0;
+  // the API takes at most 30 URLs per call
+  for (let i = 0; i < unique.length; i += 30) {
+    const batch = unique.slice(i, i + 30);
+    try {
+      const res = await fetch(`https://api.cloudflare.com/client/v4/zones/${zone}/purge_cache`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ files: batch }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok || body.success === false) {
+        const why = (body.errors || []).map((e) => e.message).join('; ') || `HTTP ${res.status}`;
+        log(`cache: purge refused for ${batch.length} url(s): ${why}`);
+        failed += batch.length;
+        continue;
+      }
+      purged += batch.length;
+    } catch (e) {
+      log(`cache: purge failed for ${batch.length} url(s): ${e.message}`);
+      failed += batch.length;
+    }
+  }
+  if (purged) log(`cache: purged ${purged} of ${unique.length} replaced object(s)`);
+  return failed ? { purged, failed } : { purged };
+}
 
 /** The addresses the last deploy had and this one has not. */
 export function goneSince(ledger, sitemapXml) {

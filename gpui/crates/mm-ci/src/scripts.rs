@@ -1,5 +1,5 @@
-//! What `mm-ci sandbox` and `tools/` ask of mm-core: the packs of the sandbox's game, made from the real
-//! one, and the catalog. Answers are JSON on one line, for tools/lib/mm-ci.mjs.
+//! What `mm-ci sandbox` asks of mm-core: the packs of the sandbox's game, made from the real one,
+//! and the catalog.
 
 use std::path::Path;
 

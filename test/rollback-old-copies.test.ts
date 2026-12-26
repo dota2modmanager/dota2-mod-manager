@@ -13,7 +13,24 @@ import os from 'node:os';
 import path from 'node:path';
 
 import shipped from './fixtures/remote-config-2.6.12.js';
-import { findMmCi, mmCiPath, BUILD_HINT } from '../tools/lib/mm-ci.mjs';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+const EXE = process.platform === 'win32' ? 'mm-ci.exe' : 'mm-ci';
+const BUILD_HINT = 'build it with: cargo build --release -p mm-ci --manifest-path gpui/Cargo.toml';
+
+function findMmCi(): string | null {
+  const places = process.env.MM_CI ? [process.env.MM_CI] : [
+    path.join(ROOT, 'gpui', 'target', 'release', EXE),
+    ...(process.env.CARGO_TARGET_DIR ? [path.resolve(process.env.CARGO_TARGET_DIR, 'release', EXE)] : []),
+  ];
+  return places.find((p) => fs.existsSync(p)) || null;
+}
+
+function mmCiPath(): string {
+  const found = findMmCi();
+  if (!found) throw new Error(`mm-ci is not built; ${BUILD_HINT}`);
+  return found;
+}
 
 const noMmCi = findMmCi() ? false : `mm-ci is not built, ${BUILD_HINT}`;
 

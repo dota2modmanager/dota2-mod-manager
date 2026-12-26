@@ -1,10 +1,7 @@
-//! mm-ci: mm-core on the command line, in two parts. What a person making a mod runs (modkit, the
-//! doctor, the tools beside them) prints text. What the scripts under tools/ ask, so that CI reads a
-//! mod, a hero name or the signed config with the code the app runs, answers in JSON on stdout;
-//! tools/lib/mm-ci.mjs is their one caller. What stops a command goes to stderr with a non-zero exit.
+//! mm-ci: mm-core on the command line, covering modkit, the doctor, the tools beside them and
+//! the repository's CI automation. What stops a command goes to stderr with a non-zero exit.
 
-use std::io::{BufRead, Write};
-use std::path::Path;
+use std::io::Write;
 use std::process::ExitCode;
 
 /// Where a command prints.
@@ -20,6 +17,7 @@ macro_rules! tell {
 mod bases;
 mod clean_bases;
 mod commands;
+mod credentials;
 mod dota_bench;
 mod dota_watch;
 mod e2e;
@@ -29,10 +27,13 @@ mod game;
 mod game_check;
 mod google_auth;
 mod labels;
+mod js;
 mod modkit;
 mod pick_audit;
+mod r2;
 mod radar;
 mod repo_docs;
+mod repo;
 mod rollback;
 mod sandbox;
 mod scripts;
@@ -73,11 +74,9 @@ for a person, answers in text:
   e2e --app <program> [--upgrade <setup.exe>] [--keep]
   gen-fingerprints [--conc N] [--limit N] [--fresh] [--out f] [--heroes f] [--paths f] [--progress f]
   index-delta <before.json> <after.json>
-
-for tools/, answers in JSON:
-  toolchain-pins     the pinned tools and their names in the bucket
-  strip-patch <file>, catalog <user data>,
-  sandbox-pak <game> <out>, sandbox-item <pak01> <game> <name>...";
+  r2-sync [--dry] [--limit N] [--budget N] [--drop-archives]
+  r2-toolchain [--dry]
+  check-credentials";
 
 /// The commands a person runs: the exit code, or None when the command is not one of them.
 fn by_hand(args: &[String], out: Out) -> Option<Result<u8, String>> {
@@ -110,23 +109,15 @@ fn by_hand(args: &[String], out: Out) -> Option<Result<u8, String>> {
         "e2e" => e2e::run(rest, out),
         "gen-fingerprints" => fingerprints::run_gen_fingerprints(rest, out),
         "index-delta" => fingerprints::run_index_delta(rest, out),
+        "r2-sync" => r2::run_sync(rest, out),
+        "r2-toolchain" => r2::run_toolchain(rest, out),
+        "check-credentials" => credentials::run(rest, out),
         _ => return None,
     })
 }
 
-/// The commands the scripts under tools/ ask.
-fn run(args: &[String], _input: &mut dyn BufRead, out: Out) -> Result<(), String> {
-    let answer = match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
-        ["toolchain-pins"] => commands::toolchain_pins(),
-        ["strip-patch", file] => scripts::strip_patch(Path::new(file))?,
-        ["catalog", user_data] => scripts::catalog(Path::new(user_data))?,
-        ["sandbox-pak", game, file] => scripts::sandbox_pak(Path::new(game), Path::new(file))?,
-        ["sandbox-item", pak, game, names @ ..] if !names.is_empty() => {
-            scripts::sandbox_item(Path::new(pak), Path::new(game), names)?
-        }
-        _ => return Err(USAGE.into()),
-    };
-    writeln!(out, "{answer}").map_err(|e| e.to_string())
+fn dispatch(args: &[String], out: Out) -> Result<u8, String> {
+    by_hand(args, out).unwrap_or_else(|| Err(USAGE.into()))
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -137,8 +128,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let stdout = std::io::stdout();
     let mut out = stdout.lock();
-    let done = by_hand(&args, &mut out)
-        .unwrap_or_else(|| run(&args, &mut std::io::stdin().lock(), &mut out).map(|()| 0))
+    let done = dispatch(&args, &mut out)
         .and_then(|code| out.flush().map_err(|e| e.to_string()).map(|()| code));
     match done {
         Ok(code) => ExitCode::from(code),
