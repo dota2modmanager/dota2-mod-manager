@@ -815,10 +815,8 @@ fn launch_runs_fake_program_captures_log_and_reads_answer() {
         vec!["/c".into(), "echo fake-log-line & exit /b 0".into()],
     );
     #[cfg(not(windows))]
-    let (prog, args) = (
-        PathBuf::from("sh"),
-        vec!["-c".into(), "echo fake-log-line; exit 0".into()],
-    );
+    // sh would refuse the --write-jail that every launch puts first
+    let (prog, args) = (PathBuf::from("echo"), vec!["fake-log-line".into()]);
 
     let hands_file = places.sandbox.join("hands").join("fake.json");
     fs::create_dir_all(hands_file.parent().unwrap()).unwrap();
