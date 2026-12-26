@@ -11,7 +11,6 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const load = () => import('../tools/check-credentials.mjs');
-const radar = () => import('../tools/radar.mjs');
 
 /** Answers requests by matching "METHOD url" against patterns, and records what was asked. */
 function service(routes) {
@@ -124,35 +123,6 @@ test('the zone id is read from r2.yml, where the purge that needs it runs', asyn
   assert.equal(zoneIdFromWorkflow('nothing here'), null);
 });
 
-test('the radar turns live results into red lines, real dates and a working count', async () => {
-  const { evaluate } = await radar();
-  const NOW = Date.parse('2026-09-20T06:30:00Z');
-  const credentials = {
-    CLOUDFLARE_API_TOKEN: { what: 'site', kind: 'api-token', expires: 'unknown', rotate: 'roll it' },
-    MIRROR_PUSH_URL: { what: 'mirror', kind: 'project-token', expires: '2027-09-09', rotate: 'gitlab' },
-    R2_ACCESS_KEY_ID: { what: 'r2', kind: 'api-key', expires: 'unknown', rotate: 'cloudflare' },
-  };
-  const broken = evaluate({ credentials, credentialStatus: {
-    CLOUDFLARE_API_TOKEN: { state: 'failed', detail: 'it cannot reach Cloudflare Pages' },
-    MIRROR_PUSH_URL: { state: 'ok', detail: 'active', expires: '2026-09-25' },
-    R2_ACCESS_KEY_ID: { state: 'missing', detail: 'not set' },
-  } }, NOW);
-  const red = broken.red.map((x) => x.title);
-  assert.ok(red.includes('CLOUDFLARE_API_TOKEN no longer works'));
-  assert.ok(red.includes('R2_ACCESS_KEY_ID is not set'));
-  assert.ok(broken.expiring.some((x) => x.title === 'MIRROR_PUSH_URL expires on 2026-09-25'), 'the date GitLab reports wins over the typed one');
-  assert.ok(broken.overdue.length >= 2);
-
-  const healthy = evaluate({ credentials, credentialStatus: {
-    CLOUDFLARE_API_TOKEN: { state: 'ok', detail: 'active' },
-    MIRROR_PUSH_URL: { state: 'ok', detail: 'active', expires: '2027-09-09' },
-    R2_ACCESS_KEY_ID: { state: 'ok', detail: 'lists the bucket' },
-  } }, NOW);
-  assert.equal(healthy.red.length, 0);
-  assert.ok(healthy.fine.includes('3 of 3 secrets checked today and working'));
-  assert.ok(!healthy.look.some((x) => /No expiry date recorded/.test(x.title)), 'a secret proven to work today is not a question to answer');
-});
-
 test('a working R2 key is ok whatever shape its listing comes back in, and a refusal says so', async () => {
   /* The first real run called three working R2 secrets broken: list() answers with a Map and the
      check wanted an array. Resolving at all is the proof, because list() throws on anything but 200. */
@@ -194,22 +164,6 @@ test('the download counter token is asked with an empty batch, which counts noth
   const refused = service([[/hit$/, { status: 403, json: null }]]);
   assert.equal((await CHECKS.STATS_APP_TOKEN({ STATS_APP_TOKEN: 'old' }, { http: refused.http })).state, 'failed');
   assert.equal((await CHECKS.STATS_APP_TOKEN({}, { http: counter.http })).state, 'missing');
-});
-
-test('a secret marked optional is a decision when it is not set, and a red line when it is not', async () => {
-  /* The workflow that reads an optional key says so and skips, so a key nobody has created yet
-     must not message the maintainer every morning. */
-  const { evaluate } = await radar();
-  const both = {
-    VIRUSTOTAL_API_KEY: { what: 'the release report', kind: 'api-key', expires: 'never', optional: true, rotate: 'virustotal.com' },
-    R2_ACCESS_KEY_ID: { what: 'the mirror', kind: 'api-key', expires: 'unknown', rotate: 'cloudflare' },
-  };
-  const status = { VIRUSTOTAL_API_KEY: { state: 'missing', detail: 'not set' }, R2_ACCESS_KEY_ID: { state: 'missing', detail: 'not set' } };
-  const r = evaluate({ credentials: both, credentialStatus: status }, Date.parse('2026-09-22T06:30:00Z'));
-
-  assert.deepEqual(r.decide.map((x) => x.title), ['VIRUSTOTAL_API_KEY is not set, and the job that reads it skips']);
-  assert.deepEqual(r.red.map((x) => x.title), ['R2_ACCESS_KEY_ID is not set']);
-  assert.deepEqual(r.overdue.map((x) => x.title), ['R2_ACCESS_KEY_ID is not set'], 'only the one nothing can work without');
 });
 
 test('the Rust copies’ signing key is checked for its shape: gone, pasted as something else, or a minisign secret', async () => {

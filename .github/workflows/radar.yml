@@ -7,7 +7,7 @@ name: Radar
 # have gone quiet, secrets about to expire, a weekly report that did not arrive. The issue body is
 # rewritten each run rather than commented on, so it always reads as today and never piles up.
 # When something has waited longer than CONTRIBUTING.md and SECURITY.md promise, the maintainer
-# gets one Discord message in a private channel. tools/radar.mjs says why this exists.
+# gets one Discord message in a private channel. `mm-ci radar` says why this exists.
 
 on:
   schedule:
@@ -30,7 +30,8 @@ concurrency:
 jobs:
   radar:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # most of it is for the runs that build mm-ci
+    timeout-minutes: 30
     # Read everything it reports on, write one issue. Nothing here pushes, labels or closes.
     permissions:
       contents: read
@@ -68,6 +69,24 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: node tools/check-credentials.mjs
 
+      # The tools ask the app's own Rust code (gpui/crates/mm-ci). Built once per change under
+      # gpui/crates and kept in the cache.
+      - name: Restore mm-ci
+        id: mm-ci
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: gpui/target/release/mm-ci
+          key: mm-ci-2-${{ runner.os }}-${{ hashFiles('gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml') }}
+      - name: Build mm-ci
+        if: steps.mm-ci.outputs.cache-hit != 'true'
+        # in the folder, so rustup takes its rust-toolchain.toml
+        working-directory: gpui
+        # the same as test.yml, whose build this usually finds in the cache
+        env:
+          CARGO_PROFILE_RELEASE_LTO: 'off'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+        run: cargo build --release --locked -p mm-ci
+
       # The webhook address is a credential. The script never prints it, including in an error.
       - name: Look at everything that waits on a person
         env:
@@ -76,7 +95,7 @@ jobs:
           DRY: ${{ inputs.dry }}
         run: |
           if [ "$DRY" = "true" ]; then
-            node tools/radar.mjs --dry
+            gpui/target/release/mm-ci radar --dry
           else
-            node tools/radar.mjs
+            gpui/target/release/mm-ci radar
           fi
