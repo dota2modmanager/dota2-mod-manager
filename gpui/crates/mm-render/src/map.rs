@@ -757,6 +757,14 @@ impl Material {
             Some("BLEND") => Mode::Blend,
             _ => Mode::Opaque,
         };
+        let shader = vmat.and_then(|v| v.get("ShaderName")).and_then(Value::as_str);
+        // the fog of war's shader draws nothing on a model: the dark terrains hide the bridges' slabs so
+        let mode = if shader == Some("dota_fow.vfx") {
+            color[3] = 0.0;
+            Mode::Blend
+        } else {
+            mode
+        };
         let water = Water::of(m);
         // the water adds its shine onto the bed under it
         let mode = if water.is_some() { Mode::Add } else { mode };
@@ -766,7 +774,7 @@ impl Material {
             color[3] *= scale as f32;
         }
         // a lawn's cards (mm-core map_grass.rs): they sway, and fade as they get far
-        let grass = vmat.and_then(|v| v.get("ShaderName")).and_then(Value::as_str) == Some("grasstile_preview.vfx");
+        let grass = shader == Some("grasstile_preview.vfx");
         let overlay = vmat.and_then(|v| v.pointer("/IntParams/F_OVERLAY")).and_then(Value::as_i64) == Some(1);
         Material { path, image, color, mode, overlay, tint: floats::<3>(m.pointer("/extras/copyTint")), ground: Ground::of(m), water, glow: Glow::of(m), tint_mask: TintMask::of(m), grass }
     }
@@ -1750,6 +1758,8 @@ mod tests {
         };
         assert_eq!(of(serde_json::json!({ "g_flOpacityScale": 0.0 })), 0.0);
         assert_eq!(of(serde_json::json!({})), 1.0);
+        let fow = serde_json::json!({ "extras": { "vmat": { "Name": "a.vmat", "ShaderName": "dota_fow.vfx" } } });
+        assert_eq!(Material::of(&fow).color[3], 0.0);
     }
 
     #[test]
