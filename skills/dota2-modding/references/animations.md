@@ -153,10 +153,9 @@ mm-ci doctor my_mod.vpk
 ## Look before the game
 
 Render the clip in Blender on your model (EEVEE, the camera where the game's is: high behind the
-hero, about 60 degrees down) at the frames that matter. The bench films the game, but from above
-and behind: a gesture in front of the face shows better in a render. Then the bench:
-`--idle-seconds 12` films a long idle from the front in the inspect view, `--spawn` the rise,
-`--death` the death in slow motion ([testing.md](testing.md)).
+hero, about 60 degrees down) at the frames that matter. Then film the game
+([testing.md](testing.md)): `close(180)` turns the hero to face the camera and `film("idle", 12)`
+takes a long idle from there.
 
 ## Sounds on clips
 
@@ -177,5 +176,5 @@ the hero's voice file ([sounds.md](sounds.md)).
   own rest position for the shared bone. Compute a grip from the weapon's armature, not the
   hero's: computed from the hero's, the Scream scythe came out turned round in the hand.
 - **The head turns backwards while running:** the turns layer. See the table above.
-- **Compare with the plain hero.** `npm run dota:bench -- --hero <hero>` without a mod films
+- **Compare with the plain hero.** `gpui/tools/live/dota/run.py` without `--vpk` films
   Valve's version. Half of "is this broken?" questions end there.

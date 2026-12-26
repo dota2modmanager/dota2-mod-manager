@@ -1,5 +1,5 @@
 //! mm-core's functions by name, with JSON in and out, behind `mm-cli call`: what the Node tools
-//! under tools/ (item-plan, mod-doctor, dota-bench, the release scripts) and a few tests ask of
+//! under tools/ (item-plan, mod-doctor, the release scripts) and a few tests ask of
 //! Rust. Each name is "module.function", kept from when those modules were TypeScript so the
 //! tools did not have to change. A name nothing calls any more goes, rather than staying here.
 

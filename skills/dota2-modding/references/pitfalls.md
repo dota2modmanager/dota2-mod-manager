@@ -55,7 +55,7 @@ before trying a fix.
 | A part on a `beard_`/`cape_` bone ignores your clip | Cloth simulation bones; the game does not read their tracks | Use a free bone outside the cloth (Necrophos: `scarf_0_L`, `scarf_0_R`) |
 | A held weapon sits turned round | Its model's own rest pose for the shared bone differs from the hero's | Compute the grip from the weapon's armature |
 | The spawn motion is not visible | The respawn flash covers its first 0.4 s | Keep the hero still or hidden for those frames |
-| A gesture does not show in the bench | The camera is high and behind | Render it from the front; use `--idle-seconds` for the inspect view |
+| A gesture does not show in the pictures | The camera is behind the hero | `close(180)` turns the face to the camera; then `film` |
 
 ## Sounds
 
@@ -73,5 +73,5 @@ before trying a fix.
 | Old pictures shown as new | A render script wrote to a relative path outside the project | Give scripts absolute output paths |
 | The user still saw an old version | They had an earlier build installed | After a rebuild, tell them to import the new VPK in the app |
 | A fix for one thing broke another | Several fixes tried in a row on a guess | One cause at a time, each in a test build |
-| A "broken" effect was normal | Never compared with the unmodded hero | Run the bench without `--vpk` first |
-| A confident report turned out wrong | The bench's attack verdict on a dark model | Look at the frames; the verdict is a hint |
+| A "broken" effect was normal | Never compared with the unmodded hero | Run the same steps without `--vpk` first |
+| A confident report turned out wrong | The numbers of `attack()` on a dark model | Look at the sheet; the numbers are a hint |

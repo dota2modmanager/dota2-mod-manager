@@ -19,7 +19,6 @@ mod bases;
 mod cla;
 mod clean_bases;
 mod credentials;
-mod dota_bench;
 mod dota_watch;
 mod e2e;
 mod edge_refresh;
@@ -28,6 +27,7 @@ mod fuzz;
 mod game;
 mod game_check;
 mod google_auth;
+mod hear;
 mod jc;
 mod js;
 mod labels;
@@ -67,7 +67,7 @@ for a person, answers in text:
   base-parts                   arcana bases that carry a stock model for a part of theirs
   pick-audit                   every pick the item builder offers, built and checked
   game-check <game folder>     what the game would load from a folder, and what is wrong with it
-  dota-bench [flags]           a mod tried in the real game, with pictures and verdict.json
+  hear <sound.wav> <recording.wav>  whether a sound is in what the game played
   fuzz                         broken files thrown at the archive readers
   rollback <command>           edit and sign config/app.json
   arcana-bases-manifest <checkout> <key.pem>
@@ -137,7 +137,7 @@ fn by_hand(args: &[String], out: Out) -> Option<Result<u8, String>> {
         "sync-labels" => labels::run(rest, out),
         "pick-audit" => pick_audit::run(rest, out),
         "game-check" => game_check::run(rest, out),
-        "dota-bench" => dota_bench::run(rest, out),
+        "hear" => hear::run(rest, out),
         "fuzz" => fuzz::run(rest, out),
         "rollback" => rollback::run(rest, out),
         "dota-diff" => dota_watch::diff_io::run(rest, out),

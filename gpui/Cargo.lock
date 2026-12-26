@@ -3287,7 +3287,6 @@ dependencies = [
  "ed25519-dalek",
  "flate2",
  "getrandom 0.4.4",
- "image",
  "indexmap",
  "md-5",
  "mm-core",
@@ -3298,8 +3297,6 @@ dependencies = [
  "sha2",
  "ureq",
  "url",
- "windows 0.62.2",
- "windows-sys 0.101.0",
 ]
 
 [[package]]

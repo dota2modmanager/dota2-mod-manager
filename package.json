@@ -13,7 +13,6 @@
     "sandbox:status": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- sandbox status",
     "start:sandbox": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- sandbox start",
     "dota:diff": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- dota-diff",
-    "dota:bench": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- dota-bench",
     "doctor": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- doctor",
     "item-plan": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- item-plan",
     "base-parts": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- base-parts",

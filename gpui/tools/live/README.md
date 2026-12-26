@@ -116,13 +116,22 @@ STEPS
   items: they pick the hero's plain animations and send their numbers. With `--online` Dota starts
   without `-tools`, and Valve's servers let it into a lobby. The console works there too.
 
+- `attack()` films the hero hitting a dummy and standing still, with the particles off, and prints how
+  much each picture moves. `film(name, seconds, cast(0))` films an ability, `fps()` measures the frame
+  rate over seven places of the map after `match()`.
+- `--vpk my_mod.vpk` puts a mod into a free slot of the language folder for the run.
+- `--sound` gives the films their sound, and Windows' volume mixer keeps it from your speakers.
+  `hear("mod.wav", "q")` then says whether that sound is in the film `q`: build
+  `cargo build --release -p mm-ci` first, or name the program in `MM_CI`.
 - Give it a copy of the game with your mods in `MM_TEST_GAME`, not the one you play. Arguments after
   the prefix go to Dota: `-language russian` for mods kept in `dota_russian`.
 - A window nobody can see counts as covered, and the engine stops drawing after its first frame.
   `r_force_no_present 1` keeps it drawing, and `screenshot` still gets the frame.
 - Commands sent before `Host activate: Idle` in the log are lost. `run.py` waits for it.
-- Dota saves its settings to your Steam account on exit, from a copy of the game too. Leave alone
-  the settings you use: a cheat such as `dota_camera_distance` is not saved.
+- Dota saves its settings to your Steam account on exit, from a copy of the game too. `run.py` puts back
+  the size, sound and frame limit; a run that was killed leaves their copies in
+  `target/live-dota/profile-*`. It does not put back the gameplay settings (`user_convars`), so leave
+  those alone in your steps. A cheat such as `dota_camera_distance` is not saved.
 
 ### By hand, in a window of your own
 
@@ -183,5 +192,5 @@ Not reachable from the console: turning the camera (`dota_camera_disable_yaw 0` 
 If `screenshot` keeps returning the same frame while `dota_camera_get_lookatpos` reports the new
 point, the game's rendering has stalled. Restart the game.
 
-The game's files are read here, never written. Matching the map means reading numbers from them:
+`run.py --vpk` adds one file and takes it out again; nothing else here writes game files. Matching the map means reading numbers from them:
 entity lumps, materials, shader bytecode, and RenderDoc captures for shader constants.

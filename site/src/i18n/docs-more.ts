@@ -534,7 +534,7 @@ const en: Record<Slug, Doc> = {
           ['It plans from the game\'s data', 'It reads the item table, the hero\'s model, its sound events and icons from your game files instead of guessing paths.'],
           ['It builds', 'Recolours, decompiles, models, compiles with Valve\'s Workshop Tools, all in a work folder outside the game.'],
           ['It checks', 'The mod doctor reads the finished VPK against the game in seconds: animations that need an item turned on, sequence numbers that differ from the game\'s, effects on the wrong attachment.'],
-          ['It shows you', 'Renders from Blender, and with your permission a short film from the game itself: the bench starts Dota, puts the hero on screen and records it.'],
+          ['It shows you', 'Renders from Blender, and with your permission a short film from the game itself: Dota runs on a hidden desktop, away from your screen and mouse.'],
           ['You install it', 'Drag the VPK into Dota 2 Mod Manager. It switches off in one click and survives patches like any other mod.'],
         ],
       },
@@ -641,7 +641,7 @@ const en: Record<Slug, Doc> = {
         k: 'steps',
         items: [
           ['The doctor, in seconds', '<code>npm run doctor -- my_mod.vpk</code> reads the mod against pak01: animations that still need an item\'s modifier, sequence numbers that differ from the game\'s, a child particle on the wrong attachment. "nothing found" is the answer you want.'],
-          ['The bench, in three minutes', '<code>npm run dota:bench -- --vpk my_mod.vpk --short</code> starts Dota in hero demo with the mod in a free slot, films the hero close, attacking and walking, and writes <code>verdict.json</code>. Windows, Steam running, Dota closed.'],
+          ['In the game, out of sight', '<code>python gpui/tools/live/dota/run.py out/mine --vpk my_mod.vpk</code> starts Dota on a hidden desktop with the mod in a free slot and plays the steps you give it: the hero from every side, its attack, its abilities. Your mouse and screen stay yours. Windows, Python with Pillow, Steam running, Dota closed.'],
           ['Compare with a mod that works', 'Bench the plain hero and a catalog mod of the same item. When yours differs, swap one resource block at a time between the two: the block that carries the bug shows up in two or three runs.'],
         ],
       },
@@ -653,7 +653,7 @@ const en: Record<Slug, Doc> = {
           '<b>The game picks animations by the clips, not the sequences.</b> Fixing only the sequences changed nothing for a day of builds. The doctor reads both now.',
           '<b>A child particle past its parent\'s control points</b> lands on the first one: a glow meant for the chest sat on the right eye.',
           '<b>A recompiled model renumbers its sequences.</b> Online the server sends sequence numbers, so one missing clip shifts every animation after it. <code>modkit clips</code> puts Valve\'s names and numbers back.',
-          '<b>One picture a second hides the attack.</b> A fidget at rest looked like a swing; the bench takes 16 pictures 80 ms apart for that reason.',
+          '<b>One picture a second hides the attack.</b> A fidget at rest looked like a swing; film the attack instead, 25 pictures to a second of the game.',
         ],
       },
 
@@ -1588,7 +1588,7 @@ const ru: Record<Slug, Doc> = {
           ['Планирует по данным игры', 'Читает таблицу предметов, модель героя, его звуковые события и иконки прямо из файлов игры, а не угадывает пути.'],
           ['Собирает', 'Перекрашивает, декомпилирует, моделит, компилирует через Workshop Tools от Valve, всё в рабочей папке вне игры.'],
           ['Проверяет', 'Доктор модов за секунды сверяет готовый VPK с игрой: анимации, которым нужен включённый предмет, номера анимаций, разошедшиеся с игровыми, эффекты не на той точке крепления.'],
-          ['Показывает', 'Рендеры из Blender, а с твоего разрешения и короткое видео из самой игры: стенд запускает Доту, выводит героя на экран и записывает.'],
+          ['Показывает', 'Рендеры из Blender, а с твоего разрешения и короткое видео из самой игры: Дота идёт на скрытом рабочем столе и не трогает твои экран и мышь.'],
           ['Ты ставишь', 'Перетащи VPK в Dota 2 Mod Manager. Выключается в один клик и переживает патчи, как любой другой мод.'],
         ],
       },
@@ -1695,8 +1695,8 @@ const ru: Record<Slug, Doc> = {
         k: 'steps',
         items: [
           ['Доктор, за секунды', '<code>npm run doctor -- my_mod.vpk</code> сверяет мод с pak01: анимации, которым всё ещё нужен модификатор предмета, номера секвенций не как в игре, дочерний эффект не на той точке. Ответ, который ты ждёшь: «nothing found».'],
-          ['Стенд, за три минуты', '<code>npm run dota:bench -- --vpk my_mod.vpk --short</code> запускает Доту в демо героя с модом в свободном слоте, снимает героя крупно, в атаке и на ходу, и пишет <code>verdict.json</code>. Windows, Steam запущен, Дота закрыта.'],
-          ['Сравнить с рабочим модом', 'Прогони стенд на обычном герое и на моде того же предмета из каталога. Если твой ведёт себя иначе, меняй между ними по одному блоку ресурса: блок с ошибкой находится за два-три прогона.'],
+          ['В игре, но не на экране', '<code>python gpui/tools/live/dota/run.py out/mine --vpk my_mod.vpk</code> запускает Доту на скрытом рабочем столе с модом в свободном слоте и выполняет твои шаги: герой со всех сторон, атака, способности. Мышь и экран остаются твоими. Windows, Python с Pillow, Steam запущен, Дота закрыта.'],
+          ['Сравнить с рабочим модом', 'Прогони те же шаги на обычном герое и на моде того же предмета из каталога. Если твой ведёт себя иначе, меняй между ними по одному блоку ресурса: блок с ошибкой находится за два-три прогона.'],
         ],
       },
 
@@ -1707,7 +1707,7 @@ const ru: Record<Slug, Doc> = {
           '<b>Игра выбирает анимацию по клипам, а не по секвенциям.</b> Правки одних секвенций день ничего не меняли. Теперь доктор читает и то, и другое.',
           '<b>Дочерний эффект за пределами контрольных точек родителя</b> садится на первую из них: свечение для груди оказалось на правом глазу.',
           '<b>Пересобранная модель перенумеровывает секвенции.</b> В онлайне сервер шлёт номера, и один потерянный клип сдвигает все анимации после него. <code>modkit clips</code> возвращает имена и номера Valve.',
-          '<b>Один кадр в секунду прячет атаку.</b> Движение в покое выглядело как замах, поэтому стенд снимает 16 кадров через 80 мс.',
+          '<b>Один кадр в секунду прячет атаку.</b> Движение в покое выглядело как замах, поэтому снимай атаку роликом, 25 кадров на секунду игры.',
         ],
       },
 
