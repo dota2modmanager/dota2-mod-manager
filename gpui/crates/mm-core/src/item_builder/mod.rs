@@ -361,7 +361,12 @@ pub fn item_effect_patch(
     summon: Option<&mut SummonModels>,
     refit: Option<&str>,
 ) -> Result<Patch, String> {
-    // the slot's own stock item picked for it: the slot worn empty (empty_slot.rs)
+    let stock = items_of(base).map_err(err)?.iter().any(|i| i.id == item_id && i.prefab == "default_item");
+    if stock && !effect_key(effect_ids).is_empty() {
+        // with effects over it, it is worn as itself
+        return worn_item_patch(base, item_id, effect_ids, Some(item_id), summon, refit);
+    }
+    // the slot's own stock item picked for it alone: the slot worn empty (empty_slot.rs)
     if let Some(p) = crate::empty_slot::empty_slot_patch(base, item_id)? {
         return Ok(p);
     }
@@ -542,7 +547,8 @@ pub fn worn_item_patch(
     Ok(Patch {
         id: target.id.clone(),
         block: patched,
-        own: under_stock.then(|| format!("{}_c", normalize_asset_path(&target_model))),
+        // a stock item worn as itself has its effects put into its own model
+        own: (under_stock || (target.id == item_id && !target_model.is_empty())).then(|| format!("{}_c", normalize_asset_path(&target_model))),
         added: effects.iter().map(|e| e.modifier.clone()).collect(),
         unplaced: !source_model.is_empty() && target_model.is_empty(),
         kinetic: gems.iter().flat_map(|g| g.activities.iter().map(|a| a.1.clone())).collect(),

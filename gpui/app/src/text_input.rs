@@ -35,6 +35,12 @@ actions!(
         NewLine,
         Up,
         Down,
+        BackspaceWord,
+        DeleteWord,
+        WordLeft,
+        WordRight,
+        SelectWordLeft,
+        SelectWordRight,
     ]
 );
 
@@ -101,7 +107,19 @@ pub fn bind_keys(cx: &mut App) {
             if cfg!(target_os = "macos") { concat!("cmd-", $key) } else { concat!("ctrl-", $key) }
         };
     }
+    // by whole words: Alt on macOS
+    macro_rules! word {
+        ($key:literal) => {
+            if cfg!(target_os = "macos") { concat!("alt-", $key) } else { concat!("ctrl-", $key) }
+        };
+    }
     cx.bind_keys([
+        KeyBinding::new(word!("backspace"), BackspaceWord, Some("TextInput")),
+        KeyBinding::new(word!("delete"), DeleteWord, Some("TextInput")),
+        KeyBinding::new(word!("left"), WordLeft, Some("TextInput")),
+        KeyBinding::new(word!("right"), WordRight, Some("TextInput")),
+        KeyBinding::new(word!("shift-left"), SelectWordLeft, Some("TextInput")),
+        KeyBinding::new(word!("shift-right"), SelectWordRight, Some("TextInput")),
         KeyBinding::new("backspace", Backspace, Some("TextInput")),
         KeyBinding::new("delete", Delete, Some("TextInput")),
         KeyBinding::new("left", Left, Some("TextInput")),
@@ -298,6 +316,36 @@ impl TextInput {
         self.replace_text_in_range(None, "", window, cx)
     }
 
+    fn backspace_word(&mut self, _: &BackspaceWord, window: &mut Window, cx: &mut Context<Self>) {
+        if self.selected_range.is_empty() {
+            self.select_to(word_before(&self.content, self.cursor_offset()), window, cx);
+        }
+        self.replace_text_in_range(None, "", window, cx)
+    }
+
+    fn delete_word(&mut self, _: &DeleteWord, window: &mut Window, cx: &mut Context<Self>) {
+        if self.selected_range.is_empty() {
+            self.select_to(word_after(&self.content, self.cursor_offset()), window, cx);
+        }
+        self.replace_text_in_range(None, "", window, cx)
+    }
+
+    fn word_left(&mut self, _: &WordLeft, window: &mut Window, cx: &mut Context<Self>) {
+        self.move_to(word_before(&self.content, self.cursor_offset()), window, cx);
+    }
+
+    fn word_right(&mut self, _: &WordRight, window: &mut Window, cx: &mut Context<Self>) {
+        self.move_to(word_after(&self.content, self.cursor_offset()), window, cx);
+    }
+
+    fn select_word_left(&mut self, _: &SelectWordLeft, window: &mut Window, cx: &mut Context<Self>) {
+        self.select_to(word_before(&self.content, self.cursor_offset()), window, cx);
+    }
+
+    fn select_word_right(&mut self, _: &SelectWordRight, window: &mut Window, cx: &mut Context<Self>) {
+        self.select_to(word_after(&self.content, self.cursor_offset()), window, cx);
+    }
+
     fn on_mouse_down(
         &mut self,
         event: &MouseDownEvent,
@@ -489,6 +537,16 @@ impl TextInput {
             .unwrap_or(self.content.len())
     }
 
+}
+
+/// Where the word before `at` starts, the spaces after it being part of it.
+fn word_before(text: &str, at: usize) -> usize {
+    text.split_word_bound_indices().rev().find(|(i, w)| *i < at && !w.trim().is_empty()).map_or(0, |(i, _)| i)
+}
+
+/// Where the word after the one at `at` starts.
+fn word_after(text: &str, at: usize) -> usize {
+    text.split_word_bound_indices().find(|(i, w)| *i > at && !w.trim().is_empty()).map_or(text.len(), |(i, _)| i)
 }
 
 /// The part of a range that is still in the text, on whole letters: an input method can answer about
@@ -939,8 +997,20 @@ impl Render for TextInput {
             .on_action(cx.listener(Self::new_line))
             .on_action(cx.listener(Self::up))
             .on_action(cx.listener(Self::down))
+            .on_action(cx.listener(Self::backspace_word))
+            .on_action(cx.listener(Self::delete_word))
+            .on_action(cx.listener(Self::word_left))
+            .on_action(cx.listener(Self::word_right))
+            .on_action(cx.listener(Self::select_word_left))
+            .on_action(cx.listener(Self::select_word_right))
             .when(self.many(), |d| d.on_scroll(cx.listener(Self::wheel)))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
+            // a press anywhere else is the end of typing here
+            .on_mouse_down_out(cx.listener(|this, _, window, cx| {
+                if this.focus_handle.is_focused(window) {
+                    window.blur(cx);
+                }
+            }))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
@@ -961,7 +1031,15 @@ impl Focusable for TextInput {
 
 #[cfg(test)]
 mod tests {
-    use super::inside;
+    use super::{inside, word_after, word_before};
+
+    #[test]
+    fn ctrl_goes_by_words() {
+        let text = "две лапы  кот";
+        let (paws, cat) = (text.find("лапы").unwrap(), text.find("кот").unwrap());
+        assert_eq!([text.len(), cat, paws + 2, paws, 0].map(|i| word_before(text, i)), [cat, paws, paws, 0, 0]);
+        assert_eq!([0, paws, cat, text.len()].map(|i| word_after(text, i)), [paws, cat, text.len(), text.len()]);
+    }
 
     #[test]
     fn a_range_of_words_gone_from_the_field_is_what_is_left_of_it() {

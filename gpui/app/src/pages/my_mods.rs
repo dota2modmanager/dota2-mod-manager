@@ -190,6 +190,11 @@ impl Shell {
         });
     }
 
+    /// How many records My mods shows.
+    pub fn records_shown(&self) -> usize {
+        self.installed.iter().filter(|m| !m.behind_looks).count()
+    }
+
     /// The mods in load order (those with no numbered pak last) and the cosmetics, as the search
     /// leaves them (library/order.ts listParts).
     pub(crate) fn lib_parts(&self) -> (Vec<usize>, Vec<usize>) {
@@ -197,7 +202,7 @@ impl Shell {
         let shown: Vec<usize> = (0..self.installed.len())
             .filter(|&i| {
                 let m = &self.installed[i];
-                if m.category_id == "tools" {
+                if m.category_id == "tools" || m.behind_looks {
                     return false;
                 }
                 // order.ts listParts: the user's own name is searched too
@@ -324,8 +329,8 @@ impl Shell {
 
     /// The title, the toolbar, the rewards and the "select all" line (Toolbar.tsx).
     fn lib_head(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
-        let all = self.installed.iter().filter(|m| m.category_id != "tools").count();
-        let on = if self.master_off { 0 } else { self.installed.iter().filter(|m| m.category_id != "tools" && m.enabled).count() };
+        let all = self.installed.iter().filter(|m| m.category_id != "tools" && !m.behind_looks).count();
+        let on = if self.master_off { 0 } else { self.installed.iter().filter(|m| m.category_id != "tools" && !m.behind_looks && m.enabled).count() };
         let (slots, ceil) = self.slots.unwrap_or((0, 0));
         let stats = format!(
             "{all} {} · {on} {} · {slots}/{ceil} {}",
@@ -1479,8 +1484,8 @@ impl Shell {
     /// check.ts: what the app looked at so the mods reach the game, line by line.
     fn install_check(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mut lines: Vec<(Level, String)> = vec![];
-        let total = self.installed.iter().filter(|m| m.category_id != "tools").count();
-        let enabled = if self.master_off { 0 } else { self.installed.iter().filter(|m| m.category_id != "tools" && m.enabled).count() };
+        let total = self.installed.iter().filter(|m| m.category_id != "tools" && !m.behind_looks).count();
+        let enabled = if self.master_off { 0 } else { self.installed.iter().filter(|m| m.category_id != "tools" && !m.behind_looks && m.enabled).count() };
         let (slots, ceil) = self.slots.unwrap_or((0, 0));
         if !self.settings.dota_path_valid {
             lines.push((Level::Bad, L!("Dota 2 не найдена. Укажи папку игры в настройках, иначе моды ставить некуда.")));
@@ -1861,7 +1866,7 @@ impl Shell {
         if self.master_off {
             return;
         }
-        let ids: Vec<&str> = self.installed.iter().filter(|m| m.category_id != "tools" && !m.cosmetic && !m.font).map(|m| m.id.as_str()).collect();
+        let ids: Vec<&str> = self.installed.iter().filter(|m| m.category_id != "tools" && !m.behind_looks && !m.cosmetic && !m.font).map(|m| m.id.as_str()).collect();
         let args = vec![json!(ids), json!(on)];
         self.call("mods:setEnabledMany", args, cx, |this, r, cx| this.reloaded(r, cx));
     }

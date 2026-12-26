@@ -284,7 +284,7 @@ impl Shell {
         let width = window.viewport_size().width.to_f64() as f32;
         // core/installed.ts cosmeticPicks: the builder's items that are on
         let picks = self.installed.iter().filter(|m| m.category_id == "cosmetic" && m.enabled).count();
-        let installed = self.installed.len();
+        let installed = self.records_shown();
         let on = self.installed.iter().filter(|m| m.enabled).count();
         let dests: Vec<(&'static str, &'static str, String, String, bool, Page)> = vec![
             (
@@ -633,7 +633,7 @@ impl Shell {
         }
         if rows.is_empty() && valid {
             rows.push(("check_circle", L!("Всё работает: Dota найдена, моды на месте"), true, None));
-            let mods = self.installed.iter().filter(|m| m.category_id != "tools");
+            let mods = self.installed.iter().filter(|m| m.category_id != "tools" && !m.behind_looks);
             let (on, all) = mods.fold((0, 0), |(on, all), m| (on + usize::from(m.enabled), all + 1));
             if all > 0 {
                 rows.push(("inventory_2", L!("Модов включено: {0} из {1}", on, all), true, None));

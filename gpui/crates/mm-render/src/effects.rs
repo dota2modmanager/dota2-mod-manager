@@ -808,6 +808,16 @@ impl Effects {
 
     /// Goes on by a time. `stands` are everyone's bones on the stage, the hero's first, and `root` is
     /// where the hero's origin is.
+    /// The clips begin anew: every moment of them is still to come.
+    pub(crate) fn start_over(&mut self) {
+        for r in &mut self.running {
+            let Some(cue) = &mut r.cue else { continue };
+            if cue.come.take().is_some() && cue.moment.ends {
+                r.effect.stop();
+            }
+        }
+    }
+
     pub(crate) fn update(&mut self, seconds: f64, all: &Wearers, stands: &[Vec<Rows>], root: &Rows, plays: &[Playing]) {
         let origin = place(root);
         let angle = f64::from(root[4]).atan2(f64::from(root[0]));

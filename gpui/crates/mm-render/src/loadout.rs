@@ -62,6 +62,8 @@ pub struct Dress {
     pub hero: Worn,
     /// What he does there, one after another; by his clip when there is nothing.
     pub turns: Turns,
+    /// The other clips he can be asked for: an attack, a spell.
+    pub motions: Vec<String>,
     /// The particles the items put in place of others, by path.
     pub swaps: HashMap<String, String>,
     pub items: Vec<Worn>,
@@ -138,6 +140,7 @@ pub fn dress(plan: &Plan, beside: &[Beside], files: &Files, gems: &[Gem]) -> Dre
         effects: preview_particles(&fx, None).unwrap_or_default(),
         gems: gems.to_vec(),
         turns: plan.turns.clone(),
+        motions: plan.motions.iter().map(|m| m.name.clone()).collect(),
         swaps: fx.replacements.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
         hero: worn(&plan.body, plan.body_skin, &plan.hidden, plan.clip.clone().or_else(|| Some(plan.idle.clone()))),
         items: plan.parts.iter().map(part_worn).chain(there.iter().map(near)).collect(),
@@ -206,6 +209,7 @@ impl Loadout<'_> {
             effects,
             gems: vec![],
             turns: Turns::default(),
+            motions: vec![],
             swaps: HashMap::new(),
             hero: Worn {
                 clip: loadout_sequence(&own, &[]).or_else(|| idle_sequence(&own, &[])),
@@ -453,6 +457,17 @@ impl Air {
     pub fn still(&mut self, clip: Option<&str>) {
         (self.plays, self.before) = (clip.map(String::from), None);
     }
+
+    /// The clip starts over when the frame before was further into it: he goes from its end into its
+    /// beginning as into another one, and the cloth hangs on from where it is. Whether it did.
+    pub fn over(&mut self, clip: Option<&str>, seconds: f32) -> bool {
+        let over = self.root.is_some() && self.plays.as_deref() == clip && seconds < self.seconds;
+        if over {
+            self.before = Some((self.plays.clone(), self.seconds, seconds));
+            self.step = (f64::from(seconds) / f64::from(STEP)).ceil() as i64 - 1;
+        }
+        over
+    }
 }
 
 /// What the hero is asked to do, and when: a clip of his or the one he stands in, and what was before.
@@ -543,6 +558,8 @@ pub struct Dressed {
     pub stage: Stage,
     /// How wide a picture has to be, in heights, to hold a creature alone on the page.
     pub wide: Option<f32>,
+    /// How far below the middle of the picture it stands then, in halves of the height.
+    pub low: f32,
     /// Items left out, because their models could not be read.
     pub missing: Vec<String>,
     /// What he does on the page.
@@ -590,12 +607,14 @@ impl Dressed {
             root: stood(&Place { scale: at.scale * dress.scale, ..at }),
             stage: dress.stage.clone(),
             wide: None,
+            low: 0.0,
             turns: dress.turns.clone(),
         };
         if dress.creature {
             let stands = read.stands(Now { clip: None, seconds: 0.0, before: None }, |_, _, _| {});
-            let (camera, wide) = closed_in(&read.stage.camera, &points(&[read.hero.figure(&stands[0], &STILL, &[])]));
-            (read.stage.camera, read.wide) = (camera, Some(wide));
+            let feet = [3, 7, 11].map(|i| read.root[i]);
+            let (camera, wide, low) = closed_in(&read.stage.camera, feet, &points(&[read.hero.figure(&stands[0], &STILL, &[])]));
+            (read.stage.camera, read.wide, read.low) = (camera, Some(wide), low);
         }
         Ok(read)
     }
@@ -608,10 +627,12 @@ impl Dressed {
             let lists = [&turns.entrances, &turns.stands, &turns.rares];
             let page = lists.into_iter().flatten().map(|t| &t.name).filter(|_| by == 0);
             let own = worn.clip.iter().chain(&worn.entrance).chain(&worn.rare).chain(page);
-            own.cloned().collect::<std::collections::BTreeSet<_>>()
+            let own: std::collections::BTreeSet<_> = own.cloned().collect();
+            let asked: Vec<_> = dress.motions.iter().filter(|m| !own.contains(*m)).cloned().collect();
+            own.into_iter().chain(asked).collect::<Vec<_>>()
         };
         let mut read = |path: &str| (files.game)(path);
-        let (mut out, mut budget) = (vec![], 128);
+        let (mut out, mut budget) = (vec![], 768);
         for (by, body) in std::iter::once(&self.hero).chain(&self.items).enumerate() {
             for name in clips(by, body) {
                 let Some(clip) = body.clip(&name, 0.0).map(|p| p.clip) else { continue };

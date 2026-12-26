@@ -388,6 +388,7 @@ pub fn window_settings() -> &'static HashMap<&'static str, Check> {
         ]);
         HashMap::from([
             ("discordPresence", bool_()),
+            ("restUnfocused", bool_()),
             ("compilerValve", bool_()),
             ("countDownloads", bool_()),
             ("telemetry", bool_()),
@@ -529,6 +530,8 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             "shuffle:state",
             "cosmetics:slots",
             "cosmetics:worn",
+            "cosmetics:heroNames",
+            "cosmetics:heroFaces",
             "cosmetics:pedestals",
             "tools:state",
             "compiler:state",

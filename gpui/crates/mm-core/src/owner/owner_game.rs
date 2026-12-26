@@ -24,6 +24,7 @@ pub const CHANNELS: &[&str] = &[
     "schema:cancel",
     "cosmetics:slots",
     "cosmetics:worn",
+    "cosmetics:heroNames",
     "cosmetics:pedestals",
     "cosmetics:effects",
     "cosmetics:pick",
@@ -543,6 +544,11 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
         }
         "cosmetics:slots" => slots(o),
         "cosmetics:worn" => worn(o).unwrap_or_else(|e| json!({ "error": e })),
+        "cosmetics:heroNames" => {
+            let game = o.core().game();
+            let names = |g: std::path::PathBuf| crate::cosmetic_names::hero_names(&g, crate::i18n::lang().code());
+            json!(game.map(names).unwrap_or_default())
+        }
         "cosmetics:pedestals" => pedestals(o),
         "cosmetics:effects" => {
             let wanted: Vec<String> = a0.as_array().into_iter().flatten().map(crate::js::string).collect();

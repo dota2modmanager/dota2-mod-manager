@@ -51,7 +51,7 @@ pub fn slot_label(slot: &str) -> String {
         "shoulder" | "shoulders" => "Плечи", "arms" => "Руки", "arm" => "Рука", "armor" => "Броня",
         "back" => "Спина", "belt" => "Пояс", "weapon" => "Оружие", "offhand" | "off_hand" => "Вторая рука",
         "shield" => "Щит", "legs" => "Ноги", "tail" => "Хвост", "mount" => "Ездовое",
-        "ambient" => "Эффект", "misc" => "Разное", "persona_selector" => "Персона",
+        "ambient" => "Эффект", "misc" => "Разное", "persona_selector" => "Персона", "hero_base" => "База героя",
         _ => "",
     };
     if ru.is_empty() { slot.replace('_', " ") } else { crate::i18n::tr(ru) }
@@ -70,6 +70,10 @@ pub struct InsideItem {
     pub absent: bool,
     /// the slot it goes in, for a hero's item
     pub hint: Option<String>,
+    /// the catalog mod it is: its category, name and look
+    pub card: Option<(String, String, Option<String>)>,
+    /// the pick as the preset has it: slot, itemId, effectId, targetItemId
+    pub pick: Option<Value>,
 }
 
 /// inside.ts InsideEntry: a catalog mod or a look from the game.
@@ -208,11 +212,12 @@ pub fn inside_model(entries: Vec<InsideEntry>, lists: Vec<(ListOf, InsideShuffle
 }
 
 /// views/presets/inside.ts lookEntry: a look's entry, its picture fetched by the item's name.
-pub fn look_entry(slot: &str, name: &str) -> InsideEntry {
+pub fn look_entry(pick: &Value) -> InsideEntry {
+    let (slot, name) = (pick["slot"].as_str().unwrap_or(""), pick["name"].as_str().unwrap_or(""));
     let glyph = cosmetic_meta(if slot.starts_with("item:") { "items" } else { slot }).1;
     InsideEntry::Look {
         slot: slot.to_string(),
-        item: InsideItem { name: name.to_string(), preview: None, item: Some(name.to_string()), glyph, absent: false, hint: None },
+        item: InsideItem { name: name.to_string(), preview: None, item: Some(name.to_string()), glyph, absent: false, hint: None, card: None, pick: Some(pick.clone()) },
     }
 }
 
@@ -225,7 +230,7 @@ impl Shell {
             if let Some(m) = by_id.get(mid) {
                 out.push(InsideEntry::Mod {
                     category: m.category_id.clone(),
-                    item: InsideItem { name: m.name.to_string(), preview: m.preview.clone(), item: None, glyph: cat_icon(&m.category_id), absent: false, hint: None },
+                    item: InsideItem { name: m.name.to_string(), preview: m.preview.clone(), item: None, glyph: cat_icon(&m.category_id), absent: false, hint: None, card: Some((m.category_id.clone(), m.catalog_name.clone(), m.style_label.clone())), pick: None },
                 });
             }
         }
@@ -233,11 +238,11 @@ impl Shell {
             let cat = a["categoryId"].as_str().filter(|s| !s.is_empty()).unwrap_or("other");
             out.push(InsideEntry::Mod {
                 category: cat.to_string(),
-                item: InsideItem { name: a["name"].as_str().unwrap_or("").to_string(), preview: None, item: None, glyph: cat_icon(cat), absent: true, hint: None },
+                item: InsideItem { name: a["name"].as_str().unwrap_or("").to_string(), preview: None, item: None, glyph: cat_icon(cat), absent: true, hint: None, card: Some((cat.to_string(), a["name"].as_str().unwrap_or("").to_string(), a["styleLabel"].as_str().map(str::to_string))), pick: None },
             });
         }
         for pick in p["picks"].as_array().into_iter().flatten() {
-            out.push(look_entry(pick["slot"].as_str().unwrap_or(""), pick["name"].as_str().unwrap_or("")));
+            out.push(look_entry(pick));
         }
         out
     }
@@ -247,7 +252,7 @@ impl Shell {
         let mut out = vec![];
         for m in p["mods"].as_array().into_iter().flatten() {
             if m["kind"].as_str() == Some("cosmetic") {
-                out.push(look_entry(m["slot"].as_str().unwrap_or(""), m["name"].as_str().unwrap_or("")));
+                out.push(look_entry(m));
             } else {
                 let cat = m["categoryId"].as_str().filter(|s| !s.is_empty()).unwrap_or("other");
                 let name = m["name"].as_str().unwrap_or("");
@@ -259,7 +264,7 @@ impl Shell {
                 });
                 out.push(InsideEntry::Mod {
                     category: cat.to_string(),
-                    item: InsideItem { name: name.to_string(), preview, item: None, glyph: cat_icon(cat), absent: false, hint: None },
+                    item: InsideItem { name: name.to_string(), preview, item: None, glyph: cat_icon(cat), absent: false, hint: None, card: Some((cat.to_string(), name.to_string(), style.map(str::to_string))), pick: None },
                 });
             }
         }
@@ -435,6 +440,13 @@ impl Shell {
             .gap(px(4.))
             .min_w_0()
             .when(item.absent, |d| d.opacity(0.45))
+            .cursor_pointer()
+            .rounded(px(RADIUS_XS))
+            .hover(|s| s.bg(surface_hover()))
+            .on_click({
+                let item = item.clone();
+                cx.listener(move |this, _, _, cx| this.open_inside(&item, cx))
+            })
             .tooltip(tip(title))
             .child(pic)
             .child(
@@ -450,10 +462,19 @@ impl Shell {
     }
 
     /// presets.css .inside-item: a hero's item, its picture only (the name is its tooltip).
-    fn inside_item_tile(&mut self, item: &InsideItem, elem_id: String, cx: &mut Context<Self>) -> AnyElement {
+    fn inside_item_tile(&mut self, item: &InsideItem, hero: &str, picks: &Arc<Vec<Value>>, elem_id: String, cx: &mut Context<Self>) -> AnyElement {
         let title = Self::inside_tile_title(item);
         let pic = self.inside_pic(item, 44., 30., 4., surface(), cx);
-        div().id(SharedString::from(elem_id)).w(px(44.)).flex_none().tooltip(tip(title)).child(pic).into_any_element()
+        div().id(SharedString::from(elem_id)).w(px(44.)).flex_none().tooltip(tip(title)).cursor_pointer().rounded(px(4.)).border_1().border_color(gpui::transparent_black()).hover(|s| s.border_color(primary()))
+            .on_click({
+                let (hero, picks, slot) = (hero.to_string(), picks.clone(), item.pick.as_ref().and_then(|p| p["slot"].as_str()).map(str::to_string));
+                cx.listener(move |this, _, _, cx| {
+                    // the hero's block under it opens him too, without the slot
+                    cx.stop_propagation();
+                    this.open_preset_hero(hero.clone(), picks.to_vec(), slot.clone(), cx)
+                })
+            })
+            .child(pic).into_any_element()
     }
 
     fn inside_pic(&mut self, item: &InsideItem, w: f32, h: f32, radius: f32, bg: gpui::Rgba, cx: &mut Context<Self>) -> AnyElement {
@@ -488,16 +509,24 @@ impl Shell {
             None => icon("person", 15.).text_color(faint()).into_any_element(),
         };
         let name = mm_core::hero_names::display_name(&h.hero);
+        let picks: Arc<Vec<Value>> = Arc::new(h.items.iter().filter_map(|i| i.pick.clone()).collect());
         let items: Vec<AnyElement> = h
             .items
             .iter()
             .enumerate()
-            .map(|(ii, it)| self.inside_item_tile(it, format!("iitem-{card_id}-{hi}-{ii}"), cx))
+            .map(|(ii, it)| self.inside_item_tile(it, &h.hero, &picks, format!("iitem-{card_id}-{hi}-{ii}"), cx))
             .collect();
+        let hero = h.hero.clone();
         div()
+            .id(SharedString::from(format!("ihero-{card_id}-{hi}")))
             .min_w_0()
             .bg(bg_elev())
             .rounded(px(RADIUS_SM))
+            .when(!picks.is_empty(), |d| {
+                d.cursor_pointer()
+                    .hover(|s| s.bg(surface_hover()))
+                    .on_click(cx.listener(move |this, _, _, cx| this.open_preset_hero(hero.clone(), picks.to_vec(), None, cx)))
+            })
             .px(px(10.))
             .py(px(8.))
             .child(
@@ -564,7 +593,7 @@ mod tests {
             "nonsense": { "ids": ["1", "2"], "on": true },
         });
         let lists = saved_shuffles(&saved, &["look-a", "look-b"].into());
-        let entries = vec![look_entry("weather", "Ash"), look_entry("item:lina:head", "Hair")];
+        let entries = vec![look_entry(&json!({ "slot": "weather", "name": "Ash" })), look_entry(&json!({ "slot": "item:lina:head", "name": "Hair" }))];
         let m = inside_model(entries, lists, &Default::default());
         let groups: Vec<_> = m.groups.iter().map(|g| (g.items.len(), g.shuffle)).collect();
         // one look cannot shuffle, whatever the switch said
@@ -575,7 +604,7 @@ mod tests {
     }
 
     fn item(name: &str) -> InsideItem {
-        InsideItem { name: name.to_string(), preview: None, item: None, glyph: "widgets", absent: false, hint: None }
+        InsideItem { name: name.to_string(), preview: None, item: None, glyph: "widgets", absent: false, hint: None, card: None, pick: None }
     }
 
     #[test]

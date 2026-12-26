@@ -28,6 +28,7 @@ pub fn defaults() -> Map<String, Value> {
         "panels": null,
         "account": null,
         "discordPresence": true,
+        "restUnfocused": true,
         "runInBackground": true,
         "countDownloads": true,
         "telemetry": true,

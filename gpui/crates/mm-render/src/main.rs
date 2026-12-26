@@ -94,6 +94,7 @@ fn hero(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
 fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyError> {
     let (mut slots, mut gems, mut seconds, mut mods) = (Vec::new(), Vec::new(), 0.0, Vec::new());
     let (mut creature, mut spin, mut above, mut film) = (None, 0.0f32, 0.0f32, 0usize);
+    let (mut slow, mut size) = (1.0f32, None);
     let mut without: Vec<String> = Vec::new();
     let mut clip: Option<String> = None;
     let short = name.trim_start_matches("npc_dota_hero_");
@@ -106,6 +107,12 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
             ["--above", v] => above = v.parse()?,
             // so many frames one after another, as the window draws them: `out` with their numbers
             ["--film", v] => film = v.parse()?,
+            // the film goes this many times slower: what is there moves smoothly then, and what flickers jumps
+            ["--slow", v] => slow = v.parse()?,
+            ["--size", v] => {
+                let (w, h) = v.split_once('x').ok_or(USAGE)?;
+                size = Some((w.parse()?, h.parse()?));
+            }
             ["--pick", v] => {
                 let (slot, item) = v.split_once('=').ok_or(USAGE)?;
                 let (item, effect) = item.split_once('+').unwrap_or((item, ""));
@@ -171,12 +178,15 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
         if film > 0 {
             let mut viewer = Viewer::open(gpu.clone(), files, &mut Library::default(), &dress)?;
             let camera = viewer.camera().clone();
-            let (width, height, step) = (width / 2, height / 2, 1.0 / 60.0);
+            let (width, height) = size.unwrap_or((width / 2, height / 2));
+            let step = 1.0 / 60.0;
             let before = (seconds / step) as usize;
             let (mut pixels, mut shots) = (Vec::new(), Vec::new());
             for i in 0..before + film {
-                let (seconds, camera) = (i as f32 * step, camera.clone());
-                pixels = viewer.frame(&Shot { clip: None, seconds, turn: spin * seconds, passed: step, camera, width, height })?;
+                let slowly = i.saturating_sub(before) as f32 * step / slow;
+                let (seconds, camera) = (i.min(before) as f32 * step + slowly, camera.clone());
+                let passed = if i > before { step / slow } else { step };
+                pixels = viewer.frame(&Shot { clip: None, seconds, turn: spin * seconds, passed, camera, width, height })?;
                 if i >= before {
                     shots.push(pixels.clone());
                 }

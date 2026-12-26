@@ -61,7 +61,7 @@ impl Shell {
     }
 
     /// The sets of the items on this hero, the choices not on yet counted as worn.
-    fn gems_worn(&self, hero: &str) -> Vec<&'static str> {
+    pub(super) fn gems_worn(&self, hero: &str) -> Vec<&'static str> {
         let Some((d, h)) = self.items.as_ref().and_then(|d| Some((d, d.hero(hero)?))) else { return vec![] };
         let of = |&i: &usize| {
             let s = &d.slots[i];

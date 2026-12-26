@@ -60,6 +60,8 @@ pub struct Clip {
     /// where the bar is, for a press on it
     bar: Rc<Cell<Bounds<Pixels>>>,
     seeking: bool,
+    /// paused by the window going behind another, not by the player
+    rested: bool,
 }
 
 impl Drop for Clip {
@@ -150,6 +152,7 @@ impl Shell {
             image: None,
             stale: vec![],
             run,
+            rested: false,
             compared: now,
             drawn: now,
             focus: cx.focus_handle(),
@@ -204,13 +207,24 @@ impl Shell {
         let run = c.run;
         cx.spawn(async move |this, cx| {
             loop {
-                cx.background_executor().timer(Duration::from_millis(12)).await;
+                cx.background_executor().timer(crate::rest::tick(12)).await;
                 if !matches!(this.update(cx, |this, cx| this.clip_tick(run, cx)), Ok(true)) {
                     break;
                 }
             }
         })
         .detach();
+    }
+
+    /// A movie waits with the window; a sound alone goes on.
+    pub(crate) fn clip_rest(&mut self, on: bool) {
+        let Some(c) = self.clip.as_mut().filter(|c| c.video.is_some()) else { return };
+        if on && c.playing {
+            c.play(false);
+            c.rested = true;
+        } else if !on && std::mem::take(&mut c.rested) {
+            c.play(true);
+        }
     }
 
     /// The next picture, and the bar's place; false once the clip is closed or has failed.

@@ -41,6 +41,7 @@ mod patch_news;
 mod place;
 mod previews;
 mod single;
+mod rest;
 mod section_keys;
 mod shuffle;
 mod feel;
@@ -178,6 +179,7 @@ pub struct Shell {
     /// the Settings screen's own state, in one place (pages/settings.rs SettingsUi)
     set_ui: pages::SettingsUi,
     dota_path: Option<String>,
+    hero_faces: pages::hero_face::HeroFaces,
     settings_loaded: bool,
     dota_running: bool,
     /// all mods switched off at once (mods:setMaster)
@@ -272,8 +274,6 @@ pub struct Shell {
     /// the catalog's toolbar and rail, the dropdown open anywhere, Heroes' search, the list shown
     cat: pages::CatalogView,
     open_dropdown: Option<&'static str>,
-    hero_input: Entity<TextInput>,
-    hero_query: String,
     list_mods: Vec<data::ModCard>,
     /// the tool cards a search put above them
     list_leads: usize,
@@ -374,12 +374,6 @@ impl Shell {
         })
         .detach();
 
-        let hero_input = cx.new(|cx| TextInput::new(L!("Поиск…"), cx));
-        cx.subscribe(&hero_input, |this, input, _: &text_input::Changed, cx| {
-            this.hero_query = input.read(cx).text().trim().to_string();
-            cx.notify();
-        })
-        .detach();
         let preset_input = cx.new(|cx| TextInput::new(L!("Название пресета (напр. «Анимешный», «Минимал»)"), cx));
         let gift_input = cx.new(|cx| TextInput::new("XXXX-XXXX-XXXX-XXXX", cx).with_size(13.));
         cx.subscribe(&gift_input, |_, _, _: &text_input::Changed, cx| cx.notify()).detach();
@@ -437,6 +431,7 @@ impl Shell {
             settings: SettingsView::unread(),
             set_ui: pages::SettingsUi::default(),
             dota_path: None,
+            hero_faces: Default::default(),
             settings_loaded: false,
             dota_running: false,
             master_off: false,
@@ -499,8 +494,6 @@ impl Shell {
             likes: data::Likes::default(),
             cat: pages::CatalogView::remembered(&kept),
             open_dropdown: None,
-            hero_input,
-            hero_query: String::new(),
             list_mods: vec![],
             list_leads: 0,
             list_head: None,
@@ -880,7 +873,8 @@ impl Shell {
                 });
                 this.external = external;
                 this.installed = mods;
-                this.note_picks(&v);
+                this.note_picks(&v, cx);
+                this.load_hero_faces(cx);
                 if this.shuffle.looks_moved(&v) {
                     this.refresh_shuffle(cx);
                 }
@@ -1117,6 +1111,7 @@ impl Shell {
 
     fn go(&mut self, page: Page, cx: &mut Context<Self>) {
         self.page = page;
+        self.items_ui.typing.clear();
         self.help_open = false;
         self.profile.menu_open = false;
         if page != Page::Items {
@@ -1313,6 +1308,14 @@ pub fn whole_in(image: Option<Arc<Image>>, corners: gpui::Corners<gpui::Pixels>)
 /// height: without it the picture hangs out of the box at the foot and loses its round corners.
 pub fn cover_shaped(image: Arc<Image>, corners: gpui::Corners<gpui::Pixels>, shape: f32) -> AnyElement {
     drawn_in(Some(image), corners, false, Some(shape))
+}
+
+/// The same as `cover_of` with the colours gone.
+pub fn grey_cover_of(image: Option<Arc<Image>>, corners: gpui::Corners<gpui::Pixels>) -> AnyElement {
+    match image {
+        Some(image) => img(image).size_full().grayscale(true).object_fit(ObjectFit::Cover).corners(corners).into_any_element(),
+        None => cover_of(None, corners),
+    }
 }
 
 fn drawn_in(image: Option<Arc<Image>>, corners: gpui::Corners<gpui::Pixels>, whole: bool, shape: Option<f32>) -> AnyElement {
@@ -1555,6 +1558,7 @@ fn main() {
                 shell.update(cx, |shell, cx| shell.follow_window(window, cx));
                 shell.update(cx, |shell, cx| shell.lib_follow_window(window, cx));
                 shell.update(cx, |shell, cx| shell.keys_follow_window(cx));
+                shell.update(cx, |shell, cx| shell.typing_follow_window(cx));
                 shell.update(cx, |shell, cx| shell.paint_follow_window(window, cx));
                 shell.update(cx, |shell, cx| shell.preset_ui.init(cx));
                 shell.update(cx, |shell, cx| shell.creator.init(cx));

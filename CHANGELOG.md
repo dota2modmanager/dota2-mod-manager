@@ -2,6 +2,31 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 6.10.0
+
+### Highlights
+
+- **The hero grid works as in Dota.** Start typing a name and the hero lights up, nicknames such as "SF" included. Point at a hero and
+  his portrait plays. With a persona or a portrait mod on, you see that one.
+- **Look inside a preset before you install it.** Click a mod in your own preset or someone else's and it opens in the big window.
+  Items from the builder open on the hero in 3D.
+- **The app rests in the background.** While you are in the game or another program, the 3D preview, movies and animations stand still.
+  You can turn this off in Settings, under General.
+- **Leaving a match with Monkey King no longer crashes Dota.** The game used to close as you left.
+
+### New
+
+- **Catalog terrains and trees** show on the 3D map.
+- **Heroes with a mod on** have a green frame in the catalog, as in Items.
+- **Ctrl+Backspace** deletes a whole word in text fields.
+
+### Fixed
+
+- **The 3D preview** flickers less, animations repeat, and pets stand level with the hero.
+- **An item you remove in My mods** comes off in Items at once. The hero used to keep it there.
+- **The extra "Hero items" row** is gone from My mods: it was a file the app keeps for itself.
+- **If Dota lost its `gameinfo.gi`** and the app cannot bring it back, it sends you to Steam's file check.
+
 ## 6.9.0
 
 ### Highlights

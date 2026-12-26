@@ -499,8 +499,25 @@ impl Effect {
         let node = &mut self.world.nodes[i];
         node.age += dt;
         let mut ps = std::mem::take(&mut node.particles);
+        // a particle nothing moves keeps the way it was born with, which is of that step's length: read
+        // by another step's it would be another speed, and the rays over the hero, drawn as long as
+        // they are fast, flickered with every frame that came early or late
+        let steady = (node.before > 0.0 && node.before != dt).then(|| dt / node.before);
+        let ways: Vec<(u64, V3)> = steady.iter().flat_map(|_| &ps).map(|p| (p.born as u64, p.now.pos - p.now.prev)).collect();
         let mut scope = Scope { world: &mut self.world, me: i, dt, strength: 1.0 };
         self.machines[i].step(&mut ps, &mut scope);
+        if let Some(by) = steady {
+            let mut ways = ways.iter().peekable();
+            for p in &mut ps {
+                // those that died are gone from among them, the order stays
+                while ways.next_if(|w| w.0 < p.born as u64).is_some() {}
+                let Some((_, was)) = ways.next_if(|w| w.0 == p.born as u64) else { continue };
+                let way = p.now.pos - p.now.prev;
+                if (way - *was).length() <= was.length() * 1e-9 {
+                    p.now.prev = p.now.pos - way * by;
+                }
+            }
+        }
         let node = &mut self.world.nodes[i];
         node.particles = ps;
         node.before = dt;

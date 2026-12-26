@@ -288,6 +288,7 @@ impl Shell {
         crate::match_note::in_front(window.is_window_active());
         cx.observe_window_activation(window, |this, window, cx| {
             crate::match_note::in_front(window.is_window_active());
+            this.follow_rest(window, cx);
             // the player may have edited the launch options in Steam
             if window.is_window_active() && this.match_now.on {
                 this.refresh_match(true, cx);

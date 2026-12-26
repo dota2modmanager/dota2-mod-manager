@@ -121,7 +121,7 @@ impl Shell {
                 .children(extra)
                 .on_click(cx.listener(move |this, _, _, cx| this.go(page, cx)))
         };
-        let installed = self.installed.len();
+        let installed = self.records_shown();
         let mascot = self.mascot(window, cx);
         let help_at = self.help.at.clone();
         let account = self.account_chip(cx);
@@ -401,7 +401,7 @@ impl Shell {
             tabs += 13.;
         }
         if !self.installed.is_empty() {
-            tabs += 6. + w(&self.installed.len().to_string(), FONT, 10.5, FontWeight::BOLD) + 12.;
+            tabs += 6. + w(&self.records_shown().to_string(), FONT, 10.5, FontWeight::BOLD) + 12.;
         }
         if self.event_on {
             tabs += tab(&L!("Ивент")) + 23. + 2.;

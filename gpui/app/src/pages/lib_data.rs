@@ -296,6 +296,8 @@ pub struct StaleMapDialog {
 
 /// The one window open over My mods, if any.
 pub enum LibOverlay {
+    /// one thing out of a preset, large (preset_look.rs)
+    Inside(super::preset_inside::InsideItem),
     Parts(PartsDialog),
     Pick(PickDialog),
     Covers(CoversDialog),

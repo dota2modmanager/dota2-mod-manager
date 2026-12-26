@@ -686,12 +686,24 @@ impl Shell {
         let on = card.on.as_deref();
         let busy = self.busy_preset.as_deref() == Some(id.as_str());
         let done = card.done;
+        let raw_at = card.raw_index;
 
         let tiles: Vec<AnyElement> = card
             .strip
             .iter()
             .enumerate()
-            .map(|(i, tile)| self.strip_tile(tile, format!("othumb-{id}-{i}"), cx))
+            .map(|(i, tile)| {
+                let tile = self.strip_tile(tile, format!("othumb-{id}-{i}"), cx);
+                div()
+                    .id(SharedString::from(format!("oopen-{id}-{i}")))
+                    .flex_none()
+                    .rounded(px(RADIUS_XS))
+                    .cursor_pointer()
+                    .hover(|s| s.opacity(0.8))
+                    .on_click(cx.listener(move |this, _, _, cx| this.open_strip(true, raw_at, i, cx)))
+                    .child(tile)
+                    .into_any_element()
+            })
             .collect();
 
         let chips: Vec<AnyElement> = card

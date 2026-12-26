@@ -651,7 +651,12 @@ pub fn item_files(
             let added: HashSet<String> = patch.added.iter().flatten().map(|s| s.to_lowercase()).collect();
             // an arcana's piece is in its base, whose copy the pick left its path to
             let of_base = || under.get(&at).filter(|_| patch.based).map(|d| entry_at(own, d.clone().into()));
-            let entry = entries.get(&at).cloned().or_else(of_base);
+            // a stock item worn as itself brings no copy of its model
+            let itself = || {
+                let own_model = patch.item_id.as_deref() == Some(patch.id.as_str());
+                own_model.then(|| under.get(&at).cloned().or_else(|| read(&at))).flatten().map(|d| entry_at(own, d.into()))
+            };
+            let entry = entries.get(&at).cloned().or_else(of_base).or_else(itself);
             let sewn = match &entry {
                 Some(en) if systems.iter().any(|s| added.contains(&s.to_lowercase())) => {
                     // what the item does is in its own entry: the pick's block went without the file swaps

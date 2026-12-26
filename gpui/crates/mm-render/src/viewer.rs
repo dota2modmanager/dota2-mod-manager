@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use crate::assembly::{assemble, bones, faces, faces_size, Files, BONES_BUFFER, FACES_IMAGE, FADE_BUFFER, LAMP_BUFFER, VIEW_BUFFER};
 use crate::backdrop::fade;
@@ -30,6 +31,14 @@ pub struct Shot {
     pub height: u32,
 }
 
+/// A frame is drawn this many times larger each way, then brought down.
+const FINER: u32 = 2;
+/// No side is drawn larger than this.
+const LARGEST: u32 = 4096;
+/// A card that takes longer than this for a frame, many in a row, draws them at their own size.
+const SLOW: Duration = Duration::from_millis(24);
+const SLOW_FRAMES: u32 = 20;
+
 pub struct Viewer {
     dressed: Dressed,
     /// Where the stage puts the camera.
@@ -37,7 +46,12 @@ pub struct Viewer {
     air: Air,
     effects: Effects,
     renderer: Renderer,
-    size: (u32, u32),
+    /// What is drawn now: the picture's size, and how many times finer.
+    size: (u32, u32, u32),
+    finer: u32,
+    slow: u32,
+    /// The step the particles go by.
+    pace: f32,
     /// The faces as the GPU has them.
     faces: Vec<u8>,
     /// The camera was to go where everything is, and there was nothing to see.
@@ -62,7 +76,8 @@ impl Viewer {
             dressed.wide = Some(SHAPE);
         }
         let (home, empty) = (dressed.stage.camera.clone(), dress.fit && seen.is_none());
-        Ok(Viewer { dressed, home, air: Air::default(), effects, renderer, size, faces, empty })
+        let size = (size.0, size.1, 1);
+        Ok(Viewer { dressed, home, air: Air::default(), effects, renderer, size, finer: FINER, slow: 0, pace: 0.0, faces, empty })
     }
 
     /// Nothing of what was asked for can be seen.
@@ -78,6 +93,11 @@ impl Viewer {
     /// How wide a picture has to be, in heights, for all of what is on its own there to be in sight.
     pub fn wide(&self) -> Option<f32> {
         self.dressed.wide
+    }
+
+    /// How far below the middle of the picture a creature stands, in halves of the height.
+    pub fn low(&self) -> f32 {
+        self.dressed.low
     }
 
     /// Items left out, because their models could not be read.
@@ -115,15 +135,31 @@ impl Viewer {
 
     /// RGBA rows from the top, sRGB, the colour already multiplied by alpha.
     pub fn frame(&mut self, shot: &Shot) -> Result<Vec<u8>> {
-        let size = (shot.width, shot.height);
-        if size != self.size {
-            self.renderer.resize(size.0, size.1)?;
+        let began = Instant::now();
+        let largest = shot.width.max(shot.height) * self.finer;
+        let finer = if largest <= LARGEST { self.finer } else { 1 };
+        let size = (shot.width, shot.height, finer);
+        let anew = size != self.size;
+        if anew {
+            self.renderer.resize_finer(size.0, size.1, size.2)?;
             self.size = size;
         }
-        let (width, height) = (size.0 as f32, size.1 as f32);
+        let pixels = self.drawn(shot, [size.0 * finer, size.1 * finer])?;
+        // the first of a size is slow on any card
+        self.slow = if began.elapsed() > SLOW && !anew { self.slow + 1 } else { 0 };
+        if self.slow >= SLOW_FRAMES {
+            self.finer = 1;
+        }
+        Ok(pixels)
+    }
+
+    fn drawn(&mut self, shot: &Shot, size: [u32; 2]) -> Result<Vec<u8>> {
+        let (width, height) = (size[0] as f32, size[1] as f32);
         self.dressed.stage.camera = shot.camera.clone().away_from(&self.home);
         if shot.passed <= 0.0 {
             self.air.still(shot.clip.as_deref());
+        } else if self.air.over(shot.clip.as_deref(), shot.seconds) {
+            self.effects.start_over();
         }
         let figures = self.dressed.figures(&mut self.air, shot.clip.as_deref(), shot.seconds, shot.turn);
         let sheet = faces_size(&figures);
@@ -141,7 +177,9 @@ impl Viewer {
             self.faces = faces;
         }
         drop(figures);
-        self.dressed.blow_on(&mut self.effects, &self.air, shot.passed.into());
+        self.pace = even(self.pace, shot.passed);
+        let passed = f64::from(self.pace);
+        self.dressed.blow_on(&mut self.effects, &self.air, passed);
         if shot.passed <= 0.0 {
             // a standalone still shot should jump straight to this pose's visibility
             self.effects.clear_visibility();
@@ -156,12 +194,23 @@ impl Viewer {
         if plan.first {
             // first answer jumps straight to its value so a single frame does not show the fallback
             let (_, shares) = self.renderer.render_with_probes(camera, viewport, &plan.probes)?;
-            self.effects.apply_visibility(&plan, &shares, shot.passed.into());
+            self.effects.apply_visibility(&plan, &shares, passed);
             self.effects.show(&mut self.renderer)?;
             return self.renderer.render();
         }
         let (pixels, shares) = self.renderer.render_with_probes(camera, viewport, &plan.probes)?;
-        self.effects.apply_visibility(&plan, &shares, shot.passed.into());
+        self.effects.apply_visibility(&plan, &shares, passed);
         Ok(pixels)
     }
+}
+
+/// The particles' next step, after one of `pace`, when `passed` seconds went by. A system's look hangs
+/// on the length of its step in many small ways, and with the frames' own, which come early and late,
+/// most effects flickered; this one follows them slowly and in the long run takes as much time.
+fn even(pace: f32, passed: f32) -> f32 {
+    // a still picture, the first frame, or a pause
+    if passed <= 0.0 || pace <= 0.0 || passed > pace * 8.0 {
+        return passed;
+    }
+    pace + (passed - pace) * 0.04
 }

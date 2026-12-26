@@ -833,12 +833,24 @@ impl Shell {
         let busy = self.preset_ui.community.take_busy.as_deref() == Some(card.id.as_str());
         let mine = card.mine;
         let id = card.id.clone();
+        let raw_at = card.raw_index;
 
         let tiles: Vec<AnyElement> = card
             .strip
             .iter()
             .enumerate()
-            .map(|(i, tile)| self.strip_tile(tile, format!("cthumb-{id}-{i}"), cx))
+            .map(|(i, tile)| {
+                let tile = self.strip_tile(tile, format!("cthumb-{id}-{i}"), cx);
+                div()
+                    .id(SharedString::from(format!("copen-{id}-{i}")))
+                    .flex_none()
+                    .rounded(px(RADIUS_XS))
+                    .cursor_pointer()
+                    .hover(|s| s.opacity(0.8))
+                    .on_click(cx.listener(move |this, _, _, cx| this.open_strip(false, raw_at, i, cx)))
+                    .child(tile)
+                    .into_any_element()
+            })
             .collect();
 
         let chips: Vec<AnyElement> = card
