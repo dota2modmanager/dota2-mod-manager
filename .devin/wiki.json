@@ -37,7 +37,7 @@
       "content": "The catalog bot does not commit to main. The fingerprint index (fingerprints.json) and the other data the bot regenerates live on the catalog-data branch, and the app and tools read them from there."
     },
     {
-      "content": "Item mods (issue #118): the app can build Terrorblade's arcana as a mod out of files already in the player's own game install, in a colour they choose, or recolour an arcana they own. It is installed like any other mod, in safe mode, and only the player sees it. gpui/crates/mm-core/src/arcana/arcana_service.rs, gpui/crates/mm-core/src/looks/recolor.rs, gpui/crates/mm-core/src/formats/kv3.rs and gpui/crates/mm-core/src/formats/material.rs do the work; docs/item-mods.md explains the mechanism, and npm run item-plan, npm run doctor and npm run dota:bench are the tools around it."
+      "content": "Item mods (issue #118): the app can build Terrorblade's arcana as a mod out of files already in the player's own game install, in a colour they choose, or recolour an arcana they own. It is installed like any other mod, in safe mode, and only the player sees it. gpui/crates/mm-core/src/arcana/arcana_service.rs, gpui/crates/mm-core/src/looks/recolor.rs, gpui/crates/mm-core/src/formats/kv3.rs and gpui/crates/mm-core/src/formats/material.rs do the work; docs/item-mods.md explains the mechanism, and npm run item-plan, npm run doctor and gpui/tools/live/dota/run.py are the tools around it."
     },
     {
       "content": "A Dota update can break mods. .github/workflows/dota-watch.yml looks for a new Dota build every thirty minutes and posts in the pinned \"Dota updates\" issue what changed, starting with what the app's patch is built from, and which catalog mods replace files the update touched. npm run dota:diff reads what an update changed."
@@ -100,7 +100,7 @@
     },
     {
       "title": "Item Mods: Arcana Builds and Recolours",
-      "purpose": "Building an item's look as a mod from the game's own files: KV3 and material reading and writing, the arcana build and recolour, and the item plan, mod doctor and game bench tools.",
+      "purpose": "Building an item's look as a mod from the game's own files: KV3 and material reading and writing, the arcana build and recolour, and the item plan, mod doctor and the hidden Dota that films a mod.",
       "parent": "Desktop Application: Core"
     },
     {

@@ -547,7 +547,7 @@ What stays on the table: a slot with no stock model, a second model (`additional
 
 Someone who already allowed the table stays on it. New picks with the table off go as files. Moving everyone is a later step, after enough items have been compared in the game.
 
-*Check:* the tests in `gpui/crates/mm-core/src/schema/item_files.rs` for what a pick's block asks of its files, and `npm run dota:bench -- --vpk <the pak> --hero axe` for the real game.
+*Check:* the tests in `gpui/crates/mm-core/src/schema/item_files.rs` for what a pick's block asks of its files, and `gpui/tools/live/dota/run.py --vpk <the pak>` with `hero("npc_dota_hero_axe")` for the real game.
 
 ### The anti-cheat notice is rewritten, and there is no switch for it
 

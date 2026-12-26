@@ -1,5 +1,6 @@
-//! Whether a sound was heard: the sound a mod puts on an ability, looked for in what the game
-//! played while the bench cast it (`win::record`). Both are brought to mono at
+//! `mm-ci hear <sound.wav> <recording.wav>`: whether a sound was heard. The sound a mod puts on an
+//! ability is looked for in what the game played while it was cast, which
+//! `gpui/tools/live/dota/run.py --sound` records. Both are brought to mono at
 //! 8 kHz and the sound slides along the recording; at each place the match is the normalised
 //! cross-correlation, 1 for the same wave and near 0 for an unrelated one. The game mixes,
 //! attenuates and plays other sounds over it, so a match is judged against a threshold that was
@@ -11,7 +12,11 @@ use std::path::Path;
 use mm_core::js;
 use serde_json::{json, Value};
 
-use crate::game::read_file;
+use crate::game::{read_file, resolve};
+use crate::Out;
+
+#[cfg(test)]
+mod tests;
 
 pub const RATE: usize = 8000;
 /// Over this, the sound is in the recording (measured 2026-11-03, see the tests).
@@ -300,7 +305,7 @@ pub fn best_match(sound: &[f32], recording: &[f32]) -> Match {
     best
 }
 
-/// The verdict for the bench: the sound's best match in a recording, and whether it was heard.
+/// The verdict: the sound's best match in a recording, and whether it was heard.
 pub fn hear(sound_file: &Path, recording_file: &Path) -> Result<HearResult, String> {
     let sound = resample(&read_wav(&read_file(sound_file)?)?);
     let recording = resample(&read_wav(&read_file(recording_file)?)?);
@@ -310,4 +315,14 @@ pub fn hear(sound_file: &Path, recording_file: &Path) -> Result<HearResult, Stri
         at: js::round(m.at * 100.0) / 100.0,
         heard: m.score >= HEARD,
     })
+}
+
+/// Prints the verdict; a sound that was not heard ends with 1.
+pub fn run(args: &[String], out: Out) -> Result<u8, String> {
+    let [sound, recording] = args else {
+        return Err("usage: hear <sound.wav> <recording.wav>".into());
+    };
+    let result = hear(Path::new(&resolve(sound)), Path::new(&resolve(recording)))?;
+    tell!(out, "{}", result.to_json());
+    Ok(u8::from(!result.heard))
 }

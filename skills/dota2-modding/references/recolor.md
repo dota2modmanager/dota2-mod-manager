@@ -71,7 +71,7 @@ starts only effects it knows.
   `feet`...) spawns on the hero's body or hands.
 - **Check every new effect in the game's log.** A decompile of your compiled file that still shows
   unknown fields (`m_nOpEndCapState = ""` and the rest of an operator's defaults spelled out) means
-  the compiler did not know the class. The bench's `console.log` is the proof either way.
+  the compiler did not know the class. The game's `console.log` is the proof either way.
 - **Bursts for a cast, not a stream.** A continuous emitter in a child of an ability's charge effect
   runs as long as that effect does, and left particles lying round the hero after the cast. Give a cast
   an instantaneous emitter, short lives and few particles.

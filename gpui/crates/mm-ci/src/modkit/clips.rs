@@ -441,6 +441,6 @@ pub fn clips(opts: &Opts, out: Out) -> Result<u8, String> {
     if !extra.is_empty() {
         tell!(out, "clips Valve's model has not got (unused by the game): {}", extra.join(", "));
     }
-    tell!(out, "written to {to}. Run {RUN} doctor on the packed mod, then watch the run and the idle in the bench.");
+    tell!(out, "written to {to}. Run {RUN} doctor on the packed mod, then watch the run and the idle in the game.");
     Ok(0)
 }

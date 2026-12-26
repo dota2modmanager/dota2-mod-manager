@@ -28,41 +28,35 @@ on PATH.
    mod against `pak01`: animations that need a modifier only the item switches on, in the clips
    and in the sequences; a particle child that is missing or drawn on another attachment than it
    is made for. It takes seconds.
-4. **Check in the game.** `npm run dota:bench -- --vpk <mod_dir.vpk> --short` (Windows, Steam
-   running, Dota closed) puts the mod in a free slot, starts hero demo, gives the hero level 30,
-   Aghanim's Scepter and Shard, shows it close in the inspect, sets it on a dummy and takes 16
-   pictures 80 ms apart through the attack. `verdict.json` says whether the attack swings
-   (`gpui/crates/mm-ci/src/dota_bench/verdict.rs`); look at the pictures for the rest. About three minutes a
-   build. Without `--short` it also casts every ability (`--skills`, aimed ones on an enemy hero),
-   with `-wtf` typed into the console so nothing waits on a cooldown. `--idle-seconds 13` first
-   steps the hero so its idle starts over, then films it standing in the inspect, from in front
-   with the face in view, four pictures a second, for an idle that does something only every few
-   seconds (`01-idle-long.png`). Every run also walks the hero across the screen and back, filmed
-   on the way (`05-walk-right.png`, `05-walk-left.png`): a layer that goes wrong only in motion does
-   not show on a hero that has stopped. `--spawn` kills the hero and films the next six seconds,
-   in which the demo brings it back where it stood: the spawn animation (`01-spawn.png`). `--death`
-   kills it with the game slowed to a quarter and films the fall close, then six seconds later what
-   lies on the ground (`01-death.png`, `01-death-after.png`). A party
-   invite that covers the screen at the start is declined.
+4. **Check in the game.** Steam running, Dota closed, Windows, Python 3 with Pillow:
+
+   ```
+   python gpui/tools/live/dota/run.py out/mine --vpk <mod_dir.vpk> <<'STEPS'
+   hero("npc_dota_hero_terrorblade")
+   around("mod")
+   attack()
+   film("q", 3, cast(0))[20].save(prefix + "-q.png")
+   STEPS
+   ```
+
+   Dota runs on a desktop no monitor shows and takes no mouse, key or focus, so you can work on.
+   The mod sits in a free slot of the language folder for the run. `attack()` films the hero
+   hitting a dummy with the particles off, saves a sheet of the swing and prints how much the
+   picture moves, beside the same hero standing still: an attack that does not play leaves the two
+   numbers close. The steps are listed at the top of the file. `MM_TEST_GAME` names another copy
+   of the game.
 
    **A build that changes the item table** (an unusual effect, another item's effect on the pick,
    anything the item builder writes into `items_game`) does nothing from the language folder: the
    game reads the table only through `dota_mods`, the folder the search-path patch registers. Build
-   it in the sandbox, after `mm-ci sandbox item "<item name>"` has put that item's files
-   into the sandbox's pak01, and pass what the app wrote there:
-   `npm run dota:bench -- --schema "sandbox/steamapps/common/dota 2 beta/game/dota_mods/pak01_dir.vpk"`.
-   The bench puts it in the game's `dota_mods` for the run and the owner's own table back after
-   (`gpui/crates/mm-ci/src/dota_bench/schema.rs`). It needs safe mode off in the app; a patch a Dota update left
-   unsigned is applied again, as the app's next start would.
+   it in the sandbox, after `mm-ci sandbox item "<item name>"` has put that item's files into the
+   sandbox's pak01, and give the sandbox's game folder as `MM_TEST_GAME`.
 
-   **A sound** (`--sound <the wav>`, without `--short`, `--skills` naming the ability's key) is
-   judged by ear of a kind: what the computer plays during the casts is recorded
-   (`gpui/crates/mm-ci/src/dota_bench/win/record.rs`, WASAPI loopback), and the sound looked for in it by normalised
-   cross-correlation (`gpui/crates/mm-ci/src/dota_bench/hear.rs`). `verdict.json` gets `sound: { heard, score, at }`;
-   the recording stays as `heard.wav`. Leave the game's sound on.
-5. **Compare.** Run the bench on the plain hero (`--hero terrorblade`, no `--vpk`) and on a mod of
-   the same item from the catalog that works. When yours does not, swap resource blocks between
-   the two (`resourceBlock(file, 'ANIM').replace(...)`) and bench each: the block that carries the
+   To check a mod's sound, add `--sound`, film the ability and call `hear("mod.wav", "q")`. It needs
+   `cargo build --release -p mm-ci` in `gpui/`. The speakers stay silent.
+5. **Compare.** Run the same steps without `--vpk`, and with a mod of the same item from the
+   catalog that works. When yours does not, swap resource blocks between the two
+   (`resourceBlock(file, 'ANIM').replace(...)`) and try each: the block that carries the
    difference turns up in two or three runs. That is how the attack bug was found.
 
 ## How an item reaches the screen

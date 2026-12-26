@@ -58,7 +58,7 @@ fixes something brings a test or says why it cannot (`No-Test-Because:`), and th
 
 - **The real game.** CI has no Dota 2. The sandbox is assembled from the game's own files and real
   catalog mods, so the app's side of an install is tested end to end, but whether the game then
-  shows the mod is checked on a maintainer's machine (`npm run dota:bench`). The Dota updates
+  shows the mod is checked on a maintainer's machine (`gpui/tools/live/dota/run.py`). The Dota updates
   workflow watches every new game build and says which catalog mods touch the files it changed.
 - **Code signing.** The installer is not signed, and SmartScreen says so. The attestation above is
   what stands in for it; [the code-signing policy](code-signing-policy.md) says what would change.

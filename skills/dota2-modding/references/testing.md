@@ -33,48 +33,40 @@ the Scream mask before the game did. Render the front too: the game camera never
 Machine checks beat eyes for geometry: pose the model on a dozen clips and shoot rays
 ([custom-models.md](custom-models.md): clipping and holes).
 
-## 3. The bench (about three minutes, takes over the computer)
+## 3. In the game (about two minutes, out of sight)
 
 ```
-npm run dota:bench -- --vpk my_mod.vpk --hero <hero>
+python gpui/tools/live/dota/run.py out/mine --vpk my_mod.vpk <<'STEPS'
+hero("npc_dota_hero_juggernaut")
+around("mod")
+attack()
+film("q", 3, cast(0))[20].save(prefix + "-q.png")
+STEPS
 ```
 
-It installs the mod through the app's own installer, starts Dota into the hero demo with your
-hero, and plays a scenario while it takes pictures: level 30 with Aghanim's Scepter and Shard, the
-ability icons, the hero up close in the inspect view turned around, a target dummy and an enemy
-hero, the attack from afar and close, every ability, and a walk across the screen and back. Then
-it closes Dota, copies the console log and removes the mod.
+It puts the mod in a free slot, starts Dota on a Windows desktop that no monitor shows, plays your
+steps through the game's console and takes the mod out again. It takes no mouse, key or focus, so
+the user can keep working. Steam has to run and Dota has to be closed.
 
-| Option | For |
+| Step | For |
 |---|---|
-| `--short` | stop after the attack |
-| `--skills "q,w,r@enemy"` | which abilities, `@enemy` aims at the enemy hero |
-| `--camera 700` | camera distance (closer than the game's 1134) |
-| `--idle-seconds 12` | film a long idle from the front in the inspect view (a gesture every few loops) |
-| `--spawn` | kill the hero and film the respawn |
-| `--death` | film the death in slow motion |
-| `--map small` | the demo's own small map instead of the whole one: effects are not lost against the lanes (`full` for the whole map; without it the demo opens on what the player picked last) |
-| `--now` | start although someone used the mouse in the last two minutes (only with the owner's yes) |
+| `hero("npc_dota_hero_<hero>")` | a new match as that hero, standing at the base by day |
+| `around("name", 4)` | close shots from that many sides |
+| `attack()` | the hero hits a dummy: `<prefix>-attack.png` and two numbers, the swing and standing still |
+| `film("name", 3, cast(0))` | the first ability cast on a dummy, three seconds as a list of pictures |
+| `fps()` | the game's own frame rate over seven places of the map, after `match()` |
 | no `--vpk` | the game as it is, to compare |
 
-**Ask first, every time.** The bench moves the mouse, presses keys and fills the screen for about
-three minutes. It refuses to start while Dota runs or while someone used the computer in the last
-two minutes. A party invite from a stranger once covered the screen; the bench declines invites
-now.
+The steps are Python; the whole list is at the top of `run.py`.
 
 Read the results:
 
-- `verdict.json` says whether the hero swings through its attacks. On dark models it reports "does
-  not swing" when it does (the motion barely changes the pixels): look at the attack frames.
-- the pictures, in order; compare with a run without `--vpk` before calling anything broken;
-- `console.log` (the game runs with `-condebug`): errors about your files' paths, sounds and
-  materials, and `Attempting to use invalid particle definition "<your effect>"`, the only sign of
-  an effect the game rejected: it draws nothing and the pictures cannot tell you why;
-- the pictures as cells: each sheet is 8 frames a row of 405x288, cut one out and enlarge it before
-  judging a small effect or a material.
-
-The bench camera is high and behind. A gesture in front of the face shows only in the inspect
-frames or a render.
+- `attack()`: an attack that plays moves the picture well more than standing still does. When the
+  two numbers are close, look at the sheet before you call it broken;
+- compare with a run without `--vpk` before calling anything broken;
+- `console.log` in the game's `dota` folder: errors about your files' paths, sounds and materials,
+  and `Attempting to use invalid particle definition "<your effect>"`, the only sign of an effect
+  the game rejected: it draws nothing and the pictures cannot tell you why.
 
 ## 4. Find the cause, not a fix
 
@@ -86,7 +78,7 @@ When something looks wrong in the game, build test versions that each isolate on
 - **Swap one block or one file for Valve's** and see if the problem goes. The head that turned
   backwards on the run was found by halving: Valve's whole ANIM fixed it, Valve's run clip alone
   did not, so it was the turns layer.
-- **Compare with the plain hero** (`--hero` without `--vpk`): Aghanim's blue sparks on Necrophos
+- **Compare with the plain hero** (the same steps without `--vpk`): Aghanim's blue sparks on Necrophos
   came from Valve's shared Scepter effect, present on every hero.
 
 ## 5. The user
