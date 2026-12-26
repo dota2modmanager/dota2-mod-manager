@@ -154,6 +154,16 @@ fn skip_auto_header(name: &str) -> bool {
     name.eq_ignore_ascii_case("host") || name.eq_ignore_ascii_case("content-length")
 }
 
+/// The address as it goes on the wire. `ureq` refuses one with a space in it, and names in the
+/// catalog have them, so such an address is encoded the way `fetch` does. One that is fine already
+/// (a signed one above all) is left as it is.
+fn wire_url(url: &str) -> String {
+    if url.parse::<ureq::http::Uri>().is_ok() {
+        return url.to_string();
+    }
+    url::Url::parse(url).map_or_else(|_| url.to_string(), String::from)
+}
+
 impl Http for UreqHttp {
     fn request(
         &self,
@@ -176,9 +186,11 @@ impl Http for UreqHttp {
         body: Option<&[u8]>,
     ) -> Result<Response, HttpError> {
         let map_err = |e: ureq::Error| classify_ureq_error(&e, what, url);
+        let wire = wire_url(url);
+        let wire = wire.as_str();
         let res = match method {
             "GET" => {
-                let mut req = self.agent.get(url);
+                let mut req = self.agent.get(wire);
                 for (k, v) in headers {
                     if !skip_auto_header(k) {
                         req = req.header(*k, *v);
@@ -187,7 +199,7 @@ impl Http for UreqHttp {
                 req.call().map_err(map_err)?
             }
             "HEAD" => {
-                let mut req = self.agent.head(url);
+                let mut req = self.agent.head(wire);
                 for (k, v) in headers {
                     if !skip_auto_header(k) {
                         req = req.header(*k, *v);
@@ -196,7 +208,7 @@ impl Http for UreqHttp {
                 req.call().map_err(map_err)?
             }
             "DELETE" => {
-                let mut req = self.agent.delete(url);
+                let mut req = self.agent.delete(wire);
                 for (k, v) in headers {
                     if !skip_auto_header(k) {
                         req = req.header(*k, *v);
@@ -205,7 +217,7 @@ impl Http for UreqHttp {
                 req.call().map_err(map_err)?
             }
             "POST" => {
-                let mut req = self.agent.post(url);
+                let mut req = self.agent.post(wire);
                 for (k, v) in headers {
                     if !skip_auto_header(k) {
                         req = req.header(*k, *v);
@@ -214,7 +226,7 @@ impl Http for UreqHttp {
                 req.send(body.unwrap_or_default()).map_err(map_err)?
             }
             "PUT" => {
-                let mut req = self.agent.put(url);
+                let mut req = self.agent.put(wire);
                 for (k, v) in headers {
                     if !skip_auto_header(k) {
                         req = req.header(*k, *v);
@@ -223,7 +235,7 @@ impl Http for UreqHttp {
                 req.send(body.unwrap_or_default()).map_err(map_err)?
             }
             "PATCH" => {
-                let mut req = self.agent.patch(url);
+                let mut req = self.agent.patch(wire);
                 for (k, v) in headers {
                     if !skip_auto_header(k) {
                         req = req.header(*k, *v);
@@ -249,7 +261,7 @@ impl Http for UreqHttp {
     fn head_content_length(&self, what: &str, url: &str) -> Result<(u16, Option<u64>), String> {
         let res = self
             .agent
-            .head(url)
+            .head(wire_url(url))
             .call()
             .map_err(|e| safe_ureq_error(&e, what, url))?;
         let status = res.status().as_u16();
@@ -259,5 +271,20 @@ impl Http for UreqHttp {
             .and_then(|v| v.to_str().ok())
             .and_then(|s| s.trim().parse::<u64>().ok());
         Ok((status, len))
+    }
+}
+
+#[cfg(test)]
+mod wire_tests {
+    use super::wire_url;
+
+    #[test]
+    fn an_address_with_spaces_is_encoded_and_an_encoded_one_is_left_alone() {
+        assert_eq!(
+            wire_url("https://raw.example/previews/Black & White Маска.webp"),
+            "https://raw.example/previews/Black%20&%20White%20%D0%9C%D0%B0%D1%81%D0%BA%D0%B0.webp"
+        );
+        let signed = "https://a.example/b/Blast%20Off%21.zip?list-type=2&prefix=a%2Fb";
+        assert_eq!(wire_url(signed), signed);
     }
 }
