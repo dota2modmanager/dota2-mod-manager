@@ -2,7 +2,7 @@
 # each other.
 #
 # None of them is a required check, so a change to nothing they read does not start them at all
-# (test/program-inputs.test.js holds the list to the code). The merge queue leaves them to the pull
+# (mm-ci repo-check holds the list to the code). The merge queue leaves them to the pull
 # request and to the night, a pull request and a release leave the Macs to the night, and a release runs
 # all the others (release.yml).
 name: Rust

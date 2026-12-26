@@ -27,7 +27,7 @@ Copy the shape of any file above: a title, a table with `Date`, `Versions`, `Fix
 4. **What catches it now**: one bullet per guard, starting with the path in backticks. When the
    guard is one test or one workflow step, give its title in double quotes after the path.
 
-`test/incidents.test.js` holds every file here to the repository as it is. A path that no longer
+`mm-ci repo-check` (`gpui/crates/mm-ci/src/repo_check/incidents.rs`) holds every file here to the repository as it is. A path that no longer
 exists, a quoted test title that no test carries any more, or a file missing from the table above
 fails the suite. Deleting a guard means editing its incident in the same change, and saying what
 replaced it.

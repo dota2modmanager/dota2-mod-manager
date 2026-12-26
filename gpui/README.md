@@ -58,7 +58,7 @@ The `GPUI` workflow packs the Linux files on every pull request and on `main`, a
 images; both are the run's artifacts (GitHub asks for a login to download them). A program built once is
 kept in the cache under the hash of all that goes into it. A new `include_bytes!` or `include_str!` of a file
 outside `gpui/` goes into that key too, in `gpui.yml`, `macos.yml` and `test.yml`:
-`test/program-inputs.test.js` says which.
+`mm-ci repo-check` (`gpui/crates/mm-ci/src/repo_check/program_inputs.rs`) says which.
 
 - Linux x64, glibc 2.35 or newer (Mint 21, Ubuntu 22.04): the AppImage, the `.deb` or the `.rpm`. It
   needs a Vulkan driver.

@@ -77,7 +77,7 @@ pub fn evaluate(data: &RadarData, now_ms: f64, policy: &Policy) -> EvalResult {
     }
 
     /* A regression is something that worked and stopped. Closing the issue fixes it once; the write-up
-    in docs/incidents/ says why nothing caught it and names what does now, and test/incidents.test.js
+    in docs/incidents/ says why nothing caught it and names what does now, and mm-ci repo-check
     keeps those names true. A closed regression that no write-up names is a job left half done. */
     let written: HashSet<u64> = data.incident_issues.iter().copied().collect();
     let mut unwritten = 0usize;

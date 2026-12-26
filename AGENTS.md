@@ -118,9 +118,9 @@ it.
 
 Some of them check the project against itself rather than checking code:
 
-- `test/release-contract.test.js`: the version, both changelogs and what CI reads all agree, and each
+- `gpui/crates/mm-ci/src/repo_check/release_contract.rs` (`mm-ci repo-check`): the version, both changelogs and what CI reads all agree, and each
   section has the headings the "What's new" window reads (RELEASING.md, "Writing the changelog").
-- `test/docs-current.test.js`: the documents name files and scripts
+- `gpui/crates/mm-ci/src/repo_check/docs_current.rs` (`mm-ci repo-check`): the documents name files and scripts
   that exist.
 - a test in `gpui/app/src/i18n.rs`: no text in the code without its English and Chinese.
 

@@ -76,16 +76,18 @@ jobs:
             build=$!
           fi
           npm ci
-          node tools/deps-check.mjs
           npm run lint
           if [ -n "$build" ]; then
             wait "$build" || { cat "$RUNNER_TEMP/mm-ci.log"; echo "::error::mm-ci did not build"; exit 1; }
             tail -n 1 "$RUNNER_TEMP/mm-ci.log"
           fi
 
-      # The rest of what `npm run verify` runs, the command a person runs before pushing. In two steps only
-      # because the suite needs mm-ci and the rest does not, so the rest is done while mm-ci is compiled;
+      # The rest of what `npm run verify` runs, the command a person runs before pushing. Split only
+      # because these steps need mm-ci and lint does not, so lint runs while mm-ci is compiled;
       # test/workflows.test.js reads the script's list.
+      - name: Run repository checks
+        run: npm run repo-check
+
       - name: Run tests
         run: npm test
 
@@ -131,6 +133,9 @@ jobs:
             wait "$build" || { cat "$RUNNER_TEMP/mm-ci.log"; echo "::error::mm-ci did not build"; exit 1; }
             tail -n 1 "$RUNNER_TEMP/mm-ci.log"
           fi
+
+      - name: Run repository checks
+        run: npm run repo-check
 
       - name: Run tests
         run: npm test

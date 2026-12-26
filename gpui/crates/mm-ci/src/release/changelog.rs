@@ -2,7 +2,7 @@
 //! changelog"). The app's "What's new" window sizes each change by the heading it stands under, so a
 //! section of another shape is shown wrong to everybody who updates.
 //!
-//! test/release-contract.test.js holds pull requests to it, `release-preflight` a tag.
+//! `mm-ci repo-check` holds pull requests to it, `release-preflight` a tag.
 
 use mm_core::js::{is_space, slice_utf16, trim};
 

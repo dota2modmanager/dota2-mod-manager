@@ -1,5 +1,5 @@
 {
-  "_why": "The repository's labels, as code. .github/workflows/labels.yml makes GitHub match this file whenever it changes, and test/labels.test.js checks that every label a tool or workflow relies on is here. Labels that exist on GitHub but not here are reported, never deleted: an issue may still carry one.",
+  "_why": "The repository's labels, as code. .github/workflows/labels.yml makes GitHub match this file whenever it changes, and mm-ci repo-check (gpui/crates/mm-ci/src/repo_check/labels.rs) checks that every label a tool or workflow relies on is here. Labels that exist on GitHub but not here are reported, never deleted: an issue may still carry one.",
   "labels": [
     { "name": "bug", "color": "d73a4a", "description": "Something does not work as it should" },
     { "name": "regression", "color": "b60205", "description": "Worked in an earlier release and stopped" },

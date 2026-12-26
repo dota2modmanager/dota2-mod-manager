@@ -6,7 +6,8 @@
   "scripts": {
     "test": "node --test \"test/**/*.test.js\" \"test/**/*.test.ts\"",
     "lint": "eslint .",
-    "verify": "node tools/deps-check.mjs && npm run lint && npm test",
+    "repo-check": "node test/helpers/mm-ci.js repo-check",
+    "verify": "npm run lint && npm run repo-check && npm test",
     "sandbox:seed": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- sandbox seed",
     "sandbox:reset": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- sandbox reset",
     "sandbox:status": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- sandbox status",
