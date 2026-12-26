@@ -43,7 +43,6 @@ mod release;
 mod repo_check;
 mod repo_docs;
 mod repo;
-mod repo_docs;
 mod reports;
 mod rollback;
 mod sandbox;
@@ -116,7 +115,8 @@ for a person, answers in text:
   cla <check|sign|remind|backfill>
   pr-test-rule
   site-previews pull [--best-effort] | push
-  edge-refresh [--check]";
+  edge-refresh [--check]
+  repo-check";
 
 /// The commands a person runs: the exit code, or None when the command is not one of them.
 fn by_hand(args: &[String], out: Out) -> Option<Result<u8, String>> {
