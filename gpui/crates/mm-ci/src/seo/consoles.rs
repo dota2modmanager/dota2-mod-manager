@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 
 use super::clients::SeoClients;
 use super::fmt::{
-    as_bing_date, day_ago_from, delta, delta_pos, encode_uri_component, fmt_num, js_num, movement,
+    as_bing_date, day_ago_from, delta, delta_pos, encode_uri_component, fmt_num, js_num, movement, add, total_of,
     num_val, pct, plural, safe,
 };
 use super::report::{
@@ -48,11 +48,11 @@ pub(crate) fn build_reach(
                                 .iter()
                                 .filter(|a| a.get("name").and_then(Value::as_str).is_some_and(pred))
                                 .map(|a| num_val(a.get("download_count")))
-                                .sum::<f64>()
+                                .fold(0.0, add)
                         })
                         .unwrap_or(0.0)
                 })
-                .sum()
+                .fold(0.0, add)
         };
         let installer = count(&|n| n.ends_with("Setup.exe"));
         let portable = count(&|n| n.ends_with("Portable.exe"));
@@ -167,8 +167,8 @@ pub(crate) fn build_bing(clients: &SeoClients<'_>, was: &SeoState, acc: &mut Rep
         rows.sort_by(|a, b| a.0.cmp(&b.0));
 
         let week = &rows[rows.len().saturating_sub(7)..];
-        let clicks: f64 = week.iter().map(|r| r.1).sum();
-        let impressions: f64 = week.iter().map(|r| r.2).sum();
+        let clicks: f64 = total_of(week.iter().map(|r| r.1));
+        let impressions: f64 = total_of(week.iter().map(|r| r.2));
         let mut bing_state = Map::new();
         bing_state.insert("clicks".into(), js_num(clicks));
         bing_state.insert("impressions".into(), js_num(impressions));
@@ -322,7 +322,7 @@ pub(crate) fn build_bing(clients: &SeoClients<'_>, was: &SeoState, acc: &mut Rep
             let crawled_week: f64 = crawl_rows[crawl_rows.len().saturating_sub(7)..]
                 .iter()
                 .map(|r| r.crawled)
-                .sum();
+                .fold(0.0, add);
             acc.now.insert("bingIndex".into(), js_num(last.in_index));
             acc.now.insert("bingCrawled".into(), js_num(crawled_week));
 
@@ -485,8 +485,8 @@ pub(crate) fn build_yandex(clients: &SeoClients<'_>, was: &SeoState, acc: &mut R
             .collect();
 
         // Yandex answers per query, not per site, so this is the sum of what came back.
-        let shows: f64 = list.iter().map(|q| q.impressions).sum();
-        let clicks: f64 = list.iter().map(|q| q.clicks).sum();
+        let shows: f64 = total_of(list.iter().map(|q| q.impressions));
+        let clicks: f64 = total_of(list.iter().map(|q| q.clicks));
         let mut yt_state = Map::new();
         yt_state.insert("shows".into(), js_num(shows));
         yt_state.insert("clicks".into(), js_num(clicks));

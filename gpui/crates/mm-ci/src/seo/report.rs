@@ -9,7 +9,7 @@ use url::Url;
 
 use super::clients::SeoClients;
 use super::consoles::{build_bing, build_reach, build_yandex};
-use super::fmt::{day_ago_from, encode_uri_component, fmt_num, js_num, js_slice_prefix};
+use super::fmt::{day_ago_from, encode_uri_component, fmt_num, js_num, js_slice_prefix, total_of};
 use super::google::build_google;
 use super::state::{encode_state, previous_state, QueryRow, SeoState};
 use crate::dota_watch::http::{Http, UreqHttp};
@@ -244,7 +244,7 @@ pub fn build_report(
     if !visits.is_empty() || acc.glance.downloads.is_some() {
         let mut parts = Vec::new();
         if !visits.is_empty() {
-            let total: f64 = visits.iter().map(|(_, v)| *v).sum();
+            let total: f64 = total_of(visits.iter().map(|(_, v)| *v));
             let breakdown: Vec<String> = visits
                 .iter()
                 .map(|(k, v)| format!("{k} {}", fmt_num(*v)))

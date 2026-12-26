@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 
 use super::fmt::{
     as_bing_date, day_ago_from, delta, delta_pos, encode_uri_component, fmt_num, js_num, js_round,
-    js_slice_prefix, movement, pct, plural, safe, to_fixed_0, to_fixed_1,
+    js_slice_prefix, movement, pct, plural, safe, to_fixed_0, to_fixed_1, total_of,
 };
 use super::state::{
     count_locs, ctr, decode_state, encode_state, latest_week_of_queries, position_buckets,
@@ -285,4 +285,10 @@ fn js_formatting_edge_cases_match_node_24() {
     );
     assert_eq!(day_ago_from(1_789_344_000_000, 0), "2026-09-14");
     assert_eq!(day_ago_from(1_789_344_000_000, 9), "2026-09-05");
+}
+
+#[test]
+fn nothing_adds_up_to_zero_and_not_to_minus_zero() {
+    assert_eq!(fmt_num(total_of(std::iter::empty())), "0");
+    assert_eq!(js_num(total_of([].into_iter())).to_string(), "0");
 }

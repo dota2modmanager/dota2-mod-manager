@@ -289,6 +289,16 @@ pub fn as_bing_date(v: Option<&Value>) -> Option<String> {
     Some(format_days_iso(ms.div_euclid(86_400_000)))
 }
 
+/// Adds up from a plain zero. `Iterator::sum` starts floats at -0.0, so a week in which nothing
+/// came back was printed as "-0".
+pub fn total_of(values: impl Iterator<Item = f64>) -> f64 {
+    values.fold(0.0, add)
+}
+
+pub fn add(a: f64, b: f64) -> f64 {
+    a + b
+}
+
 pub fn num_val(v: Option<&Value>) -> f64 {
     v.and_then(Value::as_f64).unwrap_or(0.0)
 }

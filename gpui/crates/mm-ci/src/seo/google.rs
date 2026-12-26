@@ -6,7 +6,7 @@ use serde_json::{json, Map, Value};
 
 use super::clients::SeoClients;
 use super::fmt::{
-    day_ago_from, delta, delta_pos, encode_uri_component, fmt_num, js_num, js_slice_prefix,
+    day_ago_from, delta, delta_pos, encode_uri_component, fmt_num, js_num, js_slice_prefix, total_of,
     movement, num_val, pct, safe, to_fixed_0, to_fixed_1,
 };
 use super::report::{
@@ -338,7 +338,7 @@ pub(crate) fn build_google(clients: &SeoClients<'_>, was: &SeoState, acc: &mut R
             if list.is_empty() {
                 return Ok(());
             }
-            let sum_clicks: f64 = list.iter().map(|r| num_val(r.get("clicks"))).sum();
+            let sum_clicks: f64 = total_of(list.iter().map(|r| num_val(r.get("clicks"))));
             let total = if sum_clicks == 0.0 { 1.0 } else { sum_clicks };
 
             let mut gc_state = Map::new();
