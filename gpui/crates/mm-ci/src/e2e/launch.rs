@@ -17,9 +17,10 @@ use super::sandbox::{current_platform, home_in, Places};
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-/// A file's contents as UTF-8, or None when it is not there.
+/// A file's contents, or None when it is not there. A log with a byte that is not UTF-8 is still
+/// read: taken for missing, it would hide the panic written in it.
 pub fn read_if_there(file: &Path) -> Option<String> {
-    fs::read_to_string(file).ok()
+    fs::read(file).ok().map(|b| String::from_utf8_lossy(&b).into_owned())
 }
 
 pub fn json_if_there(file: &Path) -> Option<Value> {

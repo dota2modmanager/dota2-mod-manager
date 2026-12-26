@@ -925,3 +925,12 @@ fn child_guard_stops_running_process_tree_on_drop() {
         assert!(!alive, "process {pid} survived");
     }
 }
+
+#[test]
+fn a_log_that_is_not_all_utf8_still_shows_its_panic() {
+    let file = std::env::temp_dir().join(format!("mm-ci-e2e-log-{}", std::process::id()));
+    std::fs::write(&file, b"\xcf\xf0\xe8 driver says\nthread 'main' panicked at app.rs:1\n").unwrap();
+    let text = super::launch::read_if_there(&file);
+    std::fs::remove_file(&file).unwrap();
+    assert_eq!(super::checks::log_problems(text.as_deref()).panicked.len(), 1);
+}
