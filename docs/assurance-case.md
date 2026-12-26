@@ -102,7 +102,7 @@ not code-signed yet, which is stated plainly rather than hidden.
 **Secrets in the build.** Nothing signs or publishes from a developer machine. The signing key
 for `config/app.json` is not in this repository, the workflows name every secret they use, and a
 test fails the pull request when a workflow asks for one that is not registered.
-*Check:* `test/credentials-check.test.js`, `test/workflows.test.js`.
+*Check:* `gpui/crates/mm-ci/src/credentials/tests.rs`, `test/workflows.test.js`.
 
 ## Secure design, applied
 

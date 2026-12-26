@@ -1,20 +1,16 @@
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
 use ed25519_dalek::{Signer, SigningKey};
-use mm_core::{beta, catalog_signature, hero_names, remote_config};
+use mm_core::{beta, catalog_signature, hero_names, remote_config, toolchain};
 use serde_json::{json, Value};
 
 use super::*;
 
-fn call(args: &[&str], input: &str) -> Result<String, String> {
+fn call(args: &[&str]) -> Result<String, String> {
     let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
     let mut out = Vec::new();
-    run(&args, &mut input.as_bytes(), &mut out)?;
+    dispatch(&args, &mut out)?;
     Ok(String::from_utf8(out).unwrap())
-}
-
-fn json_of(args: &[&str], input: &str) -> Value {
-    serde_json::from_str(&call(args, input).unwrap()).unwrap()
 }
 
 #[test]
@@ -37,9 +33,9 @@ fn a_folder_of_another_spelling_is_the_same_hero() {
 
 #[test]
 fn every_pin_names_its_copy_in_the_bucket() {
-    let pins = json_of(&["toolchain-pins"], "");
-    let vrf = pins.as_array().unwrap().iter().find(|p| p["name"] == "vrf" && p["build"] == "win32-x64").unwrap();
-    assert_eq!(vrf["fallback"], "vrf-20.1.zip");
+    let pins = toolchain::built_in_pins();
+    let vrf = &pins["vrf"]["win32-x64"];
+    assert_eq!(toolchain::fallback_name("vrf", &vrf.version, "win32-x64"), "vrf-20.1.zip");
 }
 
 #[test]
@@ -101,7 +97,8 @@ fn signed_config_rules_hold() {
 
 #[test]
 fn an_unknown_command_is_an_error() {
-    assert!(call(&["sign"], "").unwrap_err().starts_with("usage"));
-    assert!(call(&["fingerprint"], "").unwrap_err().starts_with("usage"));
-    assert!(call(&["hero-names"], "").unwrap_err().starts_with("usage"));
+    assert!(call(&["sign"]).unwrap_err().starts_with("usage"));
+    assert!(call(&["fingerprint"]).unwrap_err().starts_with("usage"));
+    assert!(call(&["hero-names"]).unwrap_err().starts_with("usage"));
+    assert!(call(&["toolchain-pins"]).unwrap_err().starts_with("usage"));
 }

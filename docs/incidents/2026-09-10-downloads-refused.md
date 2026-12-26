@@ -34,11 +34,9 @@ serves, and that the published list described either of them.
 
 - `gpui/crates/mm-core/src/catalog/net_fetch.rs` "a_file_with_another_hash_than_the_published_one_is_refused_and_leaves_nothing"
 - `.github/workflows/rust.yml` "Rust tests on Linux": runs these on every pull request.
-- `tools/mirror-plan.js`: the two decisions the mirror job was missing. It measures each file
+- `gpui/crates/mm-ci/src/r2/plan.rs`: the two decisions the mirror job was missing. It measures each file
   against the published hash before copying it, and copies again an object whose size no longer
   matches the source.
-- `test/mirror-plan.test.js` "a mod its author replaced is copied again, and one that did not
-  change is left alone"
-- `test/mirror-plan.test.js` "bytes that do not match the published hash are not uploaded"
-- `test/r2-purge.test.js` "the replaced urls go to the zone, once each": a replaced copy is also
+- `gpui/crates/mm-ci/src/r2/tests.rs` "stale_copies_published_hash_check_body_budget_note_and_fits"
+- `gpui/crates/mm-ci/src/r2/tests.rs` "purge_sends_unique_urls_to_the_zone_once_each": a replaced copy is also
   dropped from the cache in front of the mirror.

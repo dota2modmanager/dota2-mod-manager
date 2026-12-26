@@ -504,7 +504,7 @@ fn eval_workflows(data: &RadarData, now_ms: f64, policy: &Policy, r: &mut EvalRe
 }
 
 fn eval_credentials(data: &RadarData, now_ms: f64, policy: &Policy, r: &mut EvalResult) {
-    /* What tools/check-credentials.mjs found this morning, when it ran: a secret that fails or is
+    /* What `mm-ci check-credentials` found this morning, when it ran: a secret that fails or is
     missing is red whatever its date says, and a date a service reports wins over a typed one. A
     secret proven to work today is not a question to answer, even with no date on record: if it
     stops, it is red here the same morning. */

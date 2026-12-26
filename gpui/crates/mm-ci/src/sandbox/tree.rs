@@ -1,7 +1,7 @@
 //! Throwaway Dota 2 game tree, archives, and safe filesystem helpers shared by `sandbox` and `e2e`.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::thread;
 use std::time::Duration;
 
@@ -281,23 +281,7 @@ pub fn zip_of(name: &str, bytes: &[u8]) -> Vec<u8> {
     out
 }
 
-/// JavaScript's `encodeURIComponent`: leaves RFC 2396 unreserved + `! ~ * ' ( )` unescaped.
-pub fn encode_uri_component(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for b in s.bytes() {
-        let keep = b.is_ascii_alphanumeric()
-            || matches!(
-                b,
-                b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')'
-            );
-        if keep {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
-}
+pub use crate::js::encode_uri_component;
 
 /// Write `sandbox/userdata/<account>/config/localconfig.vdf` and `sandbox/config/loginusers.vdf`.
 pub fn seed_steam_account(sandbox: &Path, user_data: &Path) -> Result<(), String> {
@@ -398,27 +382,7 @@ pub fn copy_tree_no_follow(src: &Path, dst: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Find the repository root (holding `package.json` and `gpui/Cargo.toml`) starting from cwd,
-/// then from the running executable.
-pub fn repo_root() -> Result<PathBuf, String> {
-    let is_root =
-        |p: &Path| p.join("package.json").is_file() && p.join("gpui").join("Cargo.toml").is_file();
-    if let Ok(cwd) = std::env::current_dir() {
-        for dir in cwd.ancestors() {
-            if is_root(dir) {
-                return Ok(dir.to_path_buf());
-            }
-        }
-    }
-    if let Ok(exe) = std::env::current_exe() {
-        for dir in exe.ancestors() {
-            if is_root(dir) {
-                return Ok(dir.to_path_buf());
-            }
-        }
-    }
-    Err("repository root not found (run from the repository root)".into())
-}
+pub use crate::repo::repo_root;
 
 pub fn package_version(root: &Path) -> Result<String, String> {
     let path = root.join("package.json");

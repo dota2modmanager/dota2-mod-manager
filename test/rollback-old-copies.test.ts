@@ -13,8 +13,9 @@ import os from 'node:os';
 import path from 'node:path';
 
 import shipped from './fixtures/remote-config-2.6.12.js';
-import { findMmCi, mmCiPath, BUILD_HINT } from '../tools/lib/mm-ci.mjs';
+import mmci from './helpers/mm-ci.js';
 
+const { findMmCi, mmCiPath, BUILD_HINT } = mmci;
 const noMmCi = findMmCi() ? false : `mm-ci is not built, ${BUILD_HINT}`;
 
 /** What the module 2.6.12 shipped answers. */

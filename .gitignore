@@ -32,7 +32,7 @@ build/stats/
 # tree and a stray one committed here would look like protection while being the opposite.
 *.pem
 catalog-key.pem
-# written by tools/check-credentials.mjs in radar.yml
+# written by `mm-ci check-credentials` in radar.yml
 credentials-status.json
 # screenshots, window results and the app log of `mm-ci e2e`
 e2e-output/

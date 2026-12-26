@@ -1,113 +1,5 @@
-// What tools/r2-sync.mjs decides about each object, apart from the network it runs against.
-//
-// On 2026-09-10 the bucket held 24 archives their authors had replaced, one since August. The
-// sync skipped any object already there under the same name, while the comment at the top of it
-// said the size was checked. Once 2.6.5 started measuring downloads against the published
-// checksum, every one of those copies was refused. These are the two checks that were missing,
-// in a form a test can hold (test/mirror-plan.test.js), since the script itself only runs in CI
-// against the real bucket.
-const crypto = require('crypto');
-
-/**
- * Which objects in the bucket are a copy of something older.
- *
- * A HEAD request per object gives the size upstream serves now, and a replaced archive changes
- * size. An object whose upstream size is unknown (the HEAD failed) is left alone rather than
- * copied again: a network error is not evidence of a change.
- *
- * @param {Array<{path: string}>} present  wanted objects the bucket already has
- * @param {Map<string, number>} upstream   size upstream reports, by path
- * @param {Map<string, number>} have       size in the bucket, by path
- * @returns {Set<string>}
- */
-function staleCopies(present, upstream, have) {
-  return new Set(present
-    .filter((item) => upstream.has(item.path) && upstream.get(item.path) !== have.get(item.path))
-    .map((item) => item.path));
-}
-
-/**
- * The SHA-256 the catalog publishes for a mirrored archive, or null when it publishes none.
- *
- * `mod-hashes.json` is keyed `category/file`; the bucket keeps the same file under
- * `assets/files/category/file`. A value that is not 64 hex characters is treated as absent.
- *
- * @param {Record<string, unknown>} published  the parsed mod-hashes.json
- * @param {string} objectPath
- * @returns {string|null}
- */
-function publishedHash(published, objectPath) {
-  const m = /^assets\/files\/(.+?)\/([^/]+)$/.exec(objectPath);
-  const value = m && published[`${m[1]}/${m[2]}`];
-  return typeof value === 'string' && /^[0-9a-f]{64}$/i.test(value) ? value.toLowerCase() : null;
-}
-
-/**
- * Whether bytes fetched from the source are worth uploading. With no published hash the copy is
- * still a copy, only unverified; with one, a mismatch is refused, because the app would refuse
- * the same bytes after downloading all of them.
- *
- * @param {Buffer} body
- * @param {string|null} want
- * @returns {{ok: boolean, got: string|null}}
- */
-function checkBody(body, want) {
-  if (!want) return { ok: true, got: null };
-  const got = crypto.createHash('sha256').update(body).digest('hex');
-  return { ok: got === want, got };
-}
-
-/* ---------- how much room is left ---------- */
-
-/**
- * Whether an object of this size fits. Replacing a copy costs the difference, so a full bucket can
- * still take the new version of an archive it holds: stopping at the first object past the budget
- * is what left 1613 copies out of date while a run copied nothing at all.
- *
- * @param {{used: number, budget: number, already?: number, size: number}} o  bytes; `already` is the copy it replaces
- * @returns {boolean}
- */
-function fits({ used, budget, already = 0, size }) {
-  return used - already + size <= budget;
-}
-
-/** Close enough to the end that somebody should hear about it before it arrives. */
-const NEARLY_FULL = 0.95;
-
-/**
- * Whether the size of the bucket needs saying out loud.
- *
- * A sync that runs out of room stops copying and still goes green: the last line says "stopped on
- * budget" and nothing else does, so the mirror quietly stops growing while the catalog keeps
- * doing so, and the first anybody hears of it is a user who cannot install something on the day
- * GitHub is down. That is the whole point of the mirror, failing silently.
- *
- * The numbers are not far off: the bucket holds the update mirror as well and was at 8.16 GB of
- * the 9 GB this sync allows itself in September 2026, growing about 50 MB a day.
- *
- * @param {{used: number, budget: number, stopped?: string}} state  bytes, bytes, and why the run ended
- * @returns {{warn: boolean, text: string}}
- */
-function budgetNote({ used, budget, stopped = '' }) {
-  const gb = (n) => (n / 1024 ** 3).toFixed(2);
-  if (stopped === 'budget') {
-    return {
-      warn: true,
-      text: `the mirror is full at ${gb(used)} GB of ${gb(budget)} and stopped copying, so new mods `
-        + 'are not being mirrored. Give it more room where the bucket has it (--budget), lower the '
-        + 'cap on one archive (--max-file), or take the heaviest archives out.',
-    };
-  }
-  const left = budget - used;
-  if (left <= budget * (1 - NEARLY_FULL)) {
-    return {
-      warn: true,
-      text: `the mirror has ${gb(left)} GB left of ${gb(budget)}. The catalog grows by roughly `
-        + '50 MB a day, so this is weeks away, not months.',
-    };
-  }
-  return { warn: false, text: `${gb(left)} GB of the budget still free` };
-}
+// What tools/r2-release.mjs decides about each release asset, apart from the network it runs against.
+// The preview-mirror decisions moved to gpui/crates/mm-ci/src/r2/plan.rs with `mm-ci r2-sync`.
 
 /* ---------- the release mirror ---------- */
 
@@ -255,18 +147,7 @@ function currentPlan(stable, beta) {
   return { uploads, keep: new Set(uploads.map((u) => `${UPDATES}${u.name}`)) };
 }
 
-/**
- * Every preview in a GitHub tree listing, each once, with its path as the bucket stores it.
- *
- * @param {{tree?: Array<{path: string, type: string}>}} listing  the git/trees answer
- */
-function previewPaths(listing) {
-  return (listing?.tree || [])
-    .filter((entry) => entry.type === 'blob' && entry.path.startsWith('assets/previews/'))
-    .map((entry) => entry.path);
-}
-
 module.exports = {
-  previewPaths, staleCopies, publishedHash, checkBody, budgetNote, fits, releasePlan, retargetFeed, retargetJson, staleReleaseFiles, currentPlan,
+  releasePlan, retargetFeed, retargetJson, staleReleaseFiles, currentPlan,
   UPDATES, BETA_MARK, betaName,
 };

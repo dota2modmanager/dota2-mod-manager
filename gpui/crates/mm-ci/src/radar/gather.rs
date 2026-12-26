@@ -531,7 +531,7 @@ pub fn gather(
         serde_json::from_str(&read_text(&root.join(".github").join("credentials.json"))?)
             .map_err(|e| format!(".github/credentials.json: {e}"))?;
     let credentials = parse_credentials(&creds_val);
-    // written a step earlier by tools/check-credentials.mjs; absent on a run without it
+    // written a step earlier by `mm-ci check-credentials`; absent on a run without it
     let status_file = root.join("credentials-status.json");
     let credential_status = if status_file.exists() {
         let v: Value = serde_json::from_str(&read_text(&status_file)?)

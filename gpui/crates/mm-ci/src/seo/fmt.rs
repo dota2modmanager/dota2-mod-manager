@@ -189,38 +189,7 @@ pub fn movement(now: f64, before: Option<f64>) -> String {
     }
 }
 
-/// Prefix slice bounded by UTF-16 code units, matching JS `str.slice(0, max_units)` without ever
-/// splitting a UTF-8 character.
-pub fn js_slice_prefix(s: &str, max_units: usize) -> &str {
-    let mut units = 0;
-    for (idx, ch) in s.char_indices() {
-        let need = ch.len_utf16();
-        if units + need > max_units {
-            return &s[..idx];
-        }
-        units += need;
-    }
-    s
-}
-
-/// Matching ECMA-262 `encodeURIComponent`: leaves `A-Za-z0-9-_.!~*'()` unescaped, encodes
-/// everything else as uppercase `%XX`.
-pub fn encode_uri_component(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for b in s.bytes() {
-        if b.is_ascii_alphanumeric()
-            || matches!(
-                b,
-                b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')'
-            )
-        {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
-}
+pub use crate::js::{encode_uri_component, slice_utf16 as js_slice_prefix};
 
 /// Howard Hinnant's civil-from-days algorithm: days since 1970-01-01 -> (year, month, day) UTC.
 pub fn days_to_ymd(days: i64) -> (i64, u32, u32) {

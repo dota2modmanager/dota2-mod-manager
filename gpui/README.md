@@ -13,7 +13,7 @@ broken, and there is none here.
 ```
 crates/mm-core     everything behind the window: catalog, installer, VPK, schema, presets...
 crates/mm-render   the off-screen Vulkan renderer of the hero preview, with the game's own shaders
-crates/mm-ci       mm-core on a command line: modkit and the tools beside it, and what tools/ ask (tools/lib/mm-ci.mjs)
+crates/mm-ci       mm-core on a command line: modkit, the tools beside it, and the repository's CI tools
 app/               the GPUI window (binary mm-gpui)
   src/main.rs        the shell: title bar, status bar, catalog loading, pictures
   src/theme.rs       the 4.x default theme's tokens, worked out as constants

@@ -68,19 +68,7 @@ fn cmp_name_style(a_name: &str, a_style: Option<&str>, b_name: &str, b_style: Op
         .then_with(|| js::locale_compare(a_style.unwrap_or("null"), b_style.unwrap_or("null")))
 }
 
-/// Percent-encoding matching JS `encodeURIComponent`.
-pub fn encode_uri_component(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for b in s.bytes() {
-        let keep = b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')');
-        if keep {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
-}
+pub use crate::js::encode_uri_component;
 
 /// Download address of a catalog archive: explicit URL, release manifest entry, or old raw files tree.
 pub fn file_url(raw_base: &str, manifest: &Manifest, category_id: &str, file_ref: &str) -> String {

@@ -273,7 +273,7 @@ A failed checksum says one host handed over the wrong bytes. It does not say the
 for the first day of hash checking the app treated the two as the same thing: the download
 stopped on the first mismatch and the other mirrors, which had the right file, were never asked.
 
-The bucket had gone stale to make that visible. `tools/r2-sync.mjs` skipped any object already
+The bucket had gone stale to make that visible. `mm-ci r2-sync` (formerly `r2-sync.mjs`) used to skip any object already
 there under the same name, so 24 archives their author had replaced still sat in the bucket in
 their old versions - one of them since August. Anybody who cannot reach GitHub is served from the
 bucket first, got the old bytes, and watched the install stop with a checksum error while three
@@ -317,7 +317,7 @@ arriving from the edge in its old form until that entry expires: measured on 202
 the twenty-three archives refreshed that day was still being served in its 28 August version an
 hour later.
 
-`tools/r2-sync.mjs` now purges every object it replaced, and only those - an object nobody could
+`mm-ci r2-sync` now purges every object it replaced, and only those - an object nobody could
 have downloaded yet is in no cache. It needs `CLOUDFLARE_ZONE_ID` and a token allowed to purge
 that zone; without them the run says which objects wanted purging and finishes green, because a
 sync that copied everything correctly is not a failed sync.
@@ -325,7 +325,7 @@ sync that copied everything correctly is not a failed sync.
 The app is not relying on any of this. A copy that fails its checksum costs the mirror its turn
 either way. This is so the mirror stops being wrong, not so the app stops coping.
 
-*Check:* `test/r2-purge.test.js`, and `curl -sI https://cdn.dota2modmanager.com/assets/files/<a
+*Check:* `gpui/crates/mm-ci/src/r2/tests.rs`, and `curl -sI https://cdn.dota2modmanager.com/assets/files/<a
 recently changed archive> | grep cf-cache-status`.
 
 ### The archives the list has not caught up with

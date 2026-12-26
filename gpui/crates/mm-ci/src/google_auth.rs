@@ -12,7 +12,8 @@ use ring::rand::SystemRandom;
 use ring::signature::{RsaKeyPair, RSA_PKCS1_SHA256};
 use serde_json::{json, Value};
 
-use crate::dota_watch::http::Http;
+use crate::dota_watch::http::{Http, HttpError};
+use crate::js::slice_utf16;
 
 const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 const GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:jwt-bearer";
@@ -107,18 +108,6 @@ pub fn build_jwt(key_json: &str, scope: &str, iat: u64) -> Result<String, String
     Ok(format!("{unsigned}.{}", URL_SAFE_NO_PAD.encode(sig)))
 }
 
-fn slice_utf16(s: &str, max_units: usize) -> &str {
-    let mut units = 0;
-    for (idx, ch) in s.char_indices() {
-        let need = ch.len_utf16();
-        if units + need > max_units {
-            return &s[..idx];
-        }
-        units += need;
-    }
-    s
-}
-
 fn json_error_text(val: Option<&Value>) -> String {
     match val {
         None | Some(Value::Null) => String::new(),
@@ -129,20 +118,20 @@ fn json_error_text(val: Option<&Value>) -> String {
 }
 
 /// Exchange a service account key for a short-lived Google OAuth2 access token at a given Unix
-/// timestamp (seconds).
-pub fn google_access_token_at(
+/// timestamp (seconds), preserving `HttpError::Unreachable` when Google never answered.
+pub fn google_access_token_classified_at(
     http: &dyn Http,
     key_json: &str,
     scope: &str,
     iat: u64,
-) -> Result<String, String> {
-    let assertion = build_jwt(key_json, scope, iat)?;
+) -> Result<String, HttpError> {
+    let assertion = build_jwt(key_json, scope, iat).map_err(HttpError::Other)?;
     let body = url::form_urlencoded::Serializer::new(String::new())
         .append_pair("grant_type", GRANT_TYPE)
         .append_pair("assertion", &assertion)
         .finish();
 
-    let res = http.request(
+    let res = http.request_classified(
         "token",
         "POST",
         TOKEN_URL,
@@ -163,11 +152,22 @@ pub fn google_access_token_at(
     } else {
         detail
     };
-    Err(format!(
+    Err(HttpError::Other(format!(
         "token: HTTP {} {}",
         res.status,
         slice_utf16(&detail, 160)
-    ))
+    )))
+}
+
+/// Exchange a service account key for a short-lived Google OAuth2 access token at a given Unix
+/// timestamp (seconds).
+pub fn google_access_token_at(
+    http: &dyn Http,
+    key_json: &str,
+    scope: &str,
+    iat: u64,
+) -> Result<String, String> {
+    google_access_token_classified_at(http, key_json, scope, iat).map_err(HttpError::into_message)
 }
 
 /// Exchange a service account key for a Google OAuth2 access token using the system clock.
