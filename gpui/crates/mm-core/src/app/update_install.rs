@@ -82,7 +82,7 @@ pub struct CopyFacts {
     /// $APPIMAGE and $APPDIR
     pub appimage: Option<PathBuf>,
     pub appdir: Option<PathBuf>,
-    /// resources/package-type beside the program, as gpui/tools/package-linux.mjs writes it
+    /// resources/package-type beside the program, as mm-ci package-linux writes it
     pub package: Option<String>,
 }
 

@@ -14,7 +14,7 @@ name: macOS
 on:
   pull_request:
     paths:
-      - 'gpui/tools/package-mac.mjs'
+      - 'gpui/crates/mm-ci/src/package/**'
       - 'gpui/tools/macos/**'
       - '.github/workflows/macos.yml'
   schedule:
@@ -55,9 +55,6 @@ jobs:
       MOLTENVK_SHA256: f95765a6229cb7b915990a2890ce12ebe36a730b021545d3d52ae69ce4c4024e
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 24
       # raise the number in the key when the program is built another way
       - name: The program, if this tree's was built already
         id: program
@@ -93,7 +90,7 @@ jobs:
         run: |
           set -euo pipefail
           lib=$(find "$RUNNER_TEMP/moltenvk" -path '*macOS*' -name libMoltenVK.dylib | head -1)
-          node gpui/tools/package-mac.mjs --exe gpui/target/release/mm-gpui --moltenvk "$lib" --arch "$ARCH" --out dist
+          gpui/target/release/mm-ci package-mac --exe gpui/target/release/mm-gpui --moltenvk "$lib" --arch "$ARCH" --out dist
       # What the release's check looks at and more: one image, one app in it,
       # this version, a program for this kind of Mac, and a signature that holds.
       - name: The dmg mounts, and holds this run's app for this kind of Mac

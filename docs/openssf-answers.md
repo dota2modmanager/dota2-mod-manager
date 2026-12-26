@@ -95,7 +95,7 @@ Shorthand used below: **repo** is `https://github.com/dota2modmanager/dota2-mod-
 
 | Criterion | Answer | URL to give |
 | --- | --- | --- |
-| `build` | Met: `cargo build --release -p mm-gpui` in gpui/, then gpui/tools/package-win.mjs; CI builds the installer, the portable build and the AppImage for every release | repo .github/workflows/release.yml |
+| `build` | Met: `cargo build --release -p mm-gpui` in gpui/, then `mm-ci package-win`; CI builds the installer, the portable build and the AppImage for every release | repo .github/workflows/release.yml |
 | `build_common_tools` | Met: cargo, NSIS, rpmbuild, GitHub Actions | repo gpui/README.md |
 | `build_floss_tools` | Met: Rust, cargo, Node.js, NSIS, rpmbuild and appimagetool are FLOSS | repo gpui/README.md |
 | `test` | Met: `cargo test --workspace` in gpui/ and `npm test`, more than 40 test files on node:test | repo CONTRIBUTING.md |

@@ -212,7 +212,7 @@ const jobOf = (file, name) => (new RegExp(`\\n {2}${name}:\\n([\\s\\S]*?)(?=\\n 
 /** Its steps, each from "- name:", "- uses:" or "- run:" to the next. */
 const stepsOf = (body) => (body.split(/\n {4}steps:\n/)[1] || '').split(/\n?^ {6}- (?=name:|uses:|run:)/m).slice(1);
 
-const BUILDERS = [['windows', 'package-win.mjs'], ['linux', 'package-linux.mjs'], ['macos', 'package-mac.mjs']];
+const BUILDERS = [['windows', 'package-win'], ['linux', 'package-linux'], ['macos', 'package-mac']];
 
 test('a release runs by itself every check a pull request leaves to the night', () => {
   /* The night's checks say nothing of a commit tagged in the afternoon. The release calls the same files,
@@ -245,7 +245,7 @@ test('each release job gives the program its tokens before it builds it, and pac
     }
     // the stamp by which a new version builds the item builder's picks again
     assert.match(steps[build], /MM_BUILD_SHA: \$\{\{ github\.sha \}\}/, `${name}: a new version would keep what the old one built`);
-    const pack = at(new RegExp(`node gpui/tools/${tool.replace('.', '\\.')} --exe gpui/target/release/mm-gpui`));
+    const pack = at(new RegExp(`gpui/target/release/mm-ci(?:\\.exe)? ${tool} --exe gpui/target/release/mm-gpui`));
     assert.ok(pack > build, `${name} does not pack what it built with ${tool}`);
     assert.match(steps[pack], /--version "\$TAG"/, `${name} packs another version than the tag`);
     assert.match(steps[pack], /TAG: \$\{\{ github\.ref_name \}\}/);
@@ -259,14 +259,14 @@ test('the release is built clean: no job of it takes anything from a cache', () 
   assert.doesNotMatch(text, /actions\/cache|rust-cache|^\s+cache:|restore-keys/m);
   // a file from another run is no better: only the publishing jobs and the try jobs (for mm-ci) take artifacts, and only this run's
   const { jobs } = releaseJobs();
-  assert.deepEqual([...jobs].filter(([, j]) => /actions\/download-artifact/.test(j.text)).map(([n]) => n), ['draft', 'try-windows', 'try-linux', 'try-update', 'macos-release']);
+  assert.deepEqual([...jobs].filter(([, j]) => /actions\/download-artifact/.test(j.text)).map(([n]) => n), ['draft', 'checksums', 'try-windows', 'try-linux', 'try-update', 'macos-release']);
   for (const [name, pattern] of [['draft', 'release-*'], ['macos-release', 'macos-image-*']]) {
     const takes = stepsOf(jobs.get(name).text).filter((s) => /download-artifact/.test(s));
     assert.equal(takes.length, 1);
     assert.ok(takes[0].includes(`pattern: ${pattern}\n`), `${name} takes other files than its own`);
     assert.doesNotMatch(takes[0], /run-id|github-token|repository:/);
   }
-  for (const [name, artifact] of [['try-windows', 'mm-ci-windows'], ['try-linux', 'mm-ci-linux'], ['try-update', 'mm-ci-windows']]) {
+  for (const [name, artifact] of [['checksums', 'mm-ci-linux'], ['try-windows', 'mm-ci-windows'], ['try-linux', 'mm-ci-linux'], ['try-update', 'mm-ci-windows']]) {
     const takes = stepsOf(jobs.get(name).text).filter((s) => /download-artifact/.test(s));
     assert.equal(takes.length, 1);
     assert.ok(takes[0].includes(`name: ${artifact}\n`), `${name} takes other files than ${artifact}`);

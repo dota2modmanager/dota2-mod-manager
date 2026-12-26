@@ -430,7 +430,7 @@ new build next to the old one and says so (`app/portable_update.rs`).
 
 `cargo test --workspace` in `gpui/` runs the program's tests, and `cargo clippy --workspace
 --all-targets -- -D warnings` reads it. `npm test` is plain `node:test` for the scripts, the
-workflows and the documents, no framework, more than 40 files; `npm run lint` is eslint with no
+workflows and the documents, no framework, more than 20 files; `npm run lint` is eslint with no
 style rules at all, over the JavaScript.
 
 `mm-ci sandbox` (`gpui/crates/mm-ci/src/sandbox/`) builds a throwaway Dota tree with the real game's `gameinfo.gi` and a

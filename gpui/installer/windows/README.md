@@ -9,7 +9,7 @@ this build the same way.
 ## Building it
 
 ```
-node gpui/tools/package-win.mjs --exe gpui/target/release/mm-gpui.exe [--version x.y.z] [--out dist] [--makensis <path>]
+mm-ci package-win --exe gpui/target/release/mm-gpui.exe [--version x.y.z] [--out dist] [--makensis <path>]
 ```
 
 It writes `Dota-2-Mod-Manager-Setup.exe`, `Dota-2-Mod-Manager-Portable.exe` (the exe itself),

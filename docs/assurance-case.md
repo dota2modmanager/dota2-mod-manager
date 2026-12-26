@@ -81,7 +81,7 @@ only the settings the window has a control for.
 itself. The released program is one executable with no switch that loads a script or opens a
 debugger: what it links is part of it or belongs to the system, and the one library it loads by
 itself, the game's FFmpeg, it loads by its full path.
-*Check:* `gpui/tools/package-win.mjs`, which refuses an exe that needs a library a clean Windows
+*Check:* `gpui/crates/mm-ci/src/package/win.rs`, which refuses an exe that needs a library a clean Windows
 does not have; the `update` job of `.github/workflows/gpui.yml` and the release's install jobs run
 the packed program.
 

@@ -23,7 +23,7 @@
     "fuzz": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- fuzz",
     "rollback": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- rollback",
     "docs": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- doc-facts && cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- incidents",
-    "aur": "node tools/gen-aur.js",
+    "aur": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- aur",
     "modkit": "cargo run -q --release --manifest-path gpui/Cargo.toml -p mm-ci -- modkit"
   },
   "repository": {

@@ -189,7 +189,7 @@ changed here.
 
 The other Rust crates the program is built from are listed, with their
 versions, in gpui/Cargo.lock, each under its own license. Their licenses are in
-THIRD-PARTY-LICENSES.txt, written by gpui/tools/licences.mjs: every package
+THIRD-PARTY-LICENSES.txt, written by mm-ci licences: every package
 carries it beside LICENSE and this file, and the release page has it for the
 portable copy. The macOS image carries MoltenVK's license too.
 

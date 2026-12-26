@@ -60,7 +60,7 @@
   "vulnerability_report_response_status": "Met",
   "vulnerability_report_response_justification": "No vulnerability report has been received. SECURITY.md promises a first reply within 48 hours, and the daily job watches that promise.",
   "build_status": "Met",
-  "build_justification": "cargo build --release -p mm-gpui in gpui/, then node gpui/tools/package-win.mjs (package-linux.mjs, package-mac.mjs). CI builds the installer, the portable build and the AppImage for every release: https://github.com/dota2modmanager/dota2-mod-manager/blob/main/.github/workflows/release.yml",
+  "build_justification": "cargo build --release -p mm-gpui in gpui/, then mm-ci package-win (package-linux, package-mac). CI builds the installer, the portable build and the AppImage for every release: https://github.com/dota2modmanager/dota2-mod-manager/blob/main/.github/workflows/release.yml",
   "build_common_tools_status": "Met",
   "build_common_tools_justification": "cargo, NSIS, rpmbuild, appimagetool and GitHub Actions.",
   "build_floss_tools_status": "Met",

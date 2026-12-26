@@ -1,5 +1,5 @@
 ; The Windows installer of the GPUI build: plain NSIS 3 and of its plugins only System, compiled
-; by gpui/tools/package-win.mjs, which passes the defines.
+; by mm-ci package-win, which passes the defines.
 ;
 ; It stands in the place of the one electron-builder made for 3.x and 5.x, so it keeps that one's
 ; contract: the same registry keys (Windows lists one program, and a 5.x Setup.exe run later finds

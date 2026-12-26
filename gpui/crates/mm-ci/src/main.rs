@@ -28,6 +28,7 @@ mod google_auth;
 mod labels;
 mod js;
 mod modkit;
+mod package;
 mod pick_audit;
 mod r2;
 mod radar;
@@ -75,7 +76,13 @@ for a person, answers in text:
   index-delta <before.json> <after.json>
   r2-sync [--dry] [--limit N] [--budget N] [--drop-archives]
   r2-toolchain [--dry]
-  check-credentials";
+  check-credentials
+  package-linux --exe <mm-gpui> [--version x.y.z] [--out dist] --appimagetool <p> --runtime <p>
+  package-mac --exe <mm-gpui> --moltenvk <dylib> --arch arm64|x64 [--version x.y.z] [--out dist]
+  package-win --exe <mm-gpui.exe> [--version x.y.z] [--out dist] [--makensis <path>]
+  sbom [--out <file>] [--target <triple>]...
+  licences [--out <file>] [--target <triple>]...
+  aur [<version>]";
 
 /// The commands a person runs: the exit code, or None when the command is not one of them.
 fn by_hand(args: &[String], out: Out) -> Option<Result<u8, String>> {
@@ -111,6 +118,12 @@ fn by_hand(args: &[String], out: Out) -> Option<Result<u8, String>> {
         "r2-sync" => r2::run_sync(rest, out),
         "r2-toolchain" => r2::run_toolchain(rest, out),
         "check-credentials" => credentials::run(rest, out),
+        "package-linux" => package::run_package_linux(rest, out),
+        "package-mac" => package::run_package_mac(rest, out),
+        "package-win" => package::run_package_win(rest, out),
+        "sbom" => package::run_sbom(rest, out),
+        "licences" => package::run_licences(rest, out),
+        "aur" => package::run_aur(rest, out),
         _ => return None,
     })
 }
