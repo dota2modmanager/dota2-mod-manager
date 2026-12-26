@@ -205,6 +205,9 @@ pub struct Cloth {
     solids: Vec<Solid>,
     slabs: Vec<Slab>,
     follows: Vec<(usize, usize, f32)>,
+    /// Bones of the animation that hang from a bone the cloth turns, each after what it hangs from:
+    /// the slug in Bex's cauldron, and its tentacles.
+    hung: Vec<(usize, usize)>,
     offsets: Vec<Offset>,
     soft: Vec<Offset>,
     beside: Vec<(usize, usize)>,
@@ -486,6 +489,7 @@ impl Cloth {
             follows: r.read("m_FollowNodes", |f| {
                 Some((r.named(f, "nParentNode")?, r.named(f, "nChildNode")?, r.float(f, "flWeight")))
             }),
+            hung: r.read("m_DynKinLinks", |l| Some((r.named(l, "m_nParent")?, r.named(l, "m_nChild")?))),
             offsets: r.offsets("m_CtrlOffsets", "nCtrlParent", "nCtrlChild", None),
             soft: r.offsets("m_CtrlSoftOffsets", "nCtrlParent", "nCtrlChild", Some("flAlpha")),
             beside: r.read("m_CtrlOsOffsets", |o| Some((r.named(o, "nCtrlParent")?, r.named(o, "nCtrlChild")?))),
@@ -546,12 +550,21 @@ impl Cloth {
         self.at_goal.extend((0..held.len()).filter(|i| !held[*i]));
     }
 
-    /// Where the animation has each node.
-    fn animated(&self, stands: &[Rows]) -> Vec<Rows> {
+    /// Where the animation has each node, what hangs from the cloth going with it: `now` is where the
+    /// nodes were last, nothing for a cloth not swung yet.
+    fn animated(&self, stands: &[Rows], now: &[V]) -> Vec<Rows> {
         let own = |(i, bone): (usize, &Option<usize>)| {
             bone.and_then(|b| stands.get(b).copied()).unwrap_or_else(|| placed(STILL, self.made[i]))
         };
         let mut out: Vec<Rows> = self.bones.iter().enumerate().map(own).collect();
+        if now.len() == out.len() && !self.hung.is_empty() {
+            let old = out.clone();
+            for &(parent, child) in &self.hung {
+                let base = self.bases.iter().find(|b| b.node == parent);
+                let held = base.map_or(out[parent], |b| b.stand(now, &out[parent], place(&out[parent])));
+                out[child] = joined(&held, &joined(&undone(&old[parent]), &old[child]));
+            }
+        }
         for o in &self.offsets {
             out[o.child] = placed(out[o.parent], out_of(&out[o.parent], o.by));
         }
@@ -568,14 +581,14 @@ impl Cloth {
 
     /// The nodes standing still where the animation has them.
     pub fn still(&self, stands: &[Rows]) -> Swing {
-        let now: Vec<V> = self.animated(stands).iter().map(place).collect();
+        let now: Vec<V> = self.animated(stands, &[]).iter().map(place).collect();
         Swing { before: now.clone(), shown: now.clone(), now }
     }
 
     /// One step, to the moment when the bones stand so. `keep` is how much of its speed a node keeps
     /// besides what the model says.
     pub fn step(&self, swing: &mut Swing, stands: &[Rows], keep: f32) {
-        let moved = self.animated(stands);
+        let moved = self.animated(stands, &swing.now);
         let goals: Vec<V> = moved.iter().map(place).collect();
         swing.shown.clone_from(&swing.now);
         let now = &mut swing.now;
@@ -706,7 +719,7 @@ impl Cloth {
     }
 
     fn nodes(&self, swing: &Swing, stands: &[Rows], part: f32) -> Vec<Rows> {
-        let moved = self.animated(stands);
+        let moved = self.animated(stands, &swing.now);
         let at = |i: usize| match i < self.fixed {
             true => place(&moved[i]),
             false => add(by(swing.shown[i], 1.0 - part), by(swing.now[i], part)),
@@ -714,8 +727,7 @@ impl Cloth {
         let p: Vec<V> = (0..moved.len()).map(at).collect();
         let mut out = moved.clone();
         for b in &self.bases {
-            let size = length(column(&moved[b.node], 0));
-            out[b.node] = placed(joined(&b.turn(&p).map(|v| v * size), &b.adjust), p[b.node]);
+            out[b.node] = b.stand(&p, &moved[b.node], p[b.node]);
         }
         for (rope, sign) in &self.ropes {
             let along = |from: usize, way: V| {
@@ -821,6 +833,12 @@ impl Basis {
         let x = if length(x) > 0.05 { by(x, 1.0 / length(x)) } else { any_square(y) };
         columns(x, y, cross(x, y))
     }
+
+    /// The bone turned so, as big as it was, at a place.
+    fn stand(&self, p: &[V], was: &Rows, at: V) -> Rows {
+        let size = length(column(was, 0));
+        placed(joined(&self.turn(p).map(|v| v * size), &self.adjust), at)
+    }
 }
 
 impl Fit {
@@ -899,6 +917,19 @@ mod tests {
             bone("link", Some(0), [10.0, 0.0, 0.0]),
             bone("tip", Some(1), [5.0, 0.0, 0.0]),
         ]
+    }
+
+    #[test]
+    fn a_bone_of_the_animation_goes_with_the_cloth_it_hangs_from() {
+        // a bowl the cloth turns, and what sits in it ten to its side
+        let made = vec![[0.0, 0.0, 50.0], [10.0, 0.0, 50.0], [5.0, 0.0, 50.0], [0.0, 5.0, 50.0]];
+        let base = Basis { node: 0, x: [0, 2], y: [0, 3], adjust: STILL };
+        let cloth = Cloth { made: made.clone(), bones: vec![None; 4], hung: vec![(0, 1)], bases: vec![base], ..chain() };
+        let near = |a: V, b: V| assert!(length(sub(a, b)) < 1e-3, "{a:?} and not {b:?}");
+        near(place(&cloth.animated(&[], &made)[1]), made[1]);
+        // the bowl a quarter round
+        let round = [made[0], made[1], [0.0, 5.0, 50.0], [-5.0, 0.0, 50.0]];
+        near(place(&cloth.animated(&[], &round)[1]), [0.0, 10.0, 50.0]);
     }
 
     fn hung(cloth: &Cloth) -> Vec<Rows> {
