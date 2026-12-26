@@ -319,18 +319,15 @@ pub fn seed_steam_account(sandbox: &Path, user_data: &Path) -> Result<(), String
 /// True for symlinks and (on Windows) directory junctions / reparse points, so tree walks never
 /// cross into a linked real-game directory.
 fn is_link_meta(meta: &fs::Metadata) -> bool {
-    if meta.file_type().is_symlink() {
-        return true;
-    }
     #[cfg(windows)]
-    {
+    let reparse = {
         use std::os::windows::fs::MetadataExt;
         const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
-        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-            return true;
-        }
-    }
-    false
+        meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+    };
+    #[cfg(not(windows))]
+    let reparse = false;
+    reparse || meta.file_type().is_symlink()
 }
 
 /// Remove a file or directory tree without ever following a symlink or junction.
