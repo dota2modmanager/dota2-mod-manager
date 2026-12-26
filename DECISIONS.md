@@ -183,7 +183,7 @@ WebView2 on Windows and WebKitGTK on Linux, and on machines where that engine wa
 broken the app ran badly or not at all. 5.0.0 returns to Electron: the window carries its own
 Chromium, so there is nothing to install besides the app, and the 130 MB download is the price.
 Everything 4.x added was ported to TypeScript first (`git show v5.1.0:docs/NODE-PORT.md`), and the Rust copies
-update to this build through their own updater (`tools/tauri-release.mjs`, `RELEASING.md`).
+update to this build through their own updater (`mm-ci tauri-release`, `RELEASING.md`).
 
 *Check:* `package.json` `devDependencies.electron`; `git log --oneline -- src-tauri` on any commit
 since 5.0.0 lists the Rust build's history and no file under it remains.

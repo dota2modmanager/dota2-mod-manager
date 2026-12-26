@@ -627,7 +627,7 @@ fn catalog_walk_handles_arrays_groups_nested_skip_and_rubbish() {
     assert_eq!(Value::Object(found[0].clone()), rich);
 }
 
-// ---------- mirror-plan r2-sync rules (ported from test/mirror-plan.test.js) ----------
+// ---------- mirror-plan r2-sync rules (ported from the old mirror-plan tests) ----------
 
 #[test]
 fn preview_paths_filters_blobs_under_assets_previews() {

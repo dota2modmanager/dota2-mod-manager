@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 /// The files built in when they are there, by the name mm-core asks for. The tokens are written by CI
-/// just before the build (tools/stats-token.mjs, tools/uploader-token.mjs); a checkout has neither, and
+/// just before the build (mm-ci stats-token and uploader-token); a checkout has neither, and
 /// the build then goes without them.
 const FILES: [&str; 4] =
     ["CHANGELOG.md", "CHANGELOG.ru.md", "build/stats/download-stats.token", "build/stats/uploader-token.bin"];

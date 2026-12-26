@@ -50,7 +50,7 @@ the catalog's author runs as a Cloudflare Worker, the same one the catalog site 
   that fails is dropped, not retried.
 
 The code is `gpui/crates/mm-core/src/catalog/download_stats.rs`. A build only counts when it carries the counter's token,
-which the release workflow puts in from a repository secret (`tools/stats-token.mjs`); a build
+which the release workflow puts in from a repository secret (`mm-ci stats-token`); a build
 you make yourself counts nothing.
 
 ## Usage statistics

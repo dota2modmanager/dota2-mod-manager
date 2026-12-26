@@ -388,7 +388,7 @@ pub fn with_notes<T: UploadTransport + ?Sized>(net: &T, mut items: Vec<Value>, c
     items
 }
 
-/// The key the token file is encrypted with. tools/release/uploader-token.mjs derives the same one.
+/// The key the token file is encrypted with. mm-ci uploader-token derives the same one.
 fn key() -> [u8; 32] {
     use sha2::Digest;
     let material = ["d2pfx-uploader-token", "v1", "dota2-mod-manager"].join("\0");
@@ -416,7 +416,7 @@ pub fn decode_embedded_token(raw: &[u8]) -> Option<String> {
 }
 
 /// The token built into this copy of the app: build/stats/uploader-token.bin, written by
-/// tools/release/uploader-token.mjs from the repository secret. A source checkout has none, so sending
+/// mm-ci uploader-token from the repository secret. A source checkout has none, so sending
 /// is unavailable there; a fork's build has none either.
 pub fn embedded_upload_token(app_root: &Path) -> Option<String> {
     let raw = crate::app_files::read(app_root, "build/stats/uploader-token.bin")?;
@@ -775,7 +775,7 @@ mod tests {
 
     #[test]
     fn a_file_the_release_tool_wrote_reads_back_here() {
-        // written by tools/release/uploader-token.mjs; test/uploader-token.test.ts reads it with the tool's key
+        // written by the tool's layout; mm-ci's release tests read it with the tool's key
         let raw = include_bytes!("../../tests/fixtures/uploader-token.bin");
         assert_eq!(decode_embedded_token(raw).as_deref(), Some("d2pfx_test_0123456789abcdef"));
 

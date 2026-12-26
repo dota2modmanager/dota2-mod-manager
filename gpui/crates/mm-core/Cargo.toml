@@ -50,7 +50,7 @@ url = "2"
 sha2 = "0.11"
 # the catalog's signatures
 ed25519-dalek = "3"
-# the upload token a release carries, encrypted at rest (tools/release/uploader-token.mjs)
+# the upload token a release carries, encrypted at rest (mm-ci uploader-token)
 aes-gcm = "0.11"
 jiff = "1.0"
 

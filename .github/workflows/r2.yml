@@ -99,12 +99,6 @@ jobs:
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         run: gpui/target/release/mm-ci r2-toolchain
 
-      # Only needed while tools/r2-release.mjs is still JavaScript, on manual runs with inputs.release.
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        if: inputs.release != ''
-        with:
-          node-version: 24
-
       # Normally the release workflow does this as part of publishing. Here by hand for the
       # first fill, and for the day a release went out while the bucket was unreachable.
       - name: Publish a release to the update mirror
@@ -113,4 +107,4 @@ jobs:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-        run: node tools/r2-release.mjs '${{ inputs.release }}'
+        run: gpui/target/release/mm-ci r2-release '${{ inputs.release }}'

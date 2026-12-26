@@ -32,6 +32,7 @@ mod package;
 mod pick_audit;
 mod r2;
 mod radar;
+mod release;
 mod repo_docs;
 mod repo;
 mod rollback;
@@ -76,6 +77,15 @@ for a person, answers in text:
   index-delta <before.json> <after.json>
   r2-sync [--dry] [--limit N] [--budget N] [--drop-archives]
   r2-toolchain [--dry]
+  release-gate <sha> [--once]
+  release-preflight
+  release-state <missing|discord|changelog|section|mac-builds|signing-policy|required-assets|mac-assets>
+  r2-release --current [--dry] | --check | <version> [--dry]
+  release-watch [--repair]
+  tauri-release verify <file>... | feeds <dir> <version> [notes.md]
+  virustotal <tag>
+  stats-token
+  uploader-token [--out <file>]
   check-credentials
   package-linux --exe <mm-gpui> [--version x.y.z] [--out dist] --appimagetool <p> --runtime <p>
   package-mac --exe <mm-gpui> --moltenvk <dylib> --arch arm64|x64 [--version x.y.z] [--out dist]
@@ -117,6 +127,15 @@ fn by_hand(args: &[String], out: Out) -> Option<Result<u8, String>> {
         "index-delta" => fingerprints::run_index_delta(rest, out),
         "r2-sync" => r2::run_sync(rest, out),
         "r2-toolchain" => r2::run_toolchain(rest, out),
+        "release-gate" => release::run_gate(rest, out),
+        "release-preflight" => release::run_preflight(rest, out),
+        "release-state" => release::state::run(rest, out),
+        "r2-release" => release::run_mirror(rest, out),
+        "release-watch" => release::run_watch(rest, out),
+        "tauri-release" => release::tauri::run(rest, out),
+        "virustotal" => release::run_virustotal(rest, out),
+        "stats-token" => release::tokens::run_stats(rest, out),
+        "uploader-token" => release::tokens::run_uploader(rest, out),
         "check-credentials" => credentials::run(rest, out),
         "package-linux" => package::run_package_linux(rest, out),
         "package-mac" => package::run_package_mac(rest, out),

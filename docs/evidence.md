@@ -44,7 +44,7 @@ measured.
 | The installer you downloaded is the one this repository's CI built | `SHA256SUMS` and a Sigstore provenance attestation on every release | `gh attestation verify Dota-2-Mod-Manager-Setup.exe --repo dota2modmanager/dota2-mod-manager` |
 | You can see what ships inside it | a CycloneDX SBOM on every release, `dota2-mod-manager.cdx.json`, of the crates linked into the program on each system | open it |
 | What antivirus engines say about it | the VirusTotal verdict per file, written into each release's notes | the links in the notes |
-| A release cannot come from a commit that skipped the checks | `tools/release-gate.mjs` refuses a tag outside `main` or without the release checks in `.github/required-checks.json` | read the Release workflow's first job |
+| A release cannot come from a commit that skipped the checks | `mm-ci release-gate` refuses a tag outside `main` or without the release checks in `.github/required-checks.json` | read the Release workflow's first job |
 
 ## How changes get in
 
