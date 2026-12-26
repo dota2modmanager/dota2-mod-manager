@@ -96,13 +96,13 @@ a host whose bytes are checked anyway; it cannot add code.
 attestation over that list, signed by the release workflow at the tagged commit, so
 `gh attestation verify` ties a download to a commit in this repository. The installer itself is
 not code-signed yet, which is stated plainly rather than hidden.
-*Check:* `test/workflows.test.js`, which fails if the attestation stops covering every file in
+*Check:* `mm-ci repo-check` (`gpui/crates/mm-ci/src/repo_check/workflows/release_publish.rs`), which fails if the attestation stops covering every file in
 `SHA256SUMS`, and the commands in SECURITY.md.
 
 **Secrets in the build.** Nothing signs or publishes from a developer machine. The signing key
 for `config/app.json` is not in this repository, the workflows name every secret they use, and a
 test fails the pull request when a workflow asks for one that is not registered.
-*Check:* `gpui/crates/mm-ci/src/credentials/tests.rs`, `test/workflows.test.js`.
+*Check:* `gpui/crates/mm-ci/src/credentials/tests.rs`, `gpui/crates/mm-ci/src/repo_check/workflows/secrets.rs`.
 
 ## Secure design, applied
 

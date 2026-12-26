@@ -4,7 +4,7 @@
 # up to a minute of a check that is otherwise a few.
 #
 # apt drops a mirror that stops answering after 30 s and tries another, and a slow one is left below. The step that calls this has a
-# timeout-minutes of its own (test/workflows.test.js).
+# timeout-minutes of its own (mm-ci repo-check).
 set -euo pipefail
 
 missing=()

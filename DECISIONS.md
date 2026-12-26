@@ -215,7 +215,7 @@ were that day, so a copy that never updates keeps reading them and still runs: i
 recognising mods added to the catalog after that.
 
 *Check:* `gpui/crates/mm-core/src/catalog/fingerprints.rs`, the `FP_URL` constant, `ref: catalog-data` in
-`.github/workflows/fingerprints.yml`, and `test/workflows.test.js`, which fails if that job
+`.github/workflows/fingerprints.yml`, and `mm-ci repo-check` (`gpui/crates/mm-ci/src/repo_check/workflows/site_data.rs`), which fails if that job
 pushes from anywhere but the catalog-data checkout.
 
 ### The catalog job commits every thirty minutes, and its commits stay readable

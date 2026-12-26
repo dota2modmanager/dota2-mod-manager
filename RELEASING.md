@@ -83,7 +83,7 @@ The tag starts `.github/workflows/release.yml`:
 The program is `gpui/app`, built with cargo from the tagged commit in each of the three build jobs, about
 ten minutes on Windows and on Linux and longer on the Intel Mac. The builds and the gate run at the same
 time. Nothing of a release comes from a cache: pull requests write there, and
-`test/workflows.test.js` fails a change that lets this workflow read one. The file names are the
+`mm-ci repo-check` fails a change that lets this workflow read one. The file names are the
 ones electron-builder gave them, because the installed 3.x and 5.x copies ask for them.
 
 The Tauri build (4.0 to 4.15) is still installed on many machines, and it updates through
@@ -102,7 +102,7 @@ everybody receives it together.
 Releases are **immutable**: once one is published its files and its tag are fixed, and its tag
 cannot be used again, even after the release is deleted. That is why every file goes on the draft
 and the draft is checked for all of them before `publish`. Nothing after `publish` adds a file, and
-`test/workflows.test.js` fails a pull request that tries. A published release that turns out wrong
+`mm-ci repo-check` fails a pull request that tries. A published release that turns out wrong
 is followed by a new version, never replaced under the same number.
 
 ### The Mac images

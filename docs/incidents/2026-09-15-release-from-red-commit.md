@@ -31,9 +31,7 @@ well as on `fail 0`.
 - `gpui/crates/mm-ci/src/release/gate.rs`: the `gate` job of `release.yml` reads the check runs GitHub recorded for
   the tagged commit, waits for the required ones and fails on any failure.
 - `gpui/crates/mm-ci/src/release/tests.rs` "tests_failed_on_the_tagged_commit_so_nothing_is_built"
-- `test/workflows.test.js` "release.yml signs and releases nothing before the gate says the commit
-  passed"
+- `gpui/crates/mm-ci/src/repo_check/workflows/release_gate.rs` "workflows/release-gate-first"
 - `.github/required-checks.json`: the checks the gate waits for. The branch rule on main requires
   the same list, so a change reaches main only through a pull request that passed them.
-- `test/workflows.test.js` "every required check is a job that exists, under the name GitHub will
-  show"
+- `gpui/crates/mm-ci/src/repo_check/workflows/ci_tools.rs` "workflows/required-checks-exist"

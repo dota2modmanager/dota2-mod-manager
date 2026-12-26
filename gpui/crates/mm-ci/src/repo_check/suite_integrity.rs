@@ -9,11 +9,11 @@ use serde_json::Value;
 use super::{all_rules, Problem, Repo, Rule};
 
 /// Floor for remaining JavaScript tests in `test/`.
-const MIN_JS_TESTS: usize = 120;
+const MIN_JS_TESTS: usize = 55;
 /// Floor for remaining JavaScript/TypeScript test files in `test/`.
 const MIN_JS_TEST_FILES: usize = 8;
 /// Floor for `mm-ci repo-check` rules so rules cannot quietly disappear.
-const MIN_RUST_RULES: usize = 45;
+const MIN_RUST_RULES: usize = 98;
 
 pub fn rules() -> Vec<Rule> {
     vec![
