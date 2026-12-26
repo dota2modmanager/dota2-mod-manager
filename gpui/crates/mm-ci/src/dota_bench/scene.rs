@@ -1,5 +1,5 @@
 //! Where things are in a picture of the bench's game, worked out from the units' health bars
-//! (tools/dota-bench/bars.ps1), and what the bench does with each ability. Nothing here touches the
+//! (`win::picture::find_bars`), and what the bench does with each ability. Nothing here touches the
 //! game: it is the arithmetic the scenario leans on, kept apart to be tested.
 //!
 //! Positions are pixels of the 1920x1080 window. A unit's body is below its bar by a distance that
@@ -47,7 +47,8 @@ pub fn scan_code(key: &str) -> Option<u16> {
     }
 }
 
-/// The bars from bars.ps1's output: colour, left and right end, the mana row's height, the middle.
+/// Parse "kind x0 x1 y" health-bar lines (kept for the ported scene tests).
+#[cfg(test)]
 pub fn read_bars(output: &str) -> Vec<Bar> {
     output
         .lines()

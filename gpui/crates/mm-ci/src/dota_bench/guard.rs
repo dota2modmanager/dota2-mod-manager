@@ -9,13 +9,14 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Once};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use super::schema::{ModPlacement, SchemaPlacement};
+use super::win::Recorder;
 use crate::Out;
 
 static INTERRUPTED: AtomicBool = AtomicBool::new(false);
@@ -23,17 +24,12 @@ static CTRL_C_COUNT: AtomicUsize = AtomicUsize::new(0);
 static ACTIVE_GUARD: Mutex<Option<Arc<Mutex<CleanupState>>>> = Mutex::new(None);
 static REGISTER_ONCE: Once = Once::new();
 
-pub struct RecorderHandle {
-    pub stop_file: PathBuf,
-    pub child: Child,
-}
-
 #[derive(Default)]
 pub struct CleanupState {
     pub dota: Option<(PathBuf, PathBuf)>,
     pub placed: Option<ModPlacement>,
     pub schema: Option<SchemaPlacement>,
-    pub recorder: Option<RecorderHandle>,
+    pub recorder: Option<Recorder>,
 }
 
 impl CleanupState {
@@ -41,13 +37,11 @@ impl CleanupState {
     /// `out` is None in the emergency Ctrl+C/close handler so it never contends on stdout's lock.
     /// Whatever could not be put back is the error, and the rest is still put back.
     pub fn cleanup(&mut self, wait_for_dota: bool, mut out: Option<Out>) -> Result<(), String> {
-        if let Some(mut rec) = self.recorder.take() {
-            let _ = fs::write(&rec.stop_file, b"");
+        if let Some(rec) = self.recorder.take() {
             if wait_for_dota {
-                let _ = rec.child.wait();
+                let _ = rec.stop_and_join();
             } else {
-                let _ = rec.child.kill();
-                let _ = rec.child.wait();
+                rec.detach_after_stop();
             }
         }
         if let Some((log, out_log)) = self.dota.take() {
@@ -137,11 +131,11 @@ impl BenchGuard {
         self.with_state(|s| s.dota = Some((log, out_log)));
     }
 
-    pub fn set_recorder(&self, stop_file: PathBuf, child: Child) {
-        self.with_state(|s| s.recorder = Some(RecorderHandle { stop_file, child }));
+    pub fn set_recorder(&self, recorder: Recorder) {
+        self.with_state(|s| s.recorder = Some(recorder));
     }
 
-    pub fn take_recorder(&self) -> Option<RecorderHandle> {
+    pub fn take_recorder(&self) -> Option<Recorder> {
         self.with_state(|s| s.recorder.take())
     }
 

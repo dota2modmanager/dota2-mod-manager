@@ -20,6 +20,7 @@ pub mod schema;
 #[cfg(test)]
 mod tests;
 pub mod verdict;
+pub mod win;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -28,7 +29,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crate::game::resolve;
 use crate::modkit::parts::parse_args;
 use crate::Out;
-use env::{app_settings, find_ps_dir, find_steam, player_keys, ps};
+use env::{app_settings, find_steam, player_keys};
 use guard::{dota_running, BenchGuard};
 use runner::{run_session, BenchConfig};
 
@@ -87,7 +88,7 @@ pub fn run(args: &[String], out: Out) -> Result<u8, String> {
         .unwrap_or_else(|| "`".into());
     let console_key = scene::scan_code(&console_name);
 
-    let ps_dir = find_ps_dir()?;
+    win::ensure_supported()?;
 
     if dota_running() {
         return Err(
@@ -95,7 +96,7 @@ pub fn run(args: &[String], out: Out) -> Result<u8, String> {
         );
     }
     // it fills the screen and clicks: once it clicked into a video somebody was watching
-    let idle: i64 = ps(&ps_dir, "idle.ps1", &[])?.trim().parse().unwrap_or(0);
+    let idle = win::idle_seconds()?;
     if idle < 120 && !opts.has("now") {
         return Err(format!(
             "bench: somebody used this computer {idle} s ago; the bench takes the screen and clicks, so run it when the computer is free, or with --now when its owner says so"
@@ -169,7 +170,6 @@ pub fn run(args: &[String], out: Out) -> Result<u8, String> {
         inspect_key,
         console_key,
         out_dir: out_dir.clone(),
-        ps_dir,
         steam,
         log,
         menu: opts.has("menu"),

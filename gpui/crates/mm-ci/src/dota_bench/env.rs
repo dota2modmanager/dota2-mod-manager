@@ -1,5 +1,5 @@
-//! Host environment helpers for dota-bench: finding the PowerShell helpers, Steam, player
-//! keybinds, app settings, console.log reads, nvidia-smi, and running PowerShell helpers.
+//! Host environment helpers for dota-bench: finding Steam, player keybinds, app settings,
+//! console.log reads, and nvidia-smi.
 
 use std::fs::{self, File};
 use std::io::Read;
@@ -10,31 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde_json::{json, Value};
 
 use super::fps;
-use super::guard::check_interrupted;
 use crate::game::write_file;
-
-/// Find `tools/dota-bench` (the PowerShell helpers) starting from cwd, then from the executable.
-pub fn find_ps_dir() -> Result<PathBuf, String> {
-    let has_ps = |base: &Path| {
-        let dir = base.join("tools").join("dota-bench");
-        dir.join("idle.ps1").is_file().then_some(dir)
-    };
-    if let Ok(cwd) = std::env::current_dir() {
-        for dir in cwd.ancestors() {
-            if let Some(found) = has_ps(dir) {
-                return Ok(found);
-            }
-        }
-    }
-    if let Ok(exe) = std::env::current_exe() {
-        for dir in exe.ancestors() {
-            if let Some(found) = has_ps(dir) {
-                return Ok(found);
-            }
-        }
-    }
-    Err("bench: tools/dota-bench/*.ps1 not found (run from the repository root)".into())
-}
 
 /// Steam is wherever its installer put it, and it says where in the registry: a fixed C: path
 /// failed on a machine with Steam on E:, after the mod was already in the game folder.
@@ -174,32 +150,6 @@ pub fn card_busy() -> Option<f64> {
         return None;
     }
     fps::read_busy(&String::from_utf8_lossy(&out.stdout))
-}
-
-pub fn ps(ps_dir: &Path, script: &str, args: &[String]) -> Result<String, String> {
-    check_interrupted()?;
-    let mut cmd = Command::new("powershell");
-    cmd.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
-        .arg(ps_dir.join(script))
-        .args(args)
-        .stdin(Stdio::null());
-    let output = cmd
-        .output()
-        .map_err(|e| format!("bench: {script} stopped: {e}"))?;
-    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if !output.status.success() {
-        // the scripts say why they stopped on stdout ("dota is not in front"), which the error leaves out
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        let why = if !stdout.is_empty() {
-            stdout
-        } else if !stderr.is_empty() {
-            stderr
-        } else {
-            format!("exit {}", output.status)
-        };
-        return Err(format!("bench: {script} stopped: {why}"));
-    }
-    Ok(stdout)
 }
 
 pub fn format_opt_f64(v: Option<f64>) -> String {

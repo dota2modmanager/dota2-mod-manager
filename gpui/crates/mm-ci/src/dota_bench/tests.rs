@@ -13,7 +13,7 @@ use indexmap::IndexMap;
 use mm_core::patcher;
 use mm_core::vpk::{self, entry_at};
 
-use super::env::{find_ps_dir, log_since, parse_steam_exe};
+use super::env::{log_since, parse_steam_exe};
 use super::fps::{fps_change, mean, read_busy, read_fps, SpotMetrics};
 use super::guard::BenchGuard;
 use super::hear::{best_match, read_wav, resample, HEARD, RATE};
@@ -658,11 +658,7 @@ fn install_mod_refuses_when_all_slots_are_occupied_and_writes_nothing() {
 // --- helper tests ---
 
 #[test]
-fn helpers_find_ps_dir_parse_steam_and_log_since() {
-    let ps_dir = find_ps_dir().unwrap();
-    assert!(ps_dir.join("idle.ps1").is_file());
-    assert!(ps_dir.join("bars.ps1").is_file());
-
+fn helpers_parse_steam_and_log_since() {
     let reg = "\r\nHKEY_CURRENT_USER\\Software\\Valve\\Steam\r\n    SteamExe    REG_SZ    e:/steam/steam.exe\r\n";
     assert_eq!(parse_steam_exe(reg).as_deref(), Some("e:/steam/steam.exe"));
     assert_eq!(parse_steam_exe("nothing here"), None);

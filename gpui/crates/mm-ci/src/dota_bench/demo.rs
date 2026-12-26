@@ -1,8 +1,6 @@
 //! The hero demo scenario (and `--towers`) for dota-bench.
 
-use std::fs;
 use std::path::Path;
-use std::process::{Command, Stdio};
 
 use mm_core::js;
 use serde_json::{json, Value};
@@ -13,6 +11,7 @@ use super::hear;
 use super::runner::{Session, H, HERO, W};
 use super::scene::{self, Bar};
 use super::verdict::attack_verdict;
+use super::win;
 use crate::game::{read_file, resolve};
 
 // The demo panel, ability bar and fight crop, measured in 1600x900 and scaled to 1920x1080.
@@ -161,30 +160,9 @@ impl Session<'_> {
         self.click(MANA)?;
         sleep_checked(1500)?;
         let wtf = self.command(&["dota_ability_debug_enable"])?;
-        let full = self.cfg.out_dir.join("02-abilities.png");
-        let full_s = full.to_string_lossy().into_owned();
-        self.ps("shot.ps1", &["-Out".into(), full_s.clone()])?;
-        let crop_args: Vec<String> = [
-            "-In",
-            &full_s,
-            "-Out",
-            &self.cfg.out_dir.join("02-icons.png").to_string_lossy(),
-            "-X",
-            &ICONS[0].to_string(),
-            "-Y",
-            &ICONS[1].to_string(),
-            "-W",
-            &ICONS[2].to_string(),
-            "-H",
-            &ICONS[3].to_string(),
-            "-Scale",
-            "2",
-        ]
-        .into_iter()
-        .map(String::from)
-        .collect();
-        self.ps("crop.ps1", &crop_args)?;
-        let _ = fs::remove_file(&full);
+        let abilities = win::shot(None)?;
+        let icons = win::crop_scaled(&abilities, ICONS[0], ICONS[1], ICONS[2], ICONS[3], 2.0)?;
+        win::save_png(&self.cfg.out_dir.join("02-icons.png"), &icons)?;
         self.shots.push("02-icons".into());
 
         // the hero close, from in front and round it: the in-world inspect, turned by dragging
@@ -321,36 +299,13 @@ impl Session<'_> {
     ) -> Result<(), String> {
         let cam = self.cfg.cam;
         let heard = self.cfg.out_dir.join("heard.wav");
-        let stop = self.cfg.out_dir.join("heard.stop");
-        let _ = fs::remove_file(&stop);
         if self.cfg.sound.is_some() {
-            let child = Command::new("powershell")
-                .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
-                .arg(self.cfg.ps_dir.join("record.ps1"))
-                .args([
-                    "-Out",
-                    &heard.to_string_lossy(),
-                    "-Seconds",
-                    "600",
-                    "-Stop",
-                    &stop.to_string_lossy(),
-                ])
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()
-                .map_err(|e| format!("bench: record.ps1 failed to start: {e}"))?;
-            self.guard.set_recorder(stop.clone(), child);
+            let rec = win::start_recording(heard.clone(), 600.0)?;
+            self.guard.set_recorder(rec);
         }
         for skill in &self.cfg.skills {
-            let look = self
-                .cfg
-                .out_dir
-                .join(format!("07-before-{}.png", skill.key));
-            let look_s = look.to_string_lossy().into_owned();
-            self.ps("shot.ps1", &["-Out".into(), look_s.clone()])?;
-            let bars = scene::read_bars(&self.ps("bars.ps1", &["-In".into(), look_s])?);
-            let _ = fs::remove_file(&look);
+            let look = win::shot(None)?;
+            let bars = win::find_bars_default(&look);
             if let Some(h) = scene::follow(&bars, (hero_bar.x, hero_bar.y), "green", &[]) {
                 *hero_bar = h;
             }
@@ -400,9 +355,8 @@ impl Session<'_> {
             self.click(scene::body_of(hero_bar, cam))?;
             sleep_checked(1500)?;
         }
-        if let Some(mut rec) = self.guard.take_recorder() {
-            let _ = fs::write(&rec.stop_file, b"");
-            let _ = rec.child.wait();
+        if let Some(rec) = self.guard.take_recorder() {
+            let _ = rec.stop_and_join();
             let sound_path = self.cfg.sound.as_deref().unwrap_or("");
             let (result_json, heard_flag, score, at) = if heard.exists() {
                 let r = hear::hear(Path::new(&resolve(sound_path)), &heard)?;
@@ -432,26 +386,9 @@ impl Session<'_> {
     }
 
     fn run_towers(&mut self) -> Result<(), String> {
-        let box_path = self.cfg.out_dir.join("box.png");
-        let box_s = box_path.to_string_lossy().into_owned();
-        self.ps("shot.ps1", &["-Out".into(), box_s.clone()])?;
-        let rgb_out = self.ps(
-            "pixel.ps1",
-            &[
-                "-In".into(),
-                box_s,
-                "-X".into(),
-                (TOWERS[0] + 4).to_string(),
-                "-Y".into(),
-                TOWERS[1].to_string(),
-            ],
-        )?;
-        let _ = fs::remove_file(&box_path);
-        let sum: i32 = rgb_out
-            .split_whitespace()
-            .take(3)
-            .filter_map(|n| n.parse::<i32>().ok())
-            .sum();
+        let box_img = win::shot(None)?;
+        let [r, g, b] = win::pixel(&box_img, TOWERS[0] + 4, TOWERS[1])?;
+        let sum = i32::from(r) + i32::from(g) + i32::from(b);
         if sum < 300 {
             self.click(TOWERS)?;
             sleep_checked(3000)?;

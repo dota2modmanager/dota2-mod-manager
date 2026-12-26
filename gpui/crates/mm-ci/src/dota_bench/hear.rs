@@ -1,5 +1,5 @@
 //! Whether a sound was heard: the sound a mod puts on an ability, looked for in what the game
-//! played while the bench cast it (tools/dota-bench/record.ps1). Both are brought to mono at
+//! played while the bench cast it (`win::record`). Both are brought to mono at
 //! 8 kHz and the sound slides along the recording; at each place the match is the normalised
 //! cross-correlation, 1 for the same wave and near 0 for an unrelated one. The game mixes,
 //! attenuates and plays other sounds over it, so a match is judged against a threshold that was
