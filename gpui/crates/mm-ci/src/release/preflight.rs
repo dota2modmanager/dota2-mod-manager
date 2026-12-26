@@ -79,8 +79,10 @@ pub fn run(w: &World, out: Out) -> Result<u8, String> {
     let draft = |v: &Value| v.get("draft").is_some_and(mm_core::js::truthy);
     if status == 200 && existing.as_ref().is_some_and(|v| !draft(v)) {
         f.errors.push(format!("{tag} is already published; a release cannot be built twice. Tag the next version instead"));
-    } else {
+    } else if status == 200 || status == 404 {
         ok!("{tag} is not published yet");
+    } else {
+        f.errors.push(format!("GitHub answered HTTP {status} about {tag}, so whether it is already published is unknown"));
     }
 
     // The release page, the Discord post and the "What's new" window read these two sections.

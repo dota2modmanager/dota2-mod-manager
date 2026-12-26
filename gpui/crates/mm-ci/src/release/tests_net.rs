@@ -212,6 +212,20 @@ fn the_preflight_refuses_what_would_break_and_never_shows_the_webhook() {
     assert!(out.ends_with("(1 warning(s) for a beta)\n"), "{out}");
 }
 
+#[test]
+fn the_preflight_does_not_take_an_error_for_a_tag_nobody_published() {
+    for status in [401, 403, 500] {
+        let fine = preflight_world(false, "active", 200);
+        let fake = Fake::new(move |method, url| {
+            if url.contains("/releases/tags/") { Some((status, Vec::new())) } else { (fine.answer)(method, url) }
+        });
+        let (code, out) = preflight_run(&fake, &KEYS, "6.2.0");
+        assert_eq!(code, Ok(1), "{out}");
+        assert!(out.contains(&format!("::error::GitHub answered HTTP {status} about v6.2.0")), "{out}");
+        assert!(!out.contains("is not published yet"), "{out}");
+    }
+}
+
 fn release(tag: &str, extra: Value) -> Value {
     let assets: Vec<Value> = required_assets()
         .iter()
@@ -291,6 +305,27 @@ fn a_missing_file_is_a_warning_and_a_red_run_and_no_keys_stop_it() {
     let args = ["6.2.0".to_string()];
     let none = world(&fake, &[], PathBuf::new(), |w| mirror::run(&args, w, &mut out, &mut err));
     assert!(none.unwrap_err().contains("R2 credentials are not set"));
+}
+
+#[test]
+fn nothing_is_removed_when_a_file_did_not_arrive_and_the_run_is_red() {
+    for args in [["6.2.0"], ["--current"]] {
+        let fine = mirror_world("6.2.0");
+        let fake = Fake::new(move |method, url| {
+            if url.contains("/releases/tags/") {
+                return ok(release("v6.2.0", json!({})));
+            }
+            if url.starts_with("https://gh.example/") && url.ends_with("-Setup.exe") {
+                return Some((500, Vec::new()));
+            }
+            (fine.answer)(method, url)
+        });
+        let (code, out) = mirror_run(&fake, &args);
+        assert_eq!(code, Ok(1), "{out}");
+        assert_eq!(fake.sent("PUT ").len(), 11, "{out}");
+        assert!(fake.sent("DELETE ").is_empty(), "{out}");
+        assert!(out.contains("nothing is removed, because 1 file(s) could not be put in place"), "{out}");
+    }
 }
 
 fn watch_world(releases: Value) -> Fake {

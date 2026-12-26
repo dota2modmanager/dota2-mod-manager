@@ -187,6 +187,11 @@ fn publish(
     }
     let keys: Vec<&str> = before.keys().map(String::as_str).collect();
     let stale = match &plan.keep {
+        // an old file may be the only copy the mirror has of what did not arrive
+        _ if failed > 0 => {
+            tell!(out, "nothing is removed, because {failed} file(s) could not be put in place");
+            Vec::new()
+        }
         Some(keep) => keys.iter().filter(|k| !keep.contains(**k)).map(|k| (*k).to_string()).collect(),
         None => stale_release_files(&keys, &uploaded, plan.beta),
     };
@@ -245,7 +250,7 @@ pub fn run(args: &[String], w: &World, out: Out, err: Out) -> Result<u8, String>
             return Ok(1);
         }
         let release = github(w, out, &format!("releases/tags/v{version}"))?;
-        let (uploaded, _) = publish(w, out, dry, &release_plan(version), &HashMap::from([(version, &release)]))?;
-        Ok(u8::from(uploaded == 0))
+        let (uploaded, failed) = publish(w, out, dry, &release_plan(version), &HashMap::from([(version, &release)]))?;
+        Ok(u8::from(uploaded == 0 || failed > 0))
     }
 }
