@@ -46,8 +46,8 @@ pub fn read(d: Def) -> Option<Op> {
                 let mut seen: std::collections::HashMap<i64, V3> = Default::default();
                 for p in ps {
                     let Hold::Snapshot(snapshot, i) = &p.hold else { continue };
-                    let to = s.on_snapshot_with(snapshot, *i, plain, rigid);
-                    let normal = normals.then(|| s.on_snapshot_normal(snapshot, *i, plain, rigid)).flatten();
+                    let to = s.on_snapshot(snapshot, *i, plain);
+                    let normal = normals.then(|| s.on_snapshot_normal(snapshot, *i, plain)).flatten();
                     // a rigid one is put where its point is, whatever moved it from there; the other
                     // goes as far as the point went
                     let by = match last.get(&p.born) {
@@ -114,7 +114,7 @@ pub fn read(d: Def) -> Option<Op> {
             let skin_cp = d.int("m_nControlPointNumber", snap_cp);
             let (seed, start, inc) =
                 (d.int("m_nRandomSeed", -1), d.int("m_nSnapShotStartPoint", 0), d.num("m_flIncrement", 1.0));
-            let (rigid, set_normal) = (d.flag("m_bRigid", false), d.flag("m_bSetNormal", false));
+            let set_normal = d.flag("m_bSetNormal", false);
             let (color, alpha, radius) =
                 (d.flag("m_bCopyColor", false), d.flag("m_bCopyAlpha", false), d.flag("m_bSetRadius", false));
             each(move |p, s| {
@@ -123,7 +123,7 @@ pub fn read(d: Def) -> Option<Op> {
                     _ => pick_at(p, s, snap_cp, random, seed, start, inc),
                 };
                 let Some((snap, i)) = held else { return };
-                p.shift(s.on_snapshot_with(&snap, i, skin_cp, rigid) - p.now.pos);
+                p.shift(s.on_snapshot(&snap, i, skin_cp) - p.now.pos);
                 let pt = &snap.points[i];
                 if color {
                     pt.color.into_iter().for_each(|v| p.now.put(field::COLOR, v));
@@ -135,7 +135,7 @@ pub fn read(d: Def) -> Option<Op> {
                     pt.radius.into_iter().for_each(|v| p.now.set(field::RADIUS, v));
                 }
                 if set_normal {
-                    if let Some(n) = s.on_snapshot_normal(&snap, i, skin_cp, rigid) {
+                    if let Some(n) = s.on_snapshot_normal(&snap, i, skin_cp) {
                         p.now.put(field::NORMAL, n);
                     }
                 }
@@ -156,7 +156,7 @@ pub fn read(d: Def) -> Option<Op> {
                 p.shift(to - p.now.pos);
                 if set_normal {
                     if let (Some(a), Some(b)) =
-                        (s.on_snapshot_normal(&snap, i0, snap_cp, false), s.on_snapshot_normal(&snap, i1, snap_cp, false))
+                        (s.on_snapshot_normal(&snap, i0, snap_cp), s.on_snapshot_normal(&snap, i1, snap_cp))
                     {
                         let n = a.lerp(b, frac);
                         if n.squared() > 0.0 {
