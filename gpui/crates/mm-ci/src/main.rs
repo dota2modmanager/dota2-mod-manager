@@ -52,7 +52,6 @@ mod tools_tests;
 mod tools;
 
 const USAGE: &str = "usage: mm-ci <command>
-
 for a person, answers in text:
   modkit <command>             making a mod of your own: modkit help lists the steps
   doctor <mod.vpk>             what is wrong with a mod, before the game is started
