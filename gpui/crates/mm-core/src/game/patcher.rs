@@ -26,6 +26,14 @@ pub const FOLDER: &str = "dota_mods";
 /// Folder names other patchers register, so one can be spotted and not fought.
 const KNOWN_FOREIGN: [&str; 3] = ["Dota2SkinChanger", "DotaModdingCommunityMods", "dota_tempcontent"];
 
+/// The folders our lines in gameinfo name, `;` between them: the item table's, and the user's own
+/// folder for mods where the voice language does not mount it (gamelang.rs).
+pub fn folders(settings: &crate::settings::Settings) -> String {
+    let own = crate::gamelang::kept_folder(settings.get("langFolderLock").and_then(serde_json::Value::as_str), true)
+        .filter(|l| !crate::gamelang::MOD_FOLDERS.contains(l));
+    own.map_or(FOLDER.into(), |l| format!("{FOLDER};dota_{l}"))
+}
+
 /// What the install looks like right now.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -201,8 +209,10 @@ pub fn apply(game: &Path, folder: &str, backup_dir: &Path) -> Result<PatchState,
         let text = format!("{}\r\n{line}\r\n", sig_orig.trim_end_matches(crate::js::is_space));
         write_atomic(&p.signatures, &to_latin1(&text))?;
     }
-    crate::write_jail::guard(&game.join(folder))?;
-    fs::create_dir_all(game.join(folder)).map_err(io)?;
+    for one in folder.split(';') {
+        crate::write_jail::guard(&game.join(one))?;
+        fs::create_dir_all(game.join(one)).map_err(io)?;
+    }
     state(game, Some(folder))
 }
 

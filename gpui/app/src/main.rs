@@ -649,7 +649,9 @@ impl Shell {
     /// The core laid the installed mods out anew by itself (game_upkeep.rs): into the folder the
     /// game's voice language mounts, which Dota reads after a restart, or in another load order.
     fn tell_what_moved(&mut self, settings: &Value, cx: &mut Context<Self>) {
-        if let Some(to) = settings["langMigration"]["to"].as_str() {
+        // a folder the user picked just now is no news
+        let picked = settings["langFolderLock"].as_str();
+        if let Some(to) = settings["langMigration"]["to"].as_str().filter(|to| picked != Some(to)) {
             let text = L!("Моды перенесены в dota_{0} — папку, которую монтирует твоя озвучка. Перезапусти игру.", to);
             self.toast_for(text, chrome::ToastKind::Info, 9000, cx);
         }

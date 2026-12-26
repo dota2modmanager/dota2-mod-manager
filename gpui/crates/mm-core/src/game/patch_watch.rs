@@ -53,8 +53,11 @@ fn search_path_gone(game: &Path) -> bool {
     std::fs::read(patcher::paths(game).branch).is_ok_and(|b| !latin1(&b).contains(crate::patcher_gameinfo::MARKER))
 }
 
+/// Valve's gameinfo.gi moved on under our lines, whatever folders they name.
 fn search_path_outdated(game: &Path) -> bool {
-    patcher::state(game, Some(patcher::FOLDER)).is_ok_and(|s| s.outdated)
+    let Ok(branch) = std::fs::read(patcher::paths(game).branch) else { return false };
+    let folders = crate::patcher_gameinfo::our_folders(&latin1(&branch));
+    patcher::state(game, Some(&folders)).is_ok_and(|s| s.outdated)
 }
 
 /// Our line is gone from a signature list the patch is still on: Steam's file check or an update

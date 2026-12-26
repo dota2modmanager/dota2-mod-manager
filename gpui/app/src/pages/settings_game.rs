@@ -97,12 +97,18 @@ impl Shell {
         let lock_value = self.set_ui.lang_lock.clone().unwrap_or_else(|| "auto".into());
         let more = self.more(
             "modFolderMore",
-            L!("По умолчанию моды идут в папку языка, которую читает игра, и «-language» в параметрах запуска Steam переносит их туда при запуске приложения. Выбери папку, чтобы моды оставались в ней: пока в параметрах стоит другой язык, игра их не увидит, а когда уберёшь его, они на месте. Папки других языков Доты, которые есть на диске (например dota_dutch от Minify), тоже в списке: игра читает такую папку, только пока в параметрах запуска стоит «-language» с этим языком. Папку с выдуманным именем вроде dota_123 игра не читает."),
+            L!("По умолчанию моды идут в папку языка, которую читает игра, и «-language» в параметрах запуска Steam переносит их туда при запуске приложения. Выбери папку, чтобы моды оставались в ней: пока в параметрах стоит другой язык, игра их не увидит, а когда уберёшь его, они на месте. Папки других языков Доты, которые есть на диске (например dota_dutch от Minify), тоже в списке: игра читает такую папку, только пока в параметрах запуска стоит «-language» с этим языком. «Своя папка» принимает любое имя, хоть dota_english: её игра читает по строке, которую приложение вписывает в файл игры вместе с таблицей предметов."),
             cx,
         );
         s = s.child(
             row_more(L!("Папка модов"), "", Some(more))
-                .child(self.dropdown_max("modFolderSelect", "folder", &lock_value, None, None, choices, 320., |this, v, cx| this.keep_mods_in(v, cx), cx)),
+                .child(
+                    div()
+                        .flex()
+                        .gap(px(10.))
+                        .child(self.dropdown_max("modFolderSelect", "folder", &lock_value, None, None, choices, 320., |this, v, cx| this.keep_mods_in(v, cx), cx))
+                        .child(btn("modFolderOwn", Btn::Plain, Size::Sm, None, L!("Своя папка")).on_click(cx.listener(|this, _, window, cx| this.name_mod_folder(window, cx)))),
+                ),
         );
         s
     }
@@ -136,6 +142,27 @@ impl Shell {
         });
     }
 
+    /// A folder by any name: the game reads it by our line, which goes in with the item table.
+    fn name_mod_folder(&mut self, window: &mut gpui::Window, cx: &mut Context<Self>) {
+        let table = self.settings.schema_patch;
+        let mut text = L!("Имя папки рядом с dota: латинские буквы, цифры и подчёркивание. Моды переедут в неё.");
+        if !table {
+            text = format!("{text}\n\n{}", L!("Чтобы игра прочитала эту папку, приложение включит таблицу предметов: впишет строку в gameinfo_branchspecific.gi и подпишет его в dota.signatures. Выключишь таблицу, и моды вернутся в папку языка."));
+        }
+        let input = self.prompt_field("dota_english".into(), cx);
+        input.update(cx, |i, cx| i.set_text("dota_", cx));
+        let d = Dialog::prompt(text, input, if table { L!("Сохранить") } else { L!("Включить") }, move |this, name, cx| {
+            let name = name.to_lowercase();
+            let name = name.strip_prefix("dota_").unwrap_or(&name).to_string();
+            if !mm_core::gamelang::keepable_folder(&name) {
+                this.toast(L!("Такое имя не подойдёт: нужны латинские буквы, цифры и подчёркивание"), ToastKind::Error, cx);
+                return;
+            }
+            this.keep_mods_in(name, cx);
+        });
+        self.open_dialog(d, window, cx);
+    }
+
     /// mod-folder.ts keepModsIn: null follows the game again, a folder keeps the mods there.
     fn keep_mods_in(&mut self, value: String, cx: &mut Context<Self>) {
         let lock = if value == "auto" { None } else { Some(value.clone()) };
@@ -143,6 +170,9 @@ impl Shell {
             return;
         }
         self.call("settings:set", vec![json!("langFolderLock"), json!(lock)], cx, move |this, r, cx| match r {
+            Ok(v) if v["error"].is_string() => this.toast(v["error"].as_str().unwrap_or("").to_string(), ToastKind::Error, cx),
+            // the line that has the game read it comes with the table
+            Ok(_) if value != "auto" && !this.settings.schema_patch && mm_core::gamelang::by_line(&value) => this.set_item_table(true, cx),
             Ok(_) => {
                 this.toast(if value == "auto" { L!("Моды снова следуют за языком игры") } else { L!("Моды остаются в dota_{0}", value) }, ToastKind::Ok, cx);
                 this.load_settings(cx);

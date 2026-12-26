@@ -171,6 +171,10 @@ fn settings_set(o: &Owner, args: &[Value]) -> R {
             }
         };
     }
+    if key == "langFolderLock" && (o.opts.dota_running)() {
+        // the game holds the paks to move and the file the folder is named in
+        return Ok(json!({ "error": crate::i18n::t("Закрой Dota 2 перед изменением файлов игры", &[]) }));
+    }
     set(&mut c, &key, value)?;
     if key == "telemetry" {
         let on = c.settings.get("telemetry") != Some(&Value::Bool(false));
@@ -225,12 +229,13 @@ fn settings_set(o: &Owner, args: &[Value]) -> R {
         let mut lines: Vec<String> = Vec::new();
         let core = &mut *c;
         core.upkeep.lang_folder_step(&mut core.settings, &mut || running(), &mut |m| lines.push(m));
-        let out = view(&mut c, false);
         drop(c);
         for l in lines {
             o.diag(&l);
         }
-        return Ok(out);
+        // the line that has the game read the folder
+        o.heal();
+        return Ok(view(&mut o.core(), false));
     }
     Ok(view(&mut c, false))
 }

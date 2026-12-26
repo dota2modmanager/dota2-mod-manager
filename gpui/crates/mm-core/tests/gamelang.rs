@@ -347,7 +347,7 @@ fn settings_offer_valves_three_then_other_language_folders_on_disk() {
         ],
         ..Default::default()
     });
-    assert_eq!(gamelang::keepable_folders(Some(&g.game)), ["russian", "schinese", "koreana", "dutch"]);
+    assert_eq!(gamelang::keepable_folders(Some(&g.game)), ["russian", "schinese", "koreana", "123", "dutch", "english"]);
     assert_eq!(gamelang::keepable_folders(None), ["russian", "schinese", "koreana"]);
 }
 
@@ -617,11 +617,12 @@ fn without_a_launch_option_the_voice_language_decides_as_before() {
         folder("dutch", false, Some(true)),
         "any language Dota knows can be kept, Minify's dota_dutch say"
     );
-    for not_mounted in ["english", "123", "russian123", "mods", "../russian"] {
+    assert_eq!(gamelang::mod_folder_for(None, Some("russian"), Some("english")), folder("english", false, Some(true)));
+    for not_mounted in ["", "mods", "addons", "../russian", "My Mods"] {
         assert_eq!(
             gamelang::mod_folder_for(None, Some("russian"), Some(not_mounted)),
             folder("russian", false, None),
-            "{not_mounted}: the game never mounts it"
+            "{not_mounted}: no folder for mods"
         );
     }
     // English has no folder of its own and borrows the Russian one
@@ -780,4 +781,18 @@ fn the_account_folder_is_found_beside_steam_when_the_game_is_in_another_library(
     fake_steam(&steam.0, &[user(111, "", 900), user(222, "", 100)]);
     std::env::set_var("MM_STEAM_ROOT", &steam.0);
     assert_eq!(gamelang::steam_account_dir(Some(&g.game)), Some(steam.0.join("userdata").join("111")));
+}
+
+#[test]
+fn a_folder_by_the_users_name_goes_away_when_the_mods_leave_it() {
+    let g = fake_game(Setup { folders: &[("dota_russian", &["pak30_dir.vpk"])], ..Default::default() });
+    let mods = |suffix: &str| g.game.join(format!("dota_{suffix}"));
+    assert_eq!(gamelang::move_lang_folder(Some(&g.game), Some("russian"), Some("my_stuff")), 1);
+    assert!(mods("my_stuff").join("pak30_dir.vpk").exists());
+    assert_eq!(gamelang::move_lang_folder(Some(&g.game), Some("my_stuff"), Some("russian")), 1);
+    assert!(mods("russian").join("pak30_dir.vpk").exists() && !mods("my_stuff").exists());
+    // the folder counts while the item table's line is in the game
+    assert_eq!(gamelang::kept_folder(Some("my_stuff"), true), Some("my_stuff"));
+    assert_eq!(gamelang::kept_folder(Some("my_stuff"), false), None);
+    assert_eq!(gamelang::kept_folder(Some("dutch"), false), Some("dutch"));
 }
