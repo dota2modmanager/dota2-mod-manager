@@ -164,6 +164,9 @@ pub(super) struct Kept {
     pedestal: (Option<String>, i64, bool),
     #[expect(dead_code)]
     painted: Vec<String>,
+    /// The mods that are on: he stands in their files.
+    #[expect(dead_code)]
+    mods: Vec<String>,
 }
 
 fn kept_of(sh: &Shell, hero: &str) -> Kept {
@@ -176,6 +179,7 @@ fn kept_of(sh: &Shell, hero: &str) -> Kept {
         worn: sh.items.as_ref().map(worn).unwrap_or_default(),
         pedestal: (st.pedestals.get(hero).cloned(), st.pedestal_heights.get(hero).copied().unwrap_or(0), st.pedestal_hide_base),
         painted: sh.installed.iter().flat_map(|m| &m.paints).filter(|p| p.0 == hero).map(|p| p.1.clone()).collect(),
+        mods: sh.installed.iter().filter(|m| m.enabled).map(|m| m.id.clone()).collect(),
     }
 }
 
@@ -566,14 +570,10 @@ impl Workshop {
                 } else {
                     self.layers = None;
                 }
-                let on = if paint.is_none() { owner_preview3d::paint_on(owner, hero) } else { None };
-                let owner_preview3d::StagedHero { plan: staged, beside: all, pak } =
-                    owner_preview3d::staged_for(owner, hero, slots)?;
+                let owner_preview3d::StagedHero { plan: staged, beside: all, files } =
+                    owner_preview3d::staged_for(owner, hero, slots, paint.is_some())?;
                 (plan, gems, near, who) = (Some(staged), set, all, asked);
-                read = Box::new(move |p| {
-                    let painted = on.as_ref().and_then(|on| on.read(p).ok().flatten());
-                    painted.or_else(|| pak.read(p).ok().flatten())
-                });
+                read = Box::new(move |p| files.read(p));
             }
             Subject::Mod { category, file, hero, who: asked } => {
                 let (staged, creatures, files) = owner_mod_look::staged_mod(owner, category, file, hero)?;
@@ -960,7 +960,7 @@ impl Shell {
                     Ok(o) => {
                         let mut orbit = Orbit::new(o.camera);
                         if let Some(wide) = o.wide {
-                            orbit = orbit.framed(wide, this.hero3d.size.0, this.hero3d.size.1);
+                            orbit = orbit.free(wide, this.hero3d.size.0, this.hero3d.size.1);
                         }
                         if let Some(now) = this.hero3d.orbit.as_ref().filter(|o| !o.is_home()) {
                             orbit.restore(now.state());
@@ -1072,8 +1072,6 @@ impl Shell {
                 let step = 3000. * mm_render::map::INCH * if h.keys.fast { 2. } else { 1. } * passed.min(LONGEST_STEP) / long;
                 *map = map.moved(ahead * step, right * step);
             }
-        } else if let Some(orbit) = h.orbit.as_mut() {
-            orbit.fly(&h.keys, passed);
         }
         // a swing or a spell ends, and he stands as before
         let over = |m: &Motion| m.once && m.name == h.motion && h.motion_from.is_some_and(|t| t.elapsed().as_secs_f32() >= m.length);
@@ -1222,7 +1220,7 @@ impl Shell {
             .justify_center()
             .child(measure.absolute().inset_0())
             .child(div().size_full().flex().items_center().justify_center().overflow_hidden().child(body))
-            .when(shown, |d| d.child(move_hints(missing.is_some(), self.hero3d.map.is_some())))
+            .when(shown, |d| d.child(move_hints(missing.is_some(), self.hero3d.map.is_some(), self.hero3d.orbit.as_ref().is_some_and(Orbit::is_free))))
             .children(missing)
             .children(empty)
             .children(tools)
@@ -1262,7 +1260,7 @@ impl Shell {
             .into_any_element()
     }
 
-    /// The hero, and the mouse and the keys on him (camera.ts viewControls).
+    /// The hero, and the mouse on him; on the map the keys too.
     fn hero3d_picture(&mut self, frame: Arc<RenderImage>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.hero3d.count_painted(frame.id);
         let focus = self.hero3d.focus.get_or_insert_with(|| cx.focus_handle()).clone();
@@ -1279,9 +1277,12 @@ impl Shell {
                 let away = -crate::smooth_scroll::distance(ev.delta);
                 if let Some(m) = this.hero3d.map.as_mut() {
                     m.zoom = (m.zoom + away / crate::smooth_scroll::NOTCH_PX * mm_render::map::NOTCH).clamp(0., 1.);
-                } else if let Some(o) = this.hero3d.orbit.as_mut() {
-                    // wheel down moves away, as the web view does
+                } else if let Some(o) = this.hero3d.orbit.as_mut().filter(|o| o.is_free()) {
+                    // wheel down moves away
                     o.zoom(away);
+                } else {
+                    // the game's page has no zoom: the wheel is the window's
+                    return;
                 }
                 cx.stop_propagation();
                 cx.notify();
@@ -1291,7 +1292,7 @@ impl Shell {
                 if with.control || with.alt || with.platform {
                     return;
                 }
-                if this.hero3d.keys.down(&ev.keystroke.key) {
+                if this.hero3d.map.is_some() && this.hero3d.keys.down(&ev.keystroke.key) {
                     this.hero3d.keys.fast = with.shift;
                     cx.stop_propagation();
                 }
@@ -1300,7 +1301,7 @@ impl Shell {
             .on_modifiers_changed(cx.listener(|this, ev: &gpui::ModifiersChangedEvent, _, _| {
                 this.hero3d.keys.fast = ev.modifiers.shift;
             }));
-        // the right and the middle button both move the camera
+        // any of them drags the map; the hero turns by the left one, as in the game
         for button in [MouseButton::Left, MouseButton::Right, MouseButton::Middle] {
             let focus = focus.clone();
             stage = stage
@@ -1395,11 +1396,9 @@ impl Shell {
         }
         let Some(o) = h.orbit.as_mut() else { return };
         if button == MouseButton::Left {
-            // sideways turns the hero, up and down tilts the camera
+            // sideways turns what stands there, up and down tilts the camera, where it moves
             h.yaw_to += dx * TURN_PER_PX;
             o.tilt(dy * TILT_PER_PX);
-        } else {
-            o.pan(dx, dy, h.size.1);
         }
     }
 
@@ -1431,6 +1430,8 @@ impl Shell {
             };
             self.dropdown(MOTIONS, ic, &motion, Some(L!("Как в игре")), None, choices, pick, cx)
         });
+        // the hero's camera never leaves its place
+        let moves = h.map.is_some() || h.orbit.as_ref().is_some_and(Orbit::is_free);
         let home = btn("hero3dHome", Btn::Ghost, Size::Sm, None, "").px_2().child(icon("center_focus_strong", 16.)).on_click(
             cx.listener(|this, _, _, cx| {
                 this.hero3d_home();
@@ -1479,7 +1480,7 @@ impl Shell {
             .children(creatures)
             .child(div().flex_1().min_w_0().flex().flex_wrap().gap_1().children(tabs))
             .children(switch)
-            .child(home)
+            .children(moves.then_some(home))
             .into_any_element()
     }
 }
@@ -1491,7 +1492,7 @@ fn model_name(model: &str) -> String {
 }
 
 /// preview3d.css .preview3d-hint: the moves, while the pointer is over the stage.
-fn move_hints(lifted: bool, map: bool) -> AnyElement {
+fn move_hints(lifted: bool, map: bool, free: bool) -> AnyElement {
     let hint = |what: String, does: String| {
         let what = div().font_weight(FontWeight::SEMIBOLD).text_color(text()).child(what);
         div().flex().gap_1().child(what).child(does)
@@ -1514,14 +1515,10 @@ fn move_hints(lifted: bool, map: bool) -> AnyElement {
             d.child(hint(L!("Мышь"), L!("двигать")))
                 .child(hint(L!("Колесо"), L!("выше")))
                 .child(hint("WASD".into(), L!("двигать")))
+                .child(hint("Shift".into(), L!("быстрее")))
         })
-        .when(!map, |d| {
-            d.child(hint(L!("Левая кнопка"), L!("вращать")))
-                .child(hint(L!("Правая"), L!("двигать")))
-                .child(hint(L!("Колесо"), L!("ближе")))
-                .child(hint("WASD, Q, E".into(), L!("лететь")))
-        })
-        .child(hint("Shift".into(), L!("быстрее")))
+        .when(!map, |d| d.child(hint(L!("Левая кнопка"), L!("вращать"))))
+        .when(free, |d| d.child(hint(L!("Колесо"), L!("ближе"))))
         .into_any_element()
 }
 
