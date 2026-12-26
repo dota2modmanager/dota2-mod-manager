@@ -938,7 +938,7 @@ mod tests {
             "position": [0.0, 0.0, 0.0],
             "normal": [1.0, 0.0, 0.0],
             "radius": 17.5,
-            "weights": [["a", 0.7], ["b", 0.3]],
+            "weights": [["a", 0.5], ["b", 0.5]],
         }]);
         let run = |rigid: bool, ignore_dt: bool| {
             let mut def = one_shot(json!({
@@ -964,19 +964,21 @@ mod tests {
         };
 
         let rigid_p = run(true, false);
-        assert!((rigid_p.now.pos.x - 10.0).abs() < 1e-6, "rigid uses heaviest bone a: {:?}", rigid_p.now.pos);
+        // half on each bone, "rigid" or not: Sven's shoulder glow sat above its mouth by one of them
+        assert!((rigid_p.now.pos.x - 15.0).abs() < 1e-6, "{:?}", rigid_p.now.pos);
         assert!((rigid_p.now.radius - 17.5).abs() < 1e-6);
-        // bone a rotates +X to +Y
-        assert!(rigid_p.now.normal.far(math::v3(0.0, 1.0, 0.0)) < 1e-6, "{:?}", rigid_p.now.normal);
-        assert!(rigid_p.velocity.far(math::v3(0.0, 20.0, 0.0)) < 1e-6, "{:?}", rigid_p.velocity);
-        assert!(((rigid_p.now.pos - rigid_p.now.prev).y - 1.0).abs() < 1e-6);
+        // bone a rotates +X to +Y, bone b leaves it
+        let way = math::v3(1.0, 1.0, 0.0).unit();
+        assert!(rigid_p.now.normal.far(way) < 1e-6, "{:?}", rigid_p.now.normal);
+        assert!(rigid_p.velocity.far(way * 20.0) < 1e-6, "{:?}", rigid_p.velocity);
+        assert!(((rigid_p.now.pos - rigid_p.now.prev).y - way.y).abs() < 1e-6);
 
         let smooth_p = run(false, false);
-        assert!((smooth_p.now.pos.x - 13.0).abs() < 1e-6, "smooth blends 0.7*10 + 0.3*20: {:?}", smooth_p.now.pos);
+        assert!((smooth_p.now.pos.x - 15.0).abs() < 1e-6, "{:?}", smooth_p.now.pos);
 
         // m_bIgnoreDt makes it the way of one step of the game, however long ours is
         let fast_trail = run(true, true);
-        assert!((fast_trail.velocity.y - 2400.0).abs() < 1e-5);
+        assert!((fast_trail.velocity.y - 2400.0 * way.y).abs() < 1e-5);
     }
 
     #[test]

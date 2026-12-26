@@ -416,28 +416,23 @@ impl Body {
     }
 
     /// The bones that carry a point of a snapshot, with the part each has in it: where one is now and
-    /// the way back from where the snapshot was made. A rigid point has only the heaviest.
-    fn carriers(&self, snapshot: &Snapshot, i: usize, rigid: bool) -> Vec<(f64, &Rows, &Rows)> {
+    /// the way back from where the snapshot was made.
+    fn carriers(&self, snapshot: &Snapshot, i: usize) -> Vec<(f64, &Rows, &Rows)> {
         let on_item = *snapshot.on_item.get_or_init(|| self.made_on_item(snapshot));
         let worn = self.worn.as_ref().filter(|_| on_item);
         let all = snapshot.points[i].weights.iter().filter(|(_, w)| w.is_finite() && *w > 0.0);
-        let mut all: Vec<_> = all
+        all
             .filter_map(|(name, weight)| {
                 let of_item = worn.and_then(|w| carrier(&w.bones, &w.stands, &w.inverse, name));
                 let (now, back) = of_item.or_else(|| carrier(&self.bones, &self.stands, &self.inverse, name))?;
                 Some((*weight, now, back))
             })
-            .collect();
-        if rigid {
-            all.sort_by(|a, b| b.0.total_cmp(&a.0));
-            all.truncate(1);
-        }
-        all
+            .collect()
     }
 
     /// A point of a snapshot, carried by its bones.
-    pub fn held(&self, snapshot: &Snapshot, i: usize, rigid: bool) -> V3 {
-        let (at, all) = (snapshot.points[i].at, self.carriers(snapshot, i, rigid));
+    pub fn held(&self, snapshot: &Snapshot, i: usize) -> V3 {
+        let (at, all) = (snapshot.points[i].at, self.carriers(snapshot, i));
         if all.is_empty() {
             return at;
         }
@@ -473,8 +468,8 @@ impl Body {
     }
 
     /// Which way the surface looks at a point of a snapshot, turned by its bones.
-    fn held_normal(&self, snapshot: &Snapshot, i: usize, n: V3, rigid: bool) -> V3 {
-        let all = self.carriers(snapshot, i, rigid);
+    fn held_normal(&self, snapshot: &Snapshot, i: usize, n: V3) -> V3 {
+        let all = self.carriers(snapshot, i);
         let sum = all.iter().fold(V3::default(), |sum, (w, now, back)| sum + turned(now, turned(back, n)) * *w);
         if sum.squared() > 0.0 { sum.unit() } else { n.unit() }
     }
@@ -754,13 +749,9 @@ impl Scope<'_> {
         let on = line().filter_map(|n| n.snapshots.get(&point)).last();
         on.or_else(|| line().find_map(|n| n.snapshots.values().next())).cloned()
     }
-    /// Where a point of a snapshot is: carried by its bones, or in a control point's space.
+    /// Where a point of a snapshot is: carried by its bones, or in a control point's space. A "rigid" one
+    /// is carried by all of them too, or the glow of Endless Fury's left shoulder leaves its mouth.
     pub fn on_snapshot(&self, snapshot: &Snapshot, i: usize, point: i32) -> V3 {
-        self.on_snapshot_with(snapshot, i, point, false)
-    }
-
-    /// Where a point of a snapshot is, with rigid (single heaviest bone) or smooth skinning.
-    pub fn on_snapshot_with(&self, snapshot: &Snapshot, i: usize, point: i32, rigid: bool) -> V3 {
         let p = &snapshot.points[i];
         let body = self.world.cp_bodies.get(&point).unwrap_or(&self.world.body);
         if p.weights.is_empty() {
@@ -769,16 +760,16 @@ impl Scope<'_> {
             let whole = body.whole_model().filter(|_| !self.has_point(point));
             return whole.map_or_else(|| self.point(point).out(p.at), |(now, back)| through(now, through(back, p.at)));
         }
-        body.held(snapshot, i, rigid)
+        body.held(snapshot, i)
     }
 
     /// The unit normal of a snapshot point in world space, if the point carries one.
-    pub fn on_snapshot_normal(&self, snapshot: &Snapshot, i: usize, point: i32, rigid: bool) -> Option<V3> {
+    pub fn on_snapshot_normal(&self, snapshot: &Snapshot, i: usize, point: i32) -> Option<V3> {
         let p = &snapshot.points[i];
         let n = p.normal.filter(|n| n.squared() > 0.0)?;
         let body = self.world.cp_bodies.get(&point).unwrap_or(&self.world.body);
         let way = if !p.weights.is_empty() {
-            body.held_normal(snapshot, i, n, rigid)
+            body.held_normal(snapshot, i, n)
         } else if let Some((now, back)) = body.whole_model().filter(|_| !self.has_point(point)) {
             turned(now, turned(back, n)).unit()
         } else {
@@ -812,15 +803,15 @@ mod tests {
             let point = Point { at: v3(x, 0.0, 0.0), weights: vec![("leg".to_string(), 1.0)], ..Point::default() };
             Snapshot { points: vec![point], ..Snapshot::default() }
         };
-        assert_eq!(body.held(&made_at(3.0), 0, false).x, 5.0);
+        assert_eq!(body.held(&made_at(3.0), 0).x, 5.0);
         // the item's leg was made elsewhere, and stands where the hero's does
         body.worn = Some(Worn { bones: bones("leg"), stands: vec![at(5.0)], inverse: vec![at(-9.0)], reach: Some([[8.0, -1.0, -1.0], [10.0, 1.0, 1.0]]) });
-        assert_eq!(body.held(&made_at(9.0), 0, false).x, 5.0);
+        assert_eq!(body.held(&made_at(9.0), 0).x, 5.0);
         // a snapshot made before the item was moved
-        assert_eq!(body.held(&made_at(3.0), 0, false).x, 5.0);
+        assert_eq!(body.held(&made_at(3.0), 0).x, 5.0);
         // a bone only the hero has
         body.worn.as_mut().unwrap().bones = bones("other");
-        assert_eq!(body.held(&made_at(3.0), 0, false).x, 5.0);
+        assert_eq!(body.held(&made_at(3.0), 0).x, 5.0);
     }
 
     #[test]

@@ -125,13 +125,13 @@ pub fn on_snapshot(d: Def) -> Init {
             p.dead = true;
             return;
         };
-        p.put_at(s.on_snapshot_with(&snapshot, i, skin_cp, rigid));
+        p.put_at(s.on_snapshot(&snapshot, i, skin_cp));
         let at = &snapshot.points[i];
         at.color.filter(|_| color).into_iter().for_each(|v| p.now.put(field::COLOR, v));
         at.alpha.filter(|_| alpha).into_iter().for_each(|v| p.now.set(field::ALPHA, v));
         at.radius.filter(|_| radius).into_iter().for_each(|v| p.now.set(field::RADIUS, v));
         if set_normal || has_normal_vel {
-            if let Some(n) = s.on_snapshot_normal(&snapshot, i, skin_cp, rigid) {
+            if let Some(n) = s.on_snapshot_normal(&snapshot, i, skin_cp) {
                 if set_normal {
                     p.now.put(field::NORMAL, n);
                 }
