@@ -9,7 +9,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const { findMmCi, mmCiPath, BUILD_HINT } = require('../tools/lib/mm-ci.mjs');
+const { findMmCi, mmCiPath, BUILD_HINT } = require('./helpers/mm-ci.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const DIR = path.join(ROOT, 'docs', 'incidents');

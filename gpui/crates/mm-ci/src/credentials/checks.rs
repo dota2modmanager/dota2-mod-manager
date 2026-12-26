@@ -121,8 +121,7 @@ pub fn zone_id_from_workflow(text: &str) -> Option<String> {
     while let Some(pos) = rest.find(NEEDLE) {
         let after = &rest[pos + NEEDLE.len()..];
         let trimmed = after.trim_start_matches([' ', '\t']);
-        if trimmed.len() >= 32 {
-            let candidate = &trimmed[..32];
+        if let Some(candidate) = trimmed.get(..32) {
             let valid_hex = candidate
                 .bytes()
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));

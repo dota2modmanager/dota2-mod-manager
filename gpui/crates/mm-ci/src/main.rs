@@ -16,7 +16,6 @@ macro_rules! tell {
 
 mod bases;
 mod clean_bases;
-mod commands;
 mod credentials;
 mod dota_bench;
 mod dota_watch;
