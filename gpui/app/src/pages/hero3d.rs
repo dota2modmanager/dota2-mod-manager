@@ -159,7 +159,7 @@ fn creature_names(all: &[Beside]) -> Vec<(String, String)> {
 #[derive(Debug)]
 pub(super) struct Kept {
     #[expect(dead_code)]
-    worn: Vec<(Option<String>, String, String)>,
+    worn: Vec<(Option<String>, Option<String>, String, String)>,
     #[expect(dead_code)]
     pedestal: (Option<String>, i64, bool),
     #[expect(dead_code)]
@@ -172,7 +172,7 @@ pub(super) struct Kept {
 fn kept_of(sh: &Shell, hero: &str) -> Kept {
     let worn = |data: &crate::items_data::ItemsData| {
         let slots = data.hero(hero).map_or(&[][..], |h| &h.all);
-        slots.iter().filter_map(|&i| data.slots.get(i)).map(|s| (s.picked.clone(), s.picked_effect.clone(), s.picked_target.clone())).collect()
+        slots.iter().filter_map(|&i| data.slots.get(i)).map(|s| (s.picked.clone(), s.in_dota.clone(), s.picked_effect.clone(), s.picked_target.clone())).collect()
     };
     let st = &sh.settings;
     Kept {

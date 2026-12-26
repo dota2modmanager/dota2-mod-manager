@@ -42,6 +42,8 @@ pub fn defaults() -> Map<String, Value> {
         "schemaStamp": null,
         "lastPreset": null,
         "everyoneWearsMine": false,
+        "replaceWorn": true,
+        "wornStamp": null,
         "heroPortraitsStock": false,
         "everyoneExcluded": [],
         "everyoneLeftOut": [],

@@ -31,14 +31,26 @@ fn pak_number(name: &str) -> Option<u32> {
     name.strip_prefix("pak")?.strip_suffix("_dir.vpk")?.parse().ok()
 }
 
+/// The recolours to leave out of the mods' paks.
+#[derive(Clone, Copy)]
+pub enum Without<'a> {
+    Nothing,
+    RecolourOf(&'a str),
+    Recolours,
+}
+
 /// The mods' paks as they lie in their folder, the first one read by the game first. Left out: the
-/// app's own pak and the item builder's, and the recolour `without` a hero's is asked for.
-pub fn paks(inst: &Installer, records: &[Value], without: Option<&str>) -> Vec<PathBuf> {
+/// app's own pak, the item builder's, and the recolours `without` names.
+pub fn paks(inst: &Installer, records: &[Value], without: Without) -> Vec<PathBuf> {
     let Ok(folder) = inst.lang_folder() else { return vec![] };
-    let painted = |r: &Value| without.is_some() && r["generated"]["paint"].as_str() == without;
+    let left = |r: &Value| match (without, r["generated"]["paint"].as_str()) {
+        (Without::Recolours, Some(_)) => true,
+        (Without::RecolourOf(hero), Some(of)) => hero == of,
+        _ => r["categoryId"].as_str() == Some("cosmetic") || crate::item_files_service::is_item_files_record(r),
+    };
     let left_out: Vec<String> = records
         .iter()
-        .filter(|r| r["categoryId"].as_str() == Some("cosmetic") || painted(r))
+        .filter(|r| left(r))
         .flat_map(|r| r["files"].as_array().into_iter().flatten())
         .filter_map(|f| Some(f["relPath"].as_str()?.to_lowercase()))
         .collect();
@@ -135,20 +147,22 @@ mod tests {
         put(&dir, "pak29_dir.vpk.off", &[("models/a.vmdl_c", "off")]);
         put(&dir, "pak28_dir.vpk", &[("models/a.vmdl_c", "recolour")]);
         put(&dir, "pak27_dir.vpk", &[("models/a.vmdl_c", "pick")]);
+        put(&dir, "pak26_dir.vpk", &[("models/a.vmdl_c", "picks without the table")]);
         put(&dir, "pak01_dir.vpk", &[("models/a.vmdl_c", "voices")]);
         put(&dir, "pak64_dir.vpk", &[("models/a.vmdl_c", "app")]);
         let inst = Installer::new(Some(game), "russian");
         let records = [
+            json!({ "categoryId": "imported", "generated": { "itemFiles": true }, "files": [{ "relPath": "pak26_dir.vpk" }] }),
             json!({ "categoryId": "cosmetic", "files": [{ "relPath": "pak27_dir.vpk" }] }),
             json!({ "categoryId": "heroes", "generated": { "paint": "npc_dota_hero_axe" }, "files": [{ "relPath": "pak28_dir.vpk" }] }),
         ];
-        let seen = |without| {
+        let seen = |without: Without| {
             let paks = paks(&inst, &records, without);
             let mods = WornMods::open(&paks, &|e| panic!("{e}"));
             (paks.len(), mods.read("models/a.vmdl_c").unwrap(), mods.read("models/b.vmdl_c").unwrap())
         };
-        assert_eq!(seen(None), (3, b"recolour".to_vec(), b"all off".to_vec()));
-        assert_eq!(seen(Some("npc_dota_hero_axe")), (2, b"set".to_vec(), b"all off".to_vec()));
+        assert_eq!(seen(Without::Nothing), (3, b"recolour".to_vec(), b"all off".to_vec()));
+        assert_eq!(seen(Without::RecolourOf("npc_dota_hero_axe")), (2, b"set".to_vec(), b"all off".to_vec()));
         std::fs::remove_dir_all(root).unwrap();
     }
 

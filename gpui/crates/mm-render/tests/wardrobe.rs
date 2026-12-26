@@ -64,7 +64,7 @@ impl<'a> Wardrobe<'a> {
             shaders: &|p| shaders.read(p).ok().flatten(),
             material_system: &self.material_system,
         };
-        let all = Game { read: files.game, has: &|p| pak.has(p), paths: &|| pak.paths().map(String::from).collect() };
+        let all = Game { read: files.game, has: &|p| pak.has(p), paths: &|| pak.paths().map(String::from).collect(), table: false };
         let (plan, _) = staged(self.text, &all, &[], hero, slots, &|_| {})?;
         let near = beside(self.text, &all, &[], hero, slots, &plan)?;
         let mut viewer = Viewer::open(self.gpu.clone(), &files, &mut self.library, &dress(&plan, &near, &files, &[]))

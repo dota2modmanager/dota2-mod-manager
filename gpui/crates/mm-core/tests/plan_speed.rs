@@ -22,6 +22,7 @@ fn the_plan_of_every_hero() {
         read: &|p| pak.read(p).ok().flatten(),
         has: &|p| pak.has(p),
         paths: &|| pak.paths().map(String::from).collect(),
+        table: false,
     };
     let hero = |p: &str| Some(p.strip_prefix("scripts/npc/heroes/npc_dota_hero_")?.strip_suffix(".txt")?.to_string());
     let mut heroes: Vec<String> = pak.paths().filter_map(hero).collect();

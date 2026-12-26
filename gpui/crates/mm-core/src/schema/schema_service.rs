@@ -30,6 +30,8 @@ use crate::schema_deploy;
 use crate::schema_merge::{Conflict, Patch};
 use crate::settings::Settings;
 use crate::stock_props::{stock_couriers, stock_wards};
+use crate::worn_in_dota::Worn;
+use crate::worn_mods::{self, Without, WornMods};
 
 /// The app's own code, as a stamp: a build the item builder made is only as right as the code
 /// that made it, so a new build of the app builds the picks again. The TypeScript hashes its
@@ -114,6 +116,28 @@ impl Ctx<'_> {
     fn picks_on(&self) -> usize {
         self.records().iter().filter(|r| r.get("enabled") != Some(&Value::Bool(false)) && is_files_pick(r)).count()
     }
+    /// What the player wears in Dota, for their own look to go over it (worn_in_dota.rs), and the
+    /// paks of their mods; none with the replacing off.
+    fn worn(&self) -> (Vec<Worn>, Vec<PathBuf>) {
+        let Some(game) = self.game().filter(|_| self.on("replaceWorn")) else { return Default::default() };
+        let worn = crate::worn_in_dota::read(&game);
+        let mods = if worn.is_empty() { vec![] } else { worn_mods::paks(self.inst, self.lib.list(), Without::Recolours) };
+        (worn, mods)
+    }
+    /// What the last build took of `worn`, told apart from the next; null for nothing worn.
+    fn worn_stamp(&self) -> Value {
+        let (worn, mods) = self.worn();
+        if worn.is_empty() {
+            return Value::Null;
+        }
+        let size = |p: &PathBuf| std::fs::metadata(p).map_or(0, |m| m.len());
+        let mods: Vec<_> = mods.iter().map(|p| (p.file_name().map(|n| n.to_os_string()), size(p))).collect();
+        json!(format!("{:08x}", crc32fast::hash(format!("{worn:?}{mods:?}").as_bytes())))
+    }
+    /// Whether what is worn, or the mods over it, is not what the last build saw.
+    pub fn worn_changed(&self) -> bool {
+        self.settings.get("wornStamp").cloned().unwrap_or(Value::Null) != self.worn_stamp()
+    }
     /// The picks, and a pedestal chosen counts as one: it is built into the same pak.
     fn looks_on(&self) -> usize {
         self.picks_on() + PedestalAsk::of(self.settings).chosen.len()
@@ -154,9 +178,39 @@ pub struct Inputs {
     picks: usize,
     records: Vec<Value>,
     pedestals: PedestalAsk,
+    worn: Vec<Worn>,
+    mods: Vec<PathBuf>,
+}
+
+/// The items worn in Dota that the player's look goes over, and the files of their mods.
+struct OverWorn {
+    ids: HashSet<String>,
+    mods: WornMods,
 }
 
 impl Inputs {
+    fn over_worn(
+        &self,
+        text: &[u8],
+        read: &dyn Fn(&str) -> Option<Vec<u8>>,
+        log: &mut dyn FnMut(String),
+    ) -> Result<OverWorn, String> {
+        if self.worn.is_empty() {
+            return Ok(OverWorn { ids: HashSet::new(), mods: WornMods::default() });
+        }
+        let said = std::cell::RefCell::new(Vec::new());
+        let mods = WornMods::open(&self.mods, &|m| said.borrow_mut().push(m.to_string()));
+        said.into_inner().into_iter().for_each(&mut *log);
+        let err = |e: crate::kv::KvError| e.to_string();
+        let worn = crate::worn_in_dota::records(text, &self.worn).map_err(err)?;
+        let ids =
+            crate::worn_in_dota::replaced(text, &worn, &self.records, &|p| mods.has(p), read).map_err(err)?;
+        if !ids.is_empty() {
+            log(format!("schema: the player's look goes over {} item(s) worn in Dota", ids.len()));
+        }
+        Ok(OverWorn { ids, mods })
+    }
+
     fn of(ctx: &Ctx) -> Self {
         let hero_set = |key: &str| -> HashSet<String> {
             ctx.settings
@@ -166,7 +220,10 @@ impl Inputs {
                 .unwrap_or_default()
         };
         let (stock_look, stock_excluded) = stock_look_inputs(ctx.settings);
+        let (worn, mods) = ctx.worn();
         Inputs {
+            worn,
+            mods,
             mods_off: ctx.mods_off(),
             schema_patch: ctx.on("schemaPatch"),
             everyone: ctx.on("everyoneWearsMine"),
@@ -340,6 +397,10 @@ impl SchemaService {
             return Begun::Done(failed(e));
         }
         self.epoch += 1;
+        let worn = ctx.worn_stamp();
+        if let Err(e) = ctx.set("wornStamp", worn) {
+            return Begun::Done(failed(e));
+        }
         let run = (|| -> Result<Result<Box<Job>, Refreshed>, String> {
             // the master switch renames the language folder's paks; the table, in a folder of its
             // own, goes too, and the switch builds it again
@@ -351,7 +412,11 @@ impl SchemaService {
             }
             if !ctx.on("schemaPatch") {
                 // without the table the picks' pak also carries the default cosmetics (stock_files.rs)
-                if self.files.is_none() || (ctx.looks_on() == 0 && !stock_look_inputs(ctx.settings).0) {
+                let (worn, mods) = ctx.worn();
+                let nothing = ctx.looks_on() == 0
+                    && !stock_look_inputs(ctx.settings).0
+                    && (worn.is_empty() || mods.is_empty());
+                if self.files.is_none() || nothing {
                     if self.files.is_some() {
                         ItemFilesPak::clear(ctx.inst, ctx.lib)?;
                     }
@@ -427,7 +492,20 @@ impl SchemaService {
                 ));
                 Ok(made.entries)
             };
-            let filled = files.build(&built, &read, inputs.picks, &inputs.pedestals, &stock, log)?;
+            let over = inputs.over_worn(&base.0, &read, log)?;
+            let picked: HashSet<String> = records
+                .iter()
+                .filter(|r| is_files_pick(r) && r.get("enabled") != Some(&Value::Bool(false)))
+                .filter_map(|r| r["itemId"].as_str().map(String::from))
+                .collect();
+            let worn_over = |mine: &[crate::vpk::Entry]| {
+                let own: HashMap<String, &crate::vpk::Entry> =
+                    mine.iter().map(|e| (e.path().to_lowercase(), e)).collect();
+                let read = |p: &str| own.get(p).map(|e| e.data.to_vec()).or_else(|| over.mods.read(p)).or_else(|| read(p));
+                let taken = own.keys().cloned().collect();
+                crate::schema::stock_files::worn_files(&base.0, &read, &over.ids, &picked, &taken)
+            };
+            let filled = files.build(&built, &read, inputs.picks, &inputs.pedestals, &worn_over, &stock, log)?;
             if let Some(line) = said.take() {
                 log(line);
             }
@@ -443,6 +521,12 @@ impl SchemaService {
                 source: p.source.clone(),
             })
             .collect();
+        if built.list.iter().any(|p| p.added.as_ref().is_some_and(|a| !a.is_empty())) {
+            let ix =
+                crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).map_err(|e| e.to_string())?;
+            let read = |p: &str| ix.read(p).ok().flatten();
+            crate::schema::effects_on_models::put_on_models(&mut list, &built.list, &built.beneath, &read)?;
+        }
         // each hero's pedestal sewn into the model the picks leave it, the game's hidden under it
         let mut beneath = built.beneath.clone();
         let worn = built.list.iter().filter(|p| p.item == Some(true)).map(|p| p.block.as_slice());
@@ -467,6 +551,17 @@ impl SchemaService {
             beneath.retain(|e| !paths.contains(&e.path().to_lowercase()));
             beneath.extend(sewn.entries);
             crate::hero_pedestals::hide_in_table(&mut list, &base.0, &sewn.heroes)?;
+        }
+        // the player's own look over what they wear in Dota
+        if !inputs.worn.is_empty() {
+            let ix =
+                crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).map_err(|e| e.to_string())?;
+            let read = |p: &str| ix.read(p).ok().flatten();
+            let over = inputs.over_worn(&base.0, &read, log)?;
+            let read = |p: &str| over.mods.read(p).or_else(|| read(p));
+            let more = crate::item_builder_everyone::over_worn(&base.0, &list, &beneath, &read, &over.ids)
+                .map_err(|e| e.to_string())?;
+            list.extend(more);
         }
         // every other player of the hero in the user's look, when asked for
         let mut left_out = None;
@@ -545,7 +640,12 @@ impl SchemaService {
                     // the table's, if one was up: the pak takes over after it
                     let out = Self::drop_table(ctx, &game)?;
                     if let Some(files) = self.files.as_mut() {
-                        files.commit(ctx.inst, ctx.lib, ctx.log)?;
+                        if filled.is_empty() && ctx.looks_on() == 0 {
+                            // nothing worn was in the way after all
+                            ItemFilesPak::clear(ctx.inst, ctx.lib)?;
+                        } else {
+                            files.commit(ctx.inst, ctx.lib, ctx.log)?;
+                        }
                     }
                     ctx.set("schemaStamp", json!(Self::stamp_of(Some(&base.1))))?;
                     // files have no budget: every hero asked for is dressed stock
@@ -691,6 +791,9 @@ impl SchemaService {
                         out.rebuild = true;
                     }
                 }
+                if self.files.is_some() && !ctx.mods_off() && ctx.worn_changed() {
+                    out.rebuild = true;
+                }
                 // safe mode needs the game's own file, the one Valve signed: any patch left on from
                 // before goes, signed and current or not (an unsigned or outdated one fails Valve's
                 // check before going online, and a signed one is still not what safe mode promises)
@@ -715,6 +818,7 @@ impl SchemaService {
             if json!(stamp) != ctx.settings.get("schemaStamp").cloned().unwrap_or(Value::Null)
                 || !schema_deploy::is_deployed(&game, patcher::FOLDER)
                 || ctx.on("schemaPending")
+                || ctx.worn_changed()
             {
                 if background {
                     out.rebuild = true;

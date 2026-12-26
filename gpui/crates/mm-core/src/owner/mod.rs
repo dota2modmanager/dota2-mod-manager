@@ -613,6 +613,9 @@ impl Owner {
             if BACKGROUND_CHANGES.contains(&channel) {
                 crate::owner_game::fit_background(self);
             }
+            if owner_busy::writes_game(channel) {
+                self.follow_worn();
+            }
             Some(answer)
         })
     }
@@ -664,6 +667,26 @@ impl Owner {
         }
         for l in lines {
             self.diag(&l);
+        }
+    }
+
+    /// Another item put on in Dota, or a mod put on or off over one: the player's look is written
+    /// over what is worn now (game/worn_in_dota.rs).
+    pub fn follow_worn(&self) {
+        let changed = {
+            let mut core = self.core();
+            let c = &mut *core;
+            let ctx = crate::schema_service::Ctx {
+                inst: &c.installer,
+                lib: &mut c.library,
+                settings: &mut c.settings,
+                log: &mut |_| {},
+                on_deployed: &mut |_| {},
+            };
+            ctx.worn_changed()
+        };
+        if changed {
+            drop(self.refresh_schema_in_background());
         }
     }
 

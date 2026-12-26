@@ -84,6 +84,8 @@ pub struct ItemsUi {
     pub grid_scroll: gpui::UniformListScrollHandle,
     /// record id to the item its pick is drawn instead of (`mods:list`, the slots do not say)
     pub targets: std::collections::HashMap<String, String>,
+    /// the slots with an item of the player's own on them in Dota, and the item
+    pub in_dota: std::collections::HashMap<String, String>,
     /// "Одеть всех" put some of the picks on: they can come off together
     pub dressed: bool,
     /// the saved looks of every hero, as the settings keep them
@@ -118,6 +120,7 @@ impl Default for ItemsUi {
             tabs_scroll: Default::default(),
             grid_scroll: gpui::UniformListScrollHandle::new(),
             targets: Default::default(),
+            in_dota: Default::default(),
             dressed: false,
             looks: vec![],
             random_open: false,
@@ -194,6 +197,10 @@ impl Shell {
             Ok(mut data) => {
                 let first = self.items.is_none();
                 data.note_targets(&self.items_ui.targets);
+                data.note_worn(&self.items_ui.in_dota);
+                if first {
+                    self.read_worn(cx);
+                }
                 if let Some(old) = self.items.as_ref() {
                     data.keep_effects(old);
                 }
@@ -234,6 +241,19 @@ impl Shell {
                 }
             }
         }
+    }
+
+    /// What the heroes wear in Dota itself, read at first and again once Dota closes.
+    pub fn read_worn(&mut self, cx: &mut Context<Self>) {
+        self.call("cosmetics:worn", vec![], cx, |this, r, cx| {
+            let Ok(v) = r else { return };
+            let pair = |w: &serde_json::Value| Some((w["slot"].as_str()?.to_string(), w["itemId"].as_str()?.to_string()));
+            this.items_ui.in_dota = v.as_array().into_iter().flatten().filter_map(pair).collect();
+            if let Some(d) = this.items.as_mut() {
+                d.note_worn(&this.items_ui.in_dota);
+            }
+            cx.notify();
+        });
     }
 
     /// What the library knows of the picks and the slots do not say (main.rs load_library).
@@ -1364,15 +1384,17 @@ impl Shell {
             rows.push(rail_sep());
         }
         for &i in slot_ixs {
-            let (label, on, staged, fallback, count, held) = {
+            let (label, on, in_dota, staged, fallback, count, held) = {
                 let s = &self.items.as_ref().expect("items read").slots[i];
                 let name_of = |id: &str| option_of(s, id).map(|o| o.name);
                 let on = s.picked.as_deref().and_then(name_of);
+                // the player's own item, seen while nothing is picked over it
+                let in_dota = s.in_dota.as_deref().filter(|_| on.is_none()).and_then(name_of);
                 // chosen here, not on yet: the button at the bottom puts it on with the others
                 let staged = self.items_ui.drafts.on(s).map(|id| name_of(id).unwrap_or_else(|| L!("Стандартный").into()));
-                (s.label.clone(), on, staged, s.icon.clone(), s.options.len(), self.match_now.held(&s.slot))
+                (s.label.clone(), on, in_dota, staged, s.icon.clone(), s.options.len(), self.match_now.held(&s.slot))
             };
-            let thumb = match on.as_ref().and_then(|n| self.item_icon(n, cx)) {
+            let thumb = match on.as_ref().or(in_dota.as_ref()).and_then(|n| self.item_icon(n, cx)) {
                 Some(pic) => div()
                     .w(px(56.))
                     .h(px(42.))
@@ -1384,9 +1406,10 @@ impl Shell {
                     .into_any_element(),
                 None => rail_thumb_icon(&fallback),
             };
-            let sub: SharedString = match staged.as_ref().or(on.as_ref()) {
-                Some(n) => n.clone(),
-                None => format!("{} · {count}", L!("Стандартный")).into(),
+            let sub: SharedString = match (staged.as_ref().or(on.as_ref()), &in_dota) {
+                (Some(n), _) => n.clone(),
+                (None, Some(n)) => L!("В Доте: {0}", n).into(),
+                (None, None) => format!("{} · {count}", L!("Стандартный")).into(),
             };
             let active = self.items_view == ItemView::Slot(i);
             let mark = match &on {

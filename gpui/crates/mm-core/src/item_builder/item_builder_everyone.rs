@@ -150,7 +150,7 @@ pub fn everyone_wears_by_hero(
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
     heroes: Option<&[String]>,
 ) -> Result<Vec<(String, SchemaPatch)>, KvError> {
-    build(text, list, beneath, read, heroes, false)
+    build(text, list, beneath, read, Who::Everybody(heroes))
 }
 
 /// Every hero in `heroes` (short names like `skywrath_mage`) wears the game's own default items
@@ -160,7 +160,7 @@ pub fn stock_on_everyone(
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
     heroes: &[String],
 ) -> Result<Vec<(String, SchemaPatch)>, KvError> {
-    build(text, &[], &[], read, Some(heroes), true)
+    build(text, &[], &[], read, Who::Stock(heroes))
 }
 
 /// Every hero that has a stock item in `items_game.txt`, as sorted short names (`skywrath_mage`).
@@ -187,13 +187,37 @@ pub fn heroes_in_table(text: &[u8]) -> Vec<String> {
     out.into_iter().collect()
 }
 
+/// The items `ids` (worn by the player in Dota, in the way of their own look) as what the player's
+/// hero wears in their slots: the build's, or `read`'s, the mods' files ahead of the game's.
+pub fn over_worn(
+    text: &[u8],
+    list: &[SchemaPatch],
+    beneath: &[Entry],
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    ids: &HashSet<String>,
+) -> Result<Vec<SchemaPatch>, KvError> {
+    if ids.is_empty() {
+        return Ok(vec![]);
+    }
+    Ok(build(text, list, beneath, read, Who::Worn(ids))?.into_iter().map(|(_, p)| p).collect())
+}
+
+/// Whose items a build dresses.
+enum Who<'a> {
+    /// everybody's, on the heroes the build dresses, of these if any are named
+    Everybody(Option<&'a [String]>),
+    /// everybody's, on these heroes, in the game's default items
+    Stock(&'a [String]),
+    /// these items alone
+    Worn(&'a HashSet<String>),
+}
+
 fn build(
     text: &[u8],
     list: &[SchemaPatch],
     beneath: &[Entry],
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
-    heroes: Option<&[String]>,
-    every_hero: bool,
+    who: Who,
 ) -> Result<Vec<(String, SchemaPatch)>, KvError> {
     let mut files: HashMap<String, &Entry> = HashMap::new();
     for en in list.iter().flat_map(|p| p.assets.iter()).chain(beneath) {
@@ -202,6 +226,12 @@ fn build(
     // the last block of an id is the one the merge keeps
     let blocks: HashMap<&str, &[u8]> = list.iter().map(|p| (p.id.as_str(), p.block.as_slice())).collect();
     let swaps = model_swaps(list);
+    let heroes = match who {
+        Who::Everybody(h) => h,
+        Who::Stock(h) => Some(h),
+        Who::Worn(_) => None,
+    };
+    let ids = if let Who::Worn(ids) = who { Some(ids) } else { None };
     let only: Option<HashSet<String>> = heroes.map(|h| h.iter().map(|h| format!("npc_dota_hero_{h}")).collect());
     let items = items_of(text)?;
     let hero_of = |i: &SchemaItem| -> Result<Option<String>, KvError> {
@@ -213,8 +243,14 @@ fn build(
 
     // the heroes the build dresses: every asked hero in stock mode, else found by path first
     let stocks: Vec<&SchemaItem> = items.iter().filter(|i| i.prefab == "default_item").collect();
-    let wanted: HashSet<String> = if every_hero {
+    let wanted: HashSet<String> = if matches!(who, Who::Stock(_)) {
         only.clone().unwrap_or_default()
+    } else if let Some(ids) = ids {
+        let mut w = HashSet::new();
+        for i in items.iter().filter(|i| ids.contains(&i.id)) {
+            w.extend(hero_of(i)?);
+        }
+        w
     } else {
         let mut w: HashSet<String> = HashSet::new();
         for i in &stocks {
@@ -270,7 +306,11 @@ fn build(
             .clone()
     };
 
-    let tag = if every_hero { "stock on everyone" } else { "everybody's" };
+    let tag = match who {
+        Who::Everybody(_) => "everybody's",
+        Who::Stock(_) => "stock on everyone",
+        Who::Worn(_) => "over the worn item",
+    };
     let mut out = Vec::new();
     for item in items.iter() {
         if item.prefab == "default_item" || blocks.contains_key(item.id.as_str()) {
@@ -278,7 +318,13 @@ fn build(
         }
         let raw = &text[item.start..item.end];
         let Some(named) = first_hero(raw) else { continue };
-        if !wanted.contains(&named) || (item.model.is_empty() && !changes_hero(raw)) || changes_other(raw) {
+        // the player asked for their own look in its place: an item without a model goes too, and one
+        // that changes another form of the hero, which stays as it is
+        let asked = ids.is_some_and(|ids| ids.contains(&item.id));
+        if ids.is_some() && !asked || !wanted.contains(&named) {
+            continue;
+        }
+        if !asked && ((item.model.is_empty() && !changes_hero(raw)) || changes_other(raw)) {
             continue;
         }
         let Some(hero) = hero_of(item)? else { continue };
@@ -304,7 +350,7 @@ fn build(
         assets.retain(|en| {
             !files.contains_key(&en.path().to_lowercase()) && ours_path.as_deref() != Some(en.path().as_str())
         });
-        if assets.is_empty() {
+        if assets.is_empty() && !asked {
             continue;
         }
         let base = blocks.get(stock.id.as_str()).copied().unwrap_or(&text[stock.start..stock.end]);

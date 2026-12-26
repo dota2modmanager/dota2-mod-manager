@@ -23,6 +23,7 @@ pub const CHANNELS: &[&str] = &[
     "schema:refresh",
     "schema:cancel",
     "cosmetics:slots",
+    "cosmetics:worn",
     "cosmetics:pedestals",
     "cosmetics:effects",
     "cosmetics:pick",
@@ -539,6 +540,7 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             }
         }
         "cosmetics:slots" => slots(o),
+        "cosmetics:worn" => worn(o).unwrap_or_else(|e| json!({ "error": e })),
         "cosmetics:pedestals" => pedestals(o),
         "cosmetics:effects" => {
             let wanted: Vec<String> = a0.as_array().into_iter().flatten().map(crate::js::string).collect();
@@ -910,6 +912,22 @@ static READING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// What the slots' answer is made of besides the item table: the game folder and its build (the
 /// game's own words and pak01 are read by it), the language, and the picks that are on.
+/// What the player's heroes wear in Dota (game/worn_in_dota.rs): `[{ slot, itemId }]`.
+fn worn(o: &Owner) -> Result<Value, String> {
+    let (worn, text) = {
+        let mut core = o.core();
+        let Some(game) = core.game() else { return Ok(json!([])) };
+        let worn = crate::worn_in_dota::read(&game);
+        if worn.is_empty() {
+            return Ok(json!([]));
+        }
+        (worn, core.schema.vanilla(&game)?)
+    };
+    let of = |r: Value| json!({ "slot": r["slot"], "itemId": r["itemId"] });
+    let records = crate::worn_in_dota::records(&text.0, &worn).map_err(|e| e.to_string())?;
+    Ok(records.into_iter().map(of).collect())
+}
+
 fn slots_key(game: &Path, lib: &crate::library::Library, lang: &str) -> Option<String> {
     let stamp = crate::pak_stamp::game_schema_stamp(game).ok()?;
     let picks: Vec<&Value> =

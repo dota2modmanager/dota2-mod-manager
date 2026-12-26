@@ -29,7 +29,7 @@ fn every_hero_opens_and_draws_with_its_particles() {
         material_system: &std::fs::read(game.join("bin/win64/materialsystem2.dll")).unwrap(),
     };
     let text = pak.read("scripts/items/items_game.txt").unwrap().unwrap();
-    let all = Game { read: files.game, has: &|p| pak.has(p), paths: &|| pak.paths().map(String::from).collect() };
+    let all = Game { read: files.game, has: &|p| pak.has(p), paths: &|| pak.paths().map(String::from).collect(), table: false };
     let gpu = Arc::new(Gpu::open().unwrap());
     let mut library = Library::default();
     let heroes = pak.paths().filter_map(|p| {

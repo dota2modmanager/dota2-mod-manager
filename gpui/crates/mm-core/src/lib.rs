@@ -66,6 +66,7 @@ pub(crate) use game::{
     autoexec_line, fatal_error, game_icons, game_repair, game_upkeep, gsi, hero_grid, hero_numbers, minify, particle_check,
     patch_watch,
     stale_interface, steam_appstate, terrain_age, tree_hitboxes, update_impact, video_settings,
+    worn_in_dota,
 };
 pub use game::{
     game_watch, gameinfo_convars, gamelang, hero_names, patcher, patcher_gameinfo, patcher_signatures, steam,

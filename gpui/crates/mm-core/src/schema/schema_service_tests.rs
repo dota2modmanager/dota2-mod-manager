@@ -471,3 +471,65 @@ fn stock_look_without_the_table_writes_the_default_cosmetics_as_a_pak_of_files()
     assert!(has(&pak, "paid_flame"), "axe's paid effect is in the pak");
     assert!(!has(&pak, "hair_fire"), "an excluded hero keeps their cosmetics");
 }
+
+/// The bytes of `path` in the pak at `at`.
+fn in_pak(at: &Path, path: &str) -> Option<Vec<u8>> {
+    crate::vpk::Index::open(at).ok()?.read(path).ok().flatten()
+}
+
+#[test]
+fn a_mod_goes_over_the_item_worn_in_dota_with_the_table_and_without_and_comes_off_it_again() {
+    use crate::vpk::entry_at;
+    use crate::worn_in_dota::tests::{item as worn, soc};
+    let table = include_str!("stock_files_tests.rs");
+    let small = table.split("const TABLE: &str = r#\"").nth(1).unwrap().split("\"#;").next().unwrap();
+    // a game's table is never this small: the same items among many more
+    let filler: String = (1000..3000).map(|i| item(&i.to_string(), "Filler")).collect();
+    let text = small.replacen("\"100\"", &format!("{filler}\t\t\"100\""), 1);
+    let text = text.as_bytes();
+    let (own, theirs) = ("models/heroes/axe/axe_weapon.vmdl_c", "models/items/axe/paid_blade.vmdl_c");
+    let empty = entry_at("particles/dev/empty_particle.vpcf_c", b"EMPTY".to_vec().into());
+    let mut s = set_up("worn-in-dota", text);
+    valve_files(&s.game.0);
+    let dota = s.game.0.join("dota");
+    std::fs::write(dota.join("pak01_dir.vpk"), schema_deploy::build_schema_vpk(text, &[empty])).unwrap();
+    std::fs::write(dota.join("cache_7_1.soc"), soc(&[worn(200, 0, &[(2, 0)]), worn(300, 0, &[(25, 0)])])).unwrap();
+    let lang = s.inst.ensure_lang_folder().unwrap();
+    let modded = crate::vpk::build(&[entry_at(own, b"MOD".to_vec().into())]);
+    std::fs::write(lang.join("pak30_dir.vpk"), modded).unwrap();
+    let mut svc = SchemaService::new(&s._ud.0, true);
+    let mut refresh = |s: &mut Setup| {
+        let (mut log, mut deployed) = (|_: String| {}, |_: std::collections::HashSet<String>| {});
+        let mut ctx = crate::schema_service::Ctx {
+            inst: &s.inst,
+            lib: &mut s.lib,
+            settings: &mut s.settings,
+            log: &mut log,
+            on_deployed: &mut deployed,
+        };
+        let changed = ctx.worn_changed();
+        let out = svc.refresh(&mut ctx, &|| false, &mut |_, _| {});
+        assert!(out.ok && !ctx.worn_changed(), "{out:?}");
+        changed
+    };
+
+    assert!(refresh(&mut s));
+    let table_pak = s.game.0.join(crate::patcher::FOLDER).join(SCHEMA_VPK);
+    assert_eq!(in_pak(&table_pak, theirs).as_deref(), Some(&b"MOD"[..]));
+    let made = table_written(&s.game.0).unwrap();
+    assert!(!has(&made, "paid_flame") && has(&made, "hair_fire"), "the worn item of a hero with no mod is itself");
+
+    s.settings.set("schemaPatch", json!(false)).unwrap();
+    assert!(!refresh(&mut s));
+    let pak = |s: &Setup| {
+        let rec = s.lib.list().iter().find(|r| crate::item_files_service::is_item_files_record(r)).cloned()?;
+        Some(lang.join(rec["files"][0]["relPath"].as_str()?))
+    };
+    let at = pak(&s).expect("a pak of files");
+    assert_eq!(in_pak(&at, theirs).as_deref(), Some(&b"MOD"[..]));
+    assert_eq!(in_pak(&at, "particles/econ/items/axe/paid_flame.vpcf_c").as_deref(), Some(&b"EMPTY"[..]));
+
+    s.settings.set("replaceWorn", json!(false)).unwrap();
+    assert!(refresh(&mut s));
+    assert!(pak(&s).is_none(), "nothing is written over the worn item any more");
+}
