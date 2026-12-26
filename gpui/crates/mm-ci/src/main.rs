@@ -56,7 +56,6 @@ mod tools_tests;
 mod tools;
 
 const USAGE: &str = "usage: mm-ci <command>
-
 for a person, answers in text:
   modkit <command>             making a mod of your own: modkit help lists the steps
   doctor <mod.vpk>             what is wrong with a mod, before the game is started
@@ -110,7 +109,7 @@ for a person, answers in text:
   jc <command>
   worker <run|clean> <name> ...
   quiet [--lines N] <command...>
-  delegate-nudge";
+  delegate-nudge
   cla <check|sign|remind|backfill>
   pr-test-rule
   site-previews pull [--best-effort] | push
