@@ -1,5 +1,5 @@
 {
-  "_": "Example set: gifs the bot may send. Replace with what your own chat actually posts (see README). key -> url and when it fits. node jc.mjs gif <#channel> <key> [--reply id]",
+  "_": "Example set: gifs the bot may send. Replace with what your own chat actually posts (see README). key -> url and when it fits. mm-ci jc gif <#channel> <key> [--reply id]",
   "staryi-bog": {
     "url": "https://klipy.com/gifs/staryi-bog-3",
     "when": "самая частая гифка чата: «старый бог» (ник дота-стримера), мужик в игровом кресле, из глаз лазеры. флекс, «легенда», «я всё ещё могу»"

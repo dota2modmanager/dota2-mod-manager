@@ -25,6 +25,7 @@ indexmap = "2"
 ring = "0.17"
 ureq = { version = "3", default-features = false, features = ["native-tls", "gzip"] }
 url = "2"
+regex = "1"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.101", features = ["Win32_System_Console"] }

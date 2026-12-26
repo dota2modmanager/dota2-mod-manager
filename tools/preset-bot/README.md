@@ -32,7 +32,7 @@ Names, covers and mod pages come from the site's public `/catalog/data.json`.
 4. Register the commands, with the application id and the bot's token:
 
    ```
-   DISCORD_APP_ID=... DISCORD_BOT_TOKEN=... node tools/preset-bot/register.mjs
+   DISCORD_APP_ID=... DISCORD_BOT_TOKEN=... mm-ci preset-bot-register
    ```
 
 5. Invite it to a server with the `applications.commands` scope (Installation → Guild Install).

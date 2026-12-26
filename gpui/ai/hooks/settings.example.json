@@ -4,7 +4,7 @@
       {
         "matcher": "Bash|PowerShell",
         "hooks": [
-          { "type": "command", "command": "node .claude/hooks/delegate-nudge.js", "timeout": 10 }
+          { "type": "command", "command": "gpui/target/release/mm-ci delegate-nudge", "timeout": 10 }
         ]
       }
     ]

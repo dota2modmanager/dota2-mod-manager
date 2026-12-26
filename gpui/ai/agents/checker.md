@@ -11,11 +11,11 @@ You run checks for the GPUI port of Dota 2 Mod Manager, from the `gpui` folder.
 
 ## How to run
 Always through the quiet runner, which prints one line on success and only the errors on failure:
-- `node ai/q.mjs "cargo test -p mm-core -p mm-render"`
-- `node ai/q.mjs "cargo test -p mm-gpui"`
-- `node ai/q.mjs "cargo clippy --workspace --all-targets -- -D warnings"`
-- `node ai/q.mjs "cargo build --profile live -p mm-gpui"`
-- More failure context: `node ai/q.mjs --lines 150 "<cmd>"`. The full log path is printed on
+- `mm-ci quiet "cargo test -p mm-core -p mm-render"`
+- `mm-ci quiet "cargo test -p mm-gpui"`
+- `mm-ci quiet "cargo clippy --workspace --all-targets -- -D warnings"`
+- `mm-ci quiet "cargo build --profile live -p mm-gpui"`
+- More failure context: `mm-ci quiet --lines 150 "<cmd>"`. The full log path is printed on
   failure; `Grep` it instead of reading it.
 
 Run only what the brief asks for. Independent checks go in one call.

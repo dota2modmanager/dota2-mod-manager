@@ -3290,6 +3290,7 @@ dependencies = [
  "indexmap",
  "md-5",
  "mm-core",
+ "regex",
  "ring",
  "serde_json",
  "sha1",

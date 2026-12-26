@@ -153,7 +153,7 @@ pub fn is_listed(rel: &str, sha: &str) -> bool {
         && sha.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
-/// An ed25519 private key out of its PEM file (PKCS#8, as `tools/sign-catalog.js --keygen` writes).
+/// An ed25519 private key out of its PEM file (PKCS#8, as `mm-ci sign-catalog --keygen` writes).
 pub fn private_key(pem: &str) -> Option<SigningKey> {
     let body: String = pem.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("-----")).collect();
     let der = js::base64_decode(&body);
