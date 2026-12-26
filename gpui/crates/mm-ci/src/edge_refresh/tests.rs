@@ -317,3 +317,22 @@ fn check_runs_at_hour_6_or_with_flag_and_reports_stale_copies_and_5xx_workers() 
     assert_eq!(parse_http_date_ms("2026-12-26T05:00:00Z"), Some(HOUR_5_MS));
     assert_eq!(parse_http_date_ms(""), None);
 }
+
+/// The Worker makes the same copies on its own schedule and serves them, so the two lists are one.
+#[test]
+fn the_worker_and_this_command_copy_the_same_lists() {
+    let root = crate::repo::repo_root().unwrap();
+    let source = std::fs::read_to_string(root.join("tools/edge-worker/worker.mjs")).unwrap();
+    let list = source.split_once("export const COPIES = [").unwrap().1.split_once("];").unwrap().0;
+    let theirs: Vec<&str> = list.lines().filter(|l| l.contains("name:")).collect();
+    assert_eq!(theirs.len(), COPIES.len());
+    let plain = source.lines().find(|l| l.starts_with("const PLAIN = ")).unwrap();
+    for (line, ours) in theirs.iter().zip(COPIES) {
+        let path = ours.url.split_once(".workers.dev").unwrap().1;
+        assert!(line.contains(&format!("name: '{}'", ours.name)), "{line}");
+        assert!(line.contains(&format!("{path}`, every: {},", ours.every)), "{line}");
+        let there = plain.contains(&format!("{}: '", ours.name));
+        assert_eq!(there, ours.plain.is_some(), "{plain}");
+        assert!(ours.plain.is_none_or(|p| plain.contains(&format!("{}: '{p}'", ours.name))), "{plain}");
+    }
+}
