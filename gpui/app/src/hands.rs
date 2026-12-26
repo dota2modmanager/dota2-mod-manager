@@ -1,4 +1,4 @@
-//! Hands on the window for the end-to-end run (gpui/tools/e2e.mjs): the steps of a file
+//! Hands on the window for the end-to-end run (`mm-ci e2e`): the steps of a file
 //! (hands_steps.rs) done with the mouse's own events, so what is pressed is the button that ships,
 //! through GPUI's hit test, and not its handler. 2.6.5 went out with Install dead and every test
 //! green, because nothing pressed it (issue #19).

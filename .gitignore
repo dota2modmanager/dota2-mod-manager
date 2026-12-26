@@ -4,9 +4,9 @@ dist/
 # Astro's generated types and content cache: rebuilt on every build.
 .astro/
 
-# Throwaway Dota tree and downloaded mods built by tools/sandbox.js. The list of what a
+# Throwaway Dota tree and downloaded mods built by `mm-ci sandbox`. The list of what a
 # sandbox should hold travels with the repo in tools/sandbox-mods.json; the files do not.
-sandbox/
+/sandbox/
 
 # The weekly search report is a build product: it is posted as an issue comment, not kept.
 seo-report.md
@@ -34,7 +34,7 @@ build/stats/
 catalog-key.pem
 # written by tools/check-credentials.mjs in radar.yml
 credentials-status.json
-# screenshots, window results and the app log of gpui/tools/e2e.mjs
+# screenshots, window results and the app log of `mm-ci e2e`
 e2e-output/
 # inputs mm-ci fuzz kept because a parser mishandled them; the seed reproduces them
 fuzz-output/

@@ -191,7 +191,7 @@ test('release.yml shows a release to nobody until both builds on it installed a 
   for (const name of ['try-windows', 'try-linux', 'try-update']) {
     const body = job(name);
     assert.ok(body, `release.yml has no ${name} job`);
-    assert.match(body, /node gpui\/tools\/e2e\.mjs --app /, `${name} does not click through the build it downloaded`);
+    assert.match(body, /mm-ci(?:\.exe)? e2e --app /, `${name} does not click through the build it downloaded`);
     assert.ok(needs(body).includes('checksums'), `${name} can try a file before it was fingerprinted`);
     assert.match(body, /not the one SHA256SUMS lists/, `${name} does not check its download against SHA256SUMS`);
   }
@@ -200,7 +200,7 @@ test('release.yml shows a release to nobody until both builds on it installed a 
   for (const n of ['gate', 'draft', 'checksums', 'try-windows', 'try-linux', 'try-update']) assert.ok(needs(publish).includes(n), `publish does not wait for ${n}`);
   // the update is tried from the last release a person could have, and with the draft's own installer
   assert.match(job('try-update'), /--exclude-drafts --exclude-pre-releases/, 'try-update could update from a draft or a beta');
-  assert.match(job('try-update'), /node gpui\/tools\/e2e\.mjs --app "\$env:APP" --upgrade setup\.exe/, 'try-update does not run the upgrade');
+  assert.match(job('try-update'), /mm-ci\.exe e2e --app "\$env:APP" --upgrade setup\.exe/, 'try-update does not run the upgrade');
   assert.match(publish, /-F draft=false/, 'the publish job does not take the release out of draft');
   for (const n of ['mirror-update', 'notify']) assert.ok(needs(job(n)).includes('publish'), `${n} can run before the release is public`);
   // the API call, not the words: comments and error messages above publish name the endpoint on purpose
@@ -228,7 +228,7 @@ test('a release runs by itself every check a pull request leaves to the night', 
   }
   assert.match(jobOf('rust.yml', 'macos-tests'), /\n {4}if: github\.event_name != 'pull_request' && !startsWith\(github\.ref, 'refs\/tags\/'\)\n/);
   // the Macs' .dmg is built and tried by the release itself
-  assert.match(jobs.get('macos').text, /node gpui\/tools\/e2e\.mjs --app/);
+  assert.match(jobs.get('macos').text, /mm-ci e2e --app/);
 });
 
 test('each release job gives the program its tokens before it builds it, and packs what it built as the tag says', () => {
@@ -257,13 +257,19 @@ test('the release is built clean: no job of it takes anything from a cache', () 
      attested as if this commit had made it. setup-node's npm cache is one as well. */
   const text = read('release.yml');
   assert.doesNotMatch(text, /actions\/cache|rust-cache|^\s+cache:|restore-keys/m);
-  // a file from another run is no better: only the two that publish take artifacts, and only this run's
+  // a file from another run is no better: only the publishing jobs and the try jobs (for mm-ci) take artifacts, and only this run's
   const { jobs } = releaseJobs();
-  assert.deepEqual([...jobs].filter(([, j]) => /actions\/download-artifact/.test(j.text)).map(([n]) => n), ['draft', 'macos-release']);
+  assert.deepEqual([...jobs].filter(([, j]) => /actions\/download-artifact/.test(j.text)).map(([n]) => n), ['draft', 'try-windows', 'try-linux', 'try-update', 'macos-release']);
   for (const [name, pattern] of [['draft', 'release-*'], ['macos-release', 'macos-image-*']]) {
     const takes = stepsOf(jobs.get(name).text).filter((s) => /download-artifact/.test(s));
     assert.equal(takes.length, 1);
     assert.ok(takes[0].includes(`pattern: ${pattern}\n`), `${name} takes other files than its own`);
+    assert.doesNotMatch(takes[0], /run-id|github-token|repository:/);
+  }
+  for (const [name, artifact] of [['try-windows', 'mm-ci-windows'], ['try-linux', 'mm-ci-linux'], ['try-update', 'mm-ci-windows']]) {
+    const takes = stepsOf(jobs.get(name).text).filter((s) => /download-artifact/.test(s));
+    assert.equal(takes.length, 1);
+    assert.ok(takes[0].includes(`name: ${artifact}\n`), `${name} takes other files than ${artifact}`);
     assert.doesNotMatch(takes[0], /run-id|github-token|repository:/);
   }
   assert.doesNotMatch(text, /gh run download/);
@@ -312,9 +318,13 @@ test('the checks leave the whole-program pass out, and only the release has it',
   assert.deepEqual(bad, []);
   assert.doesNotMatch(read('release.yml'), /CARGO_PROFILE/);
   assert.match(fs.readFileSync(path.join(ROOT, 'gpui', 'Cargo.toml'), 'utf8'), /\[profile\.release\]\r?\ncodegen-units = 16\r?\nlto = "thin"\r?\n/);
-  const keys = workflows.flatMap((f) => [...read(f).matchAll(/key: (mm-ci-[^\n]+)/g)].map((m) => m[1]));
+  const keys = workflows.flatMap((f) => [...read(f).matchAll(/key: (mm-ci-[^\n]+)/g)].map((m) => ({ f, key: m[1] })));
   assert.ok(keys.length >= 5, `mm-ci is kept in ${keys.length} places`);
-  assert.equal(new Set(keys).size, 1, 'mm-ci is kept under two keys, and built once for each');
+  // every workflow hashes the exact same inputs for mm-ci; gpui.yml and macos.yml include the image/arch
+  const hashes = keys.map(({ key }) => key.slice(key.indexOf('${{ hashFiles(')));
+  assert.equal(new Set(hashes).size, 1, 'mm-ci is hashed over different inputs across workflows');
+  const generic = keys.filter(({ f }) => f !== 'gpui.yml' && f !== 'macos.yml').map(({ key }) => key);
+  assert.equal(new Set(generic).size, 1, 'mm-ci is kept under two keys, and built once for each');
 });
 
 test('no workflow keeps a whole target folder: the cache has 10 GB for everything', () => {
@@ -516,9 +526,9 @@ test('the merge queue, the night and a release run every program check, and a fo
 });
 
 test('the checks click through what they packed, and look at the start for a crash', () => {
-  assert.match(jobOf('gpui.yml', 'windows-window'), /Dota-2-Mod-Manager-Setup\.exe -ArgumentList '\/S'[\s\S]*node gpui\/tools\/e2e\.mjs --app "\$env:APP"/);
-  assert.match(jobOf('gpui.yml', 'linux-window'), /openbox & sleep 1; node gpui\/tools\/e2e\.mjs --app squashfs-root\/AppRun/);
-  assert.match(jobOf('gpui.yml', 'update'), /node gpui\/tools\/e2e\.mjs --app "\$env:APP" --upgrade setup\.exe/);
+  assert.match(jobOf('gpui.yml', 'windows-window'), /Dota-2-Mod-Manager-Setup\.exe -ArgumentList '\/S'[\s\S]*mm-ci\.exe e2e --app "\$env:APP"/);
+  assert.match(jobOf('gpui.yml', 'linux-window'), /openbox & sleep 1; gpui\/target\/release\/mm-ci e2e --app squashfs-root\/AppRun/);
+  assert.match(jobOf('gpui.yml', 'update'), /mm-ci\.exe e2e --app "\$env:APP" --upgrade setup\.exe/);
   const start = jobOf('gpui.yml', 'linux-start');
   assert.match(start, /panicked at/, 'a panic behind a standing window would pass');
   assert.match(start, /crashes\.json/);

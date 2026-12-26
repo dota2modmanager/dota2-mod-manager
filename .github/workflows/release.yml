@@ -125,6 +125,17 @@ jobs:
           MM_BUILD_SHA: ${{ github.sha }}
         run: cargo build --release --locked -p mm-gpui
 
+      - name: Build mm-ci
+        working-directory: gpui
+        run: cargo build --release --locked -p mm-ci
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mm-ci-windows
+          path: gpui/target/release/mm-ci.exe
+          if-no-files-found: error
+          retention-days: 5
+
       - name: NSIS
         timeout-minutes: 10
         shell: pwsh
@@ -213,6 +224,17 @@ jobs:
         env:
           MM_BUILD_SHA: ${{ github.sha }}
         run: cargo build --release --locked -p mm-gpui
+
+      - name: Build mm-ci
+        working-directory: gpui
+        run: cargo build --release --locked -p mm-ci
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mm-ci-linux
+          path: gpui/target/release/mm-ci
+          if-no-files-found: error
+          retention-days: 5
 
       # The AppImage, and the .deb and .rpm under the Rust build's package name, so a package
       # manager replaces that build rather than installing this one beside it
@@ -312,6 +334,11 @@ jobs:
       - name: Put it where a build without a target is
         run: mkdir -p gpui/target/release && cp "gpui/target/$CARGO_BUILD_TARGET/release/mm-gpui" gpui/target/release/
 
+      # built for the host so e2e runs natively on this runner even when packing the x64 dmg
+      - name: Build mm-ci
+        working-directory: gpui
+        run: env -u CARGO_BUILD_TARGET cargo build --release --locked -p mm-ci
+
       # macOS has no Vulkan of its own; MoltenVK (Apache-2.0) is Khronos's, over Metal
       - name: MoltenVK
         run: |
@@ -350,7 +377,7 @@ jobs:
           hdiutil detach "$mnt"
 
       - name: Install, switch off, switch on and remove a mod by clicking
-        run: node gpui/tools/e2e.mjs --app "$RUNNER_TEMP/Dota 2 Mod Manager.app/Contents/MacOS/Dota 2 Mod Manager"
+        run: gpui/target/release/mm-ci e2e --app "$RUNNER_TEMP/Dota 2 Mod Manager.app/Contents/MacOS/Dota 2 Mod Manager"
 
       - name: What the window showed
         if: always()
@@ -635,7 +662,7 @@ jobs:
   #
   # The checks of a pull request prove the source tree works. These two prove the bytes on the draft do:
   # the file a person downloads, installed or unpacked the way they would, then the same clicks
-  # gpui/tools/e2e.mjs makes on every pull request (install a mod, switch it off and on, remove it) in
+  # `mm-ci e2e` makes on every pull request (install a mod, switch it off and on, remove it) in
   # the sandbox game tree. 2.6.5 and 2.6.6 would have stopped here, and so would a file left out
   # of the package, which a run from source can never notice.
   try-windows:
@@ -649,9 +676,10 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          node-version: 24
+          name: mm-ci-windows
+          path: gpui/target/release
 
       - name: Download the installer from the draft
         shell: bash
@@ -690,7 +718,7 @@ jobs:
 
       - name: Install, switch off, switch on and remove a mod by clicking
         shell: pwsh
-        run: node gpui/tools/e2e.mjs --app "$env:APP"
+        run: .\gpui\target\release\mm-ci.exe e2e --app "$env:APP"
 
       - name: What the window showed
         if: always()
@@ -712,9 +740,10 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          node-version: 24
+          name: mm-ci-linux
+          path: gpui/target/release
 
       - name: A screen, a window manager and a software Vulkan
         # a mirror that stopped answering held this step for two hours on 2026-10-01
@@ -749,7 +778,9 @@ jobs:
           ls -l squashfs-root/AppRun
 
       - name: Install, switch off, switch on and remove a mod by clicking
-        run: xvfb-run -a -s '-screen 0 1500x950x24' bash -c 'openbox & sleep 1; node gpui/tools/e2e.mjs --app squashfs-root/AppRun'
+        run: |
+          chmod +x gpui/target/release/mm-ci
+          xvfb-run -a -s '-screen 0 1500x950x24' bash -c 'openbox & sleep 1; gpui/target/release/mm-ci e2e --app squashfs-root/AppRun'
 
       - name: What the window showed
         if: always()
@@ -764,7 +795,7 @@ jobs:
   # try-windows installs on a clean machine, and nobody updates from one: they have the last
   # release, a library, settings and favourites. This installs that release from its own page,
   # gives it a mod (switched off) and a favourite through its window, runs the draft's installer
-  # over it with /S as the updater does, and has gpui/tools/e2e.mjs find the new version holding all of
+  # over it with /S as the updater does, and has `mm-ci e2e` find the new version holding all of
   # it, then answer the removal window three ways (cancel, keep, everything) and check the game
   # folder back as it was. Last, the uninstaller the new version installed removes it.
   try-update:
@@ -778,9 +809,10 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          node-version: 24
+          name: mm-ci-windows
+          path: gpui/target/release
 
       - name: Download the installer from the draft
         shell: bash
@@ -846,7 +878,7 @@ jobs:
       # new version where this installer puts it, which for a Rust copy is another folder.
       - name: Give it a mod and a favourite, update it, and find them in the new version
         shell: pwsh
-        run: node gpui/tools/e2e.mjs --app "$env:APP" --upgrade setup.exe
+        run: .\gpui\target\release\mm-ci.exe e2e --app "$env:APP" --upgrade setup.exe
 
       # One program in Windows' list afterwards, not two, and one program in the folder: the installer
       # removes a Tauri copy with its uninstall entry, and an Electron one with its files

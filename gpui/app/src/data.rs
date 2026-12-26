@@ -19,7 +19,7 @@ fn home() -> PathBuf {
 /// The data folder, the Electron app's (its appData + productName): settings.json, manifest.json.
 /// A portable copy keeps its own beside itself (place.rs).
 pub fn real_user_data() -> PathBuf {
-    // MM_GPUI_USER_DATA=<dir>: another user data folder, such as the sandbox's (tools/sandbox.js)
+    // MM_GPUI_USER_DATA=<dir>: another user data folder, such as the sandbox's (`mm-ci sandbox`)
     if let Some(dir) = env_dir("MM_GPUI_USER_DATA") {
         return dir;
     }

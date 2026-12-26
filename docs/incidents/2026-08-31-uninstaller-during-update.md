@@ -52,5 +52,5 @@ entry in Windows' own list of installed programs passes no arguments at all.
 - `gpui/installer/windows/installer.nsi` "--updated": the installer does not ask what to take along on an update.
 - `gpui/app/src/links.rs` "the_uninstaller_has_the_running_copy_quit_and_an_update_does_not"
 - `gpui/app/src/uninstall_window.rs` "only_putting_the_game_back_is_ticked_for_the_person"
-- `gpui/tools/e2e.mjs` "nothing ticked: the uninstaller goes on and keeps the app data"
+- `gpui/crates/mm-ci/src/e2e/checks.rs` "nothing ticked: the uninstaller goes on and keeps the app data"
 - `.github/workflows/rust.yml` "Rust tests on Linux": runs these on every pull request.

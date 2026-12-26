@@ -9,8 +9,38 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
+const { crc32 } = require('node:zlib');
+
 const { findMmCi, mmCi, fingerprinter, BUILD_HINT } = require('../tools/lib/mm-ci.mjs');
-const { vpk } = require('../gpui/tools/lib/e2e-sandbox.mjs');
+
+/** A minimal single-file VPK v2 with these files in it: { 'folder/name.ext': bytes }. */
+function vpk(files) {
+  const z = Buffer.from([0]);
+  const word = (s) => Buffer.concat([Buffer.from(s, 'utf8'), z]);
+  const tree = [];
+  const data = [];
+  let offset = 0;
+  for (const [file, bytes] of Object.entries(files)) {
+    const { dir, name, ext } = path.posix.parse(file);
+    const entry = Buffer.alloc(18);
+    entry.writeUInt32LE(crc32(bytes) >>> 0, 0);
+    entry.writeUInt16LE(0x7fff, 6);
+    entry.writeUInt32LE(offset, 8);
+    entry.writeUInt32LE(bytes.length, 12);
+    entry.writeUInt16LE(0xffff, 16);
+    tree.push(word(ext.slice(1)), word(dir || ' '), word(name), entry, z, z);
+    data.push(bytes);
+    offset += bytes.length;
+  }
+  tree.push(z);
+  const body = Buffer.concat(tree);
+  const head = Buffer.alloc(28);
+  head.writeUInt32LE(0x55aa1234, 0);
+  head.writeUInt32LE(2, 4);
+  head.writeUInt32LE(body.length, 8);
+  head.writeUInt32LE(offset, 12);
+  return Buffer.concat([head, body, ...data]);
+}
 
 const skip = findMmCi() ? false : `mm-ci is not built, ${BUILD_HINT}`;
 
