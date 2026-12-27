@@ -2,6 +2,23 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 6.11.3
+
+### Highlights
+
+- **Arcanas move right in online matches.** On Valve's servers Razor in Voidstorm Asylum slid around in a frozen attack pose. Now he
+  runs, stands and hits as he should, and the other arcanas and personas got the same fix. If you recoloured an arcana, build
+  it again.
+- **An arcana's pedestal is in sight.** Dota's plain floor covered it on the hero's page: Spectre's whole, others' by half. The
+  floor now goes from under the heroes with a pedestal of their own and stays under the rest, so the switch that hid it for
+  everybody is gone.
+
+### Fixed
+
+- **The second style of an arcana** stands on a pedestal of its own colour. Pudge in green used to stand on the red one.
+- **Monkey King's arcana** colours his body in the style you picked. His armour stays gold for now.
+- **The highlight in the list on the left** stays on its row at an interface scale such as 85%.
+
 ## 6.11.2
 
 ### Highlights
