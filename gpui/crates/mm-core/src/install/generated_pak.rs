@@ -199,6 +199,27 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_pak_nobody_owns_is_deleted_and_nothing_else_is() {
+        let all = ["pak01_dir.vpk", "pak05_dir.vpk", "pak06_dir.vpk", "pak07_dir.vpk", "pak30_dir.vpk"];
+        let (_tree, inst) = game_with_paks("empty", &all);
+        let lang = inst.lang_folder().unwrap();
+        let hour_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        let clear = |n: &str, at| {
+            let f = std::fs::File::create(lang.join(n)).unwrap();
+            f.set_modified(at).unwrap();
+        };
+        // Valve's own, a leftover, one being copied in right now, and a mod's; pak07 has a mod in it
+        clear("pak01_dir.vpk", hour_ago);
+        clear("pak05_dir.vpk", hour_ago);
+        clear("pak06_dir.vpk", std::time::SystemTime::now());
+        clear("pak30_dir.vpk", hour_ago);
+        let known = [json!({ "root": "lang", "relPath": "pak30_dir.vpk" })];
+        assert_eq!(inst.drop_empty_paks(&known), ["pak05_dir.vpk"]);
+        let left: Vec<&str> = all.into_iter().filter(|n| lang.join(n).exists()).collect();
+        assert_eq!(left, ["pak01_dir.vpk", "pak06_dir.vpk", "pak07_dir.vpk", "pak30_dir.vpk"]);
+    }
+
+    #[test]
     fn a_generated_record_without_its_pak_is_found_and_one_with_it_is_not() {
         let (tree, inst) = game_with_paks("missing", &["pak20_dir.vpk"]);
         let mut lib = Library::new(&tree.0.join("ud"));

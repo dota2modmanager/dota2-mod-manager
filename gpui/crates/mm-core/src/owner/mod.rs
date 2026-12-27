@@ -740,6 +740,12 @@ impl Owner {
             let mut core = self.core();
             let c = &mut *core;
             c.upkeep.lang_folder_step(&mut c.settings, &mut || running(), &mut |m| lines.push(m));
+            if !running() {
+                let gone = c.library.known_files().map(|k| c.installer.drop_empty_paks(&k)).unwrap_or_default();
+                if !gone.is_empty() {
+                    lines.push(format!("empty paks deleted, Dota stops on them: {}", gone.join(", ")));
+                }
+            }
         }
         for l in lines {
             self.diag(&l);
