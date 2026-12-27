@@ -2,6 +2,35 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 6.11.0
+
+### Highlights
+
+- **See a hero's abilities in 3D.** Open a hero in Items or a mod in the catalog and pick an ability by its name from the list over
+  the hero. He casts it with all its effects, in the items and the colours you gave him.
+- **The camera goes where you want.** Press the camera button over the hero, then tilt it with the mouse and zoom in with the
+  wheel, up to the face. The same button puts it back.
+- **Timbersaw's Controlled Burn no longer closes Dota.** The game used to crash now and then as you left a match with it on.
+- **Io wears his items in Dota.** With the Benevolent Companion on he stayed a ball of light. Now you see the cube.
+
+### New
+
+- **Pets can leave the 3D preview.** The switch is in Settings, beside the 3D preview.
+- **An update can be required.** If an old version starts to break the game, the app will ask you to update before it installs
+  anything else. You can still switch your mods off and remove them.
+- **Support for the developer.** The window that asks for support has a new part with donations. They go to TheFleece and unlock
+  nothing.
+
+### Fixed
+
+- **Axe with Blood Chaser** stops running when he stands. Other heroes whose items change only part of their animations
+  could freeze the same way.
+- **Razor in his arcana** swings as he attacks.
+- **A pedestal under an arcana** stands in Dota as you picked it.
+- **Wings and scythes on Terrorblade** take the arcana's colour even when you put them on after it.
+- **An arcana from the app** leaves the hero's picture in the pick grid alone, as Dota does. A persona still changes it.
+- **Heroes whose cast sank into the floor** in the 3D preview, such as Razor and Leshrac, stay in the picture.
+
 ## 6.10.0
 
 ### Highlights
