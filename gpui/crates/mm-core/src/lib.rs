@@ -43,6 +43,8 @@ pub use app::{
     app_files, app_info, cli, crash_log, host_env, i18n, main_window, media_plugins, mod_doctor, portable_update, tray,
     update_fetch, update_install, updater, write_jail,
 };
+/// For the tests' own settings, which have answered this edition of the window.
+pub use app::support_prompt::EDITION as SUPPORT_EDITION;
 pub use arcana::build_arcana;
 pub use arcana::{arcana_notes, game_base, gem_colors};
 pub(crate) use arcana::{

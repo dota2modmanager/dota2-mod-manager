@@ -137,7 +137,7 @@ pub fn settings_for(game: &Path, version: &str) -> Value {
         "showAdult": false,
         "lastSeenVersion": version,
         "telemetryNoticeSeen": true,
-        "supportPrompt": { "launches": 1, "state": "done", "until": 0, "later": 0 },
+        "supportPrompt": { "launches": 1, "state": "done", "until": 0, "later": 0, "edition": mm_core::SUPPORT_EDITION },
         // a crash of a run is read off the disk, not sent anywhere
         "crashAutoSend": false,
         "discordPresence": false,

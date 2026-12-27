@@ -503,7 +503,8 @@ impl Shell {
                 .when(open, |d| d.on_click(cx.listener(move |this, _, _, cx| this.support_answer(choice, true, cx))))
         };
         let closing = [closing("supportLater", L!("Напомнить позже"), "later").into_any_element(), closing("supportDone", L!("Уже сделано"), "done").into_any_element()];
-        self.support_window("supportAutoBox", star, copy, self.donate_button("supportAutoDonate", cx), closing.into())
+        let donate = self.donate_button("supportAutoDonate", cx).on_click(cx.listener(|this, _, _, cx| this.support_answer("done", false, cx)));
+        self.support_window("supportAutoBox", star, copy, donate, closing.into())
     }
 
     /// The part of the README with TheFleece's own donation pages, in the reader's language.
