@@ -85,10 +85,13 @@ pub fn recheck(o: &Owner) {
 /// What the shell's updater found, heard from its own thread.
 pub fn available(o: &Owner, version: &str) {
     with(o, |u| u.available(version));
+    // the update check is what `minSupported` asks whether a newer version exists for this system
+    o.set_newest(version);
 }
 
 pub fn downloaded(o: &Owner, version: &str) {
     with(o, |u| u.downloaded(version));
+    o.set_newest(version);
 }
 
 pub fn error(o: &Owner, message: &str) {

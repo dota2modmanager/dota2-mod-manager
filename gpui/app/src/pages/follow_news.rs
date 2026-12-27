@@ -27,7 +27,7 @@ fn new_from_followed<'a>(mods: impl Iterator<Item = &'a ModCard>, follows: &[&st
 impl Shell {
     /// Once a start, when `social:state` has answered.
     pub fn tell_follow_news(&mut self, cx: &mut Context<Self>) {
-        if self.follow_told || !self.likes.enabled {
+        if self.follow_told || !self.likes.enabled || self.off("follows").is_some() {
             return;
         }
         self.follow_told = true;

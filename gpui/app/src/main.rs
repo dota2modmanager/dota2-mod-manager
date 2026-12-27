@@ -51,6 +51,7 @@ mod sound;
 mod scroll_test;
 mod start_offers;
 mod startup_failure;
+mod switches;
 mod system;
 mod text_input;
 mod video;
@@ -296,6 +297,8 @@ pub struct Shell {
     set_filters: pages::SetFilters,
     /// the news the signed config brought, and which were put away (pages/notice.rs)
     news: pages::notice::News,
+    /// the signed config's switches and `minSupported` lock (switches.rs)
+    switches: switches::Switches,
     /// whether this start already told of followed authors' mods
     follow_told: bool,
     /// the 18+ question, the statistics word or the support request, opened by the start
@@ -473,6 +476,7 @@ impl Shell {
             sections: Default::default(),
             drop_input,
             news: Default::default(),
+            switches: Default::default(),
             clip: None,
             set_filters: pages::SetFilters::load(&kept),
             follow_told: false,
@@ -562,6 +566,7 @@ impl Shell {
         }
         me.load_catalog(false, cx);
         me.watch_catalog(cx);
+        me.ask_news(cx);
         me.load_settings(cx);
         me.start_themes(cx);
         me.offer_crash_report(cx);
@@ -630,6 +635,7 @@ impl Shell {
                     Err(e) => log::warn!("{channel}: {e}"),
                     // whichever screen asked first: the core gives this out once
                     Ok(v) if channel == "settings:get" => this.tell_what_moved(v, cx),
+                    Ok(v) if channel == "config:state" => this.apply_switches(v, cx),
                     Ok(_) => {}
                 }
                 then(this, answer, cx);
@@ -712,6 +718,7 @@ impl Shell {
             "app.quit" => cx.defer(tray::quit),
             "update" => self.update_said(&first, cx),
             update::FAILED => self.update_failed(&first, cx),
+            "config:changed" => self.apply_switches(&first, cx),
             "preset-link" => self.preset_arrived(&first, cx),
             "mod-link" => self.open_mod_link(first, cx),
             "match:focus-restart" => self.restart_called(first.as_bool().unwrap_or(false), cx),
@@ -799,13 +806,15 @@ impl Shell {
                         this.load_library(cx);
                         this.start_offers(cx);
                         // a refresh by hand is for the likes as well
-                        this.call("social:state", vec![json!(force)], cx, |this, r, cx| {
-                            if let Ok(v) = r {
-                                this.likes = data::Likes::from(&v);
-                                this.profile.social = v;
-                                this.tell_follow_news(cx);
-                            }
-                        });
+                        if this.off("likes").is_none() {
+                            this.call("social:state", vec![json!(force)], cx, |this, r, cx| {
+                                if let Ok(v) = r {
+                                    this.likes = data::Likes::from(&v);
+                                    this.profile.social = v;
+                                    this.tell_follow_news(cx);
+                                }
+                            });
+                        }
                         this.call("catalog:downloadCounts", vec![], cx, |this, r, _| {
                             if let Ok(v) = r {
                                 this.downloads = data::Downloads::from(&v);
@@ -1151,19 +1160,37 @@ impl Render for Shell {
         self.sky_frame(window, cx);
         let body = match self.page {
             Page::Home => self.home_page(window, cx).into_any_element(),
-            Page::Catalog => self.catalog_page(window, cx).into_any_element(),
+            Page::Catalog => match self.off("catalog") {
+                Some(note) => switches::off_page(L!("Каталог"), note),
+                None => self.catalog_page(window, cx).into_any_element(),
+            },
             Page::MyMods => self.my_mods_page(cx).into_any_element(),
             Page::Settings => self.settings_page(window, cx).into_any_element(),
-            Page::Items => self.items_page(window, cx),
-            Page::Workshop => self.studio_page(window, cx).into_any_element(),
-            Page::Presets => self.presets_page(window, cx).into_any_element(),
-            Page::Profile => self.profile_page(window, cx),
-            Page::Event => {
-                // what the bars, the page's padding and a game's own line of buttons leave of the window
-                let room = f32::from(window.viewport_size().height) - panels::top_h() - panels::bottom_h() - 146.;
-                self.event.field_k = (room / pages::GAME_H as f32).clamp(1., 2.);
-                self.event_page(cx)
-            }
+            Page::Items => match self.off("cosmetics") {
+                Some(note) => switches::off_page(L!("Предметы"), note),
+                None => self.items_page(window, cx),
+            },
+            Page::Workshop => match self.off("workshop") {
+                Some(note) => switches::off_page(L!("Мастерская"), note),
+                None => self.studio_page(window, cx).into_any_element(),
+            },
+            Page::Presets => match self.off("presets") {
+                Some(note) => switches::off_page(L!("Пресеты"), note),
+                None => self.presets_page(window, cx).into_any_element(),
+            },
+            Page::Profile => match self.off("profiles") {
+                Some(note) => switches::off_page(L!("Профиль"), note),
+                None => self.profile_page(window, cx),
+            },
+            Page::Event => match self.off("events") {
+                Some(note) => switches::off_page(L!("Ивент"), note),
+                None => {
+                    // what the bars, the page's padding and a game's own line of buttons leave of the window
+                    let room = f32::from(window.viewport_size().height) - panels::top_h() - panels::bottom_h() - 146.;
+                    self.event.field_k = (room / pages::GAME_H as f32).clamp(1., 2.);
+                    self.event_page(cx)
+                }
+            },
         };
         let p = theme::palette();
         let client = !cfg!(target_os = "macos") && matches!(window.window_decorations(), Decorations::Client { .. });
@@ -1247,6 +1274,7 @@ impl Render for Shell {
             .children(self.toast_log_layer(cx))
             .children(self.offer_layer(cx))
             .children(self.dialog_layer(cx))
+            .children(self.required_layer(cx))
             .children(self.toasts(window, cx))
             // feedback.css body.dropping: the hint over everything while files hang over the window
             .children(self.drop_hint(cx))

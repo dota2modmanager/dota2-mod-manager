@@ -240,7 +240,9 @@ impl Backend {
             mm_core::owner_match::start(&owner);
             // it may have changed what the window was already told (the listener opened, a hero kept
             // from a match that is over let go), and says nothing of it itself
-            if let Some(Ok(state)) = owner.invoke("match:state", &[json!(false)]) {
+            if let Some(Ok(state)) = owner.invoke("match:state", &[json!(false)])
+                && state["off"] != true
+            {
                 let _ = tx.unbounded_send(Event { channel: "match:changed".to_string(), args: vec![state] });
             }
             crate::update::start(&owner, tx);

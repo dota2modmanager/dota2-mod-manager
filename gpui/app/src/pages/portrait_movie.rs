@@ -73,7 +73,7 @@ fn of_uri(v: &Value) -> Option<ClipFile> {
 }
 
 impl PortraitMovie {
-    fn stop(&mut self) {
+    pub(crate) fn stop(&mut self) {
         self.player = None;
         self.run = 0;
         let old = self.image.take();
@@ -148,6 +148,10 @@ impl Shell {
 
     /// The movie the card has now, from its beginning, while the pointer is on it.
     pub(super) fn portrait_play(&mut self, cx: &mut Context<Self>) {
+        if self.off("movies").is_some() {
+            self.studio.portraits.movie.stop();
+            return;
+        }
         let on = self.studio.portraits.movie.hovered;
         let mine = self.studio.portraits.mine_view;
         let path = self.studio.portraits.movie.shown(mine).filter(|_| on);
@@ -259,6 +263,9 @@ impl Shell {
 
     /// The panel's second part: the movie as it will be, a file to change it, and the way back.
     pub(super) fn portrait_movie_part(&self, cx: &mut Context<Self>) -> AnyElement {
+        if let Some(note) = self.off("movies") {
+            return crate::switches::off_inline(note);
+        }
         let m = &self.studio.portraits.movie;
         let own = m.is_own();
         let said = match (&m.fresh, own) {

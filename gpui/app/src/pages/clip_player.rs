@@ -135,6 +135,10 @@ fn drift(sound: f64, picture: f64, length: f64) -> Option<f64> {
 
 impl Shell {
     pub fn open_clip(&mut self, url: String, title: String, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(note) = self.off("movies") {
+            self.toast(note, crate::chrome::ToastKind::Info, cx);
+            return;
+        }
         crate::sound::stop();
         self.close_clip(window, cx);
         let run = RUNS.fetch_add(1, Ordering::Relaxed);

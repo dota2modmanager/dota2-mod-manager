@@ -228,6 +228,9 @@ fn open_id(place: Place) -> (&'static str, usize) {
 impl Shell {
     /// Whether `place` draws `subject` in 3D now.
     pub(super) fn show3d(&self, place: Place, subject: &str) -> bool {
+        if self.off("preview3d").is_some() || (place == Place::Map && self.off("map").is_some()) {
+            return false;
+        }
         match self.settings.preview3d.open(place) {
             Open::Off => false,
             open => self.once3d.get(place, subject).unwrap_or(open == Open::Auto),
@@ -245,6 +248,17 @@ impl Shell {
         cx: &mut Context<Self>,
         stage: impl FnOnce(&mut Self, AnyElement, &mut Window, &mut Context<Self>) -> AnyElement,
     ) -> AnyElement {
+        if let Some(note) = self.off("preview3d").or_else(|| (place == Place::Map).then(|| self.off("map")).flatten()) {
+            return div()
+                .size_full()
+                .relative()
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(picture)
+                .child(div().absolute().left_3().right_3().bottom_3().flex().justify_center().child(crate::switches::off_badge(note)))
+                .into_any_element();
+        }
         if self.show3d(place, subject) {
             self.once3d.on_stage = Some((place, subject.to_string()));
             return stage(self, picture, window, cx);

@@ -234,6 +234,9 @@ fn stars(o: &Owner) -> Value {
         }
     }
     let old = cached.map(|c| json!(c.0)).unwrap_or(Value::Null);
+    if o.required().is_some() {
+        return old;
+    }
     let Ok((status, body)) = net.direct("GET", STARS_API, &[("accept", "application/vnd.github+json")], None, 8000)
     else {
         return old;

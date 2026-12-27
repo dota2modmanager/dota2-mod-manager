@@ -95,6 +95,14 @@ impl Shell {
     /// The pill: the clip in place of the picture, and back. The clip is asked for the first time
     /// it is wanted, and the player runs only while it is on show.
     pub fn toggle_movie(&mut self, file: String, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(note) = self.off("movies") {
+            let m = &mut self.mod_info.movie;
+            m.on = false;
+            m.stop();
+            m.clip = Clip::Failed(note);
+            cx.notify();
+            return;
+        }
         let m = &mut self.mod_info.movie;
         // a failed clip is asked for again by this press, and by nothing else
         if m.on && !matches!(m.clip, Clip::Failed(_)) {
@@ -205,6 +213,9 @@ impl Shell {
     pub fn movie_picture(&mut self, window: &mut Window, radius: gpui::Pixels) -> Option<AnyElement> {
         for old in std::mem::take(&mut self.mod_info.movie.stale) {
             let _ = window.drop_image(old);
+        }
+        if self.off("movies").is_some() {
+            return None;
         }
         let m = &self.mod_info.movie;
         let frame = m.image.clone().filter(|_| m.on)?;

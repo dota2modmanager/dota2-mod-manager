@@ -22,12 +22,21 @@ pub struct IssueArgs<'a> {
     pub revoked: bool,
 }
 
+pub struct RequireArgs<'a> {
+    pub version: &'a str,
+    pub en: &'a str,
+    pub ru: &'a str,
+    pub until: Option<&'a str>,
+    pub force: bool,
+}
+
 pub fn readme() -> String {
     format!(
-        "What the app reads after it has shipped: crates/mm-core/src/catalog/remote_config.rs. Everything here is \
+        "What the app reads after it has shipped: gpui/crates/mm-core/src/catalog/remote_config.rs. Everything here is \
          optional; an empty file means the app behaves exactly as built. Switch names the app honours: \
-         {}. \"features\" switches one off in every version. \"blocks\" switch one off \
-         for a range of versions until a day, and only copies from {} read them. A notice needs \
+         {}, or channel:<name> for a single switchable channel. \"features\" switches one off in every version. \"blocks\" switch one off \
+         for a range of versions until a day, and only copies from {} read them. \"minSupported\" locks copies below \
+         its version when a fresh signed copy and a newer release exist. A notice needs \
          an id, text in at least one language and an until date (YYYY-MM-DD, the last day it shows); url \
          must be https; minVersion and maxVersion bound the versions it is meant for. Copies older than \
          the until field ignore it, so take a notice out once its date has passed. Write this file with \
@@ -41,13 +50,21 @@ pub fn readme() -> String {
 }
 
 fn require_switch(feature: &str) -> Result<(), String> {
-    if !remote_config::SWITCHABLE.contains(&feature) {
-        return Err(format!(
-            "\"{feature}\" is not a switch the app honours; it knows {}",
-            remote_config::SWITCHABLE.join(", ")
-        ));
+    if remote_config::switch_name_ok(feature) {
+        return Ok(());
     }
-    Ok(())
+    if let Some(ch) = feature.strip_prefix("channel:") {
+        if matches!(mm_core::owner::switches::gate_of(ch), Some(mm_core::owner::switches::Gate::Always)) {
+            return Err(format!(
+                "\"{feature}\" cannot be switched off (Always); known feature switches: {}",
+                remote_config::SWITCHABLE.join(", ")
+            ));
+        }
+    }
+    Err(format!(
+        "\"{feature}\" is not a switch the app honours; it knows {} (or channel:<name>)",
+        remote_config::SWITCHABLE.join(", ")
+    ))
 }
 
 fn require_text(en: &str, ru: &str) -> Result<(), String> {
@@ -226,7 +243,71 @@ pub fn switch_on(config: &Value, feature: &str) -> Result<Value, String> {
     Ok(Value::Object(next))
 }
 
-/// Drop the blocks and notices whose last day has gone.
+/// Require at least `args.version` for running copies (`minSupported`). Refuses a version with no
+/// published release unless `args.force` is set.
+pub fn require_version(
+    config: &Value,
+    args: &RequireArgs<'_>,
+    today: &str,
+    release_exists: impl FnOnce(&str) -> Result<bool, String>,
+) -> Result<Value, String> {
+    let version = js::trim(args.version);
+    if !remote_config::is_version(version) {
+        return Err(format!("version must look like 6.12.0, not \"{}\"", args.version));
+    }
+    require_text(args.en, args.ru)?;
+    let until = args.until.map(js::trim).filter(|u| !u.is_empty());
+    if let Some(u) = until {
+        if !is_valid_day(u) {
+            return Err(format!("--until must be a day like 2026-09-27, not \"{u}\""));
+        }
+        if u < today {
+            return Err(format!("--until {u} is already past, and a requirement past its day does nothing"));
+        }
+    }
+    if !args.force {
+        match release_exists(version) {
+            Ok(true) => {}
+            Ok(false) => {
+                return Err(format!(
+                    "no published release v{version} was found; publish it first, or pass --force"
+                ));
+            }
+            Err(e) => {
+                return Err(format!(
+                    "could not check whether release v{version} is published ({e}); pass --force to write anyway"
+                ));
+            }
+        }
+    }
+    let mut entry = Map::new();
+    entry.insert("version".into(), json!(version));
+    if let Some(u) = until {
+        entry.insert("until".into(), json!(u));
+    }
+    entry.insert("en".into(), json!(args.en));
+    entry.insert("ru".into(), json!(args.ru));
+
+    let mut next = clone_obj(config);
+    next.insert("minSupported".into(), Value::Object(entry));
+    let next = Value::Object(next);
+    if remote_config::normalize(&next)["minSupported"]["version"].as_str() != Some(version) {
+        return Err(format!("the app would not honour minSupported {version}"));
+    }
+    Ok(next)
+}
+
+/// Remove `minSupported`.
+pub fn clear_require(config: &Value) -> Result<Value, String> {
+    if config.get("minSupported").is_none_or(Value::is_null) {
+        return Err("no minimum version is set; see: npm run rollback -- list".into());
+    }
+    let mut next = clone_obj(config);
+    next.shift_remove("minSupported");
+    Ok(Value::Object(next))
+}
+
+/// Drop the blocks, notices and minimum-version requirement whose last day has gone.
 pub fn prune_expired(config: &Value, today: &str) -> (Value, Vec<String>) {
     let mut next = clone_obj(config);
     let mut gone = Vec::new();
@@ -249,6 +330,14 @@ pub fn prune_expired(config: &Value, today: &str) -> (Value, Vec<String>) {
         next.insert("blocks".into(), Value::Array(blocks));
     }
     next.insert("notices".into(), Value::Array(notices));
+    if let Some(min) = next.get("minSupported").filter(|v| v.is_object()) {
+        let until = str_field(min, "until");
+        if !until.is_empty() && until < today {
+            let v = str_field(min, "version").to_string();
+            gone.push(format!("minSupported ({v})"));
+            next.shift_remove("minSupported");
+        }
+    }
     (Value::Object(next), gone)
 }
 

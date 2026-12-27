@@ -46,7 +46,10 @@ pub fn on(o: &Owner) -> bool {
     }
     let c = o.core();
     let lang = c.settings.get("uiLang").and_then(Value::as_str).unwrap_or("en").to_string();
-    !c.remote.feature("telemetry", &lang).0
+    let off = c.remote.feature("telemetry", &lang).0;
+    drop(c);
+    // minSupported holds the network back as well
+    !off && o.required().is_none()
 }
 
 pub fn facts(o: &Owner) -> Facts {
@@ -139,7 +142,7 @@ pub fn switched(o: &Owner, on: bool) {
 /// The service deletes the raw pings of an install number (`DELETE /ping/<id>`), in the background:
 /// the window does not wait on the network for a switch. A build that never sends has none to delete.
 fn forget_remote(o: &Owner, id: String) {
-    if !o.telemetry.official() || !crate::telemetry::valid_id(&id) {
+    if !o.telemetry.official() || !crate::telemetry::valid_id(&id) || o.feature_off("telemetry") {
         return;
     }
     let net = o.core().net.clone();

@@ -12,6 +12,19 @@ use crate::bases::base64_of;
 /// What the file is doing today, one line each.
 pub fn describe(config: &Value, today: &str) -> Vec<String> {
     let mut lines = Vec::new();
+    if let Some(min) = config.get("minSupported").and_then(Value::as_object) {
+        let version = min.get("version").and_then(Value::as_str).unwrap_or("");
+        if !version.is_empty() {
+            let until = min.get("until").and_then(Value::as_str).unwrap_or("");
+            let state = if !until.is_empty() && until < today { "expired " } else { "require " };
+            let suffix = if until.is_empty() { String::new() } else { format!(" (until {until})") };
+            let note = [min.get("en").and_then(Value::as_str).unwrap_or(""), min.get("ru").and_then(Value::as_str).unwrap_or("")]
+                .into_iter()
+                .find(|s| !s.is_empty())
+                .unwrap_or("");
+            lines.push(format!("{state}        >= {version}{suffix}: {note}"));
+        }
+    }
     if let Some(features) = config.get("features").and_then(Value::as_object) {
         for (name, f) in features {
             if f.get("off") == Some(&Value::Bool(true)) {

@@ -592,6 +592,9 @@ impl Shell {
     /// top media, and its body: the one match a new tool joins.
     fn studio_body(&mut self, tool: StudioTool, modal_w: f32, max_h: f32, window: &mut Window, cx: &mut Context<Self>) -> (String, String, Option<AnyElement>, AnyElement) {
         let inner_w = (modal_w - 44.).max(260.);
+        if let Some(note) = self.off("workshop") {
+            return (L!("Мастерская"), String::new(), None, crate::switches::off_inline(note));
+        }
         match tool {
             StudioTool::Match => (L!("Что видно в матче"), L!("Меняется только на твоём экране"), None, self.studio_match_body(cx)),
             StudioTool::Grids => (L!("Сетки героев"), L!("Герои по проценту побед, по атрибутам и по частоте пиков этого патча, прямо в выборе героя."), None, self.studio_grids_body(cx)),
@@ -605,10 +608,21 @@ impl Shell {
             StudioTool::Hud => (L!("Редактор интерфейса"), String::new(), None, self.studio_hud_body(inner_w, cx)),
             StudioTool::Icons => (L!("Иконки способностей"), L!("Любая иконка способности из предметов этого героя"), None, self.studio_icons_body(inner_w, cx)),
             StudioTool::Cursor => (L!("Свой курсор"), L!("Каждый курсор Доты — как в игре, из любого набора курсоров игры или своей картинкой."), None, self.studio_cursor_body(inner_w, cx)),
-            StudioTool::Portraits => (L!("Портреты героев"), L!("Своя картинка и свой ролик героя в выборе героя. Наведи на героя, чтобы увидеть ролик из игры."), None, self.studio_portraits_body(inner_w, window, cx)),
-            StudioTool::Sounds => (L!("Свои звуки"), L!("Способности героев, найденный матч, пинги, руны: твой файл вместо звука игры или поверх него."), None, self.studio_sounds_body(inner_w, cx)),
+            StudioTool::Portraits => match self.off("movies") {
+                Some(note) => (L!("Портреты героев"), String::new(), None, crate::switches::off_inline(note)),
+                None => (L!("Портреты героев"), L!("Своя картинка и свой ролик героя в выборе героя. Наведи на героя, чтобы увидеть ролик из игры."), None, self.studio_portraits_body(inner_w, window, cx)),
+            },
+            StudioTool::Sounds => match self.off("voice") {
+                Some(note) => (L!("Свои звуки"), String::new(), None, crate::switches::off_inline(note)),
+                None => (L!("Свои звуки"), L!("Способности героев, найденный матч, пинги, руны: твой файл вместо звука игры или поверх него."), None, self.studio_sounds_body(inner_w, cx)),
+            },
             StudioTool::Map | StudioTool::Optimize => {
-                        let (title, body) = self.studio_map_body(inner_w, (max_h - HEAD_H - 40.).max(220.), window, cx);
+                if tool == StudioTool::Map
+                    && let Some(note) = self.off("map")
+                {
+                    return (L!("Своя карта"), String::new(), None, crate::switches::off_inline(note));
+                }
+                let (title, body) = self.studio_map_body(inner_w, (max_h - HEAD_H - 40.).max(220.), window, cx);
                 (title, L!("Видно это только тебе"), None, body)
             }
             StudioTool::Arcana(set) => self.studio_arcana_body(set, modal_w, cx),

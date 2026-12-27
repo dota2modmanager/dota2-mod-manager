@@ -48,7 +48,7 @@ fn signed_config_rules_hold() {
         "1f875b2b55f806ac62083a2a28cb3c61caa00e5b875229e4ae84620e69a8c787"
     );
 
-    let nothing = json!({ "features": {}, "notices": [], "blocks": [], "beta": null, "mirrors": [], "issues": [], "cloud": null });
+    let nothing = json!({ "features": {}, "notices": [], "blocks": [], "beta": null, "mirrors": [], "issues": [], "cloud": null, "minSupported": null });
     for raw in [json!(null), json!(7), json!([]), json!({})] {
         assert_eq!(remote_config::normalize(&raw), nothing);
     }

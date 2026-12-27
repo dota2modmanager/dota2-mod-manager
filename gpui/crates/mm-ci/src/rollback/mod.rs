@@ -6,6 +6,8 @@
 //!   npm run rollback -- lift 2026-09-16-install-2.7.0
 //!   npm run rollback -- everywhere install --en "…" --ru "…"
 //!   npm run rollback -- restore install
+//!   npm run rollback -- require 6.12.0 --en "…" --ru "…" [--until 2026-12-01] [--force]
+//!   npm run rollback -- require off
 //!   npm run rollback -- prune
 //!   npm run rollback -- invite 123456789012345678
 //!   npm run rollback -- uninvite 123456789012345678
@@ -36,6 +38,8 @@ const HELP: &str = "usage: npm run rollback -- <command> [args] [--file <path>]
   lift <id>
   everywhere <feature> --en \"…\" --ru \"…\"
   restore <feature>
+  require <version> --en \"…\" --ru \"…\" [--until <YYYY-MM-DD>] [--force]
+  require off
   prune
   invite <discord id>
   uninvite <discord id>
@@ -74,7 +78,7 @@ fn parse_args(args: &[String]) -> Result<Parsed, String> {
             continue;
         }
         if let Some(key) = arg.strip_prefix("--") {
-            let value = if matches!(key, "revoked" | "help") {
+            let value = if matches!(key, "revoked" | "help" | "force") {
                 None
             } else {
                 iter.next_if(|n| !n.starts_with("--")).cloned()
@@ -162,17 +166,47 @@ fn write_config(
     Ok(())
 }
 
+fn published_release(version: &str) -> Result<bool, String> {
+    let url = format!(
+        "https://api.github.com/repos/dota2modmanager/dota2-mod-manager/releases/tags/v{version}"
+    );
+    let net = mm_core::net_fetch::Net::new(|| 0.0);
+    let (status, body) = net
+        .direct("GET", &url, &[("accept", "application/vnd.github+json")], None, 10_000)
+        .map_err(|e| e.message)?;
+    match status {
+        200 => {
+            let v: Value = serde_json::from_slice(&body).map_err(|e| e.to_string())?;
+            Ok(v["draft"] != Value::Bool(true) && v["prerelease"] != Value::Bool(true))
+        }
+        404 => Ok(false),
+        other => Err(format!("GitHub API returned HTTP {other}")),
+    }
+}
+
 pub fn run(args: &[String], out: Out) -> Result<u8, String> {
     let key_file = std::env::var_os("CATALOG_KEY").filter(|v| !v.is_empty()).map(PathBuf::from);
     let today = today_utc();
-    run_with(args, &today, key_file.as_deref(), None, out)
+    run_with_release_check(args, &today, key_file.as_deref(), None, &published_release, out)
 }
 
+#[cfg(test)]
 pub(crate) fn run_with(
     args: &[String],
     today: &str,
     key_file: Option<&Path>,
     pinned: Option<&str>,
+    out: Out,
+) -> Result<u8, String> {
+    run_with_release_check(args, today, key_file, pinned, &|_| Ok(true), out)
+}
+
+pub(crate) fn run_with_release_check(
+    args: &[String],
+    today: &str,
+    key_file: Option<&Path>,
+    pinned: Option<&str>,
+    release_exists: &dyn Fn(&str) -> Result<bool, String>,
     out: Out,
 ) -> Result<u8, String> {
     let parsed = parse_args(args)?;
@@ -247,6 +281,25 @@ pub(crate) fn run_with(
         }
         "restore" => {
             let next = logic::switch_on(&config, subject)?;
+            write_config(&config_path, &next, today, key_file, pinned, out)?;
+        }
+        "require" => {
+            let next = if subject == "off" {
+                logic::clear_require(&config)?
+            } else {
+                logic::require_version(
+                    &config,
+                    &logic::RequireArgs {
+                        version: subject,
+                        en: parsed.text("en").unwrap_or(""),
+                        ru: parsed.text("ru").unwrap_or(""),
+                        until: parsed.text("until"),
+                        force: parsed.has("force"),
+                    },
+                    today,
+                    release_exists,
+                )?
+            };
             write_config(&config_path, &next, today, key_file, pinned, out)?;
         }
         "invite" => {

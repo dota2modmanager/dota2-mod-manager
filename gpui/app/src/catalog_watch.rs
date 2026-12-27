@@ -41,6 +41,9 @@ impl Shell {
         cx.spawn(async move |this, cx| loop {
             cx.background_executor().timer(ASK_EVERY).await;
             let asked = this.update(cx, |this, cx| {
+                if this.off("catalog").is_some() || this.switches.required.is_some() {
+                    return;
+                }
                 this.call("catalog:changed", vec![], cx, |this, r, cx| {
                     if r.is_ok_and(|v| v["changed"] == true) {
                         this.fetch_catalog(true, How::Told, cx);

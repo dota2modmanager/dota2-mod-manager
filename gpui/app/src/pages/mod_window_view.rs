@@ -126,6 +126,7 @@ impl Shell {
         let target = target_of(file).map(str::to_string);
         // MM_GPUI_PLAY: a background's clip starts by itself, for checking it without a mouse
         if card.cat_id == "backgrounds"
+            && self.off("movies").is_none()
             && !self.mod_info.movie.on
             && matches!(self.mod_info.movie.clip, super::mod_movie::Clip::Idle)
             && std::env::var_os("MM_GPUI_PLAY").is_some()
@@ -581,35 +582,44 @@ impl Shell {
         }
         // a background's clip: the frame with Play over it (ModModal.tsx preview-toggle), which
         // switches the picture to the clip played in place (mod_movie.rs) and back
+        let movies_off = self.off("movies");
         if card.cat_id == "backgrounds"
             && let Some(t) = target.clone()
         {
-            let on = self.mod_info.movie.on && self.mod_info.movie.failed().is_none();
-            if let Some(note) = self.movie_note() {
+            if let Some(note) = movies_off {
+                view = view.child(div().absolute().left(px(14.)).bottom(px(14.)).child(crate::switches::off_badge(note)));
+            } else {
+                let on = self.mod_info.movie.on && self.mod_info.movie.failed().is_none();
+                if let Some(note) = self.movie_note() {
+                    view = view.child(
+                        div()
+                            .absolute()
+                            .right(px(14.))
+                            .bottom(px(14.))
+                            .px(px(12.))
+                            .py(px(6.))
+                            .rounded_full()
+                            .bg(rgba(0x0e0c14b8))
+                            .text_size(px(12.))
+                            .text_color(muted())
+                            .child(note),
+                    );
+                }
                 view = view.child(
-                    div()
-                        .absolute()
-                        .right(px(14.))
-                        .bottom(px(14.))
-                        .px(px(12.))
-                        .py(px(6.))
-                        .rounded_full()
-                        .bg(rgba(0x0e0c14b8))
-                        .text_size(px(12.))
-                        .text_color(muted())
-                        .child(note),
+                    preview_pill("movie-open", if on { "image" } else { "play_circle" }, if on { L!("Показать картинку") } else { L!("Смотреть превью") })
+                        .on_click(cx.listener(move |this, _, window, cx| this.toggle_movie(t.clone(), window, cx))),
                 );
             }
-            view = view.child(
-                preview_pill("movie-open", if on { "image" } else { "play_circle" }, if on { L!("Показать картинку") } else { L!("Смотреть превью") })
-                    .on_click(cx.listener(move |this, _, window, cx| this.toggle_movie(t.clone(), window, cx))),
-            );
         } else if let Some(url) = card.playable.clone() {
-            let name = card.name.to_string();
-            view = view.child(// at the top: the foot of a HUD's picture is the HUD
-                preview_pill("previewPlayBtn", "play_circle", L!("Смотреть превью")).bottom_auto().top(px(14.)).on_click(cx.listener(move |this, _, window, cx| {
-                this.open_clip(url.clone(), name.clone(), window, cx);
-            })));
+            if let Some(note) = movies_off {
+                view = view.child(div().absolute().left(px(14.)).top(px(14.)).child(crate::switches::off_badge(note)));
+            } else {
+                let name = card.name.to_string();
+                view = view.child(// at the top: the foot of a HUD's picture is the HUD
+                    preview_pill("previewPlayBtn", "play_circle", L!("Смотреть превью")).bottom_auto().top(px(14.)).on_click(cx.listener(move |this, _, window, cx| {
+                    this.open_clip(url.clone(), name.clone(), window, cx);
+                })));
+            }
         }
         let view = view.w_full().aspect_ratio(crate::PICTURE);
         let main = if narrow {
