@@ -199,8 +199,13 @@ pub fn item_assets(
             })
             .collect()
     };
-    let mut pictures: Vec<AssetCopy> = PICTURES.iter().flat_map(|(ty, folders)| swapped(ty, folders)).collect();
     let persona = !typed("persona", &[]).is_empty();
+    // the grid heroes are picked from shows the plain hero to the owner of an arcana
+    let shown = |folder: &&str| persona || **folder != *"heroes/selection";
+    let mut pictures: Vec<AssetCopy> = PICTURES
+        .iter()
+        .flat_map(|(ty, folders)| swapped(ty, &folders.iter().filter(|f| shown(f)).copied().collect::<Vec<_>>()))
+        .collect();
     if persona && typed("icon_replacement_hero", &["asset", "modifier"]).is_empty() {
         pictures.extend(swapped("icon_replacement_hero_minimap", PICTURES[0].1));
     }
@@ -544,5 +549,26 @@ mod missing_file_tests {
         assert_eq!(out, [("particles/chakram.vpcf_c".to_string(), b"chakram".to_vec())]);
         // the item's own model is the item: without it there is nothing to wear
         assert!(game_asset_entries(&read, &[copy("models/a.vmdl", "models/b.vmdl")], &|_| false).is_err());
+    }
+}
+
+#[cfg(test)]
+mod picture_tests {
+    use super::*;
+
+    #[test]
+    fn an_arcana_keeps_the_plain_picture_of_the_pick_grid_and_a_persona_brings_its_own() {
+        let to = |persona: &str| {
+            let block = format!(
+                "\"visuals\"\n{{\n\"asset_modifier0\"\n{{\n\"type\" \"icon_replacement_hero\"\n\"asset\" \"npc_dota_hero_axe\"\n\
+                 \"modifier\" \"npc_dota_hero_axe_alt1\"\n}}\n{persona}}}\n"
+            );
+            let copies = item_assets(b"\"items_game\"\n{\n\"items\"\n{\n}\n}\n", block.as_bytes(), &[], None).unwrap().asset_copies;
+            let grid = |c: &AssetCopy| matches!(c, AssetCopy::Path { to, .. } if to.contains("heroes/selection/"));
+            let bar = |c: &AssetCopy| matches!(c, AssetCopy::Path { to, .. } if to.contains("images/heroes/npc_"));
+            (copies.iter().any(grid), copies.iter().any(bar))
+        };
+        assert_eq!(to(""), (false, true));
+        assert_eq!(to("\"asset_modifier1\"\n{\n\"type\" \"persona\"\n\"persona\" \"1\"\n}\n"), (true, true));
     }
 }

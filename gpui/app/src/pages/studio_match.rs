@@ -328,7 +328,7 @@ impl Shell {
             if stock_on && s["stockLookHeroes"].as_array().is_some_and(|h| !h.is_empty()) {
                 body = body.child(self.excluded_heroes("stockLookExcluded", &s["stockLookHeroes"], &ids(&s["stockLookExcluded"]), &ids(&s["stockLookLeftOut"]), L!("Оставить косметику у героев"), String::new(), cx));
             }
-            body = body.child(self.match_row(false, "stockPortraitsToggle", L!("Обычные портреты героев"), L!("Аркана или личность в конструкторе меняет портрет героя в сетке выбора, на верхней панели и в таблице счёта. Включи, и портреты останутся как у Valve, а сам образ в матче не изменится."), s["heroPortraitsStock"] == true, true, "heroPortraitsStock", cx));
+            body = body.child(self.match_row(false, "stockPortraitsToggle", L!("Обычные портреты героев"), L!("Аркана в конструкторе меняет портрет героя на верхней панели и в таблице счёта, а личность ещё и в сетке выбора. Включи, и портреты останутся как у Valve, а сам образ в матче не изменится."), s["heroPortraitsStock"] == true, true, "heroPortraitsStock", cx));
         body = body.child(head(L!("Варды и курьеры"), false));
             body = body
                 .child(self.match_row(true, "stockWardsToggle", L!("Стандартные варды у всех"), L!("Только у тебя: каждый вард как обычный, той же модели и размера, без эффектов."), s["stockWards"] == true, table_on, "stockWards", cx))
