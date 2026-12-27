@@ -213,15 +213,17 @@ impl Shell {
         let mods_btn = btn("requiredModsOffBtn", Btn::Ghost, Size::Sm, Some("toggle_off"), mods_label)
             .when(mods_off || mods_busy, |d| d.opacity(0.5).cursor_default())
             .when(!mods_off && !mods_busy, |d| d.on_click(cx.listener(|this, _, _, cx| this.required_disable_mods(cx))));
+        // it lies over the title bar and its cross
+        let close_btn = btn("requiredCloseBtn", Btn::Ghost, Size::Sm, Some("close"), L!("Закрыть")).on_click(|_, window, _| window.remove_window());
         let content = div()
             .p(px(26.))
             .flex()
             .flex_col()
             .gap(px(16.))
             .child(head)
-            .child(update_btn)
             .child(div().text_size(px(14.)).line_height(gpui::relative(1.5)).text_color(muted()).child(body_text))
-            .child(div().flex().justify_center().pt(px(2.)).child(mods_btn));
+            .child(update_btn)
+            .child(div().flex().justify_center().gap(px(8.)).pt(px(2.)).child(mods_btn).child(close_btn));
         Some(
             crate::toast_tray::covering()
                 .id("requiredOverlay")
