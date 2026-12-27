@@ -391,8 +391,16 @@ fn make_pick(
     };
     let skip = |p: &str| own.is_some_and(|o| o.paths.contains(p));
     let files = game_asset_entries(&reader(ix.clone()), &pick.swaps.asset_copies, &skip)?;
-    let entries = files.into_iter().map(|(p, d)| entry_at(&p, d.into())).collect();
     let name = name_of(rec);
+    let mut calm = |p: &str, d: Vec<u8>| match crate::models::clip_effects::without_falling(&d) {
+        Ok(calm) => calm.unwrap_or(d),
+        Err(why) => {
+            log(format!("schema: {name}: {p} keeps the effects of its clips: {why}"));
+            d
+        }
+    };
+    let models = |(p, d): (String, Vec<u8>)| if p.ends_with(".vmdl_c") { (calm(&p, d), p) } else { (d, p) };
+    let entries = files.into_iter().map(models).map(|(d, p)| entry_at(&p, d.into())).collect();
     pick.assets = crate::model_scale::scaled_models(entries, scale, &mut |p, why| {
         log(format!("schema: {name}: {p} left at its own size: {why}"))
     });

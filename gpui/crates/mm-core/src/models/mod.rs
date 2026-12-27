@@ -1,5 +1,6 @@
 //! Models, particles and the 3D preview.
 
+pub mod clip_effects;
 pub mod courier_models;
 pub mod hero_backdrop;
 pub mod hero_companions;
