@@ -137,7 +137,9 @@ pub fn settings_for(game: &Path, version: &str) -> Value {
         "showAdult": false,
         "lastSeenVersion": version,
         "telemetryNoticeSeen": true,
-        "supportPrompt": { "launches": 1, "state": "done", "until": 0, "later": 0 },
+        // an older version drops the edition and the window asks again after an update, from the third
+        // start on: a run starts the app twice, so it counts from nothing
+        "supportPrompt": { "launches": 0, "state": "done", "until": 0, "later": 0, "edition": mm_core::SUPPORT_EDITION },
         // a crash of a run is read off the disk, not sent anywhere
         "crashAutoSend": false,
         "discordPresence": false,

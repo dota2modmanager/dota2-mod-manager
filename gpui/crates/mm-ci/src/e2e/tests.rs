@@ -304,6 +304,10 @@ fn sandbox_answers_every_question_app_asks_at_start() {
         answers["supportPrompt"]["state"], "done",
         "the third start asks for support"
     );
+    assert_eq!(
+        answers["supportPrompt"]["launches"], 0,
+        "a run that updates an older version is over before the third start"
+    );
 }
 
 fn collect_rs_except_hands(dir: &Path, out: &mut Vec<String>) {
