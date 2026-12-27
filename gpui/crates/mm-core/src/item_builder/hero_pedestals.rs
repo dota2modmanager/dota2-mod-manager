@@ -88,13 +88,31 @@ fn first_child<'a>(text: &'a [u8], bounds: Bounds, key: &str) -> Result<Option<k
     Ok(kv::children(text, bounds)?.into_iter().find(|c| c.is_block() && c.key.eq_ignore_ascii_case(key.as_bytes())))
 }
 
-/// One pedestal modifier: where its block starts and ends, its model, its style.
-type Modifier = (usize, usize, String, Option<String>);
+/// A pedestal: its model, and which of the model's looks it wears (an arcana's second style has the
+/// same model in another colour).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Pedestal {
+    pub model: String,
+    pub skin: u32,
+}
+
+impl Pedestal {
+    fn plain(model: &str) -> Self {
+        Pedestal { model: model.to_string(), skin: 0 }
+    }
+}
+
+/// One pedestal modifier: where its block starts and ends, its pedestal, its style.
+type Modifier = (usize, usize, Pedestal, Option<String>);
 
 /// The item's pedestal modifiers in its visuals.
 fn pedestal_modifiers(block: &[u8]) -> Result<Vec<Modifier>, KvError> {
     let of = modifiers(block, MODIFIER)?;
-    Ok(of.into_iter().map(|(start, end, m)| (start, end, m("asset").unwrap_or_default(), m("style"))).collect())
+    let worn = |m: &dyn Fn(&str) -> Option<String>| Pedestal {
+        model: m("asset").unwrap_or_default(),
+        skin: m("skin").and_then(|s| s.trim().parse().ok()).unwrap_or(0),
+    };
+    Ok(of.into_iter().map(|(start, end, m)| (start, end, worn(&m), m("style"))).collect())
 }
 
 /// The item's modifiers of one type: where each starts and ends, and its fields by name.
@@ -130,13 +148,13 @@ pub fn bodies_of_block(block: &[u8], worn: bool) -> Vec<(String, String)> {
 
 /// The pedestal a built pick brings: its modifier for the style worn (a pick's block keeps the
 /// worn style as style 0, item_builder_styles.rs), not one that draws nothing.
-pub fn pedestal_of_block(block: &[u8]) -> Option<String> {
+pub fn pedestal_of_block(block: &[u8]) -> Option<Pedestal> {
     pedestal_modifiers(block)
         .ok()?
         .into_iter()
         .filter(|(_, _, _, style)| style.as_deref().is_none_or(|s| s.trim() == "0"))
-        .filter_map(|(_, _, asset, _)| clean_model(&asset))
-        .find(|m| m != EMPTY_MODEL)
+        .filter_map(|(_, _, p, _)| Some(Pedestal { model: clean_model(&p.model)?, ..p }))
+        .find(|p| p.model != EMPTY_MODEL)
 }
 
 /// What the 3D preview stands each hero on: the settings as the window last asked for a hero
@@ -172,7 +190,7 @@ pub fn stage_pedestal(
         })
         .cloned()
         .collect();
-    let worn = || -> Result<Option<String>, String> {
+    let worn = || -> Result<Option<Pedestal>, String> {
         let equipped =
             crate::hero_preview_picks::preview_equipment(text, &installed, slots).map_err(|e| e.to_string())?;
         Ok(equipped.iter().find_map(|r| {
@@ -186,15 +204,18 @@ pub fn stage_pedestal(
         }))
     };
     let own = match ask.chosen.get(&short) {
-        Some(m) => Some(m.clone()),
+        Some(m) => Some(Pedestal::plain(m)),
         None => worn()?,
     };
     // none of its own: the one the game puts under him, unless the person hid it
     let lift = if own.is_some() { ask.lifts.get(&short).copied().unwrap_or(0.0) } else { 0.0 };
     let page = || stage["pedestal"].as_str().filter(|m| !(ask.hide_base && *m == BASE_PEDESTAL)).map(String::from);
-    let own = own.or_else(page);
+    let own = own.or_else(|| page().map(|m| Pedestal::plain(&m)));
     stage["pedestalLift"] = serde_json::json!(lift);
-    stage["pedestal"] = own.map_or(Value::Null, Value::String);
+    if let Some(p) = own.as_ref().filter(|p| p.skin > 0) {
+        stage["pedestalSkin"] = serde_json::json!(p.skin);
+    }
+    stage["pedestal"] = own.map_or(Value::Null, |p| Value::String(p.model));
     Ok(())
 }
 
@@ -208,15 +229,15 @@ pub fn preview_glb(stand: Option<std::path::PathBuf>, stage: &Value) -> Result<O
 
 /// The pedestal an item of the game's table brings worn in style `style`: its modifier of that
 /// style, or one for every style. For the 3D preview, which reads the game's own blocks.
-pub fn item_pedestal(text: &[u8], item_id: &str, style: u64) -> Option<String> {
+pub fn item_pedestal(text: &[u8], item_id: &str, style: u64) -> Option<Pedestal> {
     let (start, end) = crate::schema::find_item(text, item_id, None).ok()??;
     let want = style.to_string();
     pedestal_modifiers(&text[start..end])
         .ok()?
         .into_iter()
         .filter(|(_, _, _, s)| s.as_deref().is_none_or(|s| s.trim() == want))
-        .filter_map(|(_, _, asset, _)| clean_model(&asset))
-        .find(|m| m != EMPTY_MODEL)
+        .filter_map(|(_, _, p, _)| Some(Pedestal { model: clean_model(&p.model)?, ..p }))
+        .find(|p| p.model != EMPTY_MODEL)
 }
 
 /// The heroes of an item block, by their ids (`juggernaut`).
@@ -233,12 +254,13 @@ fn heroes_of(block: &[u8]) -> Vec<String> {
 pub fn pedestals<'a>(
     chosen: &IndexMap<String, String>,
     picks: impl Iterator<Item = &'a [u8]>,
-) -> IndexMap<String, String> {
-    let mut out = chosen.clone();
+) -> IndexMap<String, Pedestal> {
+    let mut out: IndexMap<String, Pedestal> =
+        chosen.iter().map(|(hero, model)| (hero.clone(), Pedestal::plain(model))).collect();
     for block in picks {
-        let Some(model) = pedestal_of_block(block) else { continue };
+        let Some(brought) = pedestal_of_block(block) else { continue };
         for hero in heroes_of(block) {
-            out.entry(hero).or_insert_with(|| model.clone());
+            out.entry(hero).or_insert_with(|| brought.clone());
         }
     }
     out
@@ -256,7 +278,7 @@ pub struct PedestalFiles {
 /// (hero id and model), the particles it creates, and with `hide_base`
 /// the game's pedestal made one that draws nothing. They go over any file of the same path.
 pub fn pedestal_files(
-    pedestals: &IndexMap<String, String>,
+    pedestals: &IndexMap<String, Pedestal>,
     lifts: &IndexMap<String, f64>,
     bodies: &[(String, String)],
     current: &dyn Fn(&str) -> Option<Vec<u8>>,
@@ -268,7 +290,7 @@ pub fn pedestal_files(
     let mut heroes = Vec::new();
     let mut made: HashSet<String> = HashSet::new();
     let base = read(PARTICLE_BASE);
-    for (hero, model) in pedestals {
+    for (hero, Pedestal { model, skin }) in pedestals {
         let r = (|| -> Result<(), String> {
             let base = base.as_deref().ok_or("the game's particle the pedestal is made from is not there")?;
             let at = crate::item_builder_assets::hero_model_path(read, &format!("npc_dota_hero_{hero}"))?;
@@ -278,7 +300,8 @@ pub fn pedestal_files(
             paths.extend(others.filter(|p| *p != own));
             paths.dedup();
             let stem = model.rsplit('/').next().unwrap_or("pedestal").trim_end_matches(".vmdl").to_string();
-            let name = |frames: i64| format!("{PARTICLES}/{hero}_{stem}_{frames}.vpcf");
+            let look = if *skin > 0 { format!("_skin{skin}") } else { String::new() };
+            let name = |frames: i64| format!("{PARTICLES}/{hero}_{stem}{look}_{frames}.vpcf");
             let mut some = false;
             for at in paths {
                 // a body the item names and the game has no file of is not the hero's loss
@@ -294,7 +317,7 @@ pub fn pedestal_files(
                     let path = format!("{}_c", p.path);
                     if made.insert(path.clone()) {
                         let lift = lifts.get(hero).copied().unwrap_or(0.0);
-                        out.push(entry_at(&path, pedestal_particle(base, model, p.seconds, lift)?.into()));
+                        out.push(entry_at(&path, pedestal_particle(base, model, *skin, p.seconds, lift)?.into()));
                     }
                 }
                 out.push(entry_at(&at, sewn.model.into()));
@@ -456,7 +479,7 @@ pub fn pedestal_options<'a>(text: &[u8], paths: impl Iterator<Item = &'a str>) -
             // an item with a pedestal for each style is told apart by the number of the style
             let mut own = 0;
             for (_, _, asset, _) in pedestal_modifiers(block).unwrap_or_default() {
-                let Some(model) = clean_model(&asset) else { continue };
+                let Some(model) = clean_model(&asset.model) else { continue };
                 if model == EMPTY_MODEL || model == BASE_PEDESTAL || !seen.insert(model.clone()) {
                     continue;
                 }
@@ -517,21 +540,34 @@ mod tests {
     #[test]
     fn a_pick_brings_its_pedestal_for_its_heroes() {
         assert_eq!(
-            pedestal_of_block(ARCANA.as_bytes()).as_deref(),
+            pedestal_of_block(ARCANA.as_bytes()).map(|p| p.model).as_deref(),
             Some("models/heroes/shadow_fiend/shadow_fiend_arcana_pedestal.vmdl")
         );
         let mut chosen = IndexMap::new();
         chosen.insert("juggernaut".to_string(), "models/heroes/pedestal/pedestal_1.vmdl".to_string());
         let all = pedestals(&chosen, [ARCANA.as_bytes()].into_iter());
         assert_eq!(
-            all.get("nevermore").map(String::as_str),
+            all.get("nevermore").map(|p| p.model.as_str()),
             Some("models/heroes/shadow_fiend/shadow_fiend_arcana_pedestal.vmdl")
         );
-        assert_eq!(all.get("juggernaut").map(String::as_str), Some("models/heroes/pedestal/pedestal_1.vmdl"));
+        assert_eq!(all.get("juggernaut").map(|p| p.model.as_str()), Some("models/heroes/pedestal/pedestal_1.vmdl"));
         // the person's choice wins over the arcana's
         chosen.insert("nevermore".to_string(), "models/heroes/pedestal/pedestal_1.vmdl".to_string());
         let all = pedestals(&chosen, [ARCANA.as_bytes()].into_iter());
-        assert_eq!(all.get("nevermore").map(String::as_str), Some("models/heroes/pedestal/pedestal_1.vmdl"));
+        assert_eq!(all.get("nevermore").map(|p| p.model.as_str()), Some("models/heroes/pedestal/pedestal_1.vmdl"));
+    }
+
+    /// Reported 2026-12-25: Pudge's arcana in its green style stood on the red pedestal. The two are one
+    /// model, and the style names its look in "skin".
+    #[test]
+    fn a_styles_pedestal_comes_in_the_styles_colour() {
+        let block = |style: &str| {
+            format!("\"1\" {{ \"visuals\" {{ \"asset_modifier\" {{ \"type\" \"portrait_background_model\" \"asset\" \"models/items/pudge/arcana/pudge_arcana_pedestal.vmdl\" \"style\" \"{style}\" \"skin\" \"1\" }} }} }}")
+        };
+        assert_eq!(pedestal_of_block(block("0").as_bytes()).map(|p| p.skin), Some(1));
+        assert_eq!(pedestal_of_block(block("1").as_bytes()), None);
+        let text = format!("\"items_game\" {{ \"items\" {{ {} }} }}", block("1"));
+        assert_eq!(item_pedestal(text.as_bytes(), "1", 1).map(|p| p.skin), Some(1));
     }
 
     /// Reported 2026-12-26: with an arcana on, the pedestal was sewn into the body the hero no longer has.
@@ -557,12 +593,12 @@ mod tests {
         let hidden = with_base_hidden(ARCANA.as_bytes()).unwrap();
         let mods = pedestal_modifiers(&hidden).unwrap();
         assert_eq!(mods.len(), 1, "{}", String::from_utf8_lossy(&hidden));
-        assert_eq!(mods[0].2, EMPTY_MODEL);
+        assert_eq!(mods[0].2.model, EMPTY_MODEL);
         assert!(String::from_utf8_lossy(&hidden).contains("\"particle\""));
         assert_eq!(pedestal_of_block(&hidden), None);
         let bare = b"\"100\"\n\t\t{\n\t\t\t\"name\"\t\t\"Axe Default Head\"\n\t\t}";
         let hidden = with_base_hidden(bare).unwrap();
-        assert_eq!(pedestal_modifiers(&hidden).unwrap()[0].2, EMPTY_MODEL, "{}", String::from_utf8_lossy(&hidden));
+        assert_eq!(pedestal_modifiers(&hidden).unwrap()[0].2.model, EMPTY_MODEL, "{}", String::from_utf8_lossy(&hidden));
     }
 
     #[test]

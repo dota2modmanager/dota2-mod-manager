@@ -99,6 +99,11 @@ impl ItemFilesPak {
         Ok(paths)
     }
 
+    /// The last build's files and what it left behind, for a tool that puts them somewhere of its own.
+    pub fn take(&mut self) -> (Vec<Entry>, Vec<LeftBehind>) {
+        self.built.take().map(|(entries, _, left)| (entries, left)).unwrap_or_default()
+    }
+
     /// What the last build made, written.
     pub fn commit(&mut self, inst: &Installer, lib: &mut Library, log: &mut dyn FnMut(String)) -> Result<(), String> {
         match self.built.take() {

@@ -1,0 +1,156 @@
+//! `mm-ci dress <out.vpk> "<item or set>[@style][+effect]..." ...`: items of the game as the VPK the
+//! app builds of them, out of the same code. `gpui/tools/live/dota/lab.py --item` puts it on a hero.
+//!
+//! By default the pak is the one of the picks without the item table: the game's files under the
+//! paths of the plain look. `--table` makes the other one, the item table with the picks in the
+//! plain items' places: there the game itself reads the item, so its look is what the first is held to.
+//! `--hide-floor`: the app's setting that takes the game's own pedestal from under every hero.
+
+use std::path::Path;
+
+use mm_core::hero_pedestals::PedestalAsk;
+use mm_core::item_builder_sets::{item_sets, ItemSet, SetPiece};
+use mm_core::item_builder_slots::{item_slots, ItemSlot};
+use mm_core::item_files_service::ItemFilesPak;
+use mm_core::schema_build::TableBuild;
+use mm_core::schema_merge::{merge, Patch};
+use mm_core::{data, schema, vpk};
+use serde_json::{json, Value};
+
+use crate::game::{game_folder, index_of, resolve, write_file, RUN};
+use crate::modkit::parts::parse_args;
+use crate::pick_audit::table_entries;
+use crate::Out;
+
+/// What one word of the command asks for: a name or an id, the style, the effects.
+#[derive(Debug, PartialEq)]
+struct Asked<'a> {
+    name: &'a str,
+    style: u64,
+    effects: Vec<&'a str>,
+}
+
+fn is_effect(id: &str) -> bool {
+    let known = data::item_effects().iter().any(|e| e.id == id);
+    known || id.strip_prefix("unusual-").is_some_and(|n| n.parse::<u32>().is_ok())
+}
+
+/// `Name@2+fx`: a name may hold a "+" of its own, so only what is an effect is taken for one.
+fn asked(word: &str) -> Asked<'_> {
+    let (mut name, mut effects) = (word, Vec::new());
+    while let Some((head, fx)) = name.rsplit_once('+').filter(|(_, fx)| is_effect(fx.trim())) {
+        effects.insert(0, fx.trim());
+        name = head;
+    }
+    let style = name.rsplit_once('@').and_then(|(head, n)| Some((head, n.trim().parse().ok()?)));
+    let (name, style) = style.unwrap_or((name, 0));
+    Asked { name: name.trim(), style, effects }
+}
+
+/// The slots and items a word names: an item by id or name, or every piece of a set; the names
+/// that hold the word, when nothing is called that.
+fn named<'a>(word: &str, slots: &'a [ItemSlot], sets: &'a [ItemSet]) -> Result<Vec<(&'a str, &'a str)>, Vec<&'a str>> {
+    let word = word.to_lowercase();
+    let plain = || slots.iter().filter(|s| s.persona.is_none() && s.ability_fx.is_none());
+    let item = plain().find_map(|s| {
+        let o = s.options.iter().find(|o| o.id == word || o.name.to_lowercase() == word)?;
+        Some((s.slot.as_str(), o.id.as_str()))
+    });
+    if let Some(item) = item {
+        return Ok(vec![item]);
+    }
+    if let Some(set) = sets.iter().find(|s| s.id == word || s.name.to_lowercase() == word) {
+        let fits = set.pieces.iter().filter_map(|p| match p {
+            SetPiece::Fits { slot, item_id, .. } => Some((slot.as_str(), item_id.as_str())),
+            SetPiece::Left { .. } => None,
+        });
+        return Ok(fits.collect());
+    }
+    let names = plain().flat_map(|s| s.options.iter().map(|o| o.name.as_str())).chain(sets.iter().map(|s| s.name.as_str()));
+    let mut near: Vec<&str> = names.filter(|n| n.to_lowercase().contains(&word)).collect();
+    near.sort_unstable();
+    near.dedup();
+    Err(near)
+}
+
+/// The library record the app's window writes for a pick.
+fn record(slot: &str, item: &str, want: &Asked) -> Value {
+    let mut effects: Vec<String> = want.effects.iter().map(|e| e.to_string()).collect();
+    if want.style > 0 {
+        effects.push(format!("style-{}", want.style));
+    }
+    json!({
+        "id": format!("dress:{slot}"), "name": format!("{slot} {item}"), "categoryId": "cosmetic", "files": [],
+        "enabled": true, "slot": slot, "itemId": item, "effectId": effects.join(","),
+    })
+}
+
+pub fn run(args: &[String], out: Out) -> Result<u8, String> {
+    let opts = parse_args(args, &["table", "hide-floor"]);
+    let (Some(file), true) = (opts.word(0), opts.words.len() > 1) else {
+        mm_core::say!("usage: {RUN} dress <out.vpk> \"<item, set or id>[@style][+effect]...\" [more] [--table | --hide-floor] [--game \"<...>/dota 2 beta/game\"]");
+        mm_core::say!("effects: unusual-<number>, or:");
+        for e in data::item_effects() {
+            mm_core::say!("  {:<24} {}", e.id, e.name);
+        }
+        return Ok(2);
+    };
+    let game = game_folder(opts.text("game"))?;
+    let (text, _) = schema::read_game_schema(Path::new(&game))?;
+    let slots = item_slots(&text).map_err(|e| e.to_string())?;
+    let sets = item_sets(&text, &slots).map_err(|e| e.to_string())?;
+    let mut records = Vec::new();
+    for word in &opts.words[1..] {
+        let want = asked(word);
+        match named(want.name, &slots, &sets) {
+            Ok(items) => records.extend(items.into_iter().map(|(slot, item)| record(slot, item, &want))),
+            Err(near) => {
+                tell!(out, "no item or set is called \"{}\"", want.name);
+                for n in near.iter().take(40) {
+                    tell!(out, "  {n}");
+                }
+                return Ok(1);
+            }
+        }
+    }
+    let mut said = Vec::new();
+    let built = TableBuild::new().build(&text, Path::new(&game), &records, &mut |_, _| {}, &mut |l| said.push(l))?;
+    for l in &said {
+        tell!(out, "{l}");
+    }
+    let entries = if opts.has("table") {
+        let patches: Vec<Patch> =
+            built.list.iter().map(|p| Patch { id: p.id.clone(), block: p.block.clone(), source: p.source.clone() }).collect();
+        let table = merge(&text, &patches).map_err(|e| e.to_string())?.text;
+        let mut all = vec![vpk::entry_at(schema::SCHEMA_REL, table.into())];
+        all.extend(table_entries(built.list.iter().map(|p| p.assets.as_deref().unwrap_or(&[])), &built.beneath));
+        all
+    } else {
+        let index = index_of(&game)?;
+        let read = |p: &str| index.read(p).ok().flatten();
+        let (mut pak, asked) = (ItemFilesPak::default(), PedestalAsk { hide_base: opts.has("hide-floor"), ..Default::default() });
+        let mut said = Vec::new();
+        pak.build(&built, &read, records.len(), &asked, &[], &|_| Ok(vec![]), &|_| Ok(vec![]), &mut |l| said.push(l))?;
+        let (entries, left) = pak.take();
+        for l in said.into_iter().chain(left.iter().map(|l| format!("left out: {l:?}"))) {
+            tell!(out, "{l}");
+        }
+        entries
+    };
+    write_file(Path::new(&resolve(file)), &vpk::build(&entries))?;
+    tell!(out, "{} items, {} files: {file}", records.len(), entries.len());
+    Ok(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_word_gives_the_name_the_style_and_only_known_effects() {
+        assert_eq!(asked("Blade"), Asked { name: "Blade", style: 0, effects: vec![] });
+        assert_eq!(asked("Blade@2+unusual-7"), Asked { name: "Blade", style: 2, effects: vec!["unusual-7"] });
+        assert_eq!(asked("Salt + Light"), Asked { name: "Salt + Light", style: 0, effects: vec![] });
+        assert_eq!(asked("me@home"), Asked { name: "me@home", style: 0, effects: vec![] });
+    }
+}

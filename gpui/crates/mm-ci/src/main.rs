@@ -20,6 +20,7 @@ mod cla;
 mod clean_bases;
 mod credentials;
 mod dota_watch;
+mod dress;
 mod e2e;
 mod edge_refresh;
 mod fingerprints;
@@ -68,6 +69,7 @@ for a person, answers in text:
   pick-audit                   every pick the item builder offers, built and checked
   game-check <game folder>     what the game would load from a folder, and what is wrong with it
   hear <sound.wav> <recording.wav>  whether a sound is in what the game played
+  dress <out.vpk> <item>...    items of the game as the VPK the app makes of them
   fuzz                         broken files thrown at the archive readers
   rollback <command>           edit and sign config/app.json
   arcana-bases-manifest <checkout> <key.pem>
@@ -138,6 +140,7 @@ fn by_hand(args: &[String], out: Out) -> Option<Result<u8, String>> {
         "pick-audit" => pick_audit::run(rest, out),
         "game-check" => game_check::run(rest, out),
         "hear" => hear::run(rest, out),
+        "dress" => dress::run(rest, out),
         "fuzz" => fuzz::run(rest, out),
         "rollback" => rollback::run(rest, out),
         "dota-diff" => dota_watch::diff_io::run(rest, out),
