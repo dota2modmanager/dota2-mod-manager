@@ -151,6 +151,10 @@ fn in_a_box_of(games: Vec<u32>) -> Option<String> {
     look.found
 }
 
+/// The tests of windows take turns: a box one of them shows is a window of the whole test program.
+#[cfg(all(test, windows))]
+pub(crate) static WINDOWS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -176,6 +180,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn a_message_box_on_the_screen_is_read() {
+        let _turn = WINDOWS.lock().unwrap_or_else(|e| e.into_inner());
         use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, MessageBoxW, PostMessageW, MB_OK, WM_CLOSE};
         let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
         let title = format!("mm-fatal-{}", uuid::Uuid::new_v4().simple());
