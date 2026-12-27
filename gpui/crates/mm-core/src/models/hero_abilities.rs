@@ -163,6 +163,50 @@ struct TableRow {
 /// Hand-made table for abilities whose particle names differ from `<h>_<ability>`, need multiple
 /// files, or use non-obvious control points.
 const TABLE: &[TableRow] = &[
+    // the path lies between its two points; the first ones are his cast
+    TableRow {
+        id: "jakiro_ice_path",
+        allow_passive: false,
+        activity: None,
+        cast_point: None,
+        directional: Some(true),
+        radius: None,
+        duration: Some(2.8),
+        zoom_out: Some(2.1),
+        effects: &[TableFx {
+            path: "particles/units/heroes/hero_jakiro/jakiro_ice_path.vpcf",
+            delay: 0.0,
+            abs_moment: false,
+            until: Some(2.6),
+            placement: Placement::Target,
+            travel: 0.0,
+            points: &[
+                (0, TableCp::Forward(40.0, 0.0)),
+                (1, TableCp::Forward(420.0, 0.0)),
+                (2, TableCp::Vec3([1.6, 0.0, 0.0])),
+            ],
+        }],
+    },
+    // the whole effect draws the three brewlings in the match's size, far over the hero's head
+    TableRow {
+        id: "brewmaster_primal_split",
+        allow_passive: false,
+        activity: None,
+        cast_point: None,
+        directional: Some(false),
+        radius: None,
+        duration: Some(2.4),
+        zoom_out: Some(1.6),
+        effects: &[TableFx {
+            path: "particles/units/heroes/hero_brewmaster/brewmaster_primal_split_explosion.vpcf",
+            delay: 0.0,
+            abs_moment: false,
+            until: None,
+            placement: Placement::Hero,
+            travel: 0.0,
+            points: &[(0, TableCp::HeroGround)],
+        }],
+    },
     // --- Lina ---
     TableRow {
         id: "lina_dragon_slave",

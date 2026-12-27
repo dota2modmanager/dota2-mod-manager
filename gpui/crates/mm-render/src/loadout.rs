@@ -240,15 +240,16 @@ pub fn ability_framing(home: &Camera, ability: &HeroAbility) -> (Camera, f32) {
     let mut cam = home.clone();
     let [front, right, up] = home.axes();
     let dist: f32 = front.iter().zip(home.position).map(|(f, p)| -f * p).sum::<f32>().max(100.0);
-    let back = dist * (ability.zoom_out.max(1.0) - 1.0);
-    let shift_right = if ability.directional { 62.0 } else { 0.0 };
-    let lift = if ability.zoom_out > 1.05 { 14.0 } else { 0.0 };
+    // one without effects has nothing beside him to show: he casts it to the person's face
+    let aside = ability.directional && !ability.effects.is_empty();
+    let zoom_out = ability.zoom_out.max(if aside { 1.5 } else { 1.25 });
+    let back = dist * (zoom_out - 1.0);
+    let shift_right = if aside { 62.0 } else { 0.0 };
     for k in 0..3 {
-        cam.position[k] += -front[k] * back + right[k] * shift_right + up[k] * lift;
+        cam.position[k] += -front[k] * back + right[k] * shift_right + up[k] * 14.0;
     }
     cam.far = home.far + back + 200.0;
-    let turn = if ability.directional { 68.0_f32.to_radians() } else { 0.0 };
-    (cam, turn)
+    (cam, if aside { 68.0_f32.to_radians() } else { 0.0 })
 }
 
 impl Dress {
@@ -270,6 +271,7 @@ impl Dress {
             0.0
         };
         let clip = ability.and_then(|ab| ab.clip.as_deref());
+        dressed.level(clip);
         let (mut air, mut effects) = (Air::default(), dressed.effects_with_ability(files, self, ability));
         // the particles have no moment to be drawn at, they come to it, by the frames of the game: one
         // born between two of them is as fast as they are apart
@@ -460,6 +462,9 @@ impl Body {
                 let sequence = motions.sequences.iter().find(|s| s.name.eq_ignore_ascii_case(name))?;
                 motions.clips.get(*sequence.clips.first()?)
             })?;
+            // what is only added to a pose has the whole of it beside itself (Razor, Leshrac)
+            let whole = || motions.clip(&format!("@{}", clip.name)).filter(|c| !c.delta);
+            let clip = if clip.delta { whole().unwrap_or(clip) } else { clip };
             Some(Playing { motions, clip, seconds, over: None })
         })
     }
@@ -626,6 +631,11 @@ pub struct Dressed {
     pedestal: Option<Body>,
     /// Where he stands on the stage, in his size.
     root: Rows,
+    /// A clip of an ability made higher or lower than the one the hero stands in, and by how much: some
+    /// hang in the air in the match and stand on their page (Outworld Destroyer).
+    off: Option<(String, f32)>,
+    /// The clip of the ability that was chosen, and where his hips are as he stands.
+    casts: Option<(String, usize, [f32; 3])>,
     pub stage: Stage,
     /// How wide a picture has to be, in heights, to hold a creature alone on the page.
     pub wide: Option<f32>,
@@ -676,6 +686,8 @@ impl Dressed {
             placed,
             pedestal: pedestal.map(|w| Body::read(files, &w)).next().transpose()?,
             root: stood(&Place { scale: at.scale * dress.scale, ..at }),
+            off: None,
+            casts: None,
             stage: dress.stage.clone(),
             wide: None,
             low: 0.0,
@@ -848,11 +860,64 @@ impl Dressed {
         Some(old.map_or(plays, |old| plays.after(old, passed)))
     }
 
+    /// Remembers how far off the ground a clip begins, both his lowest bone and his highest.
+    pub fn level(&mut self, clip: Option<&str>) {
+        const FAR: f32 = 35.0;
+        (self.off, self.casts) = (None, None);
+        let Some(clip) = clip else { return };
+        let ends = |clip| {
+            let own = &self.stands(Now { clip, seconds: 0.0, before: None }, |_, _, _| {})[0];
+            own.iter().fold([f32::MAX, f32::MIN], |[least, most], bone| [least.min(bone[11]), most.max(bone[11])])
+        };
+        let (stood, begins) = (ends(None), ends(Some(clip)));
+        let [low, high] = [begins[0] - stood[0], begins[1] - stood[1]];
+        if low.abs().min(high.abs()) > FAR && low.signum() == high.signum() {
+            self.off = Some((clip.into(), if low.abs() < high.abs() { low } else { high }));
+        }
+        let hips = |name: &str| ["pelvis", "hip", "root"].iter().position(|part| name.to_lowercase().contains(part));
+        let bones = self.hero.model.bones.iter().enumerate();
+        if let Some((_, i)) = bones.filter_map(|(i, b)| Some((hips(&b.name)?, i))).min() {
+            let at = self.stands(Now { clip: None, seconds: 0.0, before: None }, |_, _, _| {})[0][i];
+            self.casts = Some((clip.into(), i, [at[3], at[7], at[11]]));
+        }
+    }
+
+    /// A leap of an ability goes only so far on the page: the match has the room for it, the picture
+    /// would be left empty (Kez flies off on his claw). Down he may go, into the ground and all.
+    fn held(&self, now: Now, own: &mut [Rows]) {
+        const ASIDE: f32 = 45.0;
+        const UP: f32 = 70.0;
+        let Some((clip, hips, stood)) = &self.casts else { return };
+        let before = now.before.and_then(|b| b.0.as_deref());
+        if ![now.clip, before].contains(&Some(clip)) {
+            return;
+        }
+        let gone: [f32; 3] = std::array::from_fn(|k| own[*hips][3 + 4 * k] - stood[k]);
+        let aside = gone[0].hypot(gone[1]);
+        let past = if aside > ASIDE { 1.0 - ASIDE / aside } else { 0.0 };
+        let back = [gone[0] * past, gone[1] * past, (gone[2] - UP).max(0.0)];
+        for bone in own {
+            (0..3).for_each(|k| bone[3 + 4 * k] -= back[k]);
+        }
+    }
+
+    /// How much of that is taken from him now: going from one clip to the other it goes with the pose.
+    fn off_the_ground(&self, now: Now, plays: Option<Playing>) -> f32 {
+        let Some((of, off)) = &self.off else { return 0.0 };
+        let of = |clip: Option<&str>| if clip == Some(of) { *off } else { 0.0 };
+        let old = plays.and_then(|p| p.over).map_or(0.0, |over| over.share);
+        of(now.clip) * (1.0 - old) + now.before.map_or(0.0, |b| of(b.0.as_deref())) * old
+    }
+
     /// Where the hero's bones are on the stage at a moment, then each item's. `swung` puts a model's cloth on its
     /// bones, given its place among them all.
     fn stands(&self, now: Now, mut swung: impl FnMut(usize, &Body, &mut Vec<Rows>)) -> Vec<Vec<Rows>> {
         let hero = &self.hero;
-        let mut own = hero.alone(self.moves(hero, now), &self.root);
+        let plays = self.moves(hero, now);
+        let mut root = self.root;
+        root[11] -= self.off_the_ground(now, plays);
+        let mut own = hero.alone(plays, &root);
+        self.held(now, &mut own);
         swung(0, hero, &mut own);
         let mut out = vec![own];
         for (i, item) in self.items.iter().enumerate() {
@@ -959,7 +1024,14 @@ mod tests {
             directional: true,
             radius: 110.0,
             zoom_out: 1.5,
-            effects: vec![],
+            effects: vec![mm_core::hero_abilities::AbilityEffect {
+                path: "particles/x.vpcf".into(),
+                moment: 0.3,
+                until: None,
+                placement: mm_core::hero_abilities::Placement::Target,
+                travel: 0.0,
+                points: vec![],
+            }],
         };
         let (cam, turn) = ability_framing(&home, &base);
         assert!(cam.position[0] > home.position[0] + 300.0, "pulled back: {:?}", cam.position);

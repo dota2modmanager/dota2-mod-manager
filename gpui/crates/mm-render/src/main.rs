@@ -29,6 +29,8 @@ use mm_render::viewer::{Shot, Viewer};
 use mm_render::Gpu;
 use serde_json::json;
 
+use mm_core::hero_abilities::HeroAbility;
+
 type AnyError = Box<dyn std::error::Error>;
 
 const USAGE: &str = "mm-render replay <folder> <out.png> [--until <event>] [--size WxH] [--light <0..1>]
@@ -61,13 +63,8 @@ fn main() {
     }
 }
 
-/// Finds a hero's ability by id from pak01, matching clips against `motions`.
-fn find_ability(
-    pak: &Index,
-    hero: &str,
-    ability_id: &str,
-    motions: &[mm_core::model_loadout::Motion],
-) -> Result<mm_core::hero_abilities::HeroAbility, AnyError> {
+/// The hero's abilities from pak01, their clips found among `motions`.
+fn abilities(pak: &Index, hero: &str, motions: &[mm_core::model_loadout::Motion]) -> Result<Vec<HeroAbility>, AnyError> {
     let script = pak.read(&format!("scripts/npc/heroes/{hero}.txt"))?.ok_or("no hero script")?;
     let parsed = mm_core::hero_abilities::parse_hero_script(&script);
     let short = hero.strip_prefix("npc_dota_hero_").unwrap_or(hero);
@@ -75,18 +72,37 @@ fn find_ability(
     let prefix = format!("{folder}/");
     let folder_paths: Vec<&str> = pak.paths().filter(|p| p.starts_with(&prefix) && p.ends_with(".vpcf_c")).collect();
     let titles = mm_core::hero_abilities::cached_ability_titles(&|p| pak.read(p).ok().flatten(), "en");
-    let list = mm_core::hero_abilities::list_hero_abilities(
-        hero,
-        &script,
-        motions,
-        &|p| pak.has(p),
-        &folder_paths,
-        &|id| titles.get(id).cloned(),
-    );
+    let title = |id: &str| titles.get(id).cloned();
+    Ok(mm_core::hero_abilities::list_hero_abilities(hero, &script, motions, &|p| pak.has(p), &folder_paths, &title))
+}
+
+/// One of them by its id.
+fn find_ability(
+    pak: &Index,
+    hero: &str,
+    id: &str,
+    motions: &[mm_core::model_loadout::Motion],
+) -> Result<HeroAbility, AnyError> {
+    let list = abilities(pak, hero, motions)?;
     let known: Vec<String> = list.iter().map(|a| a.id.clone()).collect();
-    list.into_iter()
-        .find(|a| a.id.eq_ignore_ascii_case(ability_id))
-        .ok_or_else(|| format!("no ability {ability_id} on {hero}, there are: {}", known.join(" ")).into())
+    let none = || format!("no ability {id} on {hero}, there are: {}", known.join(" "));
+    Ok(list.into_iter().find(|a| a.id.eq_ignore_ascii_case(id)).ok_or_else(none)?)
+}
+
+/// Where the hero's body is as he stands and in the clip of every ability: the lowest and the highest
+/// point, and how far to the sides and forward its middle is.
+fn reaches(mut dressed: mm_render::loadout::Dressed, abilities: &[HeroAbility]) {
+    let body = |dressed: &mm_render::loadout::Dressed, clip: Option<&str>, at: f32| {
+        let figures = dressed.figures(&mut mm_render::loadout::Air::default(), clip, at, 0.0);
+        let [least, most] = mm_render::prop::bounds(&figures)?;
+        Some([least[2], most[2], (least[1] + most[1]) / 2.0, (least[0] + most[0]) / 2.0].map(|v| v.round()))
+    };
+    println!("REACH stands {:?}", body(&dressed, None, 0.0));
+    for ab in abilities {
+        dressed.level(ab.clip.as_deref());
+        let at = [0.0, 0.3, 0.6, 1.0].map(|t| body(&dressed, ab.clip.as_deref(), t));
+        println!("REACH {} {:?} {at:?}", ab.id, ab.clip);
+    }
 }
 
 /// The hero as its loadout page shows it, in a picture the size of that page.
@@ -149,6 +165,7 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
     let mut clip: Option<String> = None;
     let mut ability: Option<String> = None;
     let mut moments: Vec<f32> = Vec::new();
+    let mut reach = false;
     let short = name.trim_start_matches("npc_dota_hero_");
     for pair in rest.chunks(2) {
         match pair {
@@ -180,6 +197,7 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
             ["--moments", v] => {
                 moments = v.split(',').map(|s| s.trim().parse::<f32>()).collect::<Result<Vec<_>, _>>()?;
             }
+            ["--reach", _] => reach = true,
             ["--without", v] => without.push(v.to_string()),
             ["--gem", v] => {
                 let (set, hex) = v.split_once('=').ok_or(USAGE)?;
@@ -207,6 +225,7 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
         println!("creature {i}: {} \"{}\" {}", b.of, b.label, b.model);
     }
     let creature = creature.map(|i| near.get(i).ok_or("he has not so many")).transpose()?;
+    let known = if reach { abilities(&pak, name, &plan.motions)? } else { vec![] };
     let resolved_ability = ability.as_deref().map(|id| find_ability(&pak, name, id, &plan.motions)).transpose()?;
     let (width, height) = size.unwrap_or((1920, 1020));
     let viewport = [0.0, 0.0, width as f32, height as f32];
@@ -270,6 +289,10 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
             }
             let shot = Shot { clip: None, seconds, turn: spin, passed: 0.0, camera, width, height };
             return Ok((viewer.frame(&shot)?, viewer.draws(), 0));
+        }
+        if reach {
+            reaches(mm_render::loadout::Dressed::read(files, &dress)?, &known);
+            return Ok((Vec::new(), 0, 0));
         }
         if let Some(ab) = resolved_ability.as_ref() {
             if !moments.is_empty() {

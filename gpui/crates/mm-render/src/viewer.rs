@@ -107,6 +107,10 @@ impl Viewer {
         if self.ability.as_ref() == ability {
             return Ok(());
         }
+        // left as it is when he goes back to standing: he may still be on his way out of the clip
+        if let Some(ab) = ability {
+            self.dressed.level(ab.clip.as_deref());
+        }
         let Some(ab) = ability else {
             self.ability = None;
             self.effects.clear_abilities();
