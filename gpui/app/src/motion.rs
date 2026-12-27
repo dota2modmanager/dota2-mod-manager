@@ -135,6 +135,13 @@ impl Screen {
     }
 }
 
+/// A length as the layout draws it: every authored one is rounded to whole pixels of the screen, so
+/// a place counted by adding rows up has to add the rounded ones.
+pub fn on_screen(length: f32, scale: f32) -> f32 {
+    let at = length * scale;
+    (at.abs() - 0.5).ceil().copysign(at) / scale
+}
+
 /// A rail's highlight: it travels from the row that had it to the one picked (Rail.tsx `layoutId`).
 #[derive(Default)]
 pub struct Pill {
@@ -250,6 +257,18 @@ mod tests {
         assert_eq!(pill.at("a", 40.), 40.);
         assert_eq!(pill.at("a", 60.), 60., "its row moved and took it along");
         assert!((pill.at("b", 200.) - 60.).abs() < 20.);
+    }
+
+    #[test]
+    fn the_highlight_stays_on_its_row_at_every_scale() {
+        for percent in [75, 80, 85, 90, 95, 100, 110, 125, 150, 175] {
+            let scale = percent as f32 / 100.;
+            let row = on_screen(31., scale);
+            let pixels = row * scale;
+            assert!((pixels - pixels.round()).abs() < 1e-3, "{percent}%: a row is {pixels} px");
+            assert!((row - 31.).abs() <= 0.5 / scale + 1e-3, "{percent}%");
+        }
+        assert_eq!(on_screen(31., 1.), 31.);
     }
 
     #[test]
