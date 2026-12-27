@@ -402,7 +402,7 @@ mod tests {
 
         let ud = std::env::temp_dir().join(format!("mm-switches-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&ud).unwrap();
-        std::fs::write(ud.join("settings.json"), r#"{"uiLang":"ru"}"#).unwrap();
+        std::fs::write(ud.join("settings.json"), r#"{"uiLang":"en"}"#).unwrap();
         let cfg = json!({
             "fetchedAt": DAY,
             "features": {
@@ -499,7 +499,7 @@ mod tests {
         }
         let ud = std::env::temp_dir().join(format!("mm-follows-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&ud).unwrap();
-        std::fs::write(ud.join("settings.json"), r#"{"uiLang":"ru"}"#).unwrap();
+        std::fs::write(ud.join("settings.json"), r#"{"uiLang":"en"}"#).unwrap();
         std::fs::write(
             ud.join("remote-config.json"),
             json!({ "features": { "follows": { "off": true, "ru": "Follows paused", "en": "Follows paused" } } }).to_string(),
