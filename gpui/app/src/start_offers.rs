@@ -19,6 +19,8 @@ use crate::theme::*;
 use crate::{Shell, L};
 
 const REPO_URL: &str = "https://github.com/dota2modmanager/dota2-mod-manager";
+const DONATE_URL: &str = "https://github.com/dota2modmanager/dota2-mod-manager#support-thefleece";
+const DONATE_URL_RU: &str = "https://github.com/dota2modmanager/dota2-mod-manager/blob/main/README.ru.md#%D0%BF%D0%BE%D0%B4%D0%B4%D0%B5%D1%80%D0%B6%D0%B0%D1%82%D1%8C-thefleece";
 const SITE_URL: &str = "https://dota2modmanager.com";
 /// how long the support window's closing buttons wait when it opened by itself (tokens.css --dur-wait)
 const WAIT: Duration = Duration::from_secs(3);
@@ -501,11 +503,17 @@ impl Shell {
                 .when(open, |d| d.on_click(cx.listener(move |this, _, _, cx| this.support_answer(choice, true, cx))))
         };
         let closing = [closing("supportLater", L!("Напомнить позже"), "later").into_any_element(), closing("supportDone", L!("Уже сделано"), "done").into_any_element()];
-        self.support_window("supportAutoBox", star, copy, closing.into())
+        self.support_window("supportAutoBox", star, copy, self.donate_button("supportAutoDonate", cx), closing.into())
+    }
+
+    /// The part of the README with TheFleece's own donation pages, in the reader's language.
+    pub fn donate_button(&self, id: &'static str, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
+        let url = if crate::i18n::lang() == crate::i18n::Lang::Ru { DONATE_URL_RU } else { DONATE_URL };
+        btn(id, Btn::Plain, Size::Md, Some("open_in_new"), L!("Поддержать донатом")).on_click(cx.listener(move |this, _, _, cx| this.open_external(url, cx)))
     }
 
     /// The request to support the project: opened by the start here, and by a press in Settings.
-    pub fn support_window(&self, id: &'static str, star: gpui::Stateful<gpui::Div>, copy: gpui::Stateful<gpui::Div>, closing: Vec<AnyElement>) -> gpui::Stateful<gpui::Div> {
+    pub fn support_window(&self, id: &'static str, star: gpui::Stateful<gpui::Div>, copy: gpui::Stateful<gpui::Div>, donate: gpui::Stateful<gpui::Div>, closing: Vec<AnyElement>) -> gpui::Stateful<gpui::Div> {
         let card = |ic: &'static str, title: String, aside: Option<String>, desc: String, button: gpui::Stateful<gpui::Div>| {
             div()
                 .flex()
@@ -573,6 +581,17 @@ impl Shell {
                             None,
                             L!("Пост на Reddit, сообщение в Discord, комментарий под видео про моды: так приложение находят новые люди."),
                             copy,
+                        )
+                        .border_color(border())
+                        .bg(surface()),
+                    )
+                    .child(
+                        card(
+                            "volunteer_activism",
+                            L!("Поддержи лично TheFleece"),
+                            None,
+                            L!("Донат идёт лично разработчику и ничего не открывает: приложение бесплатное для всех."),
+                            donate,
                         )
                         .border_color(border())
                         .bg(surface()),
