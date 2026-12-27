@@ -24,9 +24,9 @@
     "@astrojs/sitemap": "^3.7.8",
     "@fontsource-variable/onest": "^5.3.2",
     "@fontsource-variable/unbounded": "^5.3.1",
-    "astro": "^7.5.2",
+    "astro": "^7.5.3",
     "playwright-core": "^1.66.1",
-    "wrangler": "^4.176.0"
+    "wrangler": "^4.177.0"
   },
   "overrides": {
     "miniflare": {
