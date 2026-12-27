@@ -27,7 +27,7 @@ idle, attack, spawn and run animations, sounds, icons, a hero-picker scene with 
    file there. Never write into `dota 2 beta/game/dota*` by hand.
 4. **Know what writes into the game.** `modkit compile` (and `clips`, `sounds`, `pictures`, which
    compile) creates an addon under `game/dota_addons/<addon>`, which is how the Workshop Tools
-   work, and `run.py --vpk` puts the mod in the game while its hidden Dota runs. `find`, `extract`, `recolor`, `warp`,
+   work, and `lab.py --mod` puts the mod in the game while its hidden Dota runs. `find`, `extract`, `recolor`, `warp`,
    `pack` and the doctor only read the game. Where the person wants nothing written into the game,
    stop before the first and ask.
 
@@ -64,7 +64,7 @@ motion, then sound and pictures, each one shown and approved before the next.
    already has.
 4. **Check without the game:** `mm-ci doctor <mod>.vpk`. Fix everything it reports.
 5. **Look at it.** Render the model in Blender the way the game draws it, then film it in the game:
-   `gpui/tools/live/dota/run.py --vpk <mod>.vpk` runs Dota on a hidden desktop, away from the
+   `gpui/tools/live/dota/lab.py --mod <mod>.vpk` runs Dota on a hidden desktop, away from the
    user's screen and mouse ([testing.md](references/testing.md)).
 6. **Show the user** pictures of the result, say what is not checked yet, and ask what to change.
 7. **Install:** the user drags the VPK into Dota 2 Mod Manager (My mods). It picks a slot, keeps
@@ -81,8 +81,8 @@ motion, then sound and pictures, each one shown and approved before the next.
   every hero. `modkit pack` leaves those out; keep one on purpose with `--keep <path>`.
 - **Check before you show.** The doctor first, then a render or the hidden Dota. Each round trip
   through the user costs them a game launch.
-- **Dota runs out of sight.** `run.py` starts it on a hidden desktop and takes no mouse, key or
-  focus. It needs their own Dota closed for those minutes, so ask before you start it.
+- **Dota runs out of sight.** `lab.py` starts it on a hidden desktop and takes no mouse, key or
+  focus, and is not signed in to their account. It needs their own Dota closed for those minutes, so ask before you start it.
 - **Decompile, do not guess.** Read what Valve's file says (Source2Viewer) before writing your own.
   The decompile is not perfect either: animations lose activity modifiers, bones change order
   (see [animations.md](references/animations.md)).

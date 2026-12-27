@@ -10,7 +10,7 @@ The app never writes outside its write jail, and these tools never write into th
 | --- | --- |
 | [ValveResourceFormat](https://github.com/ValveResourceFormat/ValveResourceFormat) CLI (`Source2Viewer-CLI`) | lists and extracts VPK entries, dumps compiled resources as text, exports models and the map to glTF |
 | [RenderDoc](https://renderdoc.org/) | captures a frame of the game, giving the draw calls, textures, constant buffers and shader inputs of one pixel |
-| VConsole2 over TCP (`tools/live/dota/vc.py`) | the game's console without focus: cvars, camera, world layers, screenshots |
+| VConsole2 over TCP (`tools/live/dota/lab.py say`) | the game's console without focus: cvars, camera, world layers, screenshots |
 | `mm-render map ... --pick x,y` / the window's Ctrl+click | the material, draw and game point under a pixel of our frame |
 | `tools/live/ents.py` | the map's entities near a game point |
 | `tools/live/sheet.py` | several shots in one captioned picture, for comparing |
@@ -67,7 +67,7 @@ frame.
 
 ## Reference shots
 
-`tools/live/dota/look.py` takes a clean shot of a game point. `tools/live/dota/ours.sh` renders the
+`tools/live/dota/lab.py spot` takes a clean shot of a game point. `tools/live/dota/ours.sh` renders the
 same point with our CLI, and `sheet.py` puts the two together. The README in `tools/live` has the
 setup.
 

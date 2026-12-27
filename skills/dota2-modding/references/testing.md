@@ -33,38 +33,39 @@ the Scream mask before the game did. Render the front too: the game camera never
 Machine checks beat eyes for geometry: pose the model on a dozen clips and shoot rays
 ([custom-models.md](custom-models.md): clipping and holes).
 
-## 3. In the game (about two minutes, out of sight)
+## 3. In the game (about a minute, out of sight)
 
 ```
-python gpui/tools/live/dota/run.py out/mine --vpk my_mod.vpk <<'STEPS'
-hero("npc_dota_hero_juggernaut")
-around("mod")
-attack()
-film("q", 3, cast(0))[20].save(prefix + "-q.png")
-STEPS
+python gpui/tools/live/dota/lab.py stand juggernaut                      # the game as it is, to compare
+python gpui/tools/live/dota/lab.py --mod my_mod.vpk stand juggernaut
+python gpui/tools/live/dota/lab.py --mod my_mod.vpk attack juggernaut
+python gpui/tools/live/dota/lab.py down
 ```
 
-It puts the mod in a free slot, starts Dota on a Windows desktop that no monitor shows, plays your
-steps through the game's console and takes the mod out again. It takes no mouse, key or focus, so
-the user can keep working. Steam has to run and Dota has to be closed.
+It starts Dota with that mod and no other on a Windows desktop that no monitor shows, cut off from the
+user's Steam account. Dota stays up between commands, so the next one takes seconds; `down` closes it
+and takes the mod out. It takes no mouse, key or focus, so the user can keep working. Steam has to run,
+their own Dota has to be closed, and the first start needs clang or gcc.
 
-| Step | For |
+| Command | For |
 |---|---|
-| `hero("npc_dota_hero_<hero>")` | a new match as that hero, standing at the base by day |
-| `around("name", 4)` | close shots from that many sides |
-| `attack()` | the hero hits a dummy: `<prefix>-attack.png` and two numbers, the swing and standing still |
-| `film("name", 3, cast(0))` | the first ability cast on a dummy, three seconds as a list of pictures |
-| `fps()` | the game's own frame rate over seven places of the map, after `match()` |
-| no `--vpk` | the game as it is, to compare |
+| `stand <hero>` | the hero from four sides, alone on an empty map |
+| `walk <hero>` | he runs in a circle and the camera stays on him |
+| `attack <hero>` | he hits something unseen: a sheet of the swings and two numbers, the swing and standing still |
+| `cast <hero> 0` | his first ability, three seconds |
+| `loadout <hero>` | his page under Heroes in the menu |
+| `fps` | the game's own frame rate over seven places of the map |
+| `log [word]` | the whole console, each kind of line once |
 
-The steps are Python; the whole list is at the top of `run.py`.
+Each command answers one picture and `new errors`: what the console says with the mod and does not say
+without it. Run the command once without `--mod` first. The whole list is at the top of `lab.py`.
 
 Read the results:
 
-- `attack()`: an attack that plays moves the picture well more than standing still does. When the
+- `attack`: an attack that plays moves the picture well more than standing still does. When the
   two numbers are close, look at the sheet before you call it broken;
-- compare with a run without `--vpk` before calling anything broken;
-- `console.log` in the game's `dota` folder: errors about your files' paths, sounds and materials,
+- compare with a run without `--mod` before calling anything broken;
+- `new errors` and `lab.py log`: complaints about your files' paths, sounds and materials,
   and `Attempting to use invalid particle definition "<your effect>"`, the only sign of an effect
   the game rejected: it draws nothing and the pictures cannot tell you why.
 
@@ -78,7 +79,7 @@ When something looks wrong in the game, build test versions that each isolate on
 - **Swap one block or one file for Valve's** and see if the problem goes. The head that turned
   backwards on the run was found by halving: Valve's whole ANIM fixed it, Valve's run clip alone
   did not, so it was the turns layer.
-- **Compare with the plain hero** (the same steps without `--vpk`): Aghanim's blue sparks on Necrophos
+- **Compare with the plain hero** (the same command without `--mod`): Aghanim's blue sparks on Necrophos
   came from Valve's shared Scepter effect, present on every hero.
 
 ## 5. The user

@@ -86,7 +86,7 @@ The renderer is judged against the game at the same point on the map:
 
 1. The game runs behind the other windows, driven over VConsole2 (`tools/live/dota`). No mouse or
    keyboard input is needed, so work on the desktop goes on while it runs.
-2. `look.py` takes the game's shot of a point. `ours.sh` renders the same point with our CLI.
+2. `lab.py spot` takes the game's shot of a point. `ours.sh` renders the same point with our CLI.
 3. The difference is traced to a number: the material's parameters, the entity's keys, the shader's
    bytecode or a RenderDoc capture (`../docs/game-data.md`). The fix uses that number and its comment
    says where it came from.

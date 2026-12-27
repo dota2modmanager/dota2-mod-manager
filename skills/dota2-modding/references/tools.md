@@ -30,7 +30,7 @@ is the game's name (`necrolyte`) or the display name in quotes (`"Necrophos"`).
 |---|---|
 | `mm-ci item-plan "<item name or id>"` | what an item changes, from `items_game`: models, particles, activity modifiers, icons, and which of them a mod can give |
 | `mm-ci doctor <mod.vpk>` | checks a mod against the game in seconds: animations needing a modifier an item turns on, sequence numbers that differ from the game's, particle children on the wrong control point ([testing.md](testing.md)) |
-| `python gpui/tools/live/dota/run.py <prefix> --vpk <mod.vpk> < steps` | starts Dota on a hidden desktop, plays your steps and films them (see [testing.md](testing.md)) |
+| `python gpui/tools/live/dota/lab.py --mod <mod.vpk> stand <hero>` | shows the hero with the mod in a Dota on a hidden desktop; `walk`, `attack`, `cast` and more (see [testing.md](testing.md)) |
 | `mm-ci recolor <colour> --arcana` | Terrorblade's arcana in a colour; the worked example of an item build |
 
 The app itself also packs a folder of loose files when you drag the folder in. With the Workshop

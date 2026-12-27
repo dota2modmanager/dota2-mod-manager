@@ -96,76 +96,57 @@ open window, on the same page (5-8 s after a small change). No release has the f
 
 ## dota/: Dota out of sight
 
-`run.py` does a whole check in 60-90 s: it starts Dota on the hidden desktop, waits for the menu,
-runs your steps and closes the game, also when a step fails.
+`lab.py` holds one Dota on the hidden desktop and shows what you ask. The start takes about 9 seconds
+and the first hero 10 more; after that a scene takes 3-8. It closes after ten idle minutes, or with `down`.
 
 ```
-python tools/live/dota/run.py shots/look <<'STEPS'
-hero("npc_dota_hero_techies")
-around("techies")
+python tools/live/dota/lab.py stand techies
+python tools/live/dota/lab.py --mod my_mod.vpk attack techies
+python tools/live/dota/lab.py loadout techies juggernaut
+```
+
+`python tools/live/dota/lab.py` prints every command and option. Each scene answers one picture and what
+the console complained about that a game without mods does not. For anything else, `steps` runs Python
+with every method of `Lab` in `lab.py`:
+
+```
+python tools/live/dota/lab.py steps <<'STEPS'
+hero("juggernaut"); turn(-35); fit()
+effect("particles/generic_gameplay/generic_stunned.vpcf")
+crop(shot()).save(SHOTS / "stunned.png")
+print(value("thisEntity:GetModelName()"), ask("find fog_color"))
 STEPS
 ```
 
-- `hero(name)` starts a match without creeps, grass or HUD, with you as that hero, standing at the base
-  by day. `close(yaw, distance)` puts the camera beside him, as the game's Inspect Hero key does,
-  and turns him by that many degrees; `close(None)` goes back. `around(name, sides)` takes the close
-  shots from every side.
-- `match()` and `unit(name)` show units from the player's camera, several in one match:
-  `match(); unit("npc_dota_hero_mars"); shot("mars")`.
-- A local match does not show everything a player sees. Valve's servers know nothing of your
-  items: they pick the hero's plain animations and send their numbers. With `--online` Dota starts
-  without `-tools`, and Valve's servers let it into a lobby. The console works there too.
-
-- `attack()` films the hero hitting a dummy and standing still, with the particles off, and prints how
-  much each picture moves. `film(name, seconds, cast(0))` films an ability, `fps()` measures the frame
-  rate over seven places of the map after `match()`.
-- `--vpk my_mod.vpk` puts a mod into a free slot of the language folder for the run.
-- `--sound` gives the films their sound, and Windows' volume mixer keeps it from your speakers.
-  `hear("mod.wav", "q")` then says whether that sound is in the film `q`: build
-  `cargo build --release -p mm-ci` first, or name the program in `MM_CI`.
-- Give it a copy of the game with your mods in `MM_TEST_GAME`, not the one you play. Arguments after
-  the prefix go to Dota: `-language russian` for mods kept in `dota_russian`.
+- The hero stands alone on the empty `blackmap`; the next one takes his place in the same match, in under
+  a second. `hero(name, "dota")` puts him on the real map.
+- **Your account is left alone.** `lab.c` is a small program that starts the game's engine with Steam out
+  of its sight, so nothing is read from your profile or saved to it. It wants `-insecure` and plays local
+  matches only. It is compiled once, with `CC`, clang or gcc.
+- A local match does not show everything a player sees. Valve's servers know nothing of your items: they
+  pick the hero's plain animations and send their numbers. `--account` starts Dota signed in as you, and
+  Valve's servers let it into a lobby. Dota then saves its settings to your account on exit: `lab.py` puts
+  back the size, sound and frame limit and every setting its commands named; a run that was killed leaves
+  copies in `target/live-dota/profile-*`.
+- `--mod` puts the file alone into the folder of a language the copy does not have, and `down` takes the
+  folder out. `--mods` starts the game with what the app installed.
+- With `--sound`, `film(3, sound="q")` also writes `q.wav`, and `hear("mod.wav", "q")` says whether that
+  sound is in it: build `cargo build --release -p mm-ci` first, or name the program in `MM_CI`.
 - A window nobody can see counts as covered, and the engine stops drawing after its first frame.
   `r_force_no_present 1` keeps it drawing, and `screenshot` still gets the frame.
-- Commands sent before `Host activate: Idle` in the log are lost. `run.py` waits for it.
-- Dota saves its settings to your Steam account on exit, from a copy of the game too. `run.py` puts back
-  the size, sound and frame limit; a run that was killed leaves their copies in
-  `target/live-dota/profile-*`. It does not put back the gameplay settings (`user_convars`), so leave
-  those alone in your steps. A cheat such as `dota_camera_distance` is not saved.
-
-### By hand, in a window of your own
-
-An open Dota window takes the focus and can lock the mouse in itself, and it stops drawing under
-other windows. Off the screen it keeps drawing, and still takes the focus once a map loads.
-
-`-tools -vconsole` opens VConsole2 on TCP 127.0.0.1:29000. Every console command goes in over it
-and everything the console prints comes back, with no focus. A retail launch without `-tools`
-does not open the port.
-
-```
-python tools/live/dota/launch.py -tools -vconsole -novid -nosound -condebug -windowed -noborder -w 960 -h 540 -insecure
-python tools/live/dota/win.py -4000 0          # both windows off screen; it keeps rendering
-python tools/live/dota/vc.py --wait 40 "engine_no_focus_sleep 0" "sv_cheats 1" "map dota"
-python tools/live/dota/vc.py --wait 15 "dota_select_hero npc_dota_hero_axe" "dota_dev forcegamestart" "dota_all_vision 1" "dota_camera_lock 0"
-```
-
-Steam must be running. `-insecure` turns VAC off and matchmaking with it, so use it for tests
-only.
+- `-vconsole` opens the console on TCP 127.0.0.1:29000 and takes one connection. Commands sent before the
+  menu is up are lost: `lab.py` waits for `DOTA_GAME_UI_STATE_DASHBOARD`.
 
 | Script | Does |
 | --- | --- |
-| `run.py <prefix> [Dota's flags]` | a whole check on the hidden desktop, its steps on stdin |
-| `vc.py [--wait S] "cmd" ...` | sends commands, prints what the game prints (`find`, `help` and cvars too) |
-| `shot.py out.png [cmd ...]` | commands, then `screenshot`, the `.tga` turned into a png (window may be off screen) |
-| `look.py out.png <gx> <gy> [distance]` | a clean shot of one game point: no fog of war, HUD, health bars, cursor or creeps |
-| `win.py <x> <y> [w h]` | moves or resizes the game's windows without focus |
-| `ours.sh <name> <gx> <gy> [zoom] [flags]` | our `mm-render map` frame of the same point, from the window's newest map export |
-| `pair.sh <name> <gx> <gy> [flags]` | both of the above with one camera, by day, side by side in `pair/<name>.png` |
+| `lab.py <command>` | everything above |
+| `ours.sh <name> <gx> <gy> [zoom] [flags]` | our `mm-render map` frame of a game point, from the window's newest map export |
+| `pair.sh <name> <gx> <gy> [flags]` | `lab.py spot` and `ours.sh` with one camera, by day, side by side in `pair/<name>.png` |
 
 `pair.sh x gx gy` is the comparison. Both frames take the player's camera: the game at distance
 1200 and its own fov, ours at zoom 0.5, the same picture. Our other zooms narrow or widen the fov as
 well as the distance (`map.rs` `fov_at`), so a game shot at another distance does not line up with
-them. `look.py` holds the day and turns on everyone's vision, as ours is drawn by day. `ours.sh` passes extra flags
+them. `spot` holds the day and turns on everyone's vision, as ours is drawn by day. `ours.sh` passes extra flags
 on to `mm-render map`: `--hide <word>` hides materials whose path holds the word, and
 `--pick x,y` prints the material and game point under a pixel. `SH=<dir>` takes the shaders from
 another folder.
@@ -187,10 +168,11 @@ Console commands worth knowing:
 
 Not reachable from the console: turning the camera (`dota_camera_disable_yaw 0` with
 `cam_idealyaw` does nothing, and the close camera's yaw limits work only on a mouse drag, so
-`close` turns the hero) and `dota_toggle_free_camera` outside replays.
+`turn` turns the hero) and `dota_toggle_free_camera` outside replays.
 
 If `screenshot` keeps returning the same frame while `dota_camera_get_lookatpos` reports the new
 point, the game's rendering has stalled. Restart the game.
 
-`run.py --vpk` adds one file and takes it out again; nothing else here writes game files. Matching the map means reading numbers from them:
+`lab.py` adds its launcher, and with `--mod` a language folder, and takes both out again; nothing else
+here writes game files. Matching the map means reading numbers from them:
 entity lumps, materials, shader bytecode, and RenderDoc captures for shader constants.

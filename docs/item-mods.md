@@ -28,33 +28,33 @@ on PATH.
    mod against `pak01`: animations that need a modifier only the item switches on, in the clips
    and in the sequences; a particle child that is missing or drawn on another attachment than it
    is made for. It takes seconds.
-4. **Check in the game.** Steam running, Dota closed, Windows, Python 3 with Pillow:
+4. **Check in the game.** Steam running, Dota closed, Windows, Python 3 with Pillow, clang or gcc:
 
    ```
-   python gpui/tools/live/dota/run.py out/mine --vpk <mod_dir.vpk> <<'STEPS'
-   hero("npc_dota_hero_terrorblade")
-   around("mod")
-   attack()
-   film("q", 3, cast(0))[20].save(prefix + "-q.png")
-   STEPS
+   python gpui/tools/live/dota/lab.py --mod <mod_dir.vpk> stand terrorblade
+   python gpui/tools/live/dota/lab.py --mod <mod_dir.vpk> attack terrorblade
+   python gpui/tools/live/dota/lab.py --mod <mod_dir.vpk> cast terrorblade 0
+   python gpui/tools/live/dota/lab.py down
    ```
 
    Dota runs on a desktop no monitor shows and takes no mouse, key or focus, so you can work on.
-   The mod sits in a free slot of the language folder for the run. `attack()` films the hero
-   hitting a dummy with the particles off, saves a sheet of the swing and prints how much the
-   picture moves, beside the same hero standing still: an attack that does not play leaves the two
-   numbers close. The steps are listed at the top of the file. `MM_TEST_GAME` names another copy
-   of the game.
+   The game has that mod and no other, and is not signed in to your account. Each command answers one
+   picture and the errors a game without the mod does not have. `attack` films the hero hitting
+   something unseen and prints how much the picture moves, beside the same hero standing still: an
+   attack that does not play leaves the two numbers close. The commands are listed at the top of the
+   file. `MM_TEST_GAME` names another copy of the game.
 
    **A build that changes the item table** (an unusual effect, another item's effect on the pick,
    anything the item builder writes into `items_game`) does nothing from the language folder: the
    game reads the table only through `dota_mods`, the folder the search-path patch registers. Build
    it in the sandbox, after `mm-ci sandbox item "<item name>"` has put that item's files into the
-   sandbox's pak01, and give the sandbox's game folder as `MM_TEST_GAME`.
+   sandbox's pak01, and give the sandbox's game folder as `MM_TEST_GAME`, with
+   `--mods` in place of `--mod`.
 
-   To check a mod's sound, add `--sound`, film the ability and call `hear("mod.wav", "q")`. It needs
+   To check a mod's sound, add `--sound`, film the ability in `steps` with `film(3, sound="q")` and
+   call `hear("mod.wav", "q")`. It needs
    `cargo build --release -p mm-ci` in `gpui/`. The speakers stay silent.
-5. **Compare.** Run the same steps without `--vpk`, and with a mod of the same item from the
+5. **Compare.** Run the same commands without `--mod`, and with a mod of the same item from the
    catalog that works. When yours does not, swap resource blocks between the two
    (`resourceBlock(file, 'ANIM').replace(...)`) and try each: the block that carries the
    difference turns up in two or three runs. That is how the attack bug was found.

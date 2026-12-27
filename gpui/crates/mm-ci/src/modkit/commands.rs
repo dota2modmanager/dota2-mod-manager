@@ -229,7 +229,7 @@ pub fn pack(opts: &Opts, out: Out) -> Result<u8, String> {
         raw.truncate(8);
         tell!(out, "warning: source files the game does not read (compile them first): {}{more}", raw.join(", "));
     }
-    tell!(out, "Next: {RUN} doctor <vpk>, then import it in the app (My mods) or look at it in the game with gpui/tools/live/dota/run.py --vpk.");
+    tell!(out, "Next: {RUN} doctor <vpk>, then import it in the app (My mods) or look at it in the game with gpui/tools/live/dota/lab.py --mod.");
     Ok(0)
 }
 

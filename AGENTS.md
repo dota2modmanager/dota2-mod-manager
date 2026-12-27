@@ -142,7 +142,7 @@ How work on the renderer is done:
 - **Numbers come from the game.** A colour, a radius or a formula is read from the material, the
   entity lump, the shader's bytecode or a RenderDoc capture, and the commit or comment names
   where. A value tuned until it looks right is replaced at the first comparison that disagrees.
-- **Compare with the game at the same point.** `look.py` takes the game's shot, `ours.sh` our
+- **Compare with the game at the same point.** `lab.py spot` takes the game's shot, `ours.sh` our
   frame, and `sheet.py` puts them side by side. One sheet is cheaper to read than many pictures.
 - **Clicks are the bug report.** In the live window a Ctrl+click appends the material, draw and
   game point to `picks.jsonl`. A report like "pick 5 stands in a T-pose" maps to line 5.

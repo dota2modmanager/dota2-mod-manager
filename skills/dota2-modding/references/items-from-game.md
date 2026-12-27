@@ -34,9 +34,8 @@ not offer.
    right in demo mode, not checked in a lobby; do not copy it for a new item, follow the
    `activity` row), `bakeTint` (gem colours written in).
 3. **Doctor:** `mm-ci doctor <mod.vpk>`. Nothing may be reported.
-4. **In the game:** `gpui/tools/live/dota/run.py <prefix> --vpk <mod.vpk>` with the steps
-   `hero("npc_dota_hero_<hero>")` and `attack()` ([testing.md](testing.md)): the attack plays when
-   its number is well above the one for standing still.
+4. **In the game:** `gpui/tools/live/dota/lab.py --mod <mod.vpk> attack <hero>`
+   ([testing.md](testing.md)): the attack plays when its number is well above the one for standing still.
 
 ## An immortal or set without the item
 
