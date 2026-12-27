@@ -72,21 +72,32 @@ fn steam_busy(game: Option<&Path>) -> Option<&'static str> {
     crate::steam_appstate::steam_work(crate::steam_appstate::read_app_state(game).as_ref())
 }
 
-/// The app's pak over the menu background kept in step with the mods and the game
-/// (looks/background_fit.rs). Not while the game is held: the next start looks again.
+/// The app's paks over the menu background and over the chat wheel's phrases, kept in step with the
+/// mods and the game (looks/background_fit.rs, looks/chat_wheel_fit.rs). Not while the game is
+/// held: the next start looks again.
 pub fn fit_background(o: &Owner) {
     if o.blocked("install").is_some() {
         return;
     }
-    let done = {
+    let mut lines = Vec::new();
+    let (done, wheel) = {
         let mut c = o.core();
         let c = &mut *c;
         let Some(game) = c.game() else { return };
         if steam_busy(Some(&game)).is_some() || c.installer.master_is_off().unwrap_or(false) {
             return;
         }
-        crate::background_fit::sync(&c.installer, &mut c.library, &game)
+        let wheel = crate::chat_wheel_fit::sync(&c.installer, &mut c.library, &game, &mut |m| lines.push(m));
+        (crate::background_fit::sync(&c.installer, &mut c.library, &game), wheel)
     };
+    match wheel {
+        Ok(true) => lines.push("chat wheel: a mod's phrases fitted to the game as it is now".into()),
+        Ok(false) => {}
+        Err(e) => lines.push(format!("chat wheel: could not fit a mod's phrases to the game: {e}")),
+    }
+    for l in lines {
+        o.diag(&l);
+    }
     match done {
         Ok(true) => o.diag("menu background: fitted to the game as it is now"),
         Ok(false) => {}
