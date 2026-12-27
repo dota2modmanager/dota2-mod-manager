@@ -31,6 +31,7 @@ int main(void) {
     HMODULE engine = LoadLibraryA("engine2.dll");
     Main start = engine ? (Main)GetProcAddress(engine, "Source2Main") : NULL;
     if (!start) return fprintf(stderr, "lab.c: engine2.dll: error %lu\n", GetLastError()), 3;
+    const char *game = getenv("MM_LAB_GAME"); // the folder of gameinfo.gi: the engine takes it from here, not from -game
     args = *args == '"' ? strchr(args + 1, '"') + 1 : args + strcspn(args, " ");
-    return start(GetModuleHandleA(NULL), NULL, args + strspn(args, " "), SW_SHOWNORMAL, bin, "dota");
+    return start(GetModuleHandleA(NULL), NULL, args + strspn(args, " "), SW_SHOWNORMAL, bin, game ? game : "dota");
 }

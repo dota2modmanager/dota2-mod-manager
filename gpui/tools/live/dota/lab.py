@@ -10,19 +10,24 @@
   python tools/live/dota/lab.py say "sv_cheats 1" ...     console commands, and what the game printed
   python tools/live/dota/lab.py log [word]                the console since the start, repeats counted
   python tools/live/dota/lab.py steps < steps.py          Python with all of the above and of class Lab
+  python tools/live/dota/lab.py compare stand,walk axe    those scenes without the mod (above) and with it (below)
   python tools/live/dota/lab.py down                      closes it; ten idle minutes do too
 
 A scene answers one picture in target/live-dota/shots and what is known about it. Its `new errors` are
 those a game without mods does not have: run the scene once without --mod first.
 
   --mod my.vpk   the game with that mod and no other; repeat it for more
+  --item "Blade of X@2+unusual-7"   the hero in that item or set: its style 2 with an effect, as the
+                 app builds it (`mm-ci dress` lists the effects); repeat it for more
+  --table        those items through the game's own item table: how Valve means them to look
+  --without word the mods and items without the files that have the word in their path (an effect, a texture, a model)
   --mods         the game with the mods the app installed
   --sound        films get the sound (film(3, sound="name") in steps), the speakers do not
   --account      signed in to Steam as you, for Valve's servers; your settings are put back
 
 Other options start another Dota (9 s), the same ones use the one that is up. MM_TEST_GAME names the game
 folder: give it a sandbox copy. The first start needs a C compiler, in CC or as clang or gcc."""
-import contextlib, ctypes, io, json, os, re, shutil, socket, statistics, struct, subprocess, sys, threading, time, traceback, wave, winreg
+import contextlib, ctypes, hashlib, io, json, os, re, shutil, socket, statistics, struct, subprocess, sys, threading, time, traceback, wave, winreg
 from multiprocessing import AuthenticationError
 from multiprocessing.connection import Client, Listener
 from pathlib import Path
@@ -68,14 +73,25 @@ class Dota:
         else:
             exe = self.guest = GAME / "bin/win64/mm_lab.exe"  # the engine finds its files from where the program lies
             shutil.copyfile(build(), exe)
-        if mode["mod"]:
-            shutil.rmtree(OWN, ignore_errors=True)
+        paks = [Path(f).read_bytes() for f in mode["mod"]] + ([dress(mode["item"], mode["table"])] if mode["item"] else [])
+        os.environ.pop("MM_LAB_GAME", None)
+        language = ["-language", "russian" if mode["mods"] else "english"]
+        shutil.rmtree(OWN, ignore_errors=True)
+        if paks:
             OWN.mkdir()
             (OWN / "mmlab").touch()
-            (OWN / "gameinfo.gi").write_text(OWN_INFO)
-            for n, f in enumerate(mode["mod"], 2):
-                shutil.copyfile(f, OWN / f"pak{n:02}_dir.vpk")
-        self.game = Hidden([exe, *flags, "-language", OWN.name[5:] if mode["mod"] else "russian" if mode["mods"] else "english"], GAME / "bin/win64")
+            if mode["table"]:  # the game reads its item table from its first folder alone, never from a language's
+                for f in ("gameinfo.gi", "gameinfo_branchspecific.gi"):
+                    text = (GAME / "dota" / f).read_text("latin1")
+                    (OWN / f).write_text(re.sub(r"(?m)^(\s*(?:Game|Mod)\s+)dota[ \t]*$", rf"\1{OWN.name}\n\1dota", text), "latin1")
+                shutil.copyfile(GAME / "dota/steam.inf", OWN / "steam.inf")
+                os.environ["MM_LAB_GAME"] = OWN.name
+            else:
+                (OWN / "gameinfo.gi").write_text(OWN_INFO)
+                language[1] = OWN.name[5:]
+            for n, pak in enumerate(paks, 1 if mode["table"] else 2):
+                (OWN / f"pak{n:02}_dir.vpk").write_bytes(without(pak, mode["without"]))
+        self.game = Hidden([exe, *flags, *language], GAME / "bin/win64")
         self.con = self.connect()
         threading.Thread(target=self.read, daemon=True).start()
         self.until("-> DOTA_GAME_UI_STATE_DASHBOARD", 60, 0)
@@ -170,7 +186,7 @@ class Dota:
             self.kept.put_back()
         if self.guest:
             self.guest.unlink(missing_ok=True)
-        if self.mode["mod"]:
+        if (OWN / "mmlab").exists():
             shutil.rmtree(OWN, ignore_errors=True)
 
 
@@ -217,6 +233,59 @@ def game_file(folder, name):
     with (GAME / f"dota/pak01_{part:03}.vpk").open("rb") as f:
         f.seek(offset)
         return f.read(size).decode("utf8", "replace")
+
+
+def mm_ci_exe():
+    built = [f for k in ("live", "release") if (f := HERE.parents[2] / f"target/{k}/mm-ci.exe").exists()]
+    if not (exe := os.environ.get("MM_CI") or max(built, key=lambda f: f.stat().st_mtime, default=None)):
+        sys.exit("mm-ci is not built: cargo build --release -p mm-ci in gpui/, or name it in MM_CI")
+    return Path(exe)
+
+
+def mm_ci(*args):
+    exe = mm_ci_exe()
+    return subprocess.run([str(exe), *map(str, args)], capture_output=True, text=True, encoding="utf8", creationflags=0x08000000)
+
+
+def dress(items, table):
+    """The items as the app builds them, from this copy of the game."""
+    out = DOTA_DIR / "dress.vpk"
+    r = mm_ci("dress", out, *items, "--game", GAME, *(["--table"] if table else []))
+    if r.returncode:
+        raise RuntimeError(r.stdout + r.stderr)
+    return out.read_bytes()
+
+
+def without(pak, words):
+    """The archive less the files whose path has one of the words; the game shows its own in their place."""
+    if not words:
+        return pak
+    version, size = struct.unpack("<II", pak[4:12])
+    at, head, tree, left = 12 if version == 1 else 28, 12 if version == 1 else 28, b"", []
+    data = struct.unpack("<I", pak[12:16])[0] if version == 2 else len(pak) - 12 - size
+
+    def word():
+        nonlocal at
+        end = pak.index(b"\0", at)
+        at, got = end + 1, pak[at:end]
+        return got
+    while ext := word():
+        folders = b""
+        while folder := word():
+            files = b""
+            while name := word():
+                end = at + 18 + struct.unpack("<H", pak[at + 4:at + 6])[0]
+                path = f"{folder.decode()}/{name.decode()}.{ext.decode()}"
+                if any(w.lower() in path.lower() for w in words):
+                    left.append(path)
+                else:
+                    files += name + b"\0" + pak[at:end]
+                at = end
+            folders += folder + b"\0" + files + b"\0" if files else b""
+        tree += ext + b"\0" + folders + b"\0" if folders else b""
+    tree += b"\0"
+    print("\n".join(left), file=(DOTA_DIR / "without.txt").open("w", encoding="utf8"))
+    return struct.pack("<III", 0x55AA1234, 1, len(tree)) + tree + pak[head + size:head + size + data]
 
 
 def build():
@@ -267,7 +336,8 @@ class Lab:
             return
         self.watch(False)
         home = None
-        if self.map == where:  # out of sight: the old hero falls dead there and leaves his stones, ice or cart
+        # Monkey King's hidden soldiers stay in the match and stand there in the next hero's items
+        if self.map == where and short(self.me) != "monkey_king":  # out of sight: the old hero falls dead there and leaves his stones, ice or cart
             home = re.search(r"\[(\S+) (\S+) (\S+)\]", self.value("thisEntity:GetAbsOrigin()")).groups()
             self.lua(HIDE.replace("FX", "AddEffects") + " thisEntity:SetAbsOrigin(thisEntity:GetAbsOrigin()+Vector(5000,0,0))")
             since = len(self.d.text)
@@ -476,7 +546,7 @@ class Lab:
         self.stop()
         return self.sheet(f"cast{slot}", self.pick(frames, 0, 5, 15), 5, 300, room=1, moves=frames, ability=what)
 
-    def loadout(self, *names, at=(3, 6, 9)):
+    def loadout(self, *names, at=(2, 5)):
         """The heroes' pages in the menu, so many seconds after each opens: one full picture a time, and a sheet."""
         if self.map or not self.menu:
             self.d.ask("disconnect", wait=10)
@@ -497,7 +567,7 @@ class Lab:
                 time.sleep(max(0, start + t - time.time()))
                 views.append((self.shot(f"{short(name)}-loadout-{t}s"), f"{t} s"))
             self.me = full(name)
-            self.sheet("loadout", views, 3, 600, whole=True, full_size=[str(SHOTS / f"{short(name)}-loadout-{t}s.png") for t in at])
+            self.sheet("loadout", views, len(views), 600, whole=True, full_size=[str(SHOTS / f"{short(name)}-loadout-{t}s.png") for t in at])
         self.me = None
 
     def spot(self, x, y, distance=1200):
@@ -618,7 +688,7 @@ class Lab:
             if COMPLAINT.search(line) and f"_{OWN.name[5:]}.txt" not in line:  # that language has no texts of its own
                 kinds.setdefault(kind(line), line.strip()[:300])
         clean = json.loads(KNOWN.read_text("utf8")) if KNOWN.exists() else {"scenes": [], "errors": []}
-        if self.d.mode["mod"] or self.d.mode["mods"]:
+        if self.d.mode["mod"] or self.d.mode["item"] or self.d.mode["mods"]:
             facts["new errors"] = [v for k, v in kinds.items() if k not in clean["errors"]]
             if scene not in clean["scenes"]:
                 facts["careful"] = "this scene was never run without mods, so Valve's own errors are among the new ones"
@@ -666,6 +736,8 @@ def serve(mode):
             def idle():
                 while dota.alive() and time.time() - last[0] < IDLE:
                     time.sleep(2)
+                if dota.closed:
+                    return  # the main thread is closing it and still has to answer
                 dota.close()
                 STATE.unlink(missing_ok=True)
                 os._exit(0)
@@ -735,21 +807,64 @@ def up(mode):
         time.sleep(0.05)
 
 
+def compare(mode, steps):
+    """The scenes twice, one above the other. A mod is held to the plain game, --item to the same items read by
+    the game itself. The first half is kept until the game is updated, so a new build of the mod costs one start."""
+    from PIL import Image, ImageDraw
+    items = mode["item"] and not mode["mod"] and not mode["table"]
+    held_to = {**mode, "mod": [], "mods": False, "without": [], "table": bool(items), "item": mode["item"] if items else [],
+               "built": []}
+    if held_to == mode:
+        sys.exit("nothing to compare: name a --mod, --mods or --item")
+    stamp = (GAME / "dota/pak01_dir.vpk").stat().st_mtime_ns, HERE.joinpath("lab.py").stat().st_mtime_ns
+    halves = {n: [] for n in steps}
+    for label, m in (("the game's own table" if items else "without the mod", held_to), ("as the app builds it" if items else "with the mod", mode)):
+        for name, code in steps.items():
+            key = hashlib.sha1(json.dumps([m, code, stamp]).encode()).hexdigest()[:12]
+            kept = DOTA_DIR / "kept" / f"{key}.png"
+            if m is not held_to or not kept.exists():
+                up(m)
+                ok, out = request(code)
+                print(f"-- {label}\n{out}", end="")
+                if not ok:
+                    return 1
+                kept.parent.mkdir(exist_ok=True)
+                shutil.copyfile(re.search(r"(?m)^picture: (.*)", out)[1].strip(), kept)
+            halves[name].append((label, Image.open(kept)))
+    for name, both in halves.items():
+        whole, y = Image.new("RGB", (max(p.width for _, p in both), sum(p.height for _, p in both))), 0
+        for label, p in both:
+            whole.paste(p, (0, y))
+            ImageDraw.Draw(whole).text((8, y + p.height - 30), label, fill="yellow", stroke_width=2, stroke_fill="black", font_size=20)
+            y += p.height
+        path = SHOTS / f"compare-{name}.png"
+        whole.save(path, compress_level=1)
+        print(f"compared: {path}")
+    return 0
+
+
 def main(args):
     if args[:1] == ["serve"]:
         return serve(json.loads(args[1]))
-    mode, rest = dict(account=False, sound=False, mods=False, mod=[]), []
+    mode, rest = dict(account=False, sound=False, mods=False, table=False, mod=[], item=[], without=[]), []
     while args:
         a = args.pop(0)
         if a == "--mod":
             if not args or not Path(args[0]).is_file():
                 sys.exit("--mod needs a mod file")
             mode["mod"].append(str(Path(args.pop(0)).resolve()))
-        elif a in ("--mods", "--sound", "--account"):
+        elif a in ("--item", "--without") and args:
+            mode[a[2:]].append(args.pop(0))
+        elif a in ("--mods", "--sound", "--account", "--table"):
             mode[a[2:]] = True
         else:
             rest.append(a)
+    # a mod built again is another mod: Dota starts anew with it
+    mode["built"] = [Path(f).stat().st_mtime_ns for f in mode["mod"] + ([mm_ci_exe()] if mode["item"] else [])]
     what, *rest = rest or [""]
+    against = what == "compare" and rest and rest.pop(0).split(",")
+    if against:
+        what = against[0]
     if what == "down":
         return running() and request(None) and None
     scenes = dict(stand="for h in {0}: stand(h)", walk="for h in {0}: walk(h)", attack="for h in {0}: attack(h)", loadout="loadout(*{0})",
@@ -758,6 +873,9 @@ def main(args):
         sys.exit(__doc__)
     if what in ("log", "say") and (up_now := running()):
         mode = up_now["mode"]  # they ask about the Dota that is up, whatever it was started with
+    if against:
+        each = [[x] for x in rest] if not {"cast", "spot"} & {*against} else [rest]
+        return compare(mode, {f"{'-'.join(r)}-{s}": scenes[s].format(r) for r in each for s in against})
     up(mode)
     ok, out = request(sys.stdin.read() if what == "steps" else scenes[what].format(rest))
     print(out, end="")

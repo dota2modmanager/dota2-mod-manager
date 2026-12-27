@@ -82,13 +82,14 @@ pub use item_builder::ability_sounds::{events_file as sound_events_file, GAME_SO
 pub use item_builder::item_effect_patch;
 pub(crate) use item_builder::{
     ability_icons, ability_icons_service, ability_sounds, ability_sounds_service, announcer_voice, cosmetic_names, empty_slot,
-    hero_pedestals, item_builder_ability_fx, item_builder_donor, item_builder_effects, item_builder_everyone,
+    item_builder_ability_fx, item_builder_donor, item_builder_effects, item_builder_everyone,
     item_builder_everyone_budget, item_builder_fx_first, item_builder_fx_patch, item_builder_kinetic,
-    item_builder_personas, item_builder_sets, item_builder_worth,
+    item_builder_personas, item_builder_worth,
     item_portraits, item_sounds, stock_props,
 };
 pub use item_builder::{
-    item_builder_assets, item_builder_details, item_builder_refits, item_builder_slots, item_builder_styles, item_skin,
+    hero_pedestals, item_builder_assets, item_builder_details, item_builder_refits, item_builder_sets, item_builder_slots,
+    item_builder_styles, item_skin,
     item_visuals, unusual_effects,
 };
 pub(crate) use looks::{
@@ -129,10 +130,10 @@ pub(crate) use owner::{
 };
 pub(crate) use presets::{community_presets, preset_install, preset_link, preset_plan, preset_share, presets_service, shuffle_preset};
 pub(crate) use schema::{
-    build_undo, item_files_service, item_in_body, item_replacement, match_hold,
+    build_undo, item_in_body, item_replacement, match_hold,
     schema_cosmetics, schema_harvest, schema_pick_many,
 };
-pub use schema::{item_files, schema_build, schema_deploy, schema_merge, schema_service};
+pub use schema::{item_files, item_files_service, schema_build, schema_deploy, schema_merge, schema_service};
 pub use tools::ffmpeg::wav_seconds;
 pub use tools::toolchain;
 pub(crate) use tools::{creator, own_compiler, resource_compiler, run_process, wine, workshop_tools};

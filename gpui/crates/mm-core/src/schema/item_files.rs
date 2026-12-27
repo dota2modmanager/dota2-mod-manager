@@ -94,6 +94,14 @@ fn skin_of(block: &[u8]) -> Result<f64, KvError> {
     Ok(if visuals.is_empty() { 0.0 } else { crate::item_skin::worn_skin(&visuals, 0, None)? as f64 })
 }
 
+/// The set the hero's own body wears with this block, 0 for the first: the model_skin of the style worn
+/// (Monkey King's arcana: water, death and fire).
+fn body_skin(block: &[u8]) -> Result<usize, KvError> {
+    let mods = modifiers(block)?;
+    let worn = of_type(&mods, "model_skin").find(|f| f.get("style").is_none_or(|s| s.trim() == "0"));
+    Ok(worn.and_then(|f| f.get("skin")?.trim().parse().ok()).unwrap_or(0))
+}
+
 /// A choice of a body group an item makes, on the model that has the group.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct BodyGroup {
@@ -494,6 +502,7 @@ pub fn item_files(
     let mut entries: IndexMap<String, Entry> = IndexMap::new();
     let mut left: Vec<LeftBehind> = Vec::new();
     let mut bodies: IndexMap<String, Vec<String>> = IndexMap::new();
+    let mut looks: IndexMap<String, usize> = IndexMap::new();
     let mut hidden: IndexMap<String, IndexMap<String, f64>> = IndexMap::new();
     // couriers' effects the person added, by hero: they go on the body (and its mount), as a
     // courier wears them, where dota-studio puts them too
@@ -778,6 +787,20 @@ pub fn item_files(
                 }
             }
         }
+        // a pick with no model of its own colours the hero himself. One whose base is here has it in
+        // the base's files, and one that brings another body has no use for the plain one
+        let alone = pick_own.is_none() && !patch.based && patch.unplaced != Some(true);
+        let look = if alone && of_type(&modifiers(&patch.block).map_err(e)?, "entity_model").next().is_none() {
+            body_skin(&patch.block).map_err(e)?
+        } else {
+            0
+        };
+        if look > 0 {
+            for hero in crate::item_builder_slots::item_heroes(&patch.block, 0).map_err(e)? {
+                bodies.entry(hero.clone()).or_default();
+                looks.insert(hero, look);
+            }
+        }
         if !motions.is_empty() {
             for hero in crate::item_builder_slots::item_heroes(&patch.block, 0).map_err(e)? {
                 let list = bodies.entry(hero).or_default();
@@ -834,6 +857,9 @@ pub fn item_files(
         let mut made = Ok(body);
         for m in motions {
             made = made.and_then(|b| crate::arcana::as_model(&b, Some(m)));
+        }
+        if let Some(look) = looks.get(hero) {
+            made = made.map(|b| crate::model_skin::with_skin(&b, *look).unwrap_or(b));
         }
         match made {
             Ok(b) => {
@@ -964,6 +990,21 @@ mod tests {
         assert!(!on_body_alone(wearable, Some("models/heroes/x/x_head.vmdl_c"), false).unwrap());
         // a model the slot has no place for is reported as such, not moved to the body
         assert!(!on_body_alone(body_arcana, None, true).unwrap());
+    }
+
+    #[test]
+    fn the_body_wears_the_set_of_the_style_worn() {
+        let of = |mods: &str| {
+            body_skin(format!("\"9050\"\n{{\n\t\"visuals\"\n\t{{\n{mods}\t}}\n}}").as_bytes()).unwrap()
+        };
+        let skin = |n: u8, set: u8, style: &str| {
+            format!("\t\t\"asset_modifier{n}\"\n\t\t{{\n\t\t\t\"type\"\t\"model_skin\"\n\t\t\t\"skin\"\t\"{set}\"\n{style}\t\t}}\n")
+        };
+        let style = |s: u8| format!("\t\t\t\"style\"\t\"{s}\"\n");
+        assert_eq!(of(&(skin(0, 3, &style(1)) + &skin(1, 2, &style(0)))), 2);
+        assert_eq!(of(&skin(0, 1, "")), 1);
+        assert_eq!(of(&skin(0, 3, &style(1))), 0);
+        assert_eq!(of(""), 0);
     }
 
     #[test]

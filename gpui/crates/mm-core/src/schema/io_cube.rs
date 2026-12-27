@@ -125,7 +125,7 @@ pub fn drawn(
     };
     let (body, draws) = (format!("models/mm_io/{token}.vmdl"), format!("particles/mm_io/{token}.vpcf"));
 
-    let made = crate::loadout_pedestal::pedestal_particle(&base, &body, 0.0, 0.0)?;
+    let made = crate::loadout_pedestal::pedestal_particle(&base, &body, 0, 0.0, 0.0)?;
     let mut kv = kv3::read(resource::data(&made, "DATA", 0).map_err(err)?).map_err(err)?;
     let mut p = kv.tree();
     if let Some(r) = get_mut(&mut p, "m_Renderers").and_then(items_mut).and_then(|r| r.first_mut()) {

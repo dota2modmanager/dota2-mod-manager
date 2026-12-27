@@ -130,6 +130,18 @@ STEPS
   copies in `target/live-dota/profile-*`.
 - `--mod` puts the file alone into the folder of a language the copy does not have, and `down` takes the
   folder out. `--mods` starts the game with what the app installed.
+- `--item "Name@1+unusual-7"` puts an item or a whole set on the hero without a mod file: the second style,
+  with an effect. `mm-ci dress` builds the VPK with the app's own code, so what you see is what a player
+  gets. Build `mm-ci` first. A name it does not find answers with the names that hold the word.
+- `compare` puts two shots of a scene into one picture. With `--item` the upper one is the same item read
+  by the game from its own table (`--table`): that is how Valve means it to look, and any difference below
+  is ours. With `--mod` the upper one is the game without the mod. Scenes and heroes can be several:
+
+  ```
+  python tools/live/dota/lab.py --item "Dread Retribution@1" --item "Phantom Advent@1" compare loadout,stand drow_ranger spectre
+  ```
+- `--without ambient` leaves out the mod's files with that word in their path, and the game shows its own in
+  their place: an effect, a texture or a model off. `target/live-dota/without.txt` lists what went.
 - With `--sound`, `film(3, sound="q")` also writes `q.wav`, and `hear("mod.wav", "q")` says whether that
   sound is in it: build `cargo build --release -p mm-ci` first, or name the program in `MM_CI`.
 - A window nobody can see counts as covered, and the engine stops drawing after its first frame.

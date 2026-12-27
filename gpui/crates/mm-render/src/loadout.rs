@@ -68,7 +68,7 @@ pub struct Dress {
     /// The particles the items put in place of others, by path.
     pub swaps: HashMap<String, String>,
     pub items: Vec<Worn>,
-    pub pedestal: Option<String>,
+    pub pedestal: Option<Worn>,
     /// The particles of the pedestal.
     pub ground: Vec<PlannedFx>,
     /// How much larger than its model the hero is.
@@ -134,7 +134,7 @@ pub fn dress(plan: &Plan, beside: &[Beside], files: &Files, gems: &[Gem]) -> Dre
     let (there, away): (Vec<_>, Vec<_>) = beside.iter().partition(|b| b.place.is_some());
     fx.parts.extend(there.iter().map(part));
     let entry = entry.unwrap_or_default();
-    let (pedestal, stage) = (pedestal(&plan.stage), Stage::read(&entry));
+    let (pedestal, stage) = (pedestal(files, &plan.stage), Stage::read(&entry));
     Dress {
         backdrop: Some(Backdrop::read(&plan.stage["backdrop"], files.game, true)),
         // an effect that cannot be planned is not worth the hero
@@ -145,7 +145,7 @@ pub fn dress(plan: &Plan, beside: &[Beside], files: &Files, gems: &[Gem]) -> Dre
         swaps: fx.replacements.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
         hero: worn(&plan.body, plan.body_skin, &plan.hidden, plan.clip.clone().or_else(|| Some(plan.idle.clone()))),
         items: plan.parts.iter().map(part_worn).chain(there.iter().map(near)).collect(),
-        ground: ground(files, pedestal.as_deref(), &stage),
+        ground: ground(files, pedestal.as_ref().map(|p| p.model.as_str()), &stage),
         pedestal,
         scale: scale(&plan.stage),
         place: (!there.is_empty()).then(|| aside(&entry)).flatten(),
@@ -156,8 +156,10 @@ pub fn dress(plan: &Plan, beside: &[Beside], files: &Files, gems: &[Gem]) -> Dre
     }
 }
 
-fn pedestal(stage: &Value) -> Option<String> {
-    stage["pedestal"].as_str().filter(|p| !p.is_empty()).map(String::from)
+fn pedestal(files: &Files, stage: &Value) -> Option<Worn> {
+    let model = stage["pedestal"].as_str().filter(|p| !p.is_empty())?;
+    let look = stage["pedestalSkin"].as_u64().unwrap_or(0) as usize;
+    Some(Worn { look, ..ground_worn(files, model) })
 }
 
 fn scale(stage: &Value) -> f32 {
@@ -218,7 +220,7 @@ impl Loadout<'_> {
                 ..Worn::default()
             },
             items: self.items.iter().map(item).collect(),
-            pedestal: pedestal(&around),
+            pedestal: pedestal(files, &around),
             ground: vec![],
             scale: scale(&around),
             place: None,
@@ -651,7 +653,6 @@ pub struct Dressed {
 
 impl Dressed {
     pub fn read(files: &Files, dress: &Dress) -> Result<Dressed> {
-        let pedestal = dress.pedestal.iter().map(|p| ground_worn(files, p));
         let (mut items, mut missing, mut placed) = (vec![], vec![], vec![]);
         for item in &dress.items {
             match Body::read(files, item) {
@@ -684,7 +685,7 @@ impl Dressed {
             items,
             missing,
             placed,
-            pedestal: pedestal.map(|w| Body::read(files, &w)).next().transpose()?,
+            pedestal: dress.pedestal.as_ref().map(|w| Body::read(files, w)).transpose()?,
             root: stood(&Place { scale: at.scale * dress.scale, ..at }),
             off: None,
             casts: None,

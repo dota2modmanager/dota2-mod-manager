@@ -250,8 +250,8 @@ pub const LIFT_MAX: f64 = 64.0;
 
 /// A compiled particle drawing `pedestal` (a .vmdl path) at the hero's origin, `lift` units
 /// higher (a pedestal's top is made for its own hero's feet: another hero's are set by hand),
-/// turned with the hero, for `seconds` and a little more. `base` is PARTICLE_BASE out of the game.
-pub fn pedestal_particle(base: &[u8], pedestal: &str, seconds: f64, lift: f64) -> Result<Vec<u8>, String> {
+/// turned with the hero, in the model's look `skin`, for `seconds` and a little more. `base` is PARTICLE_BASE out of the game.
+pub fn pedestal_particle(base: &[u8], pedestal: &str, skin: u32, seconds: f64, lift: f64) -> Result<Vec<u8>, String> {
     let mut kv = kv3::read(resource::data(base, "DATA", 0).map_err(err)?).map_err(err)?;
     let mut p = kv.tree();
     let class_of = |o: &Json| string_of(get(o, "_class")).to_string();
@@ -262,6 +262,10 @@ pub fn pedestal_particle(base: &[u8], pedestal: &str, seconds: f64, lift: f64) -
         .ok_or("the particle the pedestal is made from draws no model")?;
     let list = get_mut(renderer, "m_ModelList").and_then(items_mut).ok_or("the particle has no model list")?;
     *list = vec![object(vec![("m_model", resource_name(pedestal))])];
+    if skin > 0 {
+        let look = vec![("m_nType", text("PF_TYPE_LITERAL")), ("m_flLiteralValue", double(skin.into()))];
+        set(renderer, "m_nSkin", object(look));
+    }
     set(&mut p, "m_nMaxParticles", int32(1));
     set(&mut p, "m_flConstantRadius", double(1.0));
     if let Some(c) = get_mut(&mut p, "m_ConstantColor").and_then(items_mut) {
@@ -422,11 +426,13 @@ mod tests {
         assert_eq!(items(get(anim, "m_eventArray").unwrap()).len(), 1);
         let base = ix.read(PARTICLE_BASE).unwrap().unwrap();
         let particle =
-            pedestal_particle(&base, "models/heroes/shadow_fiend/shadow_fiend_arcana_pedestal.vmdl", 10.0, -8.0)
+            pedestal_particle(&base, "models/heroes/shadow_fiend/shadow_fiend_arcana_pedestal.vmdl", 1, 10.0, -8.0)
                 .unwrap();
         let kv = kv3::read(resource::data(&particle, "DATA", 0).unwrap()).unwrap();
         let p = kv.tree();
         assert_eq!(number_of(get(&p, "m_nMaxParticles")), 1.0);
+        let skin = get(&items(get(&p, "m_Renderers").unwrap())[0], "m_nSkin").unwrap();
+        assert_eq!(number_of(get(skin, "m_flLiteralValue")), 1.0);
         let life = items(get(&p, "m_Initializers").unwrap()).last().unwrap();
         assert_eq!(string_of(get(life, "_class")), "C_INIT_InitFloat");
         assert_eq!(number_of(get(life, "m_nOutputField")), 1.0);
