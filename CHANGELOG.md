@@ -2,6 +2,21 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 6.11.2
+
+### Highlights
+
+- **Weaver's Golden and Crimson Cyrridae no longer close Dota.** The game crashed when you changed your hero or left a match with one
+  of them on.
+- **Empty mod files no longer keep Dota from starting.** A failing disk could leave a mod file with nothing in it, and the game
+  stopped with "VPK directory corrupt". The app now deletes such files before it starts Dota.
+
+### Fixed
+
+- **Faceless Void's arcana** has one head. With the item table off, his plain head stuck out through it.
+- **Rare slots** in My mods and presets have proper names instead of technical words.
+- **Hero movies of mods you took off** no longer stay on your disk.
+
 ## 6.11.1
 
 ### Highlights
