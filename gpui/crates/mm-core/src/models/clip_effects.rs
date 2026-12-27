@@ -1,13 +1,17 @@
 //! Effects a model's clips start by themselves, taken out where they close Dota. Timbersaw's
 //! Controlled Burn throws sparks sixteen times in every round of its idle clip. Now and then the game
 //! lets go of one such effect while its own list still holds it, and falls when the match is left:
-//! about one exit in ten, whether the item table is on or not.
+//! about one exit in ten, whether the item table is on or not. Marci's Brightfist Back, with a flower
+//! four times a round, closed it every time the hero changed.
 
 use crate::kv3::{self, Node, Value};
 use crate::resource;
 
 /// The effects that do it, by their file.
-const FALLING: [&str; 1] = ["particles/econ/items/shredder/timber_controlled_burn/timber_cb_amb_sp.vpcf"];
+const FALLING: [&str; 2] = [
+    "particles/econ/items/shredder/timber_controlled_burn/timber_cb_amb_sp.vpcf",
+    "particles/econ/items/marci/marci_lotus_keeper/marci_lotus_back_ambient_flower.vpcf",
+];
 
 fn nodes(n: Option<&mut Node>) -> Option<&mut Vec<Node>> {
     match n.map(|n| &mut n.value) {
@@ -63,6 +67,8 @@ mod tests {
         assert_eq!(events(&model).0, events(&calm).0, "every clip is there");
         assert_eq!(events(&model).1 - events(&calm).1, 16);
         assert_eq!(without_falling(&calm).unwrap(), None, "nothing is left to take out");
+        let lotus = read("models/items/marci/marci_lotus_keeper_back/marci_lotus_keeper_back.vmdl_c");
+        assert_eq!(events(&lotus).1 - events(&without_falling(&lotus).unwrap().expect("it has them")).1, 4);
         assert_eq!(without_falling(&read("models/heroes/shredder/shredder_hook.vmdl_c")).unwrap(), None);
     }
 }
