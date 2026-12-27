@@ -474,6 +474,18 @@ dota-studio.lol и брать оттуда идеи, код здесь наш. �
 кода, собраны с датами в [MENTIONS.md](MENTIONS.md). То немногое, что написал сам автор, вынесено
 в отдельный список.
 
+<h2><a name="поддержать-thefleece"></a><img src=".github/readme/ru/head-support.svg" alt="Поддержать TheFleece" width="100%"></h2>
+
+Это личные страницы [TheFleece](https://github.com/TheFleece), разработчика, который начал это
+приложение и ведёт его. Деньги идут лично TheFleece, а не всей команде мод-менеджера и не авторам
+модов. Приложение бесплатное и таким останется: донат ничего не открывает.
+
+<p align="center">
+<a href="https://ko-fi.com/thefleece"><img src="https://img.shields.io/badge/Ko--fi-thefleece-c4b5fd?style=flat-square&labelColor=211f26" alt="Поддержать TheFleece на Ko-fi"></a>
+<a href="https://boosty.to/thefleece"><img src="https://img.shields.io/badge/Boosty-thefleece-c4b5fd?style=flat-square&labelColor=211f26" alt="Поддержать TheFleece на Boosty"></a>
+<a href="https://github.com/sponsors/TheFleece"><img src="https://img.shields.io/badge/GitHub%20Sponsors-TheFleece-c4b5fd?style=flat-square&labelColor=211f26" alt="Поддержать TheFleece на GitHub"></a>
+</p>
+
 <h2><a name="лицензия"></a><img src=".github/readme/ru/head-license.svg" alt="Лицензия" width="100%"></h2>
 
 [GPL-3.0](LICENSE). Copyright (C) 2026 TheFleece.
