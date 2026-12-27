@@ -3,6 +3,7 @@ mod ed_cursor;
 mod ed_effects;
 mod ed_hud;
 mod ed_icons;
+mod ed_item_icons;
 mod ed_portraits;
 mod ed_sounds;
 mod catalog;

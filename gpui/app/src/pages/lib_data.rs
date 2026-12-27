@@ -39,6 +39,7 @@ pub enum BuiltBy {
     Paint(String),
     Sounds(String),
     Icons(String),
+    ItemIcons,
     /// a window with one thing to set
     Tool(StudioTool),
 }
@@ -58,6 +59,9 @@ pub fn built_by(g: &Value) -> Option<BuiltBy> {
     }
     if let Some(hero) = word("abilityIcons") {
         return Some(BuiltBy::Icons(hero));
+    }
+    if g["itemIcons"].is_object() {
+        return Some(BuiltBy::ItemIcons);
     }
     let tool = if word("background").is_some() {
         StudioTool::Background
@@ -152,7 +156,9 @@ pub fn delisted_from(files: &HashSet<String>, names: &HashSet<String>, name: &st
 
 /// Whether the catalog this window holds still lists the record (delisted.ts isDelisted).
 pub fn is_delisted(catalog: &CatalogData, category_id: &str, name: &str, file_ref: Option<&str>, pack: bool) -> bool {
-    let Some(cat) = catalog.category(category_id) else { return false };
+    let Some(cat) = catalog.category(category_id) else {
+        return false;
+    };
     let mut files = HashSet::new();
     let mut names = HashSet::new();
     for m in &cat.mods {
@@ -223,7 +229,9 @@ pub fn stale_fix_of(stale_map: bool, category_id: &str, file_ref: Option<&str>, 
     if own && file.is_none() {
         return StaleFix::Rebuild;
     }
-    let Some(ages) = ages else { return StaleFix::Awaiting };
+    let Some(ages) = ages else {
+        return StaleFix::Awaiting;
+    };
     let key = file.unwrap_or_default();
     if ages.stale.get(&key).copied().unwrap_or(false) {
         return StaleFix::None;

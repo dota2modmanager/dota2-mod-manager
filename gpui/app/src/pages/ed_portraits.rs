@@ -39,7 +39,7 @@ fn cover_rect(w: u32, h: u32, tw: u32, th: u32) -> [u32; 4] {
 }
 
 /// cut.ts cutPng: one PNG of the picture at width x height.
-fn cut_png(src: &RgbaImage, width: u32, height: u32) -> Vec<u8> {
+pub(super) fn cut_png(src: &RgbaImage, width: u32, height: u32) -> Vec<u8> {
     let [x, y, w, h] = cover_rect(src.width(), src.height(), width, height);
     let part = image::imageops::crop_imm(src, x, y, w, h).to_image();
     let out = image::imageops::resize(&part, width, height, image::imageops::FilterType::Lanczos3);

@@ -28,6 +28,7 @@ pub mod owner_cursor_maker;
 pub mod owner_event;
 pub mod owner_foreign;
 pub mod owner_game;
+pub mod owner_item_icons;
 pub mod owner_library;
 pub mod owner_links;
 pub mod owner_match;
@@ -251,6 +252,7 @@ const GROUPS: &[Group] = &[
     (crate::owner::owner_shuffle::CHANNELS, crate::owner::owner_shuffle::handle),
     (crate::owner_pictures::CHANNELS, crate::owner_pictures::handle),
     (crate::owner::owner_portraits::CHANNELS, crate::owner::owner_portraits::handle),
+    (crate::owner::owner_item_icons::CHANNELS, crate::owner::owner_item_icons::handle),
     (crate::owner::owner_cursor_maker::CHANNELS, crate::owner::owner_cursor_maker::handle),
     (crate::owner_preview3d::CHANNELS, crate::owner_preview3d::handle),
     (crate::owner_mod_look::CHANNELS, crate::owner_mod_look::handle),
@@ -654,7 +656,9 @@ impl Owner {
     /// The answer of a channel the signed config switched off, or that `minSupported` holds back,
     /// or None to run it. Read without the state's lock: a switch must not wait behind a build.
     pub fn switched_off(&self, channel: &str) -> Option<Value> {
-        let Some(switches::Gate::Feature(feature)) = switches::gate_of(channel) else { return None };
+        let Some(switches::Gate::Feature(feature)) = switches::gate_of(channel) else {
+            return None;
+        };
         let lang = note_lang_now();
         if let Some(note) = self.remote.off(feature, Some(channel), lang) {
             return Some(off_answer(note));
@@ -927,7 +931,9 @@ fn other_step(name: &str, ctx: &mut crate::schema_service::Ctx) -> Result<(), St
     match name {
         "cursor reconcile" => crate::cursors::reconcile_cursors(ctx.inst, ctx.lib, game.is_some()),
         "schema migrate" => {
-            let Some(game) = game.filter(|_| crate::schema_harvest::wants_migrate(ctx.lib)) else { return Ok(()) };
+            let Some(game) = game.filter(|_| crate::schema_harvest::wants_migrate(ctx.lib)) else {
+                return Ok(());
+            };
             let (text, _) = crate::schema::read_game_schema(&game)?;
             let m = crate::schema_harvest::migrate(ctx.inst, ctx.lib, &text);
             if m.changed > 0 {

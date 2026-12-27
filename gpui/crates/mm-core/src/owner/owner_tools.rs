@@ -668,6 +668,7 @@ pub fn rebuild_generated(
     owed.extend(rank.due(lib, ids));
     owed.extend(crate::hero_paint_service::HeroPaintService::new(game.clone(), lang()).due(lib, ids));
     owed.extend(AbilityIconsService::due(lib, ids));
+    owed.extend(crate::item_icons::ItemIcons::due(lib, ids));
     owed.extend(crate::map_make::MapMake::due(lib, ids));
     owed.extend(crate::map_decor::MapDecor::due(lib, ids));
     owed.extend(crate::ability_sounds_service::AbilitySoundsService::due(lib, ids).into_iter().map(|(id, _)| id));
@@ -737,6 +738,10 @@ pub fn build_later(
             }
             Err(e) => log(format!("ability icons: could not build again after the update: {e}")),
         }
+    }
+    if crate::item_icons::ItemIcons::due(&c.library, ids).is_some() {
+        let svc = crate::item_icons::ItemIcons::new(&c.user_data, game.clone());
+        any |= svc.rebuild(&c.installer, &mut c.library, log);
     }
     // the map first: Optimization reads whatever map is on
     if crate::map_make::MapMake::due(&c.library, ids).is_some() {
