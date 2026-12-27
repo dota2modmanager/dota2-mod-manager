@@ -385,7 +385,7 @@ impl Shell {
             }
         };
         let main = self.under_banners(screen, cx);
-        div().flex_1().flex().min_w_0().child(self.rail(cx)).child(self.panel_grip(crate::panels::Bar::Rail, cx)).child(main)
+        div().flex_1().flex().min_w_0().child(self.rail(window.scale_factor(), cx)).child(self.panel_grip(crate::panels::Bar::Rail, cx)).child(main)
     }
 
     /// The toolbar's author, kept for the next category and the next start.
@@ -557,11 +557,12 @@ impl Shell {
     }
 
     /// `#catRail` (catalog/rail/Rail.tsx)
-    fn rail(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn rail(&mut self, scale: f32, cx: &mut Context<Self>) -> impl IntoElement {
         let active = if self.cat.all_recent { None } else { self.category.clone() };
         // how far down the next row is drawn, and the active one: the highlight is one for the whole
         // rail and travels between them
-        let mut y = RAIL_TOP;
+        let [top, row, head] = [RAIL_TOP, RAIL_ROW, RAIL_HEAD].map(|v| crate::motion::on_screen(v, scale));
+        let mut y = top;
         let mut pill = active.is_none().then_some(y);
         let item = |id: Option<&str>, ic: &str, label: String, count: Option<usize>, fav: bool, cx: &mut Context<Self>| {
             let on = active.as_deref() == id;
@@ -574,7 +575,8 @@ impl Shell {
                 .items_center()
                 .gap(px(10.))
                 .px(px(12.))
-                .py(px(7.))
+                .h(px(RAIL_ROW))
+                .flex_none()
                 .rounded_full()
                 .text_size(px(13.))
                 .line_height(px(17.))
@@ -604,9 +606,9 @@ impl Shell {
         rows.push(item(None, "apps", L!("Все категории"), None, false, cx).into_any_element());
         rows.push(item(Some("favorites"), "favorite", L!("Избранное"), Some(self.settings.favorites.len()), true, cx).into_any_element());
         if active.as_deref() == Some("favorites") {
-            pill = Some(y + RAIL_ROW);
+            pill = Some(y + row);
         }
-        y += 2. * RAIL_ROW;
+        y += 2. * row;
         // constants.ts RAIL_SECTIONS, and a category the catalog added since under the last one
         let known: HashSet<&str> = RAIL_SECTIONS.iter().flat_map(|(_, ids)| ids.iter().copied()).collect();
         let unknown: Vec<String> = self.catalog.categories.iter().filter(|c| !known.contains(c.id.as_str())).map(|c| c.id.clone()).collect();
@@ -660,12 +662,12 @@ impl Shell {
                     }))
                     .into_any_element(),
             );
-            y += RAIL_HEAD;
+            y += head;
             let open = self.motion.folds.open(section, folded);
             if open > 0. {
-                let height = present.len() as f32 * RAIL_ROW * open;
+                let height = present.len() as f32 * row * open;
                 if let Some(at) = present.iter().position(|(id, _)| active.as_deref() == Some(id)).filter(|_| open == 1.) {
-                    pill = Some(y + at as f32 * RAIL_ROW);
+                    pill = Some(y + at as f32 * row);
                 }
                 let items: Vec<AnyElement> = present
                     .into_iter()

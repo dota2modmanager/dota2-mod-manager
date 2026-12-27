@@ -716,7 +716,7 @@ impl Shell {
                 .flex_1()
                 .flex()
                 .min_w_0()
-                .child(self.items_rail(cx))
+                .child(self.items_rail(window.scale_factor(), cx))
                 .child(centered(L!("Читаем схему игры…")))
                 .into_any_element();
         }
@@ -729,7 +729,7 @@ impl Shell {
             .flex_1()
             .flex()
             .min_w_0()
-            .child(self.items_rail(cx))
+            .child(self.items_rail(window.scale_factor(), cx))
             .child(self.panel_grip(crate::panels::Bar::Rail, cx))
             .child(main)
             .into_any_element()
@@ -745,7 +745,9 @@ impl Shell {
     }
 
     /// views/catalog.ts itemsRail: the builder, then "Виды из игры".
-    fn items_rail(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn items_rail(&mut self, scale: f32, cx: &mut Context<Self>) -> impl IntoElement {
+        // the rail's top, a row, the heading
+        let [top, row, head] = [14., 31., 35.].map(|v| crate::motion::on_screen(v, scale));
         let active = self.items_ui.world;
         let item = |key: SharedString, target: Option<usize>, ic: String, label: String, dot: bool, cx: &mut Context<Self>| {
             let on = active == target;
@@ -756,7 +758,8 @@ impl Shell {
                 .items_center()
                 .gap(px(10.))
                 .px(px(12.))
-                .py(px(7.))
+                .h(px(31.))
+                .flex_none()
                 .rounded_full()
                 .text_size(px(13.))
                 .line_height(px(17.))
@@ -789,7 +792,7 @@ impl Shell {
             .border_color(border())
             .bg(alpha(bg_base(), 0.55));
         let Some(d) = self.items.as_ref() else {
-            let pill = active.is_none().then(|| self.motion.pill.at("hub", 14.));
+            let pill = active.is_none().then(|| self.motion.pill.at("hub", top));
             if pill.is_none() {
                 self.motion.pill.gone();
             }
@@ -806,8 +809,8 @@ impl Shell {
         let hub = !d.heroes.is_empty();
         // where the active row sits: the rail's top, the hub row, the heading, then the world rows
         let at = match active {
-            None => hub.then_some(("hub".to_string(), 14.)),
-            Some(w) => world.iter().position(|r| r.0 == w).map(|n| (format!("w{w}"), 14. + if hub { 31. } else { 0. } + 35. + n as f32 * 31.)),
+            None => hub.then_some(("hub".to_string(), top)),
+            Some(w) => world.iter().position(|r| r.0 == w).map(|n| (format!("w{w}"), top + if hub { row } else { 0. } + head + n as f32 * row)),
         };
         let pill = match at {
             Some((key, y)) => Some(self.motion.pill.at(&key, y)),
@@ -823,6 +826,8 @@ impl Shell {
         if !world.is_empty() {
             rail = rail.child(
                 div()
+                    .h(px(35.))
+                    .flex_none()
                     .pt(px(14.))
                     .pb(px(5.))
                     .px(px(10.))
@@ -835,8 +840,8 @@ impl Shell {
             for (i, ic, label, dot, slot) in world {
                 // while the category shuffles, its sign stands where the dot would
                 let roll = self.rail_reshuffle(&slot, cx);
-                let row = item(SharedString::from(format!("rail-w{i}")), Some(i), ic, label, dot && roll.is_none(), cx);
-                rail = rail.child(row.when(roll.is_some(), |d| d.relative().pr(px(38.))).children(roll));
+                let line = item(SharedString::from(format!("rail-w{i}")), Some(i), ic, label, dot && roll.is_none(), cx);
+                rail = rail.child(line.when(roll.is_some(), |d| d.relative().pr(px(38.))).children(roll));
             }
         }
         rail
