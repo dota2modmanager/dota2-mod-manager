@@ -447,7 +447,7 @@ fn unplaced_into(
         let Some(host) = current(&host_at) else { continue };
         let sewn =
             crate::item_in_body::sewn_anyway(&host, &item, pick.skin, &pick.systems, &pick.added, &token, read)?;
-        let (mut made, files, with_fx) = match sewn {
+        let (mut body, mut files, with_fx) = match sewn {
             Some(s) => (s.body, s.files, true),
             None => match crate::model_merge::merged_model(&host, &worn).ok().flatten() {
                 Some(joined) => (joined, Vec::new(), false),
@@ -458,13 +458,22 @@ fn unplaced_into(
         let skins = extra_skins(&pick.block).map_err(e)?;
         for extra in &pick.extras {
             let joined =
-                second_model(extra, &skins, read).and_then(|x| crate::model_merge::merged_model(&made, &x).ok().flatten());
+                second_model(extra, &skins, read).and_then(|x| crate::model_merge::merged_model(&body, &x).ok().flatten());
             match joined {
-                Some(j) => made = j,
+                Some(j) => body = j,
                 None => all_extras = false,
             }
         }
-        return Ok(Some((host_at, made, files, with_fx, all_extras)));
+        if hero == crate::schema::io_cube::HERO {
+            let orb = made(crate::schema::io_cube::ORB_FILE);
+            for (_, file) in files.iter_mut().filter(|(at, _)| at.ends_with("/wisp_ambient_ti7.vpcf_c")) {
+                *file = crate::schema::io_cube::with_glow_on_cards(file)?;
+            }
+            // a game file it cannot read costs Io his look, not everybody else theirs
+            let drawn = crate::schema::io_cube::drawn(&worn, &pick.block, &token, orb, read).unwrap_or_default();
+            files.extend(drawn.into_iter().flatten());
+        }
+        return Ok(Some((host_at, body, files, with_fx, all_extras)));
     }
     Ok(None)
 }

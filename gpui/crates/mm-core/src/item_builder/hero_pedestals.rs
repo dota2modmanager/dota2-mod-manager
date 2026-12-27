@@ -93,6 +93,13 @@ type Modifier = (usize, usize, String, Option<String>);
 
 /// The item's pedestal modifiers in its visuals.
 fn pedestal_modifiers(block: &[u8]) -> Result<Vec<Modifier>, KvError> {
+    let of = modifiers(block, MODIFIER)?;
+    Ok(of.into_iter().map(|(start, end, m)| (start, end, m("asset").unwrap_or_default(), m("style"))).collect())
+}
+
+/// The item's modifiers of one type: where each starts and ends, and its fields by name.
+#[allow(clippy::type_complexity)]
+fn modifiers(block: &[u8], of: &str) -> Result<Vec<(usize, usize, impl Fn(&str) -> Option<String> + use<>)>, KvError> {
     let Some(visuals) = first_child(block, kv::block_bounds(block, 0)?, "visuals")? else { return Ok(vec![]) };
     let mut out = Vec::new();
     for c in kv::children(block, visuals.block_body()?)? {
@@ -104,12 +111,21 @@ fn pedestal_modifiers(block: &[u8]) -> Result<Vec<Modifier>, KvError> {
             .iter()
             .filter_map(|f| Some((kv::latin1(f.key).to_lowercase(), kv::latin1(f.value?))))
             .collect();
-        let field = |k: &str| fields.iter().find(|(f, _)| f == k).map(|(_, v)| v.clone());
-        if field("type").is_some_and(|t| t.eq_ignore_ascii_case(MODIFIER)) {
-            out.push((c.start, c.end, field("asset").unwrap_or_default(), field("style")));
+        let field = move |k: &str| fields.iter().find(|(f, _)| f == k).map(|(_, v)| v.clone());
+        if field("type").is_some_and(|t| t.eq_ignore_ascii_case(of)) {
+            out.push((c.start, c.end, field));
         }
     }
     Ok(out)
+}
+
+/// The bodies an item puts its hero in instead of his own (an arcana's, a persona's), as hero id and
+/// model. `worn`: only the style worn, which a built pick keeps as style 0; else those of every style.
+pub fn bodies_of_block(block: &[u8], worn: bool) -> Vec<(String, String)> {
+    let list = modifiers(block, "entity_model").unwrap_or_default();
+    let list = list.into_iter().filter(|(_, _, m)| !worn || m("style").is_none_or(|s| s.trim() == "0"));
+    list.filter_map(|(_, _, m)| Some((m("asset")?.to_lowercase().strip_prefix("npc_dota_hero_")?.to_string(), clean_model(&m("modifier")?)?)))
+        .collect()
 }
 
 /// The pedestal a built pick brings: its modifier for the style worn (a pick's block keeps the
@@ -236,11 +252,13 @@ pub struct PedestalFiles {
 }
 
 /// The files that put each hero's pedestal on: the hero's model sewn (the one at its path in
-/// `current`, the picks' build, else the game's), the particles it creates, and with `hide_base`
+/// `current`, the picks' build, else the game's), with the `bodies` an item worn puts the hero in
+/// (hero id and model), the particles it creates, and with `hide_base`
 /// the game's pedestal made one that draws nothing. They go over any file of the same path.
 pub fn pedestal_files(
     pedestals: &IndexMap<String, String>,
     lifts: &IndexMap<String, f64>,
+    bodies: &[(String, String)],
     current: &dyn Fn(&str) -> Option<Vec<u8>>,
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
     hide_base: bool,
@@ -254,21 +272,37 @@ pub fn pedestal_files(
         let r = (|| -> Result<(), String> {
             let base = base.as_deref().ok_or("the game's particle the pedestal is made from is not there")?;
             let at = crate::item_builder_assets::hero_model_path(read, &format!("npc_dota_hero_{hero}"))?;
-            let at = format!("{}_c", at.replace('\\', "/").to_lowercase());
-            let body = current(&at).or_else(|| read(&at)).ok_or_else(|| format!("{at} is not in the game"))?;
+            let own = format!("{}_c", at.replace('\\', "/").to_lowercase());
+            let others = bodies.iter().filter(|(h, _)| h == hero).map(|(_, m)| format!("{m}_c"));
+            let mut paths = vec![own.clone()];
+            paths.extend(others.filter(|p| *p != own));
+            paths.dedup();
             let stem = model.rsplit('/').next().unwrap_or("pedestal").trim_end_matches(".vmdl").to_string();
             let name = |frames: i64| format!("{PARTICLES}/{hero}_{stem}_{frames}.vpcf");
-            let Some(sewn) = sew_into_loadout(&body, &name)? else {
-                return Err(format!("{at} has no loadout clip to carry it"));
-            };
-            for p in &sewn.particles {
-                let path = format!("{}_c", p.path);
-                if made.insert(path.clone()) {
-                    let lift = lifts.get(hero).copied().unwrap_or(0.0);
-                    out.push(entry_at(&path, pedestal_particle(base, model, p.seconds, lift)?.into()));
+            let mut some = false;
+            for at in paths {
+                // a body the item names and the game has no file of is not the hero's loss
+                let Some(body) = current(&at).or_else(|| read(&at)) else {
+                    log(format!("pedestal: {at} is not in the game"));
+                    continue;
+                };
+                let Some(sewn) = sew_into_loadout(&body, &name)? else {
+                    log(format!("pedestal: {at} has no loadout clip to carry it"));
+                    continue;
+                };
+                for p in &sewn.particles {
+                    let path = format!("{}_c", p.path);
+                    if made.insert(path.clone()) {
+                        let lift = lifts.get(hero).copied().unwrap_or(0.0);
+                        out.push(entry_at(&path, pedestal_particle(base, model, p.seconds, lift)?.into()));
+                    }
                 }
+                out.push(entry_at(&at, sewn.model.into()));
+                some = true;
             }
-            out.push(entry_at(&at, sewn.model.into()));
+            if !some {
+                return Err("no model of his can carry it".into());
+            }
             heroes.push(hero.clone());
             Ok(())
         })();
@@ -498,6 +532,24 @@ mod tests {
         chosen.insert("nevermore".to_string(), "models/heroes/pedestal/pedestal_1.vmdl".to_string());
         let all = pedestals(&chosen, [ARCANA.as_bytes()].into_iter());
         assert_eq!(all.get("nevermore").map(String::as_str), Some("models/heroes/pedestal/pedestal_1.vmdl"));
+    }
+
+    /// Reported 2026-12-26: with an arcana on, the pedestal was sewn into the body the hero no longer has.
+    #[test]
+    fn an_arcanas_own_body_is_found_for_its_pedestal() {
+        let modifier = |asset: &str, model: &str, style: &str| {
+            format!("\"asset_modifier\" {{ \"type\" \"entity_model\" \"asset\" \"{asset}\" \"modifier\" \"{model}\" \"style\" \"{style}\" }}")
+        };
+        let block = format!(
+            "\"1\" {{ \"visuals\" {{ {} {} {} }} }}",
+            modifier("npc_dota_hero_razor", "models/items/razor/razor_arcana/razor_arcana.vmdl", "0"),
+            modifier("npc_dota_hero_razor", "models/items/razor/razor_arcana/razor_arcana_alt.vmdl", "1"),
+            modifier("npc_dota_plasma", "models/items/razor/plasma.vmdl", "0"),
+        );
+        let first = ("razor".to_string(), "models/items/razor/razor_arcana/razor_arcana.vmdl".to_string());
+        assert_eq!(bodies_of_block(block.as_bytes(), true), [first]);
+        assert_eq!(bodies_of_block(block.as_bytes(), false).len(), 2);
+        assert_eq!(bodies_of_block(ARCANA.as_bytes(), false), []);
     }
 
     #[test]

@@ -146,6 +146,18 @@ pub fn built_with(set: &'static str, color: Rgb, items: &[GemItem], worn: &[&str
     out
 }
 
+/// The `worn` items the preview shows in the arcana's colour while the game has no pack of theirs: put
+/// on after that colour was saved. One switched off in My mods is left to the player.
+pub fn left_behind(items: &[GemItem], worn: &[&str]) -> Vec<(&'static str, Rgb)> {
+    let at = |set: &str| items.iter().find(|i| i.set == set);
+    let Some((color, _, true)) = at(LEADER).filter(|_| worn.contains(&LEADER)).and_then(|i| i.installed.clone()) else {
+        return vec![];
+    };
+    let new = |set: &str| at(set).is_some_and(|i| i.available && i.installed.is_none());
+    let list = FOLLOWERS.into_iter().filter(|f| color != gem_of(LEADER) && worn.contains(f) && new(f));
+    list.map(|f| (f, color)).collect()
+}
+
 pub fn to_hex([r, g, b]: Rgb) -> String {
     format!("#{r:02X}{g:02X}{b:02X}")
 }
@@ -315,6 +327,26 @@ mod tests {
         assert_eq!(built_with(LEADER, gem_of(LEADER), &followed, &both)[1].1, gem_of("terrorblade-span"));
         let own = state(Some((green, true)), Some(([1, 2, 3], true)));
         assert_eq!(built_with(LEADER, pink, &own, &both).len(), 1);
+    }
+
+    /// Reported 2026-12-26: wings put on after the colour was saved stayed blue in Dota, pink here.
+    #[test]
+    fn an_item_put_on_after_the_colour_gets_it_too() {
+        let pink = [255, 90, 170];
+        let both = [LEADER, "terrorblade-span"];
+        let state = |leader, span| [item(LEADER, leader), item("terrorblade-span", span)];
+        assert_eq!(left_behind(&state(Some((pink, true)), None), &both), [("terrorblade-span", pink)]);
+        for (items, worn) in [
+            (state(Some((pink, true)), None), &both[..1]),
+            (state(Some((pink, true)), None), &both[1..]),
+            (state(Some((pink, false)), None), &both[..]),
+            (state(Some((gem_of(LEADER), true)), None), &both[..]),
+            (state(None, None), &both[..]),
+            (state(Some((pink, true)), Some(([1, 2, 3], true))), &both[..]),
+            (state(Some((pink, true)), Some((pink, false))), &both[..]),
+        ] {
+            assert_eq!(left_behind(&items, worn), [], "{items:?} {worn:?}");
+        }
     }
 
     #[test]

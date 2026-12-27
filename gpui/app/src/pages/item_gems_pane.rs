@@ -13,7 +13,7 @@ use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::icons::icon;
 use crate::item_choice::option_of;
-use crate::item_gems::{FOLLOWERS, Gem, Palette, Rgb, built_with, from_hex, gem_color, gem_of, gem_set_of, hsv, palette_from, rgb_of, to_hex};
+use crate::item_gems::{FOLLOWERS, Gem, Palette, Rgb, built_with, from_hex, gem_color, gem_of, gem_set_of, hsv, left_behind, palette_from, rgb_of, to_hex};
 use crate::theme::*;
 use crate::{L, Shell};
 
@@ -29,6 +29,8 @@ pub struct GemsUi {
     /// the picker's hue, saturation and value: a black has no hue of its own to come back to
     hsv: [f32; 3],
     busy: bool,
+    /// the items given the arcana's colour since the hero was opened: a refusal is not asked again
+    followed: Vec<&'static str>,
 }
 
 fn rgba([r, g, b]: Rgb) -> gpui::Rgba {
@@ -40,6 +42,7 @@ impl Shell {
     pub(super) fn load_gems(&mut self, hero: &str, cx: &mut Context<Self>) {
         self.items_ui.gems.drafts.clear();
         self.items_ui.gems.open = None;
+        self.items_ui.gems.followed.clear();
         let Some(d) = self.items.as_ref() else { return };
         let Some(h) = d.hero(hero) else { return };
         if !h.all.iter().any(|&i| d.slots[i].options.iter().any(|o| gem_set_of(&o.name).is_some())) {
@@ -53,6 +56,7 @@ impl Shell {
                 this.items_ui.gems.failed = got.is_err();
                 if let Ok(p) = got {
                     this.items_ui.gems.palette = Some(p);
+                    this.gems_follow(cx);
                 }
                 cx.notify();
             });
@@ -74,6 +78,21 @@ impl Shell {
     pub(super) fn gem_now(&self, hero: &str, set: &str) -> Rgb {
         let items = self.items_ui.gems.palette.as_ref().map_or(&[][..], |p| &p.items);
         gem_color(set, items, &self.items_ui.gems.drafts, self.gems_worn(hero).contains(&"terrorblade-arcana"))
+    }
+
+    /// Colours what the hero wears and the arcana's saved colour has not reached (`left_behind`).
+    pub(super) fn gems_follow(&mut self, cx: &mut Context<Self>) {
+        let Some(hero) = self.items_hero.clone() else { return };
+        if self.items_ui.gems.busy || self.busy_item.is_some() || !self.waiting(&hero).is_empty() {
+            return;
+        }
+        let worn = self.gems_worn(&hero);
+        let gems = &mut self.items_ui.gems;
+        let Some(palette) = gems.palette.as_ref() else { return };
+        let mut sets = left_behind(&palette.items, &worn);
+        sets.retain(|(set, _)| !gems.followed.contains(set));
+        gems.followed.extend(sets.iter().map(|(set, _)| *set));
+        self.save_gems(sets, false, cx);
     }
 
     /// The hex line typed into: a whole colour is taken as it is finished.

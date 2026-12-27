@@ -149,6 +149,9 @@ impl Owner {
                 let out = me.refresh_schema(&|| newest(&me) != build);
                 // "an item takes twenty seconds" can only be looked into with this in the report
                 me.diag(&format!("item build: {} ms", began.elapsed().as_millis()));
+                if let Some(e) = out["error"].as_str() {
+                    me.diag(&format!("item build failed: {e}"));
+                }
                 out
             };
             let out = me.answered(build, out);
