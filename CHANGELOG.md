@@ -2,6 +2,24 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 6.11.1
+
+### Highlights
+
+- **Dota starts with chat wheel phrase mods again.** "Profile Graffiti & Phrases" and "Any Hero Dotaplus Phrases" together stopped
+  the game at the start, because the first one knows nothing of the new hero Bex. The app now adds the missing phrases itself.
+- **Marci's Brightfist Back no longer closes Dota.** The game crashed when you changed your hero or left a match with it on.
+- **An item you pick shows up in the game.** If the line with the heroes' items was off in My mods, new picks went into it
+  unseen. Now a pick switches it on.
+
+### New
+
+- **Your own sound can be an MP3.** The sounds window of the Workshop also takes FLAC, OGG and M4A.
+
+### Fixed
+
+- **The event feed in the HUD editor** goes the way you move it. It used to go down in the match when you moved it up.
+
 ## 6.11.0
 
 ### Highlights
