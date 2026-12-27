@@ -1,6 +1,6 @@
 //! `mm-ci hear <sound.wav> <recording.wav>`: whether a sound was heard. The sound a mod puts on an
 //! ability is looked for in what the game played while it was cast, which
-//! `gpui/tools/live/dota/run.py --sound` records. Both are brought to mono at
+//! `gpui/tools/live/dota/lab.py --sound` records. Both are brought to mono at
 //! 8 kHz and the sound slides along the recording; at each place the match is the normalised
 //! cross-correlation, 1 for the same wave and near 0 for an unrelated one. The game mixes,
 //! attenuates and plays other sounds over it, so a match is judged against a threshold that was

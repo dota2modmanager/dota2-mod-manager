@@ -641,7 +641,7 @@ const en: Record<Slug, Doc> = {
         k: 'steps',
         items: [
           ['The doctor, in seconds', '<code>npm run doctor -- my_mod.vpk</code> reads the mod against pak01: animations that still need an item\'s modifier, sequence numbers that differ from the game\'s, a child particle on the wrong attachment. "nothing found" is the answer you want.'],
-          ['In the game, out of sight', '<code>python gpui/tools/live/dota/run.py out/mine --vpk my_mod.vpk</code> starts Dota on a hidden desktop with the mod in a free slot and plays the steps you give it: the hero from every side, its attack, its abilities. Your mouse and screen stay yours. Windows, Python with Pillow, Steam running, Dota closed.'],
+          ['In the game, out of sight', '<code>python gpui/tools/live/dota/lab.py --mod my_mod.vpk stand axe</code> starts Dota on a hidden desktop with that mod and shows the hero from every side. <code>walk</code>, <code>attack</code> and <code>cast</code> show him moving. Your mouse and screen stay yours. Windows, Python with Pillow, clang or gcc, Steam running, Dota closed.'],
           ['Compare with a mod that works', 'Bench the plain hero and a catalog mod of the same item. When yours differs, swap one resource block at a time between the two: the block that carries the bug shows up in two or three runs.'],
         ],
       },
@@ -1695,7 +1695,7 @@ const ru: Record<Slug, Doc> = {
         k: 'steps',
         items: [
           ['Доктор, за секунды', '<code>npm run doctor -- my_mod.vpk</code> сверяет мод с pak01: анимации, которым всё ещё нужен модификатор предмета, номера секвенций не как в игре, дочерний эффект не на той точке. Ответ, который ты ждёшь: «nothing found».'],
-          ['В игре, но не на экране', '<code>python gpui/tools/live/dota/run.py out/mine --vpk my_mod.vpk</code> запускает Доту на скрытом рабочем столе с модом в свободном слоте и выполняет твои шаги: герой со всех сторон, атака, способности. Мышь и экран остаются твоими. Windows, Python с Pillow, Steam запущен, Дота закрыта.'],
+          ['В игре, но не на экране', '<code>python gpui/tools/live/dota/lab.py --mod my_mod.vpk stand axe</code> запускает Доту на скрытом рабочем столе с этим модом и показывает героя со всех сторон. <code>walk</code>, <code>attack</code> и <code>cast</code> покажут его в движении. Мышь и экран остаются твоими. Windows, Python с Pillow, clang или gcc, Steam запущен, Дота закрыта.'],
           ['Сравнить с рабочим модом', 'Прогони те же шаги на обычном герое и на моде того же предмета из каталога. Если твой ведёт себя иначе, меняй между ними по одному блоку ресурса: блок с ошибкой находится за два-три прогона.'],
         ],
       },

@@ -176,5 +176,5 @@ the hero's voice file ([sounds.md](sounds.md)).
   own rest position for the shared bone. Compute a grip from the weapon's armature, not the
   hero's: computed from the hero's, the Scream scythe came out turned round in the hand.
 - **The head turns backwards while running:** the turns layer. See the table above.
-- **Compare with the plain hero.** `gpui/tools/live/dota/run.py` without `--vpk` films
+- **Compare with the plain hero.** `gpui/tools/live/dota/lab.py` without `--mod` films
   Valve's version. Half of "is this broken?" questions end there.

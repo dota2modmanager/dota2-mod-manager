@@ -93,7 +93,7 @@ Rough order. Each item is a task of its own.
 
 1. Open the window in live mode (`tools/live/map/start.py`), go to the spot and Ctrl+click it.
    `picks.jsonl` gets the material, draw, copy and game point.
-2. Take the game's shot of the same point (`tools/live/dota/look.py`) and ours
+2. Take the game's shot of the same point (`tools/live/dota/lab.py spot`) and ours
    (`tools/live/dota/ours.sh`), and set them side by side.
 3. Find the cause in the game's data: the material's flags and textures, the entity lumps, the
    model's material groups, the shader's bytecode, RenderDoc. Do not tune it by eye.
@@ -106,6 +106,6 @@ Rough order. Each item is a task of its own.
 
 The bench is made so an agent can work beside you. You click in the window and say what is
 wrong ("pick 5: the shopkeeper stands in a T-pose"). The agent reads line 5 of `picks.jsonl`
-for the material and game point, drives Dota through `vc.py`/`look.py` behind your windows,
+for the material and game point, drives Dota through `lab.py` behind your windows,
 renders our frame with `ours.sh` and compares the two pictures. Nothing takes the mouse or the
 keyboard, so you keep working. Point the agent at this file and at `tools/live/README.md`.
