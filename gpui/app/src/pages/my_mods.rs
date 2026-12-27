@@ -717,8 +717,10 @@ impl Shell {
             .gap_y(px(2.))
             .text_size(px(14.))
             .font_weight(FontWeight::SEMIBOLD)
-            .child(div().child(label.clone().map_or_else(|| m.name.clone(), Into::into)))
-            .children(m.style_label.clone().map(|s| div().text_size(px(TEXT_XS)).text_color(primary()).child(format!("({s})"))));
+            .child(div().child(label.clone().unwrap_or_else(|| {
+                if m.name.as_ref() == m.catalog_name { crate::words::catalog_name(&m.catalog_name) } else { m.name.to_string() }
+            })))
+            .children(m.style_label.clone().map(|s| div().text_size(px(TEXT_XS)).text_color(primary()).child(format!("({})", crate::words::catalog_label(&s)))));
         if m.pack {
             name_line = name_line.child(lib_tag(&Tag {
                 kind: TagKind::Schema,
@@ -1103,8 +1105,8 @@ impl Shell {
                                     .gap_1()
                                     .text_size(px(13.))
                                     .font_weight(FontWeight::MEDIUM)
-                                    .child(x.name.clone())
-                                    .children(x.style_label.clone().map(|s| div().text_size(px(TEXT_XS)).text_color(primary()).child(format!("({s})")))),
+                                    .child(if x.category_id == "imported" { x.name.clone() } else { crate::words::catalog_name(&x.name) })
+                                    .children(x.style_label.clone().map(|s| div().text_size(px(TEXT_XS)).text_color(primary()).child(format!("({})", crate::words::catalog_label(&s))))),
                             )
                             .child(div().text_size(px(11.)).text_color(muted()).child(x.meta.clone())),
                     )

@@ -69,7 +69,8 @@ pub fn parse_blocks(guide: &Value, ui_lang: Lang) -> Vec<GuideBlock> {
     } else {
         c["ru"].as_array().or_else(|| c["en"].as_array())
     };
-    let str_opt = |v: &Value| v.as_str().filter(|s| !s.is_empty()).map(str::to_string);
+    let text = |s: &str| crate::catalog_i18n::guide(s, if ui_lang == Lang::Zh { "zh-CN" } else { "en" });
+    let str_opt = |v: &Value| v.as_str().filter(|s| !s.is_empty()).map(text);
     raw.into_iter()
         .flatten()
         .map(|b| {
@@ -78,9 +79,9 @@ pub fn parse_blocks(guide: &Value, ui_lang: Lang) -> Vec<GuideBlock> {
                 .into_iter()
                 .flatten()
                 .filter_map(|s| match s {
-                    Value::String(t) => Some(GuideStep::Text(t.clone())),
+                    Value::String(t) => Some(GuideStep::Text(text(t))),
                     Value::Object(o) => {
-                        let text = o.get("text").and_then(Value::as_str).filter(|t| !t.is_empty())?.to_string();
+                        let text = text(o.get("text").and_then(Value::as_str).filter(|t| !t.is_empty())?);
                         let ic = o.get("icon").and_then(Value::as_str).filter(|t| !t.is_empty()).map(str::to_string);
                         Some(GuideStep::Note { icon: ic, text })
                     }
@@ -89,7 +90,7 @@ pub fn parse_blocks(guide: &Value, ui_lang: Lang) -> Vec<GuideBlock> {
                 .collect();
             GuideBlock {
                 title: str_opt(&b["title"]),
-                icon: str_opt(&b["icon"]),
+                icon: b["icon"].as_str().filter(|s| !s.is_empty()).map(str::to_string),
                 info: str_opt(&b["info"]),
                 info_bottom: b["infoPosition"].as_str() == Some("bottom"),
                 steps,
@@ -564,6 +565,21 @@ mod tests {
         let blocks2 = parse_blocks(&g2, Lang::Ru);
         assert!(!is_guide_note(&blocks2));
         assert_eq!(blocks2[0].steps.len(), 3);
+    }
+
+    #[test]
+    fn chinese_guides_translate_titles_and_steps_without_rewriting_changed_instructions() {
+        let g = json!({ "content": { "en": [{
+            "title": "Unpacking VPK",
+            "steps": ["Unpack the archive", { "icon": "info", "text": "Run VPKTool: <code>./VPKTool</code>" }],
+            "warning": "A changed instruction"
+        }] } });
+        let blocks = parse_blocks(&g, Lang::Zh);
+        assert_eq!(blocks[0].title.as_deref(), Some("解包 VPK"));
+        assert_eq!(blocks[0].steps[0], GuideStep::Text("解压下载的压缩包。".into()));
+        assert_eq!(blocks[0].steps[1], GuideStep::Note { icon: Some("info".into()), text: "运行 VPKTool：<code>./VPKTool</code>".into() });
+        assert_eq!(blocks[0].warning.as_deref(), Some("A changed instruction"));
+        assert_eq!(parse_blocks(&g, Lang::En)[0].title.as_deref(), Some("Unpacking VPK"));
     }
 
     #[test]

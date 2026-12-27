@@ -1288,7 +1288,7 @@ impl Shell {
                         .text_size(px(15.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(primary())
-                        .child(label)
+                        .child(crate::words::catalog_label(&label))
                         .child(div().flex_1().h(px(1.)).bg(border()))
                         .into_any_element(),
                     ListRow::Cards(items_row) => {
@@ -1386,14 +1386,14 @@ impl Shell {
             let cid = cat_id.as_deref().unwrap_or("");
             let first = if is_heroes { L!("Все герои") } else { group_dropdown_label(cid) };
             let ic = if is_heroes || cid == "hero-items" { "person" } else { cat_icon(cid) };
-            let disp = if is_heroes && !f.group.is_empty() { Some(L!("Герой: {0}", f.group)) } else { None };
+            let disp = if is_heroes && !f.group.is_empty() { Some(L!("Герой: {0}", crate::words::catalog_label(&f.group))) } else { None };
             self.dropdown(
                 "groupSelect",
                 ic,
                 &f.group,
                 Some(first),
                 disp,
-                groups.iter().map(|g| Choice { value: g.clone(), label: g.clone() }).collect(),
+                groups.iter().map(|g| Choice { value: g.clone(), label: crate::words::catalog_label(g) }).collect(),
                 |this, v, _| this.cat.group = v,
                 cx,
             )
@@ -1429,7 +1429,7 @@ impl Shell {
         let show_mine = installable || show_fav;
         let mut active: Vec<(String, u8)> = vec![];
         if !f.group.is_empty() {
-            let lbl = if is_heroes { L!("Герой: {0}", f.group) } else { f.group.clone() };
+            let lbl = if is_heroes { L!("Герой: {0}", crate::words::catalog_label(&f.group)) } else { crate::words::catalog_label(&f.group) };
             active.push((lbl, 3));
         }
         if !f.author.is_empty() {
@@ -1937,7 +1937,7 @@ fn hero_name(name: String) -> gpui::Div {
         .font_weight(FontWeight::BOLD)
         .text_color(white())
         .truncate()
-        .child(name)
+        .child(crate::words::catalog_label(&name))
 }
 
 fn relative_h(r: f32) -> gpui::DefiniteLength {

@@ -1042,7 +1042,7 @@ pub fn search(catalog: &CatalogData, query: &str) -> Vec<ModCard> {
         .categories
         .iter()
         .flat_map(|c| c.mods.iter())
-        .filter(|m| matches(query, &format!("{} {} {}", m.name, m.cat_label, m.author)))
+        .filter(|m| matches(query, &format!("{} {} {} {}", m.name, crate::words::catalog_name(&m.name), m.cat_label, m.author)))
         .cloned()
         .collect()
 }
