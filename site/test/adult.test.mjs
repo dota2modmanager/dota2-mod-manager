@@ -65,7 +65,7 @@ test('the catalog lists the 18+ mods only after the visitor says they are 18, an
   if (!adult.length) return t.skip('the data has no mod tagged 18+');
   const { context, page } = await openPage(browser, server.url, 'desktop', { motion: 'reduce' });
   await page.goto(`${server.url}/catalog/?q=${encodeURIComponent(names[0])}`, { waitUntil: 'load' });
-  await page.waitForFunction(() => !document.getElementById('browse-count')?.textContent?.includes('48 of'));
+  await page.waitForFunction(() => !document.getElementById('browse-count')?.textContent?.includes(' 48 of'));
   const shown = () => page.locator('#browse-grid .mcard').evaluateAll((els) => els.map((e) => e.querySelector('h2')?.textContent));
   assert.ok(!(await shown()).includes(names[0]), 'listed before anybody asked');
 
