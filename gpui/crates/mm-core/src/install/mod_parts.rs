@@ -318,7 +318,7 @@ struct Plan {
 }
 
 /// A slot as the person reads it; a persona's (`armor_persona_1`) as the plain slot, marked.
-fn slot_label(slot: &str) -> String {
+pub fn slot_label(slot: &str) -> String {
     match slot.rsplit_once("_persona_") {
         Some((base, n)) if !base.is_empty() && n.bytes().all(|c| c.is_ascii_digit()) => {
             t("{0} · персона", &[json!(slot_display_label(base))])

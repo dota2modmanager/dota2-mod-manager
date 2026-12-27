@@ -54,7 +54,7 @@ pub fn slot_label(slot: &str) -> String {
         "ambient" => "Эффект", "misc" => "Разное", "persona_selector" => "Персона", "hero_base" => "База героя",
         _ => "",
     };
-    if ru.is_empty() { slot.replace('_', " ") } else { crate::i18n::tr(ru) }
+    if ru.is_empty() { mm_core::mod_parts::slot_label(slot) } else { crate::i18n::tr(ru) }
 }
 
 /// model.ts InsideItem: one thing in a preset, its picture and its name.
@@ -621,7 +621,10 @@ mod tests {
         // the word comes in the window's language, whatever it is set to
         assert_eq!(slot_label("head"), crate::i18n::tr("Голова"));
         assert_eq!(slot_label("off_hand"), crate::i18n::tr("Вторая рука"));
-        assert_eq!(slot_label("some_slot"), "some slot");
+        assert_eq!(slot_label("ability_ultimate"), mm_core::item_builder_slots::slot_display_label("ability_ultimate"));
+        // a persona's slot is the plain one, marked
+        assert!(slot_label("weapon_persona_1").contains(" · "));
+        assert_eq!(slot_label("some_slot"), "Some slot");
     }
 
     #[test]

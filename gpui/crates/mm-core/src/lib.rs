@@ -75,9 +75,9 @@ pub use game::{
 };
 pub(crate) use install::{
     adopt, atomic_file, generated_pak, import, import_url, installer_downloads, installer_files, installer_folder, installer_slots,
-    installer_write, library, mod_id, mod_parts, mod_update, mods_listing, overlays, remove_everything, slot_zones,
+    installer_write, library, mod_id, mod_update, mods_listing, overlays, remove_everything, slot_zones,
 };
-pub use install::{file_tx, installer, installer_repack, uninstall};
+pub use install::{file_tx, installer, installer_repack, mod_parts, uninstall};
 pub use item_builder::ability_sounds::{events_file as sound_events_file, GAME_SOUNDS};
 pub use item_builder::item_effect_patch;
 pub(crate) use item_builder::{
