@@ -1,6 +1,6 @@
 {
   "heroes": 154,
-  "mods": 2610,
+  "mods": 2611,
   "byHero": {
     "abaddon": {
       "name": "Abaddon",
@@ -1163,6 +1163,7 @@
         {"name":"Juggernaut Lineage Kantusa","categoryId":"heroes","styleLabel":null,"slots":["misc","arms","back","head","weapon"]},
         {"name":"Juggernaut Okita Souji","categoryId":"heroes","styleLabel":null,"slots":["misc","arms","back","head","weapon","legs"]},
         {"name":"Juggernaut Provocation Arcana","categoryId":"heroes","styleLabel":null,"slots":["misc","arms","back","head","weapon"]},
+        {"name":"Juggernaut Red String","categoryId":"heroes","styleLabel":null,"slots":["misc","arms","back","head","weapon"]},
         {"name":"Juggernaut Samurai of Wind","categoryId":"heroes","styleLabel":null,"slots":["misc","head","back","weapon","arms"]},
         {"name":"Juggernaut Vestments of the Yurneros path","categoryId":"heroes","styleLabel":null,"slots":["back","arms","weapon","head","misc","legs"]},
         {"name":"Lollipop Juggernaut","categoryId":"heroes","styleLabel":null,"slots":["misc","arms","back","head","weapon"]},

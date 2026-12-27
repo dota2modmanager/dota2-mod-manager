@@ -3,6 +3,9 @@
     {
       "id": "backgrounds",
       "mods": [
+        {"name":"Musashi Miyamoto","styleLabel":null,"group":null,"image":{"src":"/mods/musashi-miyamoto.webp","width":854,"height":480},"author":"Anonymous","authorUrl":null,"date":1798391238},
+        {"name":"Neuschwanstein Castle","styleLabel":null,"group":null,"image":{"src":"/mods/neuschwanstein-castle.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1798391238},
+        {"name":"Shadow Knight","styleLabel":null,"group":null,"image":{"src":"/mods/shadow-knight.webp","width":854,"height":480},"author":"Akiwx","authorUrl":null,"date":1798391238},
         {"name":"Ambient 41","styleLabel":null,"group":null,"image":{"src":"/mods/ambient-41.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1798304163},
         {
           "name": "Feitan Portor Background",
@@ -3984,6 +3987,24 @@
     {
       "id": "hero-sounds",
       "mods": [
+        {
+          "name": "Beastmasterult Scream Gromko",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/beastmasterult-scream-gromko.webp","width":854,"height":480},
+          "author": "Шарбек Гульвижинов",
+          "authorUrl": null,
+          "date": 1798391238
+        },
+        {
+          "name": "Natures Prophet Po Farmy Chempion",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/natures-prophet-po-farmy-chempion.webp","width":854,"height":480},
+          "author": "blazeq0",
+          "authorUrl": null,
+          "date": 1798391238
+        },
         {"name":"Bex Bogg Dynasty","styleLabel":null,"group":null,"image":{"src":"/mods/bex-bogg-dynasty.webp","width":854,"height":480},"author":"sakerada","authorUrl":null,"date":1798305136},
         {
           "name": "Keeper Of The Light Ult Rammstein",
@@ -9075,9 +9096,9 @@
     {
       "id": "emblems",
       "mods": [
-        {"name":"Flower Emblem","styleLabel":null,"group":null,"image":{"src":"/mods/flower-emblem.webp","width":854,"height":480},"author":"smirnoff","authorUrl":"https://t.me/smirnovffy","date":1798304163},
+        {"name":"Flower Emblem","styleLabel":null,"group":null,"image":{"src":"/mods/flower-emblem.webp","width":854,"height":480},"author":"smirnoff","authorUrl":"https://t.me/smirnovffy","date":1798391238},
+        {"name":"Sora Emblem","styleLabel":null,"group":null,"image":{"src":"/mods/sora-emblem.webp","width":854,"height":480},"author":"smirnoff","authorUrl":"https://t.me/smirnovffy","date":1798391238},
         {"name":"Pink Emblem","styleLabel":null,"group":null,"image":{"src":"/mods/pink-emblem.webp","width":854,"height":480},"author":"smirnoff","authorUrl":"https://t.me/smirnovffy","date":1798304163},
-        {"name":"Sora Emblem","styleLabel":null,"group":null,"image":{"src":"/mods/sora-emblem.webp","width":854,"height":480},"author":"smirnoff","authorUrl":"https://t.me/smirnovffy","date":1798304163},
         {"name":"Toxic Emblem","styleLabel":null,"group":null,"image":{"src":"/mods/toxic-emblem.webp","width":854,"height":480},"author":"smirnoff","authorUrl":"https://t.me/smirnovffy","date":1798304163},
         {
           "name": "Aghanims Emblem",
