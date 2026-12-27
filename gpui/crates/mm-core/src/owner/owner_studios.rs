@@ -225,6 +225,9 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             };
             match worn {
                 Ok((applied, picks)) => {
+                    if applied > 0 {
+                        crate::owner_game::picks_on(o);
+                    }
                     let _ = o.refresh_schema_in_background().recv();
                     json!({ "ok": true, "applied": applied, "picks": picks })
                 }

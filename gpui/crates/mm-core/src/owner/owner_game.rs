@@ -602,6 +602,7 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             };
             match picked {
                 Ok(rec) => {
+                    picks_on(o);
                     let _ = o.refresh_schema_in_background().recv();
                     json!({ "ok": true, "record": rec })
                 }
@@ -630,6 +631,7 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             };
             match picked {
                 Ok((applied, pieces)) => {
+                    picks_on(o);
                     let _ = o.refresh_schema_in_background().recv();
                     json!({ "ok": true, "applied": applied, "pieces": pieces })
                 }
@@ -663,6 +665,7 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             };
             match dressed {
                 Ok(d) => {
+                    picks_on(o);
                     let _ = o.refresh_schema_in_background().recv();
                     json!({ "ok": true, "heroes": d.heroes, "kept": d.kept, "arcanas": d.arcanas, "immortals": d.immortals })
                 }
@@ -996,6 +999,18 @@ mod slots_kept {
         std::fs::write(game.join("dota").join("pak01_dir.vpk"), b"pak, patched").unwrap();
         assert_ne!(base, key(json!([pick(true), other(true)]), "ru"));
         std::fs::remove_dir_all(&game).unwrap();
+    }
+}
+
+/// The pak of the picks on again, for an item the player has just put on a hero.
+pub(crate) fn picks_on(o: &Owner) {
+    let done = {
+        let mut c = o.core();
+        let Core { installer, library, .. } = &mut *c;
+        crate::item_files_service::ItemFilesPak::turn_on(installer, library)
+    };
+    if let Err(e) = done {
+        o.diag(&format!("item files: the pak stayed off: {e}"));
     }
 }
 
