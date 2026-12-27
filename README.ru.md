@@ -477,8 +477,8 @@ dota-studio.lol и брать оттуда идеи, код здесь наш. �
 <h2><a name="поддержать-thefleece"></a><img src=".github/readme/ru/head-support.svg" alt="Поддержать TheFleece" width="100%"></h2>
 
 Это личные страницы [TheFleece](https://github.com/TheFleece), разработчика, который начал это
-приложение и ведёт его. Деньги идут лично TheFleece, а не всей команде мод-менеджера и не авторам
-модов. Приложение бесплатное и таким останется: донат ничего не открывает.
+приложение и ведёт его. Донаты идут лично TheFleece. Приложение бесплатное и таким останется: донат
+ничего не открывает.
 
 <p align="center">
 <a href="https://ko-fi.com/thefleece"><img src="https://img.shields.io/badge/Ko--fi-thefleece-c4b5fd?style=flat-square&labelColor=211f26" alt="Поддержать TheFleece на Ko-fi"></a>

@@ -475,8 +475,8 @@ list of their own.
 <h2><a name="support-thefleece"></a><img src=".github/readme/head-support.svg" alt="Support TheFleece" width="100%"></h2>
 
 These are the personal pages of [TheFleece](https://github.com/TheFleece), the developer who
-started this app and maintains it. The money goes to TheFleece, not to the whole Mod Manager team
-and not to the mod authors. The app is free and stays free: a donation unlocks nothing.
+started this app and maintains it. Donations go to TheFleece personally. The app is free and stays
+free: a donation unlocks nothing.
 
 <p align="center">
 <a href="https://ko-fi.com/thefleece"><img src="https://img.shields.io/badge/Ko--fi-thefleece-c4b5fd?style=flat-square&labelColor=211f26" alt="Support TheFleece on Ko-fi"></a>

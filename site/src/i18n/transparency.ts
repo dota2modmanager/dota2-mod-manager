@@ -39,7 +39,7 @@ export const transparency = {
     costTotal: 'Total',
 
     incomeHeading: 'What it earns',
-    income: 'There is no paid version and no affiliate link anywhere on this site or in the app, and there are no sponsors yet. TheFleece, the developer, has personal donation pages on Ko-fi, Boosty and GitHub Sponsors. That money goes to TheFleece, not to the whole team or the mod authors, and it unlocks nothing. '
+    income: 'There is no paid version and no affiliate link anywhere on this site or in the app, and there are no sponsors yet. TheFleece, the developer, has personal donation pages on Ko-fi, Boosty and GitHub Sponsors. Donations there go to TheFleece personally and unlock nothing. '
       + 'What donations do not cover comes out of the same pocket, and has since July 2026.',
 
     helpHeading: 'What actually helps',
@@ -89,7 +89,7 @@ export const transparency = {
     costTotal: 'Итого',
 
     incomeHeading: 'Сколько приносит',
-    income: 'Платной версии и партнёрских ссылок нет ни на сайте, ни в приложении, спонсоров пока тоже нет. У разработчика TheFleece есть личные страницы для донатов на Boosty, Ko-fi и GitHub Sponsors. Эти деньги идут лично TheFleece, а не всей команде и не авторам модов, и ничего не открывают. '
+    income: 'Платной версии и партнёрских ссылок нет ни на сайте, ни в приложении, спонсоров пока тоже нет. У разработчика TheFleece есть личные страницы для донатов на Boosty, Ko-fi и GitHub Sponsors. Донаты там идут лично TheFleece и ничего не открывают. '
       + 'Что донаты не покрывают, TheFleece платит из своего кармана, и так с июля 2026 года.',
 
     helpHeading: 'Что реально помогает',
