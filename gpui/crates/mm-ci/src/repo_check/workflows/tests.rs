@@ -128,11 +128,11 @@ const MUTATIONS: &[(&str, &str, &str, &str)] = &[
      "{ echo; echo '[Code signing policy](https://dota2modmanager.com/code-signing/)'; } >> notes.md",
      "# omitted"),
     ("workflows/release-gate-first", ".github/workflows/release.yml",
-     "run: gpui/target/release/mm-ci release-gate \"$GITHUB_SHA\"", "run: echo skipping gate"),
+     "run: gpui/target/ci-tool/mm-ci release-gate \"$GITHUB_SHA\"", "run: echo skipping gate"),
     ("workflows/release-no-shadowed-checks", ".github/workflows/release.yml",
      "    name: Build for Windows", "    name: windows"),
     ("workflows/release-single-signer", ".github/workflows/release.yml",
-     "    needs: [gate, rust, program, windows, linux]", "    needs: [gate, windows, linux]"),
+     "    needs: [gate, passed, rust, program, windows, linux]", "    needs: [gate, windows, linux]"),
     ("workflows/release-draft-before-publish", ".github/workflows/release.yml",
      "gh release create \"$TAG\" --repo \"$REPO\" --title \"${TAG#v}\" --notes-file notes.md --draft $EXTRA",
      "gh release create \"$TAG\" --repo \"$REPO\" --title \"${TAG#v}\" --notes-file notes.md $EXTRA"),
@@ -177,10 +177,10 @@ const MUTATIONS: &[(&str, &str, &str, &str)] = &[
     ("workflows/no-push-duplicate-of-queue", ".github/workflows/test.yml",
      "  merge_group:\n", "  merge_group:\n  push:\n"),
     ("workflows/required-fails-on-build-fail", ".github/workflows/gpui.yml",
-     "    if: always() && needs.scope.outputs.here != 'false'\n",
-     "    if: needs.scope.outputs.here != 'false'\n"),
+     "    if: always()\n",
+     "    if: needs.scope.outputs.here == 'true'\n"),
     ("workflows/gpui-scope-rules", ".github/workflows/gpui.yml",
-     "installs=true here=true\n", "installs=false here=false\n"),
+     "installs=true here=true record=\n", "installs=false here=false record=\n"),
     ("workflows/gpui-e2e-and-crash", ".github/workflows/gpui.yml",
      "if grep -n \"panicked at\" shots/linux.log; then", "if false; then"),
     ("workflows/rust-tests-and-clippy", ".github/workflows/rust.yml",
@@ -215,8 +215,8 @@ const MUTATIONS: &[(&str, &str, &str, &str)] = &[
     ("workflows/pages-only-on-change", ".github/workflows/pages.yml",
      "  cancel-in-progress: false", "  cancel-in-progress: true"),
     ("workflows/apt-timeouts", ".github/workflows/gpui.yml",
-     "      - name: Libraries to link, and rpmbuild\n        timeout-minutes: 10\n",
-     "      - name: Libraries to link, and rpmbuild\n"),
+     "      - name: Libraries to link, and rpmbuild\n        if: needs.scope.outputs.here == 'true'\n        timeout-minutes: 10\n",
+     "      - name: Libraries to link, and rpmbuild\n        if: needs.scope.outputs.here == 'true'\n"),
     ("workflows/job-timeouts", ".github/workflows/pages.yml", "    timeout-minutes: 15\n", ""),
     ("workflows/fingerprints-branch", ".github/workflows/fingerprints.yml",
      "          persist-credentials: false\n", ""),
@@ -303,6 +303,67 @@ fn every_rule_goes_red_on_mutation() {
 
     let all_ids: BTreeSet<&str> = all.iter().map(|r| r.id).collect();
     assert_eq!(covered, all_ids, "mutation table must cover every workflow rule");
+}
+
+#[test]
+fn passed_record_guards_cannot_be_weakened() {
+    let all = rules();
+    let by_id: BTreeMap<&'static str, RuleFn> = all.iter().map(|r| (r.id, r.run)).collect();
+
+    for (rule_id, file, from, to) in [
+        (
+            "workflows/gpui-scope-rules",
+            ".github/workflows/gpui.yml",
+            "((.workflow_run.head_repository_id | tostring) == $repo_id)",
+            "true",
+        ),
+        (
+            "workflows/gpui-scope-rules",
+            ".github/workflows/gpui.yml",
+            "and .expired == false",
+            "and true",
+        ),
+        (
+            "workflows/gpui-scope-rules",
+            ".github/workflows/gpui.yml",
+            "HEAD^1:package.json",
+            "HEAD:package.json",
+        ),
+        (
+            "workflows/release-gate-first",
+            ".github/workflows/release.yml",
+            "      needs.gate.result == 'success' &&\n",
+            "",
+        ),
+        (
+            "workflows/release-gate-first",
+            ".github/workflows/release.yml",
+            "&& needs.passed.outputs.program == 'skip'",
+            "",
+        ),
+        (
+            "workflows/release-runs-night-checks",
+            ".github/workflows/release.yml",
+            "passed-gpui-all-$tree",
+            "passed-gpui-use-$tree",
+        ),
+        (
+            "workflows/release-runs-night-checks",
+            ".github/workflows/release.yml",
+            "((.workflow_run.head_repository_id | tostring) == $repo_id)",
+            "true",
+        ),
+    ] {
+        let base = real_repo();
+        let original = base.read_lf(file).expect("read workflow");
+        assert!(original.contains(from), "{rule_id}: `from` not found in {file}");
+        let mut patched = PatchedRepo::new(base);
+        patched.set_text(file, original.replacen(from, to, 1));
+        assert!(
+            !by_id[rule_id](&patched).is_empty(),
+            "{rule_id} stayed green after weakening {from:?} in {file}"
+        );
+    }
 }
 
 #[test]

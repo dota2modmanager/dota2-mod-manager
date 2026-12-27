@@ -260,6 +260,8 @@ fn required_fails_on_build_fail(repo: &dyn Repo) -> Vec<Problem> {
         Ok(f) => f,
         Err(p) => return vec![p],
     };
+    let scope_check = re!(r#"\[ "\$SCOPE" = success \] \|\| \{[^\n]*exit 1; \}"#);
+    let record_check = re!(r#"\[ -n "\$RECORD" \] \|\| \{[^\n]*exit 1; \}"#);
     let built_check = re!(r#"\[ "\$BUILT" = success \] \|\| \{[^\n]*exit 1; \}"#);
     let mut out = Vec::new();
     let mut seen = 0usize;
@@ -277,30 +279,36 @@ fn required_fails_on_build_fail(repo: &dyn Repo) -> Vec<Problem> {
             if !required.contains(name.as_str()) || job.needs.is_empty() {
                 continue;
             }
+            let first = steps_of(&job.body).into_iter().next().unwrap_or_default();
             let Some(need) = job.needs.iter().find(|n| n.as_str() != "scope") else {
-                // The build itself waits only for the word on what to run.
-                if !job.body.contains("\n    if: needs.scope.outputs.here == 'true'\n") {
+                // The build itself waits only for scope: always runs so a failed scope fails it,
+                // and a merge_group skip-by-record still reports success with a verified record URL.
+                if !job.body.contains("\n    if: always()\n")
+                    || !first.contains("SCOPE: ${{ needs.scope.result }}")
+                    || !scope_check.is_match(&first)
+                    || !record_check.is_match(&first)
+                {
                     out.push(Problem::new(
                         ID,
                         wf_path(&f),
-                        format!("{name}: missing `if: needs.scope.outputs.here == 'true'`"),
+                        format!("{name}: skipped when scope failed, or may skip without a record URL"),
                     ));
                 }
                 continue;
             };
             seen += 1;
-            let first = steps_of(&job.body).into_iter().next().unwrap_or_default();
             let built_env = format!("BUILT: ${{{{ needs.{need}.result }}}}");
-            if !job
-                .body
-                .contains("\n    if: always() && needs.scope.outputs.here != 'false'\n")
+            if !job.body.contains("\n    if: always()\n")
+                || !first.contains("SCOPE: ${{ needs.scope.result }}")
+                || !scope_check.is_match(&first)
+                || !record_check.is_match(&first)
                 || !first.contains(&built_env)
                 || !built_check.is_match(&first)
             {
                 out.push(Problem::new(
                     ID,
                     wf_path(&f),
-                    format!("{name}: skipped, and so passed, when `{need}` failed"),
+                    format!("{name}: skipped, and so passed, when `{need}` or `scope` failed"),
                 ));
             }
         }
@@ -315,9 +323,11 @@ fn required_fails_on_build_fail(repo: &dyn Repo) -> Vec<Problem> {
     out
 }
 
-/// The merge queue, the night and a release run every program check, and a fork runs them on its PR.
+/// Pull requests, the night and a release build and try the program; the merge queue skips only
+/// when this exact git tree already has a verified passed record from this repository.
 ///
-/// A branch of this repository leaves them to the queue, and "skipped" counts as passed there.
+/// A pull request that changes package.json's version also runs every install so a release of that
+/// tree can reuse the `all` record.
 fn gpui_scope_rules(repo: &dyn Repo) -> Vec<Problem> {
     const ID: &str = "workflows/gpui-scope-rules";
     let text = match read_wf(repo, ID, "gpui.yml") {
@@ -336,11 +346,18 @@ fn gpui_scope_rules(repo: &dyn Repo) -> Vec<Problem> {
         )];
     };
     let mut out = Vec::new();
-    if !step.contains("installs=true here=true\n") {
+    if !re!(r"actions:\s*read").is_match(&scope_job) {
         out.push(Problem::new(
             ID,
             wf_path("gpui.yml"),
-            "scope step does not default to `installs=true here=true`",
+            "scope job needs actions: read to check passed-gpui-* artifacts",
+        ));
+    }
+    if !step.contains("installs=true here=true record=\n") {
+        out.push(Problem::new(
+            ID,
+            wf_path("gpui.yml"),
+            "scope step does not default to `installs=true here=true record=`",
         ));
     }
     let off: Vec<&str> = step
@@ -348,22 +365,61 @@ fn gpui_scope_rules(repo: &dyn Repo) -> Vec<Problem> {
         .filter(|l| l.contains("here=") && !l.contains("here=true") && !l.contains("printf"))
         .map(str::trim)
         .collect();
-    let expected = [
-        r#"if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$FROM" = "$GITHUB_REPOSITORY" ]; then here=$installs; fi"#,
-    ];
-    if off != expected {
+    if off != ["here=false"] {
         out.push(Problem::new(
             ID,
             wf_path("gpui.yml"),
             format!("unexpected `here=` override in scope step: {off:?}"),
         ));
     }
-    if !step.contains("FROM: ${{ github.event.pull_request.head.repo.full_name }}") {
-        out.push(Problem::new(
-            ID,
-            wf_path("gpui.yml"),
-            "scope step does not pass FROM from github.event.pull_request.head.repo.full_name",
-        ));
+    for (needle, msg) in [
+        (
+            r#"if record=$(find_passed ".github/workflows/gpui.yml" "passed-gpui-all-$tree" "passed-gpui-use-$tree"); then"#,
+            "merge_group does not verify a passed-gpui record before setting here=false",
+        ),
+        (
+            "and .expired == false",
+            "passed-record reader does not reject expired artifacts",
+        ),
+        (
+            "((.workflow_run.head_repository_id | tostring) == $repo_id)",
+            "passed-record reader does not reject fork artifacts",
+        ),
+        (
+            "elif .status != \"completed\" or .conclusion != \"success\" then empty",
+            "passed-record reader does not require a completed successful run",
+        ),
+        (
+            "HEAD^1:package.json",
+            "pull_request scope does not check package.json version changes for installs=true",
+        ),
+    ] {
+        if !step.contains(needle) {
+            out.push(Problem::new(ID, wf_path("gpui.yml"), msg));
+        }
+    }
+    match require_job(&text, "gpui.yml", "record", ID) {
+        Ok(rec) => {
+            for (needle, msg) in [
+                (
+                    "needs.scope.outputs.here == 'true'",
+                    "record job could upload a record on a skipped run",
+                ),
+                (
+                    "github.event.pull_request.head.repo.full_name == github.repository",
+                    "record job does not skip fork pull requests",
+                ),
+                (
+                    "name: passed-gpui-${{ needs.scope.outputs.installs == 'true' && 'all' || 'use' }}-${{ needs.scope.outputs.tree }}",
+                    "record job does not upload passed-gpui-<scope>-<tree>",
+                ),
+            ] {
+                if !rec.contains(needle) {
+                    out.push(Problem::new(ID, wf_path("gpui.yml"), msg));
+                }
+            }
+        }
+        Err(p) => out.push(p),
     }
     out
 }

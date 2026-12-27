@@ -48,10 +48,10 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      # no cache, as everywhere in a release
+      # no cache, as everywhere in a release; ci-tool skips LTO and -O3 because gate never builds mm-gpui
       - name: Build mm-ci
         working-directory: gpui
-        run: cargo build --release --locked -p mm-ci
+        run: cargo build --profile ci-tool --locked -p mm-ci
 
       # The Mac images go out under a tag of their own, and a workflow's token may not put a tag on a commit
       # whose workflows differ from main's. On 6.8.0 main moved on while the Macs were building, and every
@@ -72,7 +72,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GATE_TIMEOUT_MINUTES: '60'
-        run: gpui/target/release/mm-ci release-gate "$GITHUB_SHA"
+        run: gpui/target/ci-tool/mm-ci release-gate "$GITHUB_SHA"
 
       # Everything after publish needs something kept elsewhere: the webhook, the bucket keys, the
       # antivirus workflow, a changelog section in both languages. On 2.7.1 the first sign that one of
@@ -88,7 +88,109 @@ jobs:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-        run: gpui/target/release/mm-ci release-preflight
+        run: gpui/target/ci-tool/mm-ci release-preflight
+
+  # Checks whether the tagged commit's git tree already passed gpui.yml (scope `all`) and rust.yml
+  # in a prior green run of this repository, via workflow artifacts (never caches). Any API error
+  # or doubt falls back to running both workflows in full.
+  passed:
+    name: Check whether this tree passed already
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      program: ${{ steps.check.outputs.program }}
+      program_url: ${{ steps.check.outputs.program_url }}
+      rust: ${{ steps.check.outputs.rust }}
+      rust_url: ${{ steps.check.outputs.rust_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Look up verified passed records for this tree
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REPO_ID: ${{ github.repository_id }}
+        run: |
+          set -euo pipefail
+          tree=$(git rev-parse 'HEAD^{tree}')
+          now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+          find_passed() {
+            local want_wf="$1"
+            shift
+            [[ "$REPO_ID" =~ ^[0-9]+$ ]] || return 1
+            [[ "$tree" =~ ^[0-9a-f]{40}$ ]] || return 1
+            local name json ids id run url
+            for name in "$@"; do
+              json=$(gh api "repos/$REPO/actions/artifacts?name=$name&per_page=100" 2>/dev/null) || continue
+              ids=$(printf '%s\n' "$json" | jq -r --arg name "$name" --arg repo_id "$REPO_ID" --arg now "$now" '
+                if (type != "object") or ((.artifacts | type) != "array") then empty else
+                  [ .artifacts[]
+                    | select(
+                        type == "object"
+                        and .name == $name
+                        and .expired == false
+                        and ((.expires_at == null) or ((.expires_at | type) == "string" and .expires_at > $now))
+                        and (.workflow_run | type) == "object"
+                        and (.workflow_run.id | type) == "number"
+                        and (.workflow_run.repository_id | type) == "number"
+                        and (.workflow_run.head_repository_id | type) == "number"
+                        and ((.workflow_run.repository_id | tostring) == $repo_id)
+                        and ((.workflow_run.head_repository_id | tostring) == $repo_id)
+                      )
+                    | .workflow_run.id
+                  ] | unique | reverse | .[:5] | .[]
+                end
+              ' 2>/dev/null) || continue
+              while IFS= read -r id; do
+                [[ "$id" =~ ^[0-9]+$ ]] || continue
+                run=$(gh api "repos/$REPO/actions/runs/$id" 2>/dev/null) || continue
+                url=$(printf '%s\n' "$run" | jq -r --arg repo_id "$REPO_ID" --arg wf "$want_wf" '
+                  if type != "object" then empty
+                  elif (.repository | type) != "object" or (.head_repository | type) != "object" then empty
+                  elif (.repository.id | type) != "number" or (.head_repository.id | type) != "number" then empty
+                  elif ((.repository.id | tostring) != $repo_id) or ((.head_repository.id | tostring) != $repo_id) then empty
+                  elif .status != "completed" or .conclusion != "success" then empty
+                  elif (
+                    (.path == $wf and (.event == "pull_request" or .event == "merge_group" or .event == "schedule" or .event == "workflow_dispatch"))
+                    or (.path == ".github/workflows/release.yml" and (.event == "push" or .event == "workflow_dispatch"))
+                  ) then
+                    if (.html_url | type) == "string" and (.html_url | startswith("https://")) then .html_url else empty end
+                  else empty end
+                ' 2>/dev/null) || continue
+                if [[ "$url" =~ ^https://[^[:space:]]+$ ]]; then
+                  printf '%s\n' "$url"
+                  return 0
+                fi
+              done <<< "$ids"
+            done
+            return 1
+          }
+
+          program=run program_url=
+          if program_url=$(find_passed ".github/workflows/gpui.yml" "passed-gpui-all-$tree"); then
+            program=skip
+            echo "program: skipped by record $program_url"
+          else
+            program_url=
+            echo "program: no valid scope=all record for tree $tree; will run"
+          fi
+
+          rust=run rust_url=
+          if rust_url=$(find_passed ".github/workflows/rust.yml" "passed-rust-$tree"); then
+            rust=skip
+            echo "rust: skipped by record $rust_url"
+          else
+            rust_url=
+            echo "rust: no valid record for tree $tree; will run"
+          fi
+
+          printf 'program=%s\nprogram_url=%s\nrust=%s\nrust_url=%s\n' \
+            "$program" "$program_url" "$rust" "$rust_url" >> "$GITHUB_OUTPUT"
 
   # The program is gpui/app, built here from the tagged commit and from nothing else: no job of this
   # workflow restores a cache. A pull request can write one, and what it left there must not be able to
@@ -118,7 +220,8 @@ jobs:
           have=$(jq -r .version package.json | tr -d '\r')
           [ "$TAG" = "v$have" ] || { echo "::error::the tag is $TAG and package.json says $have"; exit 1; }
 
-      # before the tokens, which mm-ci writes; with the stamp the program gets, so cargo keeps its work
+      # before the tokens, which mm-ci writes; stays on --release with MM_BUILD_SHA so cargo reuses
+      # the 164 shared crates for mm-gpui, while [profile.release.package.mm-ci] skips -O3 on mm-ci itself
       - name: Build mm-ci
         working-directory: gpui
         env:
@@ -227,7 +330,8 @@ jobs:
           echo "$APPIMAGE_RUNTIME_SHA256  $RUNNER_TEMP/runtime" | sha256sum -c
           chmod +x "$RUNNER_TEMP/appimagetool"
 
-      # before the tokens, which mm-ci writes; with the stamp the program gets, so cargo keeps its work
+      # before the tokens, which mm-ci writes; stays on --release with MM_BUILD_SHA so cargo reuses
+      # the 164 shared crates for mm-gpui, while [profile.release.package.mm-ci] skips -O3 on mm-ci itself
       - name: Build mm-ci
         working-directory: gpui
         env:
@@ -326,23 +430,22 @@ jobs:
           have=$(jq -r .version package.json | tr -d '\r')
           [ "$TAG" = "v$have" ] || { echo "::error::the tag is $TAG and package.json says $have"; exit 1; }
 
-      # before the tokens, which mm-ci writes; with the stamp the program gets, so cargo keeps its work
-      # built for the host so e2e runs natively on this runner even when packing the x64 dmg
+      # before the tokens, which mm-ci writes; built for the host so e2e runs natively even when
+      # packing the x64 dmg. mm-gpui builds under CARGO_BUILD_TARGET so the two share no crates,
+      # making ci-tool a direct speedup.
       - name: Build mm-ci
         working-directory: gpui
-        env:
-          MM_BUILD_SHA: ${{ github.sha }}
-        run: env -u CARGO_BUILD_TARGET cargo build --release --locked -p mm-ci
+        run: env -u CARGO_BUILD_TARGET cargo build --profile ci-tool --locked -p mm-ci
 
       # gpui/app/build.rs builds both files in, so they have to be there before cargo runs
       - name: Give the build the download counter's token
-        run: gpui/target/release/mm-ci stats-token
+        run: gpui/target/ci-tool/mm-ci stats-token
         env:
           STATS_APP_TOKEN: ${{ secrets.STATS_APP_TOKEN }}
 
       # the catalog uploader's token, encrypted, from a secret into the build and never into git
       - name: Give the build the catalog uploader's token
-        run: gpui/target/release/mm-ci uploader-token
+        run: gpui/target/ci-tool/mm-ci uploader-token
         env:
           UPLOADER_APP_TOKEN: ${{ secrets.UPLOADER_APP_TOKEN }}
 
@@ -378,7 +481,7 @@ jobs:
         run: |
           set -euo pipefail
           lib=$(find "$RUNNER_TEMP/moltenvk" -path '*macOS*' -name libMoltenVK.dylib | head -1)
-          gpui/target/release/mm-ci package-mac --exe gpui/target/release/mm-gpui --moltenvk "$lib" --arch "$ARCH" --version "$TAG" --out dist
+          gpui/target/ci-tool/mm-ci package-mac --exe gpui/target/release/mm-gpui --moltenvk "$lib" --arch "$ARCH" --version "$TAG" --out dist
 
       - name: Check the image and take the app out of it
         env:
@@ -400,7 +503,7 @@ jobs:
           hdiutil detach "$mnt"
 
       - name: Install, switch off, switch on and remove a mod by clicking
-        run: gpui/target/release/mm-ci e2e --app "$RUNNER_TEMP/Dota 2 Mod Manager.app/Contents/MacOS/Dota 2 Mod Manager"
+        run: gpui/target/ci-tool/mm-ci e2e --app "$RUNNER_TEMP/Dota 2 Mod Manager.app/Contents/MacOS/Dota 2 Mod Manager"
 
       - name: What the window showed
         if: always()
@@ -420,17 +523,22 @@ jobs:
           compression-level: 0
           retention-days: 5
 
-  # What a pull request leaves to the night, run here for the tagged commit, so that a release never has to
-  # wait for the morning and nobody has to start anything by hand. They only read, and nothing they build
+  # What a pull request leaves to the night, run here for the tagged commit unless `passed` found a
+  # verified record that this exact git tree already passed. They only read, and nothing they build
   # goes out: `draft` takes the files of the Windows and the Linux build and nothing else.
   rust:
     name: Rust
-    if: startsWith(github.ref, 'refs/tags/')
+    needs: passed
+    if: startsWith(github.ref, 'refs/tags/') && needs.passed.outputs.rust != 'skip'
     uses: ./.github/workflows/rust.yml
 
   program:
     name: Program
-    if: startsWith(github.ref, 'refs/tags/')
+    needs: passed
+    if: startsWith(github.ref, 'refs/tags/') && needs.passed.outputs.program != 'skip'
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/gpui.yml
 
   # The one job that signs, and the one that makes the release copies update from. It waits for the gate, for every check and
@@ -438,8 +546,16 @@ jobs:
   # draft and no signature of the project's key behind.
   draft:
     name: Sign the builds and open the draft
-    needs: [gate, rust, program, windows, linux]
-    if: startsWith(github.ref, 'refs/tags/')
+    needs: [gate, passed, rust, program, windows, linux]
+    if: >-
+      always() &&
+      startsWith(github.ref, 'refs/tags/') &&
+      needs.gate.result == 'success' &&
+      needs.passed.result == 'success' &&
+      needs.windows.result == 'success' &&
+      needs.linux.result == 'success' &&
+      (needs.rust.result == 'success' || (needs.rust.result == 'skipped' && needs.passed.outputs.rust == 'skip')) &&
+      (needs.program.result == 'success' || (needs.program.result == 'skipped' && needs.passed.outputs.program == 'skip'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -453,6 +569,26 @@ jobs:
         Dota-2-Mod-Manager-Setup.exe
         Dota-2-Mod-Manager.AppImage Dota-2-Mod-Manager-amd64.deb Dota-2-Mod-Manager-x86_64.rpm
     steps:
+      - name: Record whether checks ran or were skipped by record
+        env:
+          RUST_RESULT: ${{ needs.rust.result }}
+          RUST_URL: ${{ needs.passed.outputs.rust_url }}
+          PROGRAM_RESULT: ${{ needs.program.result }}
+          PROGRAM_URL: ${{ needs.passed.outputs.program_url }}
+        run: |
+          set -euo pipefail
+          if [ "$RUST_RESULT" = skipped ]; then
+            [ -n "$RUST_URL" ] || { echo "::error::rust was skipped without a passed record URL"; exit 1; }
+            echo "rust: skipped by record $RUST_URL"
+          else
+            echo "rust: ran and passed"
+          fi
+          if [ "$PROGRAM_RESULT" = skipped ]; then
+            [ -n "$PROGRAM_URL" ] || { echo "::error::program was skipped without a passed record URL"; exit 1; }
+            echo "program: skipped by record $PROGRAM_URL"
+          else
+            echo "program: ran and passed"
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
