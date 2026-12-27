@@ -13,7 +13,8 @@ use std::path::{Path, PathBuf};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 
-use crate::file_tx::{copy_into, write_into, FileTx};
+use crate::file_tx::{FileTx, copy_into, write_into};
+use crate::font_file::FontFile;
 use crate::i18n::t;
 use crate::installer::Installer;
 use crate::installer_folder::{CURSOR_SUBDIR, FONTS_SUBDIR};
@@ -143,7 +144,9 @@ impl Installer {
         let mut records = Vec::new();
         let mut hashes = Vec::new();
         for file in archive.files.clone() {
-            let Some(m) = pattern.captures(&file.path) else { continue };
+            let Some(m) = pattern.captures(&file.path) else {
+                continue;
+            };
             let rel = m[1].to_string();
             let dest = safe_join(&target, &rel)?;
             let data = archive.read(&file)?;
@@ -157,8 +160,63 @@ impl Installer {
         Ok(records)
     }
 
-    /// A font archive's <Name>/assets/custom goes to game\dota\panorama\fonts.
+    /// A font archive's <Name>/assets/custom goes to game\dota\panorama\fonts, and what it brings
+    /// goes over the weights it has no file for too (`spread_fonts`).
     pub fn install_fonts(
+        &self,
+        source: Source,
+        mod_name: &str,
+        mut tx: Option<&mut FileTx>,
+    ) -> Result<Vec<LibFile>, String> {
+        let mut records = self.install_font_files(source, mod_name, tx.as_deref_mut())?;
+        self.spread_fonts(&mut records, tx)?;
+        Ok(records)
+    }
+
+    /// The catalog's archives bring one file of each family, and the installer inside them deletes
+    /// the rest of the game's fonts, so that Dota has no other to take. Deleting Valve's files is not
+    /// ours to do, and with them in place only the text in that one weight would change. So the
+    /// font is written over the family's other files as well, each with the weight that file had.
+    fn spread_fonts(&self, records: &mut Vec<LibFile>, mut tx: Option<&mut FileTx>) -> Result<(), String> {
+        use crate::own_font::{covers, part_of};
+        let live = self.live_dir("fonts")?;
+        let Ok(originals) = crate::own_font::OwnFont::originals(self) else {
+            return Ok(());
+        };
+        let mut hashes = Vec::new();
+        for family in ["text", "title"] {
+            let brought = |r: &&LibFile| part_of(&r.rel_path, 0, false) == Some(family);
+            let from = records
+                .iter()
+                .filter(brought)
+                .filter_map(|r| {
+                    let font = FontFile::read(&fs::read(live.join(&r.rel_path)).ok()?).ok()?;
+                    let same = originals.iter().any(|(n, o)| n.eq_ignore_ascii_case(&r.rel_path) && *o == font);
+                    (!same).then_some(font)
+                })
+                .max_by_key(|f| f.weight() == 400);
+            let Some(from) = from else { continue };
+            for (name, original) in &originals {
+                let has = records.iter().any(|r| r.rel_path.eq_ignore_ascii_case(name));
+                if has || part_of(name, 0, false) != Some(family) || !covers(&from, name) {
+                    continue;
+                }
+                let data = from.dressed_as(original);
+                let dest = safe_join(&live, name)?;
+                let before = self.written();
+                let mine = before.get(&written_key("fonts", name)).and_then(Value::as_str);
+                self.keep_original(&dest, &safe_join(&self.backups_dir().join("fonts"), name)?, mine)?;
+                write_into(&data, &dest, tx.as_deref_mut()).map_err(io)?;
+                records.push(LibFile::new("fonts", name));
+                hashes.push((name.clone(), Some(sha1_hex(&data))));
+            }
+        }
+        self.note_written("fonts", &hashes);
+        Ok(())
+    }
+
+    /// The archive's font files alone, as they are.
+    pub fn install_font_files(
         &self,
         source: Source,
         mod_name: &str,
@@ -203,7 +261,9 @@ impl Installer {
     /// Keep a copy of the set that is live right now (only for the record that owns it).
     pub fn ensure_cursor_store(&self, rec_id: Option<&str>, files: &[LibFile]) -> Result<bool, String> {
         let own = Self::cursor_files(files);
-        let Some(rec_id) = rec_id.filter(|r| !r.is_empty()) else { return Ok(false) };
+        let Some(rec_id) = rec_id.filter(|r| !r.is_empty()) else {
+            return Ok(false);
+        };
         if own.is_empty() {
             return Ok(false);
         }
@@ -318,7 +378,9 @@ impl Installer {
         }
         let mut out = BTreeMap::new();
         fn walk(d: &Path, out: &mut BTreeMap<String, String>) {
-            let Ok(entries) = crate::js::read_dir(d) else { return };
+            let Ok(entries) = crate::js::read_dir(d) else {
+                return;
+            };
             for e in entries {
                 let full = e.path();
                 let Ok(ft) = e.file_type() else { continue };
@@ -343,7 +405,9 @@ impl Installer {
         if f.root != "fonts" && f.root != "cursor" {
             return false;
         }
-        let Ok(live) = self.live_dir(&f.root) else { return false };
+        let Ok(live) = self.live_dir(&f.root) else {
+            return false;
+        };
         let deployed = rel_join(&live, &f.rel_path);
         if !deployed.exists() {
             return true;
@@ -352,7 +416,9 @@ impl Installer {
         if !backup.exists() {
             return false;
         }
-        let (Ok(now), Ok(orig)) = (fs::read(&deployed), fs::read(&backup)) else { return false };
+        let (Ok(now), Ok(orig)) = (fs::read(&deployed), fs::read(&backup)) else {
+            return false;
+        };
         if written.get(&written_key(&f.root, &f.rel_path)).and_then(Value::as_str) == Some(sha1_hex(&now).as_str()) {
             return false;
         }
@@ -386,9 +452,19 @@ impl Installer {
             self.deploy_cursor(&id, &files)?;
             return Ok(Some("store"));
         }
+        if crate::own_font::is_own_font(rec) {
+            let zip = crate::own_font::built_zip(self);
+            if !zip.exists() {
+                return Ok(None);
+            }
+            self.install_font_files(Source::File(&zip), &name, None)?;
+            return Ok(Some("store"));
+        }
         let cat = rec.get("categoryId").and_then(Value::as_str);
         let file_ref = rec.get("fileRef").and_then(Value::as_str);
-        let Some(local) = self.cached_archive(cat, file_ref) else { return Ok(None) };
+        let Some(local) = self.cached_archive(cat, file_ref) else {
+            return Ok(None);
+        };
         if is_cursor {
             self.install_cursor(Source::File(&local), &name, None)?;
         } else {

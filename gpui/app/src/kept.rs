@@ -20,7 +20,7 @@ const STUDIO_SEEN: &str = "studioSeen";
 
 /// views/studio-seen.ts ALL: the tiles the tab's dot counts.
 const STUDIO_TILES: &[&str] =
-    &["music", "portraits", "sounds", "decor", "background", "hud", "cursor", "rank", "grids", "creator"];
+    &["music", "portraits", "sounds", "decor", "background", "hud", "cursor", "font", "rank", "grids", "creator"];
 /// What the app could do before the Workshop existed is no news, nor what stands in Items.
 const STUDIO_OLD: &[&str] = &["builder", "import", "paint", "ai"];
 

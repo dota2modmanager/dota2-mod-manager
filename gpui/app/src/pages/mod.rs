@@ -1,6 +1,7 @@
 mod card;
 mod ed_cursor;
 mod ed_effects;
+mod ed_font;
 mod ed_hud;
 mod ed_icons;
 mod ed_portraits;

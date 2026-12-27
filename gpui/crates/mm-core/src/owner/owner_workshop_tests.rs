@@ -477,7 +477,9 @@ fn fake_compile_run(
     }
     for src in sources {
         let s = src.to_string_lossy().replace('\\', "/");
-        let Some((before, after)) = s.split_once("/content/dota_addons/") else { continue };
+        let Some((before, after)) = s.split_once("/content/dota_addons/") else {
+            continue;
+        };
         let compiled_rel = if let Some(stem) = after.strip_suffix(".wav").or_else(|| after.strip_suffix(".mp3")) {
             format!("{stem}.vsnd_c")
         } else if let Some(stem) = after.strip_suffix(".vsndevts") {
@@ -572,4 +574,29 @@ fn sounds_editor_add_and_remove() {
     assert_eq!(r2["ok"], json!(true), "sounds:remove failed: {r2}");
     assert!(r2["record"].is_null());
     assert!(!pak.exists(), "sounds pak was not removed");
+}
+
+#[test]
+fn own_font_goes_over_the_games_and_comes_off() {
+    use crate::font_file::{FontFile, tests::made};
+    let f = FakeGame::new("own-font", &[]);
+    let dir = f.game.join("dota").join("panorama").join("fonts");
+    std::fs::create_dir_all(&dir).unwrap();
+    let theirs = made(1000, 400, "Radiance", 'A', &[]);
+    let file = dir.join("radiance-regular.otf");
+    std::fs::write(&file, &theirs).unwrap();
+    assert!(f.call("font:state", vec![])["parts"]["text"].is_null());
+
+    // the picked file, as ed_font.rs sends it
+    let mine = made(2048, 400, "Mine", 'Ж', &[]);
+    f.call("font:set", vec![json!("text"), json!("mine.ttf"), b64(&mine)]);
+    let on = FontFile::read(&std::fs::read(&file).unwrap()).unwrap();
+    assert!(on.has('Ж') && on.family().as_deref() == Some("Radiance"));
+    let state = f.call("font:state", vec![]);
+    assert_eq!(state["parts"]["text"]["family"], json!("Mine"));
+    assert_eq!(state["parts"]["text"]["font"], b64(&mine));
+
+    let r = f.call("font:set", vec![json!("text"), Value::Null, Value::Null]);
+    assert!(r["record"].is_null());
+    assert_eq!(std::fs::read(&file).unwrap(), theirs);
 }

@@ -309,7 +309,7 @@ fn install(o: &Owner, payload: &Value) -> Value {
         }
         let local = download(o, &cat, &text(payload.get("fileRef")), &name)?;
         o.progress(json!({ "type": "stage", "label": name, "stage": t("установка", &[]) }));
-        let (rec, rebuild, folded, bg_off, stale_off) = {
+        let (rec, rebuild, folded, bg_off, stale_off, fonts_off) = {
             let mut c = o.core();
             let on = crate::owner_packs::auto_pack_on(&c.settings);
             let Core { installer, library, .. } = &mut *c;
@@ -336,6 +336,15 @@ fn install(o: &Owner, payload: &Value) -> Value {
                 library.add(&new, Some(tx)).map_err(io)
             })?;
             let id = rec.get("id").cloned().unwrap_or(Value::Null);
+            // the font just installed lies over the one that was on
+            let fonts_off = if cat == "fonts" {
+                let Core { installer, library, user_data, .. } = &mut *c;
+                let gone = crate::own_font::take_over(installer, library, &rec)?;
+                crate::own_font::OwnFont::new(user_data).forget_if_gone(installer, library);
+                gone
+            } else {
+                Vec::new()
+            };
             // a whole-map terrain keeps the date its map was built, while the archive is at hand
             if let Some(at) = terrain_ages(&c).built_at_of(&rec) {
                 c.library.update(&id, &json!({ "mapBuiltAt": crate::js::json_number(at) }), None).map_err(io)?;
@@ -373,7 +382,14 @@ fn install(o: &Owner, payload: &Value) -> Value {
             } else {
                 Vec::new()
             };
-            (c.library.find(&id).cloned().unwrap_or(rec), lifted.is_some_and(|(d, _)| d > 0), folded, bg_off, stale_off)
+            (
+                c.library.find(&id).cloned().unwrap_or(rec),
+                lifted.is_some_and(|(d, _)| d > 0),
+                folded,
+                bg_off,
+                stale_off,
+                fonts_off,
+            )
         };
         if rebuild {
             let _ = o.refresh_schema_in_background().recv();
@@ -383,7 +399,7 @@ fn install(o: &Owner, payload: &Value) -> Value {
         o.progress(json!({ "type": "done", "label": name }));
         count_install(o, &cat, &name, payload.get("styleLabel"));
         Ok(
-            json!({ "ok": true, "record": rec, "replaced": replaced, "replacedBackgrounds": bg_off, "folded": folded, "staleOff": stale_off }),
+            json!({ "ok": true, "record": rec, "replaced": replaced, "replacedBackgrounds": bg_off, "replacedFonts": fonts_off, "folded": folded, "staleOff": stale_off }),
         )
     };
     match run() {
@@ -416,7 +432,9 @@ pub(crate) fn single_vpk(inst: &crate::installer::Installer, rec: &Value) -> Res
 }
 
 fn export_single(o: &Owner, id: &Value) -> Value {
-    let Some(rec) = o.core().library.find(id).cloned() else { return not_found() };
+    let Some(rec) = o.core().library.find(id).cloned() else {
+        return not_found();
+    };
     let run = || -> Result<Value, String> {
         // a cursor set is loose files, not a pak: it travels as the zip the catalog uses
         let cursor = crate::cursors::is_cursor_record(Some(&rec));
@@ -453,7 +471,9 @@ fn export_single(o: &Owner, id: &Value) -> Value {
 }
 
 fn unpack(o: &Owner, id: &Value) -> Value {
-    let Some(rec) = o.core().library.find(id).cloned() else { return not_found() };
+    let Some(rec) = o.core().library.find(id).cloned() else {
+        return not_found();
+    };
     let run = || -> Result<Value, String> {
         let res = o.shell.request(
             "dialog.open",
@@ -461,7 +481,9 @@ fn unpack(o: &Owner, id: &Value) -> Value {
                 json!({ "title": t("Куда распаковать мод", &[]), "properties": ["openDirectory", "createDirectory"] }),
             ],
         )?;
-        let Some(paths) = chosen(&res) else { return Ok(json!({ "cancelled": true })) };
+        let Some(paths) = chosen(&res) else {
+            return Ok(json!({ "cancelled": true }));
+        };
         let dest =
             PathBuf::from(crate::js::path_join(&[&paths[0].to_string_lossy(), &safe_name(&text(rec.get("name")))]));
         std::fs::create_dir_all(&dest).map_err(io)?;
@@ -636,7 +658,9 @@ pub(crate) fn patch_marks(o: &Owner, fresh: bool) -> Value {
             Some(Err(e)) => (store.load(), Some(e)),
             None => (store.load(), None),
         };
-        let Some(impact) = impact else { return Ok(json!({ "marks": {}, "error": error })) };
+        let Some(impact) = impact else {
+            return Ok(json!({ "marks": {}, "error": error }));
+        };
         let cat = o.core().catalog.load(&net, false)?;
         let data = cat.get("mods").map(|m| m.get("modsData").unwrap_or(m)).cloned().unwrap_or(Value::Null);
         let last = impact.pointer("/last/build").cloned().unwrap_or(Value::Null);

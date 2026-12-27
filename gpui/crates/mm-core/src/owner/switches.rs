@@ -288,6 +288,8 @@ pub const BY_FEATURE: &[(&str, &[&str])] = &[
             "fx:install",
             "cursor:state",
             "cursor:install",
+            "font:state",
+            "font:set",
             "media:background",
             "media:song",
             "compiler:state",

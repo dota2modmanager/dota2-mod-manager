@@ -490,7 +490,7 @@ Counts are of files in the tree; the header comment of each file says what it ow
 | Folder | Files | What is there |
 |---|---|---|
 | `gpui/app/src/` | 144 | The shell: title and status bars, backend, tray, updates, theme, text, video; the pages below included |
-| `gpui/app/src/pages/` | 91 | One screen or part of one per file |
+| `gpui/app/src/pages/` | 102 | One screen or part of one per file |
 
 Fonts, icons, themes and effect pictures the program builds in are in `gpui/app/assets/`.
 
@@ -501,13 +501,13 @@ Fonts, icons, themes and effect pictures the program builds in are in `gpui/app/
 | `gpui/crates/mm-core/src/app/` | 32 | Settings, language, tray, updates, logs, support, Discord, statistics, the write jail |
 | `gpui/crates/mm-core/src/arcana/` | 10 | Arcanas and personas built from the game's files, the rank look |
 | `gpui/crates/mm-core/src/catalog/` | 26 | The catalog, its signatures, mirrors and downloads, remote config, accounts and events |
-| `gpui/crates/mm-core/src/formats/` | 30 | KeyValues, VPK, compiled resources, textures, images, archives |
+| `gpui/crates/mm-core/src/formats/` | 31 | KeyValues, VPK, compiled resources, textures, images, archives |
 | `gpui/crates/mm-core/src/game/` | 28 | Finding Dota, its language folders, the gameinfo patch, watching it run and patch |
 | `gpui/crates/mm-core/src/install/` | 24 | The installer, the library, file transactions, imports and removal |
 | `gpui/crates/mm-core/src/item_builder/` | 36 | The item builder: what each hero and slot can wear and what a pick writes |
-| `gpui/crates/mm-core/src/looks/` | 67 | The map, menu, HUD, cursors, recolours, effects, music, shuffle |
+| `gpui/crates/mm-core/src/looks/` | 70 | The map, menu, HUD, cursors, recolours, effects, music, shuffle |
 | `gpui/crates/mm-core/src/models/` | 38 | Models, particles and the data of the 3D preview |
-| `gpui/crates/mm-core/src/owner/` | 59 | The state and the channels the window calls |
+| `gpui/crates/mm-core/src/owner/` | 63 | The state and the channels the window calls |
 | `gpui/crates/mm-core/src/presets/` | 9 | Preset links, .d2mm files, plans, community presets |
 | `gpui/crates/mm-core/src/schema/` | 22 | items_game.txt: reading, building, deploying, undoing |
 | `gpui/crates/mm-core/src/source2/` | 4 | A compiled Source 2 model read into plain data |

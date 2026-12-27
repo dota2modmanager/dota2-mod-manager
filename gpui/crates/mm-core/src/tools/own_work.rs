@@ -53,7 +53,8 @@ pub fn own_work(rec: &Value, in_catalog: &mut dyn FnMut(&str) -> bool) -> Option
     }
     let generated = field(rec, "generated");
     let imported = rec.get("categoryId").and_then(Value::as_str) == Some("imported");
-    if !(truthy(generated) || imported) || truthy(field(rec, "shared")) || crate::cursors::is_cursor_record(Some(rec)) {
+    let not_a_mod = crate::cursors::is_cursor_record(Some(rec)) || crate::own_font::is_own_font(rec);
+    if !(truthy(generated) || imported) || truthy(field(rec, "shared")) || not_a_mod {
         return None;
     }
     // a pack member keeps its fingerprint as "fp", a listed record as "fpOriginal" or "fp"
