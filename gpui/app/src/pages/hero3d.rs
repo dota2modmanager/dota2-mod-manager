@@ -171,7 +171,7 @@ pub(super) struct Kept {
     #[expect(dead_code)]
     worn: Vec<(Option<String>, Option<String>, String, String)>,
     #[expect(dead_code)]
-    pedestal: (Option<String>, i64, bool),
+    pedestal: (Option<String>, i64),
     #[expect(dead_code)]
     painted: Vec<String>,
     /// The mods that are on: he stands in their files.
@@ -187,7 +187,7 @@ fn kept_of(sh: &Shell, hero: &str) -> Kept {
     let st = &sh.settings;
     Kept {
         worn: sh.items.as_ref().map(worn).unwrap_or_default(),
-        pedestal: (st.pedestals.get(hero).cloned(), st.pedestal_heights.get(hero).copied().unwrap_or(0), st.pedestal_hide_base),
+        pedestal: (st.pedestals.get(hero).cloned(), st.pedestal_heights.get(hero).copied().unwrap_or(0)),
         painted: sh.installed.iter().flat_map(|m| &m.paints).filter(|p| p.0 == hero).map(|p| p.1.clone()).collect(),
         mods: sh.installed.iter().filter(|m| m.enabled).map(|m| m.id.clone()).collect(),
     }

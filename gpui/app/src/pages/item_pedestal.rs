@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 use super::item_slot::columns;
 use super::items::{CARD_BODY, GRID_GAP, ITEM_MIN, LitRoom, Worn, centered, item_card, pane_title};
-use super::widgets::{Btn, Size, btn, toggle_sw};
+use super::widgets::{Btn, Size, btn};
 use crate::motion::Enters;
 use crate::chrome::ToastKind;
 use crate::items_data::ItemOption;
@@ -115,33 +115,6 @@ impl Shell {
     pub(super) fn ward_pedestal(&mut self, hero: &str, width: f32, cx: &mut Context<Self>) -> AnyElement {
         let busy = self.items_ui.pedestal_busy;
         let note = |t: String| div().text_size(px(TEXT_XS)).text_color(faint()).child(t);
-        let hide = self.settings.pedestal_hide_base;
-        let base = if self.settings.schema_patch {
-            note(L!("Пьедестал игры под героем скрывается через таблицу предметов, только у героев со своим пьедесталом."))
-        } else {
-            let words = if hide {
-                L!("Включено: пьедестал игры пропадает у всех героев. Свой стоит у тех, кому ты его выбрал, остальные остаются без пьедестала.")
-            } else {
-                L!("Выключено: свой пьедестал ставится поверх пьедестала игры. Таблица предметов выключена, поэтому скрыть пьедестал игры у одного героя нельзя.")
-            };
-            let switch = div()
-                .id("pedestalHideBase")
-                .flex()
-                .items_center()
-                .gap_2()
-                .text_size(px(TEXT_SM))
-                .text_color(text())
-                .child(toggle_sw(hide, true))
-                .child(L!("Скрыть пьедестал игры у всех героев"))
-                .when(busy, |d| d.opacity(0.45))
-                .when(!busy, |d| {
-                    d.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| {
-                        this.save_pedestal("pedestalHideBase", None, Some(json!(!hide)), cx);
-                    }))
-                });
-            div().flex().flex_col().gap_1().child(switch).child(note(words))
-        };
-
         // the height is kept when the slider is let go, not on every step it passes
         let saved = self.settings.pedestal_heights.get(hero).copied().unwrap_or(0);
         let lift = self.items_ui.lift.unwrap_or(saved);
@@ -209,7 +182,6 @@ impl Shell {
             .gap_3()
             .child(pane_title(L!("Пьедестал")))
             .child(note(L!("Пьедестал вшивается в анимацию героя на экране снаряжения и в матче не виден. Если тут ничего не выбрано, аркана со своим пьедесталом ставит его сама.")))
-            .child(base)
             .child(height)
             .child(grid)
             .into_any_element()

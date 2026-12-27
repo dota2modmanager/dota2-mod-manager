@@ -4,7 +4,6 @@
 //! By default the pak is the one of the picks without the item table: the game's files under the
 //! paths of the plain look. `--table` makes the other one, the item table with the picks in the
 //! plain items' places: there the game itself reads the item, so its look is what the first is held to.
-//! `--hide-floor`: the app's setting that takes the game's own pedestal from under every hero.
 
 use std::path::Path;
 
@@ -86,9 +85,9 @@ fn record(slot: &str, item: &str, want: &Asked) -> Value {
 }
 
 pub fn run(args: &[String], out: Out) -> Result<u8, String> {
-    let opts = parse_args(args, &["table", "hide-floor"]);
+    let opts = parse_args(args, &["table"]);
     let (Some(file), true) = (opts.word(0), opts.words.len() > 1) else {
-        mm_core::say!("usage: {RUN} dress <out.vpk> \"<item, set or id>[@style][+effect]...\" [more] [--table | --hide-floor] [--game \"<...>/dota 2 beta/game\"]");
+        mm_core::say!("usage: {RUN} dress <out.vpk> \"<item, set or id>[@style][+effect]...\" [more] [--table] [--game \"<...>/dota 2 beta/game\"]");
         mm_core::say!("effects: unusual-<number>, or:");
         for e in data::item_effects() {
             mm_core::say!("  {:<24} {}", e.id, e.name);
@@ -128,7 +127,7 @@ pub fn run(args: &[String], out: Out) -> Result<u8, String> {
     } else {
         let index = index_of(&game)?;
         let read = |p: &str| index.read(p).ok().flatten();
-        let (mut pak, asked) = (ItemFilesPak::default(), PedestalAsk { hide_base: opts.has("hide-floor"), ..Default::default() });
+        let (mut pak, asked) = (ItemFilesPak::default(), PedestalAsk::default());
         let mut said = Vec::new();
         pak.build(&built, &read, records.len(), &asked, &[], &|_| Ok(vec![]), &|_| Ok(vec![]), &mut |l| said.push(l))?;
         let (entries, left) = pak.take();

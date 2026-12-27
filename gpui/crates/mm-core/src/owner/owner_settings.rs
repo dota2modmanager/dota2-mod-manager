@@ -105,7 +105,6 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> R {
                             | "stockCouriers"
                             | "heroPedestals"
                             | "heroPedestalHeights"
-                            | "pedestalHideBase"
                     )
                 )
             {

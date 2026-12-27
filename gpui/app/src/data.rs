@@ -972,14 +972,12 @@ pub struct SettingsView {
     pub pedestals: HashMap<String, String>,
     /// each hero's pedestal moved up or down, in the game's units (`heroPedestalHeights`)
     pub pedestal_heights: HashMap<String, i64>,
-    /// the game's pedestal hidden under every hero (`pedestalHideBase`)
-    pub pedestal_hide_base: bool,
     /// where the 3D view opens (`preview3d`, pages/pref3d.rs)
     pub preview3d: crate::pages::pref3d::Prefs3d,
 }
 
 impl SettingsView {
-    /// One of the pedestal's three settings as it is now kept.
+    /// One of the pedestal's two settings as it is now kept.
     pub fn note_pedestal(&mut self, key: &str, v: &Value) {
         let entries = || v.as_object().into_iter().flatten();
         match key {
@@ -990,7 +988,6 @@ impl SettingsView {
                 let heights = entries().filter_map(|(h, n)| Some((h.clone(), n.as_f64()?.round() as i64)));
                 self.pedestal_heights = heights.collect();
             }
-            "pedestalHideBase" => self.pedestal_hide_base = v == true,
             _ => {}
         }
     }
@@ -1020,7 +1017,7 @@ pub fn settings_from(v: &Value) -> SettingsView {
         ],
         ..Default::default()
     };
-    for key in ["heroPedestals", "heroPedestalHeights", "pedestalHideBase"] {
+    for key in ["heroPedestals", "heroPedestalHeights"] {
         view.note_pedestal(key, &v[key]);
     }
     view

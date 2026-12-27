@@ -411,7 +411,6 @@ pub fn window_settings() -> &'static HashMap<&'static str, Check> {
             ("allEmoticons", bool_()),
             ("heroPedestals", custom(hero_pedestals)),
             ("heroPedestalHeights", custom(hero_pedestal_heights)),
-            ("pedestalHideBase", bool_()),
             ("favorites", list(str_(500, 0), 20000)),
             ("itemLooks", list(item_look, 2000)),
             ("langPromptSeen", bool_()),
