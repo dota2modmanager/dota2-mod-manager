@@ -17,7 +17,7 @@ hex.workspace = true
 memchr = "2"
 rustc-hash = "2"
 # the index of the game's files (formats/vpk.rs), its paths kept once
-hashbrown = "0.16"
+hashbrown = "0.17"
 rayon = "1"
 regex = "1"
 ruzstd = "0.9.1"
