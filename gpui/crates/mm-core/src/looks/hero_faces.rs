@@ -82,7 +82,19 @@ fn kept(dir: &Path, movie: &[u8]) -> Option<String> {
     Some(to.to_string_lossy().into_owned())
 }
 
-/// For each hero the picture that is not his stock one, and the movie to play over it.
+/// Takes out of `dir` the movies no hero has now: the ones of mods taken off stayed there for good.
+/// One the player still holds stays till the next time.
+fn drop_old(dir: &Path, out: &Value) {
+    let used: std::collections::HashSet<&Path> =
+        out.as_object().into_iter().flat_map(|o| o.values()).filter_map(|h| h["movie"].as_str()).map(Path::new).collect();
+    for file in std::fs::read_dir(dir).into_iter().flatten().flatten().map(|f| f.path()) {
+        if file.extension().is_some_and(|e| e == "webm") && !used.contains(file.as_path()) {
+            let _ = std::fs::remove_file(file);
+        }
+    }
+}
+
+/// For each hero (all of them) the picture that is not his stock one, and the movie to play over it.
 pub fn shown(
     game: &Path,
     heroes: &[String],
@@ -112,7 +124,9 @@ pub fn shown(
         }
         (hero.clone(), out)
     };
-    Value::Object(heroes.iter().map(one).collect())
+    let out = Value::Object(heroes.iter().map(one).collect());
+    drop_old(dir, &out);
+    out
 }
 
 #[cfg(test)]
@@ -167,7 +181,13 @@ mod tests {
         let faces = BTreeMap::from([("pudge".to_string(), "pudge_persona2".to_string())]);
         let stills = |ids: &[String]| ids.iter().map(|i| (i.clone(), format!("still of {i}"))).collect();
         let heroes = ["axe", "lina", "pudge"].map(str::to_string);
+        // a movie of a mod that is gone, and a file that is not ours to take
+        std::fs::create_dir_all(dir.join("kept")).unwrap();
+        for f in ["old.webm", "note.txt"] {
+            std::fs::write(dir.join("kept").join(f), f).unwrap();
+        }
         let out = shown(&dir, &heroes, &faces, &mods, &dir.join("kept"), &stills);
+        assert!(!dir.join("kept/old.webm").exists() && dir.join("kept/note.txt").exists());
         let movie = |h: &str| out[h]["movie"].as_str().map(|p| std::fs::read(p).unwrap());
         assert_eq!(movie("axe").unwrap(), b"own");
         assert_eq!(movie("lina").unwrap(), b"lina");
