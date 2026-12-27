@@ -1,11 +1,12 @@
 //! The own sounds window of the Workshop (renderer/catalog/sounds/SoundModal.tsx, SoundHeroes.tsx,
 //! wav.ts, views/catalog/sounds.ts): a hero (or the game's own sounds: match found, pings, runes),
-//! one of his events, a file, instead of the game's sound or over it, then the build. The browser
-//! decodes any format; there is no decoder crate here, so a WAV file is read by hand (8, 16, 24
-//! and 32 bit PCM and float, any rate and channels) and anything else says it cannot be read.
+//! one of his events, a file, instead of the game's sound or over it, then the build. A WAV file is
+//! read by hand (8, 16, 24 and 32 bit PCM and float, any rate and channels); MP3, FLAC, OGG and M4A
+//! go through ffmpeg first, as the songs of the music studio do.
 //! There is no listening to the chosen file yet.
 
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use base64::Engine;
@@ -120,6 +121,11 @@ pub fn file_to_wav(b: &[u8]) -> Option<(Vec<u8>, f32)> {
     Some((encode_wav(&out, RATE), seconds))
 }
 
+/// What `media:song` answers, as the sound of the build.
+fn wav_answer(v: &serde_json::Value) -> Option<(Vec<u8>, f32)> {
+    file_to_wav(&base64::engine::general_purpose::STANDARD.decode(v["wav"]["$b64"].as_str()?).ok()?)
+}
+
 /// SoundModal.tsx eventLabel: "Hero_Lion.FingerOfDeath" as "FingerOfDeath".
 fn event_label(name: &str) -> String {
     if let Some(rest) = name.strip_prefix("Hero_")
@@ -172,6 +178,8 @@ pub struct SoundsUi {
     edits: Vec<Edit>,
     event: Option<String>,
     file: Option<File>,
+    /// which chosen file the window waits for: ffmpeg may answer for one it has let go
+    decode: u64,
     layer: bool,
     volume: f32,
     busy: bool,
@@ -179,7 +187,7 @@ pub struct SoundsUi {
 
 impl Default for SoundsUi {
     fn default() -> Self {
-        SoundsUi { read: false, heroes: vec![], hero_filter: None, hero_query: String::new(), event_filter: None, event_query: String::new(), hero: None, hero_req: 0, events: vec![], edits: vec![], event: None, file: None, layer: false, volume: 1., busy: false }
+        SoundsUi { read: false, heroes: vec![], hero_filter: None, hero_query: String::new(), event_filter: None, event_query: String::new(), hero: None, hero_req: 0, events: vec![], edits: vec![], event: None, file: None, decode: 0, layer: false, volume: 1., busy: false }
     }
 }
 
@@ -236,24 +244,50 @@ impl Shell {
             let got = cx
                 .background_executor()
                 .spawn(async move {
-                    let p = rfd::FileDialog::new().set_title(L!("Выбрать файл…")).add_filter("WAV", &["wav"]).pick_file()?;
+                    const KINDS: &str = "MP3, WAV, FLAC, OGG, M4A";
+                    let p = rfd::FileDialog::new().set_title(KINDS).add_filter(KINDS, &["mp3", "wav", "flac", "ogg", "m4a"]).pick_file()?;
                     let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    Some(match std::fs::read(&p).ok().and_then(|b| file_to_wav(&b)) {
-                        Some((wav, seconds)) => Ok(File { name, seconds, wav: Arc::new(wav) }),
-                        None => Err(L!("Этот файл не читается как звук")),
-                    })
+                    let read = std::fs::read(&p).ok().and_then(|b| file_to_wav(&b));
+                    Some((p, name, read))
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
-                match got {
-                    None => {}
-                    Some(Err(e)) => this.toast(e, ToastKind::Error, cx),
-                    Some(Ok(f)) => this.studio.sounds.file = Some(f),
+                let Some((path, name, read)) = got else { return };
+                this.studio.sounds.decode += 1;
+                match read {
+                    Some((wav, seconds)) => this.studio.sounds.file = Some(File { name, seconds, wav: Arc::new(wav) }),
+                    None => this.with_ffmpeg(cx, Box::new(move |this, cx| this.sounds_decode(path, name, cx))),
                 }
                 cx.notify();
             });
         })
         .detach();
+    }
+
+    /// The chosen file to a WAV by ffmpeg, then read like one.
+    fn sounds_decode(&mut self, path: PathBuf, name: String, cx: &mut Context<Self>) {
+        let turn = self.studio.sounds.decode;
+        self.call("media:song", vec![json!(path.to_string_lossy())], cx, move |this, r, cx| {
+            let r = match r {
+                Ok(v) => v,
+                Err(e) => return this.toast(e, ToastKind::Error, cx),
+            };
+            cx.spawn(async move |this, cx| {
+                let made = cx.background_executor().spawn(async move { wav_answer(&r) }).await;
+                let _ = this.update(cx, |this, cx| {
+                    // another file was chosen meanwhile
+                    if this.studio.sounds.decode != turn {
+                        return;
+                    }
+                    match made {
+                        Some((wav, seconds)) => this.studio.sounds.file = Some(File { name, seconds, wav: Arc::new(wav) }),
+                        None => this.toast(L!("Этот файл не читается как звук"), ToastKind::Error, cx),
+                    }
+                    cx.notify();
+                });
+            })
+            .detach();
+        });
     }
 
     fn sounds_install(&mut self, cx: &mut Context<Self>) {
@@ -528,6 +562,10 @@ mod tests {
     #[test]
     fn what_is_not_a_wav_is_not_read() {
         assert!(file_to_wav(b"ID3 an mp3").is_none());
+        // ffmpeg's answer is read the same way
+        let answer = json!({ "seconds": 1, "wav": { "$b64": base64::engine::general_purpose::STANDARD.encode(encode_wav(&[0.5; 44100], RATE)) } });
+        assert_eq!(wav_answer(&answer).unwrap().1, 1.);
+        assert!(wav_answer(&json!({ "seconds": 0 })).is_none());
     }
 
     #[test]
