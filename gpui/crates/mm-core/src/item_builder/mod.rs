@@ -452,6 +452,23 @@ pub fn worn_item_patch(
         });
         assets.asset_copies.splice(0..0, first);
     }
+    // an item with no model of its own, whose piece is in the hero's changed body (Faceless Void's
+    // arcana has its head there): the slot's stock model goes, or it shows through the new one
+    let slot_of = |f: &[(String, String)]| field(f, "item_slot").unwrap_or("weapon").to_lowercase();
+    if source_model.is_empty()
+        && !target_model.is_empty()
+        && target.id != item_id
+        && field(&source_fields, "prefab") != Some("default_item")
+        && slot_of(&source_fields) == slot_of(&target_fields)
+    {
+        assets.asset_copies.push(AssetCopy::Path {
+            from: crate::loadout_pedestal::EMPTY_MODEL.to_string(),
+            to: target_model.clone(),
+            optional: None,
+            skin: None,
+            form: None,
+        });
+    }
     // an item with no model of its own that only puts the hero in another material set (the
     // Diretide Shimmer costumes): the server picks the set, never the table, so the set goes into
     // the hero's body and stock items as files
@@ -572,6 +589,29 @@ mod persona_off_tests;
 mod tests {
     use super::*;
     use std::cmp::Ordering;
+
+    /// Report G7BD7E: Claszian Apostasy keeps its head in the body it swaps in, and the stock head
+    /// stuck out of it.
+    #[test]
+    fn an_item_with_no_model_takes_the_stock_one_off() {
+        let table = |model: &str| {
+            let hero = "\"used_by_heroes\"\n{\n\"npc_dota_hero_faceless_void\"\t\"1\"\n}\n";
+            format!(
+                "\"items_game\"\n{{\n\"items\"\n{{\n\"90\"\n{{\n\"name\"\t\"Head\"\n\"prefab\"\t\"default_item\"\n\"baseitem\"\t\"1\"\n\"item_slot\"\t\"body_head\"\n\"model_player\"\t\"models/head.vmdl\"\n{hero}}}\n\"18033\"\n{{\n\"name\"\t\"Arcana\"\n\"prefab\"\t\"wearable\"\n\"item_slot\"\t\"body_head\"\n{model}{hero}}}\n}}\n}}\n"
+            )
+        };
+        let copies = |model: &str| {
+            let p = item_effect_patch(table(model).as_bytes(), "18033", &[], None, None, None).unwrap();
+            let to = |c: &AssetCopy| match c {
+                AssetCopy::Path { from, to, .. } => Some((from.clone(), to.clone())),
+                _ => None,
+            };
+            p.assets.asset_copies.iter().filter_map(to).collect::<Vec<_>>()
+        };
+        let empty = crate::loadout_pedestal::EMPTY_MODEL.to_string();
+        assert_eq!(copies(""), [(empty, "models/head.vmdl".to_string())]);
+        assert_eq!(copies("\"model_player\"\t\"models/new.vmdl\"\n"), [("models/new.vmdl".into(), "models/head.vmdl".into())]);
+    }
 
     /// The comparators ported from JS answered `Equal` for a NaN, and a NaN "equal" to everything
     /// is not a total order: since Rust 1.81 `slice::sort_by` panics on one, which is what took a

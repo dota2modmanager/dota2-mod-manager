@@ -499,6 +499,7 @@ mod close_tests {
     #[cfg(windows)]
     #[test]
     fn a_process_without_a_window_is_told_apart() {
+        let _turn = crate::fatal_error::WINDOWS.lock().unwrap_or_else(|e| e.into_inner());
         assert!(!any_window_of(&[std::process::id()]));
         assert!(!any_window_of(&[]));
     }
