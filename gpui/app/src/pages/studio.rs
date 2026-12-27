@@ -222,44 +222,17 @@ impl Shell {
         let sounds_on = self.lib.extras.values().filter(|e| matches!(e.built_by, Some(BuiltBy::Sounds(_)))).count();
         let icons_on = self.lib.extras.values().filter(|e| matches!(e.built_by, Some(BuiltBy::Icons(_)))).count();
         let item_icons_on = self.lib.extras.values().any(|e| e.built_by == Some(BuiltBy::ItemIcons));
-        let portraits_on =
-            self.studio.portraits_state.as_ref().and_then(|v| v["own"].as_object()).map_or(0, |o| o.len());
-        let hud_changed = self
-            .studio
-            .hud_state
-            .as_ref()
-            .filter(|v| v["installed"].is_object())
-            .map(|v| v["installed"]["parts"].as_array().map_or(2, Vec::len));
+        let portraits_on = self.studio.portraits_state.as_ref().and_then(|v| v["own"].as_object()).map_or(0, |o| o.len());
+        let hud_changed = self.studio.hud_state.as_ref().filter(|v| v["installed"].is_object()).map(|v| v["installed"]["parts"].as_array().map_or(2, Vec::len));
         let cursor_on = self.lib.extras.values().any(|e| matches!(e.built_by, Some(BuiltBy::Tool(StudioTool::Cursor))));
         let map_on = self.lib.extras.values().any(|e| e.on && e.of_map);
         let lighter = self.lib.extras.values().any(|e| e.on && e.built_by == Some(BuiltBy::Tool(StudioTool::Optimize)));
         let effects_on = self.lib.extras.values().filter(|e| e.on && e.of_effect).count();
         let grids_on = self.studio.grid_state.as_ref().is_some_and(|v| v["kinds"].as_array().is_some_and(|k| !k.is_empty()));
         vec![
-            tile(
-                "map-make",
-                "landscape",
-                L!("Своя карта"),
-                L!("Ландшафт, погода, деревья и башни"),
-                map_on.then(|| L!("Стоит")),
-                Open::Tool(StudioTool::Map),
-            ),
-            tile(
-                "decor",
-                "speed",
-                L!("Оптимизация карты"),
-                L!("Убери с карты лишнее ради FPS"),
-                lighter.then(|| L!("Стоит")),
-                Open::Tool(StudioTool::Optimize),
-            ),
-            tile(
-                "portraits",
-                "portrait",
-                L!("Портреты героев"),
-                L!("Своя картинка или ролик в выборе героя"),
-                (portraits_on > 0).then(|| L!("Героев со своими портретами: {0}", portraits_on)),
-                Open::Tool(StudioTool::Portraits),
-            ),
+            tile("map-make", "landscape", L!("Своя карта"), L!("Ландшафт, погода, деревья и башни"), map_on.then(|| L!("Стоит")), Open::Tool(StudioTool::Map)),
+            tile("decor", "speed", L!("Оптимизация карты"), L!("Убери с карты лишнее ради FPS"), lighter.then(|| L!("Стоит")), Open::Tool(StudioTool::Optimize)),
+            tile("portraits", "portrait", L!("Портреты героев"), L!("Своя картинка или ролик в выборе героя"), (portraits_on > 0).then(|| L!("Героев со своими портретами: {0}", portraits_on)), Open::Tool(StudioTool::Portraits)),
             tile(
                 "ability-icons",
                 "imagesmode",
@@ -268,86 +241,16 @@ impl Shell {
                 (icons_on > 0 || item_icons_on).then(|| L!("Стоит")),
                 Open::Tool(StudioTool::Icons),
             ),
-            tile(
-                "sounds",
-                "graphic_eq",
-                L!("Свои звуки"),
-                L!("Способности, пинги, руны, найденный матч"),
-                (sounds_on > 0).then(|| L!("Героев со своими звуками: {0}", sounds_on)),
-                Open::Tool(StudioTool::Sounds),
-            ),
-            tile(
-                "music",
-                "library_music",
-                L!("Своя музыка"),
-                L!("Твои песни в меню, в матче и в драках"),
-                (songs > 0).then(|| L!("Песен: {0}", songs)),
-                Open::Tool(StudioTool::Music),
-            ),
-            tile(
-                "background",
-                "wallpaper",
-                L!("Фон главного меню"),
-                L!("Картинка, GIF или видео"),
-                there(&self.studio.bg_state).then(|| L!("Стоит")),
-                Open::Tool(StudioTool::Background),
-            ),
-            tile(
-                "hud",
-                "dashboard_customize",
-                L!("Редактор интерфейса"),
-                L!("Двигай, крась и убирай панели в матче"),
-                hud_changed.map(|n| L!("Панелей изменено: {0}", n)),
-                Open::Tool(StudioTool::Hud),
-            ),
-            tile(
-                "cursor",
-                "arrow_selector_tool",
-                L!("Свой курсор"),
-                L!("Из игры или своей картинкой"),
-                cursor_on.then(|| L!("Стоит")),
-                Open::Tool(StudioTool::Cursor),
-            ),
-            tile(
-                "rank",
-                "military_tech",
-                L!("Ранг и уровни героев"),
-                L!("Любая медаль, видишь только ты"),
-                there(&self.studio.rank_state).then(|| L!("Стоит")),
-                Open::Tool(StudioTool::Rank),
-            ),
-            tile(
-                "grids",
-                "grid_view",
-                L!("Сетки героев"),
-                L!("Герои по проценту побед и частоте пиков"),
-                grids_on.then(|| L!("Включено")),
-                Open::Tool(StudioTool::Grids),
-            ),
-            tile(
-                "match",
-                "groups",
-                L!("Что видно в матче"),
-                L!("Вид героев, варды, Dota Plus и смайлики"),
-                (looks_on(s) || wards_on(s) || plus_on(s)).then(|| L!("Включено")),
-                Open::Tool(StudioTool::Match),
-            ),
-            tile(
-                "effects",
-                "auto_awesome",
-                L!("Редактор эффектов"),
-                L!("Цвет, размер и скорость любого эффекта"),
-                (effects_on > 0).then(|| L!("Эффектов изменено: {0}", effects_on)),
-                Open::Tool(StudioTool::Effects),
-            ),
-            tile(
-                "creator",
-                "edit_note",
-                L!("Кабинет автора"),
-                L!("Собери мод и отправь его в каталог"),
-                None,
-                Open::Creator,
-            ),
+            tile("sounds", "graphic_eq", L!("Свои звуки"), L!("Способности, пинги, руны, найденный матч"), (sounds_on > 0).then(|| L!("Героев со своими звуками: {0}", sounds_on)), Open::Tool(StudioTool::Sounds)),
+            tile("music", "library_music", L!("Своя музыка"), L!("Твои песни в меню, в матче и в драках"), (songs > 0).then(|| L!("Песен: {0}", songs)), Open::Tool(StudioTool::Music)),
+            tile("background", "wallpaper", L!("Фон главного меню"), L!("Картинка, GIF или видео"), there(&self.studio.bg_state).then(|| L!("Стоит")), Open::Tool(StudioTool::Background)),
+            tile("hud", "dashboard_customize", L!("Редактор интерфейса"), L!("Двигай, крась и убирай панели в матче"), hud_changed.map(|n| L!("Панелей изменено: {0}", n)), Open::Tool(StudioTool::Hud)),
+            tile("cursor", "arrow_selector_tool", L!("Свой курсор"), L!("Из игры или своей картинкой"), cursor_on.then(|| L!("Стоит")), Open::Tool(StudioTool::Cursor)),
+            tile("rank", "military_tech", L!("Ранг и уровни героев"), L!("Любая медаль, видишь только ты"), there(&self.studio.rank_state).then(|| L!("Стоит")), Open::Tool(StudioTool::Rank)),
+            tile("grids", "grid_view", L!("Сетки героев"), L!("Герои по проценту побед и частоте пиков"), grids_on.then(|| L!("Включено")), Open::Tool(StudioTool::Grids)),
+            tile("match", "groups", L!("Что видно в матче"), L!("Вид героев, варды, Dota Plus и смайлики"), (looks_on(s) || wards_on(s) || plus_on(s)).then(|| L!("Включено")), Open::Tool(StudioTool::Match)),
+            tile("effects", "auto_awesome", L!("Редактор эффектов"), L!("Цвет, размер и скорость любого эффекта"), (effects_on > 0).then(|| L!("Эффектов изменено: {0}", effects_on)), Open::Tool(StudioTool::Effects)),
+            tile("creator", "edit_note", L!("Кабинет автора"), L!("Собери мод и отправь его в каталог"), None, Open::Creator),
         ]
     }
 
@@ -725,12 +628,7 @@ impl Shell {
                 None,
                 self.studio_icons_body(inner_w, cx),
             ),
-            StudioTool::Cursor => (
-                L!("Свой курсор"),
-                L!("Каждый курсор Доты — как в игре, из любого набора курсоров игры или своей картинкой."),
-                None,
-                self.studio_cursor_body(inner_w, cx),
-            ),
+            StudioTool::Cursor => (L!("Свой курсор"), L!("Каждый курсор Доты — как в игре, из любого набора курсоров игры или своей картинкой."), None, self.studio_cursor_body(inner_w, cx)),
             StudioTool::Portraits => match self.off("movies") {
                 Some(note) => (L!("Портреты героев"), String::new(), None, crate::switches::off_inline(note)),
                 None => (L!("Портреты героев"), L!("Своя картинка и свой ролик героя в выборе героя. Наведи на героя, чтобы увидеть ролик из игры."), None, self.studio_portraits_body(inner_w, window, cx)),

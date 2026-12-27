@@ -321,9 +321,7 @@ impl Shell {
 
     /// The row's menu at the click (ui/menu.ts openMenu): right button or the row's own icon.
     pub fn open_row_menu(&mut self, id: &str, at: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
-        let Some(m) = self.installed.iter().find(|m| m.id == id) else {
-            return;
-        };
+        let Some(m) = self.installed.iter().find(|m| m.id == id) else { return };
         let r = MenuRec {
             pack: m.pack,
             place: self.lib.order.get(id).map(|&(_, first, last)| (first, last)),
@@ -414,9 +412,7 @@ impl Shell {
 
     /// The picked item: the menu closes first, then the row's action runs.
     fn pick_menu(&mut self, action: MenuAction, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(menu) = self.lib.menu.take() else {
-            return;
-        };
+        let Some(menu) = self.lib.menu.take() else { return };
         cx.notify();
         let id = menu.id;
         match action {
@@ -460,9 +456,7 @@ impl Shell {
 
     /// record-actions.ts publishRecord: a record that falls short says what it lacks, else its draft opens.
     fn publish_record(&mut self, id: String, cx: &mut Context<Self>) {
-        let Some(m) = self.installed.iter().find(|m| m.id == id) else {
-            return;
-        };
+        let Some(m) = self.installed.iter().find(|m| m.id == id) else { return };
         let (verdict, name) = (m.publish.clone(), m.name.to_string());
         if verdict != "ok" {
             return self.toast(verdict, ToastKind::Info, cx);
@@ -600,18 +594,14 @@ impl Shell {
 
     /// label.ts askLabel: the row's own name, asked for in a prompt.
     pub fn ask_label(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(m) = self.installed.iter().find(|m| m.id == id) else {
-            return;
-        };
+        let Some(m) = self.installed.iter().find(|m| m.id == id) else { return };
         let what = m.name.to_string();
         self.prompt_label(rec_label_key(&id), what, window, cx);
     }
 
     /// Rows.tsx ExternalRow's label button: a foreign file is keyed by its name in the folder.
     pub fn ask_label_file(&mut self, key: String, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(f) = self.external.iter().find(|f| f.key == key) else {
-            return;
-        };
+        let Some(f) = self.external.iter().find(|f| f.key == key) else { return };
         let what = f.file_name.clone().unwrap_or_else(|| f.name.clone());
         self.prompt_label(file_label_key(&key), what, window, cx);
     }
@@ -651,9 +641,7 @@ impl Shell {
 
     /// drag.ts stop / actions.ts reorder: the place counts the other rows; no move onto itself.
     pub fn drop_mod(&mut self, drag: &DragMod, cx: &mut Context<Self>) {
-        let Some((at, before)) = self.lib.drag_over.take() else {
-            return;
-        };
+        let Some((at, before)) = self.lib.drag_over.take() else { return };
         let to = drop_index(drag.from, at, before);
         cx.notify();
         if to == drag.from {
