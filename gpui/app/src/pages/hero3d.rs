@@ -355,6 +355,10 @@ pub struct Hero3d {
     yaw: f32,
     /// Where the hand has turned him to. He is shown at `yaw`, on his way there.
     yaw_to: f32,
+    /// The camera is let go on the hero's own page, where the game holds it (`Orbit::look_around`).
+    look_around: bool,
+    /// What stands there has a page of the game's, and `look_around` is offered.
+    held_page: bool,
     /// the button held on the stage and where the pointer was
     held: Option<(MouseButton, f32, f32)>,
     size: (f32, f32),
@@ -976,6 +980,11 @@ impl Shell {
                             // a creature has the page of its hero, whose camera never moves
                             orbit = if o.creatures.1.is_some() { orbit.fitted(wide, o.low, w, h) } else { orbit.free(wide, w, h) };
                         }
+                        // what the person let go stays so from hero to hero, until it is put back
+                        this.hero3d.held_page = !orbit.is_free();
+                        if this.hero3d.held_page && this.hero3d.look_around {
+                            orbit.look_around(true);
+                        }
                         if let Some(now) = this.hero3d.orbit.as_ref().filter(|o| !o.is_home()) {
                             orbit.restore(now.state());
                         }
@@ -1315,11 +1324,13 @@ impl Shell {
             .child(img(frame).size_full().rounded(px(RADIUS_MD)).object_fit(ObjectFit::Cover))
             .on_scroll(cx.listener(|this, ev: &gpui::ScrollEvent, _, cx| {
                 let away = -crate::smooth_scroll::distance(ev.delta);
+                let half = (this.hero3d.size.1 / 2.).max(1.);
+                let up = 1. - (f32::from(ev.position.y) - this.hero3d.origin.1) / half;
                 if let Some(m) = this.hero3d.map.as_mut() {
                     m.zoom = (m.zoom + away / crate::smooth_scroll::NOTCH_PX * mm_render::map::NOTCH).clamp(0., 1.);
                 } else if let Some(o) = this.hero3d.orbit.as_mut().filter(|o| o.is_free()) {
                     // wheel down moves away
-                    o.zoom(away);
+                    o.zoom(away, up);
                 } else {
                     // the game's page has no zoom: the wheel is the window's
                     return;
@@ -1471,8 +1482,24 @@ impl Shell {
             };
             self.dropdown(MOTIONS, ic, &motion, Some(L!("Как в игре")), None, choices, pick, cx)
         });
-        // the hero's camera never leaves its place
-        let moves = h.map.is_some() || h.orbit.as_ref().is_some_and(Orbit::is_free);
+        let around = (h.map.is_none() && h.held_page).then(|| {
+            let on = h.look_around;
+            let hint = if on { L!("Вернуть камеру как в Dota") } else { L!("Свободная камера: колесо приближает, мышь вверх и вниз наклоняет") };
+            btn("hero3dAround", if on { Btn::Primary } else { Btn::Ghost }, Size::Sm, None, "")
+                .px_2()
+                .child(icon("3d_rotation", 16.))
+                .tooltip(super::tip(hint))
+                .on_click(cx.listener(|this, _, _, cx| {
+                    let h = &mut this.hero3d;
+                    h.look_around = !h.look_around;
+                    if let Some(o) = h.orbit.as_mut() {
+                        o.look_around(h.look_around);
+                    }
+                    cx.notify();
+                }))
+        });
+        // on a hero's own page the camera button itself puts it back
+        let moves = h.map.is_some() || (!h.held_page && h.orbit.as_ref().is_some_and(Orbit::is_free));
         let home = btn("hero3dHome", Btn::Ghost, Size::Sm, None, "").px_2().child(icon("center_focus_strong", 16.)).on_click(
             cx.listener(|this, _, _, cx| {
                 this.hero3d_home();
@@ -1492,6 +1519,7 @@ impl Shell {
             // a long name is cut, for the tools to keep to one line
             self.dropdown_max(CREATURES, "pets", value, Some(L!("Герой")), Some(display), choices, 150., pick, cx)
         });
+        let around_shown = around.is_some();
         let (models, shown) = (&h.models.0, h.models.1);
         let many = (models.len() > TABS).then(|| {
             let choices = models.iter().enumerate().map(|(i, m)| Choice { value: i.to_string(), label: model_name(m) });
@@ -1507,12 +1535,12 @@ impl Shell {
         });
         let tabs: Vec<_> = tabs.collect();
         // the 3D's own button keeps the corner, whatever the others take
-        let own = div().absolute().top_3().right_3().flex().gap_2().children(moves.then_some(home)).children(switch);
+        let own = div().absolute().top_3().right_3().flex().gap_2().children(moves.then_some(home)).children(around).children(switch);
         let tools = div()
             .absolute()
             .top_3()
             .left_3()
-            .right(px(if moves { 128. } else { 84. }))
+            .right(px(84. + if moves { 44. } else { 0. } + if around_shown { 44. } else { 0. }))
             .flex()
             // always one line: where the names are long, each gives up some of its own
             .items_start()
