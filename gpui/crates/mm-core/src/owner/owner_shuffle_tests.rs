@@ -510,6 +510,42 @@ fn looks_from_the_game_wait_for_the_item_table_and_a_heros_items_do_not() {
     assert_eq!((s.on("courier"), s.worn(AXE)), ("10".into(), "head:201 weapon:202".into()));
 }
 
+/// Report K38SRV: the line of the picks was off in My mods, and items put on a hero after that never
+/// reached the game.
+#[test]
+fn an_item_put_on_a_hero_switches_the_picks_pak_back_on() {
+    let s = stand_with(json!({ "schemaPatch": false }));
+    let pak = |s: &Stand| s.library().into_iter().find(|r| r["generated"]["itemFiles"] == true).expect("the pak");
+    let state = |s: &Stand| {
+        let rec = pak(s);
+        let file = s.game.join("dota_russian").join(rec["files"][0]["relPath"].as_str().unwrap());
+        (rec["enabled"] != json!(false), file.is_file())
+    };
+    let head = |item: &str| [json!("item:axe:head"), json!(item), json!(item)];
+    assert_eq!(s.call("cosmetics:pick", &head("101"))["ok"], true);
+    assert_eq!(state(&s), (true, true));
+    let off = |s: &Stand| {
+        assert_eq!(s.call("mods:setEnabled", &[pak(s)["id"].clone(), json!(false)])["ok"], true);
+        s.quiet();
+    };
+    off(&s);
+    // a build by itself leaves the switch as the player set it
+    let _ = s.o.refresh_schema_in_background().recv();
+    assert_eq!(state(&s), (false, false));
+    assert_eq!(s.call("cosmetics:pick", &head("201"))["ok"], true);
+    assert_eq!(state(&s), (true, true));
+    // the hero window's way
+    off(&s);
+    let picks = json!([{ "slot": "item:axe:weapon", "itemId": "102", "name": "102" }]);
+    assert_eq!(s.call("cosmetics:pickMany", &[json!(AXE), picks])["applied"], 1);
+    assert_eq!(state(&s), (true, true));
+    // taking an item off is no reason to switch anything on
+    s.pick("item:luna:head", "401");
+    off(&s);
+    assert_eq!(s.call("cosmetics:pickMany", &[json!(AXE), json!([])])["applied"], 0);
+    assert_eq!(state(&s), (false, false));
+}
+
 // ---------- ReShuffle ----------
 
 #[test]

@@ -153,6 +153,15 @@ impl ItemFilesPak {
         Ok(())
     }
 
+    /// The pak switched on, if it is off: what the player picks next goes into it, and an item put on
+    /// a hero has to be seen in the game. A build by itself leaves the switch as it is.
+    pub fn turn_on(inst: &Installer, lib: &mut Library) -> Result<(), String> {
+        let Some(rec) = mine(lib).filter(|r| r.get("enabled") == Some(&Value::Bool(false))) else { return Ok(()) };
+        let id = rec.get("id").map(crate::js::string);
+        inst.set_enabled(&crate::generated_pak::files_of(&rec), true, id.as_deref())?;
+        lib.set_enabled(&rec["id"], true, None).map(|_| ()).map_err(io)
+    }
+
     /// The pak and its record gone: no pick left, or the table took over.
     pub fn clear(inst: &Installer, lib: &mut Library) -> Result<(), String> {
         let Some(rec) = mine(lib) else { return Ok(()) };
