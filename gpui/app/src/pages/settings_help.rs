@@ -112,7 +112,7 @@ impl Shell {
                         .flex_col()
                         .gap(px(4.))
                         .child(div().font_family(HEAD).text_size(px(TEXT_BASE)).font_weight(FontWeight::BOLD).child(L!("Поддержи проект")))
-                        .child(div().text_size(px(TEXT_SM)).text_color(muted()).line_height(gpui::relative(1.5)).child(L!("Звезда на GitHub и пара слов о нас в интернете. Бесплатно и занимает минуту."))),
+                        .child(div().text_size(px(TEXT_SM)).text_color(muted()).line_height(gpui::relative(1.5)).child(L!("Звезда на GitHub, пара слов о нас в интернете или донат разработчику."))),
                 )
                 .child(btn("supportBtn", Btn::Primary, Size::Md, None, L!("Как поддержать проект")).on_click(cx.listener(|this, _, _, cx| {
                     this.set_ui.support_open = true;
@@ -204,7 +204,7 @@ impl Shell {
                 this.set_ui.support_open = false;
                 cx.notify();
             }))
-            .child(self.support_window("supportBox", star_btn, copy_btn, vec![close.into_any_element()]))
+            .child(self.support_window("supportBox", star_btn, copy_btn, self.donate_button("supportDonateBtn", cx), vec![close.into_any_element()]))
     }
 
     /// views/settings.ts whatsNew: opens the release notes dialog for the current version.

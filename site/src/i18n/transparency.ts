@@ -37,7 +37,7 @@ export const transparency = {
     costTotal: 'Total',
 
     incomeHeading: 'What it earns',
-    income: 'Nothing. There is no revenue, no donation page, no sponsor paying for placement, and no affiliate link anywhere on this site or in the app. '
+    income: 'The project earns nothing: no paid version, no sponsor paying for placement, and no affiliate link anywhere on this site or in the app. TheFleece, the developer, has personal donation pages on Ko-fi, Boosty and GitHub Sponsors. That money goes to TheFleece, not to the whole team or the mod authors, and it unlocks nothing. '
       + 'The difference comes out of the maintainer\'s pocket and has since July 2026.',
 
     helpHeading: 'What actually helps',
@@ -49,7 +49,7 @@ export const transparency = {
     ],
 
     sponsorHeading: 'Sponsorship',
-    sponsor: 'No money is accepted and none is asked for. What is useful is a service the project already needs: a code signing certificate, a status page, a translation platform. '
+    sponsor: 'Nobody can pay for a place on this site or in the app. What is useful is a service the project already needs: a code signing certificate, a status page, a translation platform. '
       + 'If you run one of those and it has a free tier for open source, write to hello@dota2modmanager.com and it will be credited here and in the README.',
 
     checkHeading: 'Checking any of this',
@@ -84,7 +84,7 @@ export const transparency = {
     costTotal: 'Итого',
 
     incomeHeading: 'Сколько приносит',
-    income: 'Ноль. Ни дохода, ни страницы пожертвований, ни спонсора за размещение, ни партнёрской ссылки где-либо на сайте или в приложении. '
+    income: 'Сам проект не приносит ничего: ни платной версии, ни спонсора за размещение, ни партнёрской ссылки где-либо на сайте или в приложении. У разработчика TheFleece есть личные страницы для донатов на Boosty, Ko-fi и GitHub Sponsors. Эти деньги идут лично TheFleece, а не всей команде и не авторам модов, и ничего не открывают. '
       + 'Разницу платит автор из своего кармана, и так с июля 2026 года.',
 
     helpHeading: 'Что реально помогает',
@@ -96,7 +96,7 @@ export const transparency = {
     ],
 
     sponsorHeading: 'Спонсорство',
-    sponsor: 'Деньги не принимаются и не просятся. Полезно другое: услуга, которая проекту и так нужна, например сертификат для подписи кода, страница статуса, площадка для переводов. '
+    sponsor: 'Место на сайте или в приложении купить нельзя. Полезно другое: услуга, которая проекту и так нужна, например сертификат для подписи кода, страница статуса, площадка для переводов. '
       + 'Если вы такое делаете и у вас есть бесплатный тариф для открытых проектов, напишите на hello@dota2modmanager.com, и это будет указано здесь и в README.',
 
     checkHeading: 'Как это проверить',

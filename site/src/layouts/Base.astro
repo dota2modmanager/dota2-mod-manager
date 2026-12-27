@@ -66,6 +66,9 @@ const ogSize = image ? { w: image.width, h: image.height } : { w: 1200, h: 630 }
 
 const GITHUB = 'https://github.com/dota2modmanager/dota2-mod-manager';
 const DISCORD = 'https://discord.gg/PBvG8D9MxT';
+const kofi: [string, string] = ['Ko-fi', 'https://ko-fi.com/thefleece'];
+const boosty: [string, string] = ['Boosty', 'https://boosty.to/thefleece'];
+const support = [...(lang === 'ru' ? [boosty, kofi] : [kofi, boosty]), ['GitHub Sponsors', 'https://github.com/sponsors/TheFleece']];
 
 /* Which part of the site this page is in, for the header's current-page mark. */
 const section = path.startsWith('/catalog/') || path.startsWith('/mods/') || path.startsWith('/authors/') ? 'catalog' : path.startsWith('/heroes/') ? 'heroes' : path.startsWith('/docs/') ? 'docs' : '';
@@ -210,6 +213,12 @@ const searchWords = {
                   elements, and the line read "TheFleece.GPL-3.0" for as long as it was a line break. */}
               {t('foot.built')} <a href="https://github.com/TheFleece" rel="noopener">TheFleece</a>.{' '}
               <a href={GITHUB} rel="noopener">{t('foot.license')}</a>.
+            </p>
+            {/* The developer's own pages, not the team's, and said so: see the README. Boosty is first
+                in Russian because it takes cards from there. */}
+            <p class="foot-support">
+              {t('foot.support')}{' '}
+              {support.map(([name, url], i) => <>{i > 0 && ' · '}<a href={url} rel="noopener">{name}</a></>)}
             </p>
             {/* On every page, because a copy of the app can be met before this site is: renamed,
                 closed and sometimes sold (docs/copies). */}
