@@ -418,7 +418,8 @@ impl Shell {
 
     /// PresetInside.tsx Tile title: absent mark, or slot hint, or the name itself.
     fn inside_tile_title(item: &InsideItem) -> String {
-        let name = if item.card.is_some() { crate::words::catalog_name(&item.name) } else { item.name.clone() };
+        let catalog = item.card.as_ref().is_some_and(|(category, _, _)| category != "imported");
+        let name = if catalog { crate::words::catalog_name(&item.name) } else { item.name.clone() };
         if item.absent {
             format!("{name} — {}", L!("не установлен"))
         } else if let Some(hint) = &item.hint {
@@ -457,7 +458,11 @@ impl Shell {
                     .line_height(gpui::relative(1.3))
                     .line_clamp(2).text_ellipsis()
                     .when(item.absent, |d| d.line_through())
-                    .child(if item.card.is_some() { crate::words::catalog_name(&item.name) } else { item.name.clone() }),
+                    .child(if item.card.as_ref().is_some_and(|(category, _, _)| category != "imported") {
+                        crate::words::catalog_name(&item.name)
+                    } else {
+                        item.name.clone()
+                    }),
             )
             .into_any_element()
     }

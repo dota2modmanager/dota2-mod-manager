@@ -718,7 +718,11 @@ impl Shell {
             .text_size(px(14.))
             .font_weight(FontWeight::SEMIBOLD)
             .child(div().child(label.clone().unwrap_or_else(|| {
-                if m.name.as_ref() == m.catalog_name { crate::words::catalog_name(&m.catalog_name) } else { m.name.to_string() }
+                if !m.pack && m.category_id != "imported" && m.name.as_ref() == m.catalog_name {
+                    crate::words::catalog_name(&m.catalog_name)
+                } else {
+                    m.name.to_string()
+                }
             })))
             .children(m.style_label.clone().map(|s| div().text_size(px(TEXT_XS)).text_color(primary()).child(format!("({})", crate::words::catalog_label(&s)))));
         if m.pack {
