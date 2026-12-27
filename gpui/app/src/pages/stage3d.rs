@@ -57,7 +57,7 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<AnyElement, AnyElement> {
-        let off = self.settings.preview3d.open(Place::Catalog) == Open::Off;
+        let off = self.settings.preview3d.open(Place::Catalog) == Open::Off && self.off("preview3d").is_none();
         let Some((file, hint)) = stage_of(card, file, pack).filter(|_| !off) else { return Err(picture) };
         let key = format!("{}|{file}", card.cat_id);
         Ok(self.gate3d(Place::Catalog, &key, picture, window, cx, |this, picture, window, cx| {

@@ -248,6 +248,10 @@ pub struct Ui {
     bar: Option<Bar>,
     /// its button was pressed and has not answered yet
     pressed: bool,
+    /// an update is downloading in the background (`type: "available"` before `"downloaded"`)
+    downloading: Option<String>,
+    /// the user pressed Update in the `minSupported` lock while the download was still running
+    install_when_ready: bool,
 }
 
 /// The bar's look: its icon, the words before the bold ones, those, the words after, the button and
@@ -289,14 +293,28 @@ fn look(bar: &Bar) -> (&'static str, String, String, String, String, String) {
 impl Shell {
     pub fn update_said(&mut self, news: &Value, cx: &mut Context<Self>) {
         match said(news) {
-            Some(Said::Toast(text)) => self.toast_for(text, ToastKind::Ok, 6000, cx),
-            Some(Said::Bar(bar)) => self.show_update(Some(bar), cx),
+            Some(Said::Toast(text)) => {
+                self.update.downloading = news["version"].as_str().map(String::from);
+                if self.switches.required.is_none() {
+                    self.toast_for(text, ToastKind::Ok, 6000, cx);
+                }
+                cx.notify();
+            }
+            Some(Said::Bar(bar)) => {
+                let auto = matches!(bar, Bar::Ready(_)) && self.update.install_when_ready;
+                self.show_update(Some(bar), cx);
+                if auto {
+                    self.update_pressed(cx);
+                }
+            }
             None => log::debug!("update: {news}"),
         }
     }
 
     pub fn update_failed(&mut self, why: &Value, cx: &mut Context<Self>) {
         self.update.pressed = false;
+        self.update.downloading = None;
+        self.update.install_when_ready = false;
         if why["gone"] == true {
             self.update.bar = None;
         }
@@ -304,9 +322,45 @@ impl Shell {
     }
 
     fn show_update(&mut self, bar: Option<Bar>, cx: &mut Context<Self>) {
-        self.update = Ui { bar, pressed: false };
+        self.update = Ui { bar, pressed: false, downloading: None, install_when_ready: false };
         self.motion.update = Some(Instant::now());
         cx.notify();
+    }
+
+    /// Button label and busy state for the `minSupported` lock modal (switches.rs).
+    pub fn required_update_button(&self) -> (String, bool) {
+        if self.update.pressed {
+            return (L!("Обновляю…"), true);
+        }
+        if self.update.install_when_ready {
+            return (L!("Скачиваю обновление…"), true);
+        }
+        match &self.update.bar {
+            Some(Bar::Ready(_)) => (L!("Перезапустить и обновить"), false),
+            Some(Bar::Portable(_)) => (L!("Скачать рядом"), false),
+            Some(Bar::Beside { .. }) => (L!("Показать файл"), false),
+            Some(Bar::Page(_)) => (L!("Открыть страницу релиза"), false),
+            None if self.update.downloading.is_some() => (L!("Обновить"), false),
+            None => (L!("Открыть страницу релиза"), false),
+        }
+    }
+
+    /// Starts the normal update from the `minSupported` lock modal, or opens the release page on
+    /// macOS and wherever the app cannot update itself.
+    pub fn required_update_pressed(&mut self, cx: &mut Context<Self>) {
+        if self.update.bar.is_some() {
+            self.update_pressed(cx);
+            return;
+        }
+        if self.update.downloading.is_some() {
+            self.update.install_when_ready = true;
+            cx.notify();
+            return;
+        }
+        if let Some(req) = self.switches.required.as_ref() {
+            let url = crate::switches::release_page_url(req, cfg!(target_os = "macos"));
+            self.open_external(&url, cx);
+        }
     }
 
     /// The bar is up: another one stands over it (crash_hunt.rs).
@@ -349,6 +403,10 @@ impl Shell {
 
     /// feedback.css `.update-bar`
     pub fn update_layer(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        // the minimum-version lock modal already carries the update button
+        if self.switches.required.is_some() {
+            return None;
+        }
         let (ic, before, bold, after, yes, no) = look(self.update.bar.as_ref()?);
         let shown = self.motion.update.map_or(1., |at| motion::ease_out(motion::part(at, motion::FADE)));
         let pressed = self.update.pressed;

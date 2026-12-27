@@ -300,6 +300,9 @@ pub fn crash_meta(version: &str, os: &str, lang: &str, note: &str, signature: &s
 /// never goes back to the window.
 fn sent(o: &Owner) -> Value {
     let mut list = read_sent(o);
+    if o.remote.off("report", None, crate::owner::note_lang_now()).is_some() {
+        return json!(list);
+    }
     let net = o.core().net.clone();
     let base = api();
     let n = list.len();

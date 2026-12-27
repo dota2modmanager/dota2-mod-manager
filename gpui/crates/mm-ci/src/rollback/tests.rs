@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 
 use super::logic::*;
 use super::sign::*;
-use super::{random_salt, run_with, sig_path_of};
+use super::{random_salt, run_with, run_with_release_check, sig_path_of};
 use crate::bases::base64_of;
 
 const TODAY: &str = "2026-09-16";
@@ -505,4 +505,97 @@ fn removing_keys_preserves_order_and_pkcs8_v2_pem_is_accepted() {
     v2.extend_from_slice(key.verifying_key().as_bytes());
     let pem = format!("-----BEGIN PRIVATE KEY-----\n{}\n-----END PRIVATE KEY-----\n", base64_of(&v2));
     assert_eq!(parse_private_key(&pem).unwrap().to_bytes(), key.to_bytes());
+}
+
+#[test]
+fn new_feature_names_and_single_channels_are_accepted_and_typos_list_known_names() {
+    // new feature switch + restore
+    let off = switch_off(&empty(), "preview3d", "3D paused.", "3D на паузе.").unwrap();
+    assert_eq!(remote_config::normalize(&off)["features"]["preview3d"]["off"], true);
+    let on = switch_on(&off, "preview3d").unwrap();
+    assert_eq!(remote_config::normalize(&on)["features"], json!({}));
+
+    // single switchable channel in everywhere and block
+    let ch = switch_off(&empty(), "channel:social:mark", "Marks paused.", "Оценки на паузе.").unwrap();
+    assert_eq!(remote_config::normalize(&ch)["features"]["channel:social:mark"]["off"], true);
+    let mut b = install_270();
+    b.feature = "channel:presets:apply";
+    b.versions = "6.11.0";
+    let (blocked, id) = add_block(&empty(), &b, TODAY).unwrap();
+    assert!(id.contains("channel:presets:apply"));
+    assert_eq!(remote_config::normalize(&blocked)["blocks"][0]["feature"], "channel:presets:apply");
+
+    // typo refuses and lists known feature names
+    let err = switch_off(&empty(), "preview3dd", "x", "x").unwrap_err();
+    assert!(err.contains("preview3d") && err.contains("minigames") && err.contains("channel:<name>"), "{err}");
+
+    // Always channel cannot be switched off
+    let err = switch_off(&empty(), "channel:mods:remove", "x", "x").unwrap_err();
+    assert!(err.contains("Always") && err.contains("install"), "{err}");
+
+    // nonexistent channel is refused
+    let err = switch_off(&empty(), "channel:no:such", "x", "x").unwrap_err();
+    assert!(err.contains("not a switch") && err.contains("install"), "{err}");
+}
+
+#[test]
+fn require_sets_and_clears_min_supported_and_checks_published_release_unless_forced() {
+    let args = RequireArgs {
+        version: "6.12.0",
+        en: "Update to 6.12.0.",
+        ru: "Обнови до 6.12.0.",
+        until: Some("2026-10-01"),
+        force: false,
+    };
+
+    // unpublished release is refused without --force
+    let err = require_version(&empty(), &args, TODAY, |_| Ok(false)).unwrap_err();
+    assert!(err.contains("no published release") && err.contains("--force"), "{err}");
+    let err = require_version(&empty(), &args, TODAY, |_| Err("offline".into())).unwrap_err();
+    assert!(err.contains("offline") && err.contains("--force"), "{err}");
+
+    // --force bypasses the release check
+    let forced = require_version(&empty(), &RequireArgs { force: true, ..args }, TODAY, |_| {
+        panic!("release check must not run with --force")
+    })
+    .unwrap();
+    assert_eq!(remote_config::normalize(&forced)["minSupported"]["version"], "6.12.0");
+
+    // published release succeeds, describes, prunes when past until, and clears with require off
+    let set = require_version(&empty(), &args, TODAY, |v| Ok(v == "6.12.0")).unwrap();
+    assert_eq!(remote_config::normalize(&set)["minSupported"]["until"], "2026-10-01");
+    assert_eq!(describe(&set, TODAY), ["require         >= 6.12.0 (until 2026-10-01): Update to 6.12.0."]);
+    assert_eq!(describe(&set, "2026-10-02"), ["expired         >= 6.12.0 (until 2026-10-01): Update to 6.12.0."]);
+    let (pruned, gone) = prune_expired(&set, "2026-10-02");
+    assert!(pruned.get("minSupported").is_none());
+    assert_eq!(gone, ["minSupported (6.12.0)"]);
+
+    let cleared = clear_require(&set).unwrap();
+    assert!(cleared.get("minSupported").is_none());
+    assert!(clear_require(&cleared).unwrap_err().contains("no minimum version"));
+
+    // bad version, missing text, past/invalid until are refused
+    assert!(require_version(&empty(), &RequireArgs { version: "latest", ..args }, TODAY, |_| Ok(true)).unwrap_err().contains("6.12.0"));
+    assert!(require_version(&empty(), &RequireArgs { ru: " ", ..args }, TODAY, |_| Ok(true)).unwrap_err().contains("--en and --ru"));
+    assert!(require_version(&empty(), &RequireArgs { until: Some("soon"), ..args }, TODAY, |_| Ok(true)).unwrap_err().contains("--until must be a day"));
+    assert!(require_version(&empty(), &RequireArgs { until: Some("2026-09-01"), ..args }, TODAY, |_| Ok(true)).unwrap_err().contains("already past"));
+
+    // CLI round-trip for require, --force and require off
+    let dir = temp("require");
+    let cfg = dir.0.join("app.json");
+    std::fs::write(&cfg, serialize(&empty())).unwrap();
+    let cfg_s = cfg.to_str().unwrap();
+    let run_req = |argv: &[&str], published: bool| -> Result<String, String> {
+        let argv: Vec<String> = argv.iter().map(|s| (*s).to_string()).collect();
+        let mut out = Vec::new();
+        run_with_release_check(&argv, TODAY, None, None, &|_| Ok(published), &mut out)?;
+        Ok(String::from_utf8(out).unwrap())
+    };
+    assert!(run_req(&["require", "6.12.0", "--en", "Update", "--ru", "Обнови", "--file", cfg_s], false)
+        .unwrap_err()
+        .contains("no published release"));
+    let out = run_req(&["require", "6.12.0", "--en", "Update", "--ru", "Обнови", "--force", "--file", cfg_s], false).unwrap();
+    assert!(out.contains("require") && out.contains("6.12.0"), "{out}");
+    let out = run_req(&["require", "off", "--file", cfg_s], false).unwrap();
+    assert!(out.contains("nothing is switched off"), "{out}");
 }

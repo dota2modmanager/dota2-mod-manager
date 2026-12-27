@@ -964,7 +964,7 @@ fn finish_late(o: &Owner, told: bool) {
 /// folder, a port that changed). A hero kept from a match Dota is no longer open for is let go:
 /// whether that match ended cannot be known, and nobody should be left in the player's looks.
 pub fn start(o: &Arc<Owner>) {
-    if !is_on(o) {
+    if !is_on(o) || o.feature_off("match_mode") {
         // switched off under a running Dota, and the app closed before it did: that game still has the
         // hero's build, so its looks come back when it closes; with no game running they come back now
         if applied(o).is_some() {

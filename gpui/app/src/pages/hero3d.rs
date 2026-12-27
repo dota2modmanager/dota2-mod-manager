@@ -1196,6 +1196,13 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let off = self.off("preview3d").or_else(|| matches!(subject, Subject::Map(_)).then(|| self.off("map")).flatten());
+        if let Some(note) = off {
+            if matches!(subject, Subject::Effect { .. }) {
+                return div().size_full().flex().items_center().justify_center().p_4().child(crate::switches::off_inline(note)).into_any_element();
+            }
+            return Self::stage_waits(fallback, note);
+        }
         self.hero3d.touched = Some(Instant::now());
         self.hero3d.scale = window.scale_factor().max(1.) * self.settings.preview3d.quality.part();
         for old in std::mem::take(&mut self.hero3d.stale) {

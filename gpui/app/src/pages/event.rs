@@ -1200,6 +1200,10 @@ impl Shell {
 
     /// EventScreen.tsx Games: the tiles of the side's games, or the one in play.
     fn event_games(&mut self, cx: &mut Context<Self>) -> Div {
+        if let Some(note) = self.off("minigames") {
+            self.event.play = None;
+            return div().child(crate::switches::off_inline(note));
+        }
         if self.event.play.is_some() {
             return self.event_play(cx);
         }
@@ -1266,6 +1270,9 @@ impl Shell {
 
     /// frame.tsx start: a new run, stepped until it ends or the screen is left.
     fn event_start_play(&mut self, id: &'static str, cx: &mut Context<Self>) {
+        if self.off("minigames").is_some() {
+            return;
+        }
         self.event_open_play(id, cx);
         let run = self.event.play_gen;
         let w = self.event_field_width();

@@ -25,8 +25,8 @@ use crate::{Page, Shell};
 
 /// Every window the app puts up by itself, in the order a person could meet them, then the common ones
 /// a press opens.
-const WINDOWS: [&str; 50] = [
-    "notes", "support", "adult", "telemetry", "language", "crash", "update", "update-portable", "update-page", "exit-mods", "exit-error",
+const WINDOWS: [&str; 52] = [
+    "notes", "support", "adult", "telemetry", "language", "crash", "update", "update-portable", "update-page", "required", "switched-off", "exit-mods", "exit-error",
     "exit-old", "hunt", "hunt-found", "leftover", "toasts", "toasts-run", "toasts-burst", "toasts-errors", "toasts-over", "toast-log", "report", "report-shots", "match", "match-on", "match-plan", "match-wait", "match-early", "match-hero", "match-done", "match-silent", "match-busy", "match-force", "match-full", "match-error", "delete", "delete-own", "delete-pack", "delete-many", "delete-50", "delete-pack-50", "delete-made", "delete-looks", "delete-look", "delete-reward", "delete-gone", "delete-file", "delete-draft", "delete-worn", "delete-preset",
 ];
 
@@ -42,6 +42,7 @@ fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context<She
         shell.offer = None;
         shell.update = Default::default();
         shell.hunt = Default::default();
+        shell.apply_switches(&json!({ "off": {}, "required": null }), cx);
         // a run comes on top of what is there, as in life
         if !name.starts_with("toasts-") {
             shell.toasts.clear();
@@ -63,6 +64,13 @@ fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context<She
         "update" => shell.update_said(&json!({ "type": "downloaded", "version": "6.2.0" }), cx),
         "update-portable" => shell.update_said(&json!({ "type": "portable", "version": "6.2.0" }), cx),
         "update-page" => shell.update_said(&json!({ "type": "download", "version": "6.2.0" }), cx),
+        // everything the signed config can switch off, and the version it no longer supports
+        "required" => shell.apply_switches(&json!({ "off": {}, "required": { "version": "6.12.0", "newest": "6.12.0", "text": "В этой версии ошибка, из-за которой моды могут не встать. Обнови программу." } }), cx),
+        "switched-off" => {
+            let off: serde_json::Map<String, Value> =
+                mm_core::owner::switches::FEATURES.iter().map(|f| (f.to_string(), json!(if *f == "presets" { "Пресеты на ремонте до вечера: чиним сервер." } else { "" }))).collect();
+            shell.apply_switches(&json!({ "off": off, "required": null }), cx);
+        }
         "exit-mods" => shell.dota_closed_early(&json!({ "seconds": 14, "suspects": mods }), cx),
         "exit-error" => shell.dota_closed_early(&json!({ "seconds": 9, "suspects": [mods[0]], "fatal": { "text": "Failed to load map" } }), cx),
         "exit-old" => shell.dota_closed_early(&json!({ "seconds": 21 }), cx),

@@ -26,7 +26,9 @@ pub fn start(o: &Arc<Owner>) {
 }
 
 fn wanted(o: &Owner) -> bool {
-    o.core().settings.get("discordPresence") != Some(&Value::Bool(false))
+    let on = o.core().settings.get("discordPresence") != Some(&Value::Bool(false));
+    // the signed config can switch the status off (owner/switches.rs); apply() then tears it down
+    on && !o.feature_off("presence")
 }
 
 /// The status for now: the screen, and what loads.

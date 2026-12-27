@@ -63,15 +63,22 @@ impl Shell {
             ),
             cx,
         );
+        let table_off = self.off("item_table");
+        let table_locked = table_off.is_some() && !table_on;
         s = s.child(
             row_more(L!("Таблица предметов"), state_hint, Some(more)).child(
                 div()
                     .id("itemTableSwitch")
-                    .cursor_pointer()
-                    .child(toggle_sw(table_on, false))
-                    .on_click(cx.listener(move |this, _, window, cx| this.flip_item_table(table_on, window, cx))),
+                    .when(table_locked, |d| d.opacity(0.45).cursor_default())
+                    .when(!table_locked, |d| {
+                        d.cursor_pointer().on_click(cx.listener(move |this, _, window, cx| this.flip_item_table(table_on, window, cx)))
+                    })
+                    .child(toggle_sw(table_on, table_locked)),
             ),
         );
+        if let Some(note) = table_off {
+            s = s.child(div().pb(px(12.)).child(crate::switches::off_inline(note)));
+        }
         if trouble {
             s = s.child(
                 div()

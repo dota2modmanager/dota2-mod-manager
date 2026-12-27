@@ -22,8 +22,15 @@ pub const CONFIG_URL: &str = "https://raw.githubusercontent.com/dota2modmanager/
 /// Ours, not the catalog author's: `mm-ci sign-catalog` signs the config and the ready presets.
 pub const CONFIG_PUBLIC_KEY: &str = "MCowBQYDK2VwAyEA8M9IOVLfxK6V1n2fHAHlE9zzCsXFoUAJki8RdqLPBdA=";
 
-/// What the app is willing to be told to switch off; any other name is ignored.
-pub const SWITCHABLE: [&str; 5] = ["install", "cosmetics", "voice", "report", "telemetry"];
+/// What the app is willing to be told to switch off; any other name is ignored. A single channel
+/// is named `channel:<name>` (owner/switches.rs says which channels can be).
+pub const SWITCHABLE: &[&str] = crate::owner::switches::FEATURES;
+/// The names 6.10.0 and older read: they ignore every other name and `minSupported`.
+pub const SWITCHABLE_6_10: [&str; 5] = ["install", "cosmetics", "voice", "report", "telemetry"];
+/// How old the last fetched copy may be for `minSupported` to hold: a copy that cannot reach the
+/// config must not be locked by an old one.
+pub const FRESH_FOR_MS: f64 = 7. * 86_400_000.;
+const MAX_SWITCHES: usize = 200;
 /// The first version that reads `blocks`.
 pub const BLOCKS_SINCE: &str = "2.6.13";
 const MAX_NOTICES: usize = 20;
@@ -102,6 +109,54 @@ pub fn applies(entry: &Value, version: &str, today: &str) -> bool {
         && field(entry, "until").is_none_or(|u| today <= u)
 }
 
+/// A feature name or `channel:<name>` this build can switch off.
+pub fn switch_name_ok(name: &str) -> bool {
+    SWITCHABLE.contains(&name) || name.strip_prefix("channel:").is_some_and(crate::owner::switches::switchable_channel)
+}
+
+/// `1.2.3`, the only shape `minSupported` takes.
+pub fn is_version(s: &str) -> bool {
+    static V: OnceLock<Regex> = OnceLock::new();
+    V.get_or_init(|| Regex::new(r"^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}$").unwrap()).is_match(s)
+}
+
+/// The lowest version the config still supports, or null: `{ version, until, ru, en }`.
+fn min_supported_of(v: Option<&Value>) -> Value {
+    let Some(m) = v.and_then(obj) else { return Value::Null };
+    let version = str_of(m.get("version"), 20);
+    if !is_version(&version) {
+        return Value::Null;
+    }
+    json!({
+        "version": version,
+        "until": valid_day(m.get("until")),
+        "ru": str_of(m.get("ru"), MAX_TEXT),
+        "en": str_of(m.get("en"), MAX_TEXT),
+    })
+}
+
+/// Whether `minSupported` locks this copy now. It must not when the copy cannot have heard of a
+/// fix: no network copy of the config in the last week, no newer release the update check knows
+/// for this system, or a minimum above the newest release. A damaged or unsigned file never gets
+/// this far (normalize leaves no `minSupported`, refresh keeps only signed copies).
+pub fn lock_holds(
+    min: &Value,
+    app_version: &str,
+    today: &str,
+    now: f64,
+    fetched_at: Option<f64>,
+    newest: Option<&str>,
+) -> bool {
+    let Some(version) = min.get("version").and_then(Value::as_str).filter(|v| is_version(v)) else { return false };
+    let fresh = fetched_at.is_some_and(|at| at <= now + 86_400_000. && now - at <= FRESH_FOR_MS);
+    let Some(newest) = newest.filter(|n| !n.is_empty()) else { return false };
+    cmp_version(app_version, version) < 0
+        && field(min, "until").is_none_or(|u| today <= u)
+        && fresh
+        && cmp_version(newest, app_version) > 0
+        && cmp_version(version, newest) <= 0
+}
+
 /// A real `YYYY-MM-DD`, as Date.parse takes it (any day up to 31 in any month), or null.
 fn valid_day(v: Option<&Value>) -> Value {
     static DAY: OnceLock<Regex> = OnceLock::new();
@@ -121,24 +176,35 @@ fn valid_day(v: Option<&Value>) -> Value {
 /// The fetched JSON cut down to what this build can act on: anything malformed, too long or
 /// aimed at a feature that cannot be switched is dropped rather than trusted.
 pub fn normalize(raw: &Value) -> Value {
+    normalize_with(raw, &switch_name_ok, true)
+}
+
+/// `normalize` with the names a build reads and whether it reads `minSupported`: 6.10.0 read the
+/// five of `SWITCHABLE_6_10` and no `minSupported`, which is how a test checks that old copies go on
+/// reading a file written for new ones.
+pub fn normalize_with(raw: &Value, switch_ok: &dyn Fn(&str) -> bool, reads_min: bool) -> Value {
     let mut features = Map::new();
     let (mut notices, mut blocks, mut mirrors, mut issues) = (vec![], vec![], vec![], vec![]);
     let mut beta = Value::Null;
     let Some(raw) = obj(raw) else {
-        return json!({ "features": {}, "notices": [], "blocks": [], "beta": null, "mirrors": [], "issues": [], "cloud": null });
+        let mut empty = json!({ "features": {}, "notices": [], "blocks": [], "beta": null, "mirrors": [], "issues": [], "cloud": null });
+        if reads_min {
+            empty["minSupported"] = Value::Null;
+        }
+        return empty;
     };
     let list = |k: &str, max: usize| -> Vec<Value> {
         raw.get(k).and_then(Value::as_array).map(|a| a.iter().take(max).cloned().collect()).unwrap_or_default()
     };
 
     let fs = raw.get("features").and_then(obj).unwrap_or_default();
-    for name in SWITCHABLE {
-        let Some(f) = fs.get(name).and_then(obj) else { continue };
+    for (name, f) in fs.iter().filter(|(n, _)| switch_ok(n)).take(MAX_SWITCHES) {
+        let Some(f) = obj(f) else { continue };
         if f.get("off") != Some(&Value::Bool(true)) {
             continue;
         }
         features.insert(
-            name.into(),
+            name.clone(),
             json!({ "off": true, "ru": str_of(f.get("ru"), MAX_TEXT), "en": str_of(f.get("en"), MAX_TEXT) }),
         );
     }
@@ -169,7 +235,7 @@ pub fn normalize(raw: &Value) -> Value {
         let Some(b) = obj(&b) else { continue };
         let id = str_of(b.get("id"), 80);
         let until = valid_day(b.get("until"));
-        let feature = b.get("feature").and_then(Value::as_str).filter(|f| SWITCHABLE.contains(f));
+        let feature = b.get("feature").and_then(Value::as_str).filter(|f| switch_ok(f));
         let Some(feature) = feature.filter(|_| !id.is_empty() && !until.is_null()) else { continue };
         blocks.push(json!({
             "id": id,
@@ -244,7 +310,11 @@ pub fn normalize(raw: &Value) -> Value {
         issues.push(issue);
     }
 
-    json!({ "features": features, "notices": notices, "blocks": blocks, "beta": beta, "mirrors": mirrors, "issues": issues, "cloud": cloud_of(raw.get("cloud")) })
+    let mut out = json!({ "features": features, "notices": notices, "blocks": blocks, "beta": beta, "mirrors": mirrors, "issues": issues, "cloud": cloud_of(raw.get("cloud")) });
+    if reads_min {
+        out["minSupported"] = min_supported_of(raw.get("minSupported"));
+    }
+    out
 }
 
 /// The catalog's account service (catalog/social.rs): an https origin and nothing else, or null.
@@ -301,7 +371,13 @@ impl RemoteConfig {
         let mut c = self.cache.lock().unwrap_or_else(|e| e.into_inner());
         if c.is_none() {
             let raw = std::fs::read_to_string(&self.file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok());
-            *c = Some(normalize(raw.as_ref().unwrap_or(&Value::Null)));
+            let raw = raw.unwrap_or(Value::Null);
+            let mut parsed = normalize(&raw);
+            // when the network copy was had; older copies drop it and write theirs without it
+            if let Some(at) = raw.get("fetchedAt").and_then(Value::as_f64).filter(|at| at.is_finite()) {
+                parsed["fetchedAt"] = json!(at);
+            }
+            *c = Some(parsed);
         }
         c.clone().unwrap_or(Value::Null)
     }
@@ -315,7 +391,8 @@ impl RemoteConfig {
                 return Err("signature does not match".into());
             }
             let raw: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-            let parsed = normalize(&raw);
+            let mut parsed = normalize(&raw);
+            parsed["fetchedAt"] = json!((self.now)());
             std::fs::write(&self.file, crate::js::stringify(&parsed, "  ")).map_err(|e| e.to_string())?;
             Ok(parsed)
         })();
@@ -352,6 +429,48 @@ impl RemoteConfig {
             Some(b) => (true, say(b, lang)),
             None => (false, String::new()),
         }
+    }
+
+    /// The note when this feature, or this one channel (`channel:<name>`), is off; None when on.
+    pub fn off(&self, feature: &str, channel: Option<&str>, lang: &str) -> Option<String> {
+        let (off, note) = self.feature(feature, lang);
+        if off {
+            return Some(note);
+        }
+        let (off, note) = self.feature(&format!("channel:{}", channel?), lang);
+        off.then_some(note)
+    }
+
+    /// Every feature and channel off for this build today, with its note (empty: no note given).
+    pub fn off_list(&self, lang: &str) -> Map<String, Value> {
+        let cfg = self.read();
+        let mut names: Vec<String> = SWITCHABLE.iter().map(|s| s.to_string()).collect();
+        names.extend(cfg["features"].as_object().into_iter().flat_map(|m| m.keys().cloned()));
+        names.extend(cfg["blocks"].as_array().into_iter().flatten().filter_map(|b| b["feature"].as_str().map(String::from)));
+        let mut out = Map::new();
+        for n in names {
+            if out.contains_key(&n) {
+                continue;
+            }
+            let (off, note) = self.feature(&n, lang);
+            if off {
+                out.insert(n, json!(note));
+            }
+        }
+        out
+    }
+
+    /// `minSupported` when it locks this copy now (see [`lock_holds`]): `{ version, text }`.
+    /// `newest` is the newest release the update check found for this system.
+    pub fn required(&self, newest: Option<&str>, lang: &str) -> Option<Value> {
+        let cfg = self.read();
+        let min = &cfg["minSupported"];
+        let now = (self.now)();
+        let fetched = cfg["fetchedAt"].as_f64();
+        if !lock_holds(min, &self.app_version, &day_of(now), now, fetched, newest) {
+            return None;
+        }
+        Some(json!({ "version": min["version"], "newest": newest, "text": say(min, lang) }))
     }
 
     /// Notices meant for this build, newest first, the text in one language.
@@ -542,5 +661,121 @@ mod switch_tests {
             assert!(c.feature("voice", "en").0 && !c.feature("install", "en").0);
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn min_supported_locks_only_when_fresh_signed_and_an_update_exists_for_this_system() {
+        let dir = temp();
+        let day = 86_400_000.;
+        let cfg = |fetched_at: Option<f64>, min: Value| {
+            let mut o = json!({ "minSupported": min });
+            if let Some(at) = fetched_at {
+                o["fetchedAt"] = json!(at);
+            }
+            std::fs::write(dir.join("remote-config.json"), o.to_string()).unwrap();
+        };
+        let req = json!({ "version": "6.12.0", "until": "2026-09-30", "en": "Update now.", "ru": "Обнови." });
+
+        // happy path: below min, fresh copy from last 7 days, update check found >= min > app
+        cfg(Some(DAY - 2. * day), req.clone());
+        let got = copy_of(&dir, "6.11.0", DAY).required(Some("6.12.0"), "ru").expect("locks");
+        assert_eq!(got["version"], "6.12.0");
+        assert_eq!(got["newest"], "6.12.0");
+        assert_eq!(got["text"], "Обнови.");
+        assert!(copy_of(&dir, "6.11.0", DAY).required(Some("6.13.0"), "en").is_some(), "newest above min still locks");
+        assert!(copy_of(&dir, "6.12.0", DAY).required(Some("6.13.0"), "en").is_none(), "at min: does not lock");
+        assert!(copy_of(&dir, "6.11.0", DAY + 14. * day).required(Some("6.12.0"), "en").is_none(), "past 7d fresh window");
+
+        // must not lock without a network copy from the last 7 days
+        cfg(None, req.clone());
+        assert!(copy_of(&dir, "6.11.0", DAY).required(Some("6.12.0"), "en").is_none(), "no fetchedAt");
+        cfg(Some(DAY - FRESH_FOR_MS - 1.), req.clone());
+        assert!(copy_of(&dir, "6.11.0", DAY).required(Some("6.12.0"), "en").is_none(), "older than 7 days");
+        cfg(Some(DAY + 2. * day), req.clone());
+        assert!(copy_of(&dir, "6.11.0", DAY).required(Some("6.12.0"), "en").is_none(), "clock far behind fetchedAt");
+
+        // must not lock when no newer version is known for this system, or config is above newest
+        cfg(Some(DAY), req.clone());
+        assert!(copy_of(&dir, "6.11.0", DAY).required(None, "en").is_none(), "no update known");
+        assert!(copy_of(&dir, "6.11.0", DAY).required(Some("6.11.0"), "en").is_none(), "newest equals app");
+        assert!(copy_of(&dir, "6.11.0", DAY).required(Some("6.10.0"), "en").is_none(), "newest below app");
+        assert!(copy_of(&dir, "6.11.0", DAY).required(Some("6.11.5"), "en").is_none(), "min above newest release");
+
+        // must not lock after until day
+        cfg(Some(DAY + 15. * day), req);
+        assert!(copy_of(&dir, "6.11.0", DAY + 15. * day).required(Some("6.12.0"), "en").is_none(), "past until");
+
+        // must not lock when config is damaged
+        for bad in ["{ torn", "null", r#"{"minSupported":{"version":"latest"},"fetchedAt":1789560000000}"#] {
+            std::fs::write(dir.join("remote-config.json"), bad).unwrap();
+            assert!(copy_of(&dir, "6.11.0", DAY).required(Some("6.12.0"), "en").is_none(), "{bad}");
+        }
+
+        // must not lock when config on the network is unsigned / bad signature
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}/", listener.local_addr().unwrap());
+        let body = json!({ "minSupported": { "version": "6.12.0", "en": "x", "ru": "x" } }).to_string();
+        let server = std::thread::spawn(move || {
+            for reply in [&body, &"not-a-signature".to_string()] {
+                let (mut sock, _) = listener.accept().unwrap();
+                let mut buf = [0u8; 4096];
+                let _ = sock.read(&mut buf).unwrap();
+                write!(sock, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}", reply.len()).unwrap();
+            }
+        });
+        let net = Net::new(|| 0.0);
+        net.chain().set_mirrors(Some(vec![Mirror {
+            host: "test".into(),
+            map: Route::Prefix(base),
+            origin: true,
+            small_only: false,
+            pictures: None,
+        }]));
+        let fresh_dir = temp();
+        let rc = copy_of(&fresh_dir, "6.11.0", DAY);
+        rc.refresh(&net, &mut |_| {});
+        server.join().unwrap();
+        assert!(rc.required(Some("6.12.0"), "en").is_none(), "unsigned config must not lock");
+        let _ = std::fs::remove_dir_all(&fresh_dir);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn old_copies_keep_reading_a_file_with_new_switches_channels_and_min_supported() {
+        let file = json!({
+            "features": {
+                "voice": { "off": true, "en": "Voices off", "ru": "Озвучка выключена" },
+                "preview3d": { "off": true, "en": "3D off", "ru": "3D выключено" },
+                "channel:social:mark": { "off": true, "en": "Marks off", "ru": "Отметки выключены" },
+                "channel:mods:remove": { "off": true, "en": "Always stays on", "ru": "Нельзя" },
+            },
+            "blocks": [
+                { "id": "b1", "feature": "install", "minVersion": "6.10.0", "maxVersion": "6.10.0", "until": "2026-10-01", "en": "old", "ru": "old" },
+                { "id": "b2", "feature": "minigames", "minVersion": "6.10.0", "maxVersion": "6.11.0", "until": "2026-10-01", "en": "new", "ru": "new" },
+                { "id": "b3", "feature": "channel:presets:apply", "minVersion": "6.11.0", "maxVersion": "6.11.0", "until": "2026-10-01", "en": "ch", "ru": "ch" },
+            ],
+            "minSupported": { "version": "6.12.0", "until": "2027-01-01", "en": "Update.", "ru": "Обнови." },
+            "notices": [{ "id": "n1", "date": "2026-09-16", "until": "2026-10-01", "en": "Hello", "ru": "Привет" }],
+            "mirrors": [{ "id": "m1", "base": "https://mirror.example/files/" }],
+        });
+
+        // 6.10.0 rules: only the original five switches, no channel switches, no minSupported
+        let old = normalize_with(&file, &|n| SWITCHABLE_6_10.contains(&n), false);
+        assert_eq!(old["features"].as_object().unwrap().keys().collect::<Vec<_>>(), ["voice"]);
+        let old_blocks: Vec<&str> = old["blocks"].as_array().unwrap().iter().map(|b| b["id"].as_str().unwrap()).collect();
+        assert_eq!(old_blocks, ["b1"]);
+        assert!(old.get("minSupported").is_none());
+        assert_eq!(old["notices"].as_array().unwrap().len(), 1);
+        assert_eq!(old["mirrors"].as_array().unwrap().len(), 1);
+
+        // current rules: accepts new features, switchable channels and minSupported, still drops Always channel
+        let cur = normalize(&file);
+        assert!(cur["features"].get("voice").is_some());
+        assert!(cur["features"].get("preview3d").is_some());
+        assert!(cur["features"].get("channel:social:mark").is_some());
+        assert!(cur["features"].get("channel:mods:remove").is_none());
+        let cur_blocks: Vec<&str> = cur["blocks"].as_array().unwrap().iter().map(|b| b["id"].as_str().unwrap()).collect();
+        assert_eq!(cur_blocks, ["b1", "b2", "b3"]);
+        assert_eq!(cur["minSupported"]["version"], "6.12.0");
     }
 }

@@ -80,7 +80,7 @@ pub struct PortraitsUi {
     have: Option<Arc<Image>>,
     picked: Option<Picked>,
     drop_still: bool,
-    pub(super) movie: super::portrait_movie::PortraitMovie,
+    pub(crate) movie: super::portrait_movie::PortraitMovie,
     pub(super) mine_view: bool,
     busy: bool,
     loading: bool,

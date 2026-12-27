@@ -617,6 +617,10 @@ fn patch_impact_for_catalog(o: &Owner) -> Value {
 
 /// The marks, from the file as published now (`fresh`) or the copy kept last time.
 pub(crate) fn patch_marks(o: &Owner, fresh: bool) -> Value {
+    // stale-carry asks for the catalog's patch map at start; send nothing when the catalog is off
+    if o.feature_off("catalog") {
+        return json!({ "marks": {} });
+    }
     let run = || -> Result<Value, String> {
         let (net, store) = {
             let c = o.core();

@@ -84,6 +84,12 @@ impl Shell {
     }
 
     pub fn open_match_dialog(&mut self, open: bool, cx: &mut Context<Self>) {
+        if open
+            && let Some(note) = self.off("match_mode")
+        {
+            self.toast(note, ToastKind::Info, cx);
+            return;
+        }
         if open == self.match_ui.open {
             return;
         }

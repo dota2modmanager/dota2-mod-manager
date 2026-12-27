@@ -357,6 +357,14 @@ fn set_enabled(o: &Owner, on: bool) -> Value {
     // turning it OFF is always allowed: a switch that traps people in the state it broke is
     // worse than the problem it was flipped for
     if on {
+        if let Some(note) = o.remote.off("item_table", None, crate::owner::note_lang_now()) {
+            return crate::owner::off_answer(note);
+        }
+        if let Some(r) = o.required() {
+            let mut a = crate::owner::off_answer(crate::js::string(&r["text"]));
+            a["required"] = r;
+            return a;
+        }
         if let Some(stop) = o.blocked("cosmetics") {
             return stop;
         }
@@ -431,6 +439,9 @@ fn with_tools<T>(
 /// The tools on disk brought up to their pins, a while after start: the app takes whatever
 /// version is there, so without this an installed tool would never move to a newer pin.
 pub fn catch_up_tools(o: &Owner) {
+    if o.feature_off("workshop") || o.feature_off("install") {
+        return;
+    }
     let r = with_tools(o, |tc, get, down, log| tc.catch_up(get, down, &mut |evt| o.progress(evt), log));
     if let Err(e) = r {
         o.diag(&format!("toolchain: could not update: {e}"));
@@ -473,11 +484,18 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
                 let (off, note) = c.remote.feature(n, lang);
                 features.insert((*n).into(), json!({ "off": off, "note": note }));
             }
+            let (notices, issues) = (c.remote.notices(lang), c.remote.issues(lang));
+            let seen = c.settings.get("seenNotices").filter(|v| crate::js::truthy(v)).cloned().unwrap_or(json!([]));
+            drop(c);
+            // the window's list of what is off, and the minimum version when it locks this copy
+            let switches = o.switch_state();
             json!({
                 "features": features,
-                "notices": c.remote.notices(lang),
-                "issues": c.remote.issues(lang),
-                "seen": c.settings.get("seenNotices").filter(|v| crate::js::truthy(v)).cloned().unwrap_or(json!([])),
+                "notices": notices,
+                "issues": issues,
+                "seen": seen,
+                "off": switches["off"],
+                "required": switches["required"],
             })
         }
         "config:noticeSeen" => {

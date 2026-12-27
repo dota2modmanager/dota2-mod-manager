@@ -258,7 +258,7 @@ So each thing carries its own proof, and each has a different answer to a proof 
 |---|---|---|
 | Catalog data: `mods.json`, `constants.json`, `guides.json`, `mod-hashes.json` | ed25519 signature by the catalog's author, public key pinned in `gpui/crates/mm-core/src/catalog/catalog_signature.rs` | keep the last good copy; on a first run, no catalog and an error |
 | A mod archive | sha256 from the signed `mod-hashes.json` | drop that mirror's copy, delete the part file and ask the next mirror; refuse the mod only when every mirror fails the same check |
-| `config/app.json`, the switches and notices this project can change after a release | ed25519 signature by this project's own key, pinned in `gpui/crates/mm-core/src/catalog/remote_config.rs` | ignore the file, exactly as if it were unreachable |
+| `config/app.json`, the switches, notices and `minSupported` this project can change after a release | ed25519 signature by this project's own key, pinned in `gpui/crates/mm-core/src/catalog/remote_config.rs` | ignore the file, exactly as if it were unreachable |
 | `config/presets.json`, the ready-made presets released 5.x copies offer | ed25519 signature by the same key, for released 5.x copies; this program does not read it, and `gpui/crates/mm-core/tests/published_config.rs` checks the signature | a 5.x copy keeps its last good list |
 | The Source 2 toolchain executable | version and sha256 pinned in `gpui/crates/mm-core/src/tools/toolchain.rs`, checked before anything is unpacked | do not unpack it; item icons fall back to the wiki |
 
@@ -266,6 +266,20 @@ The three answers differ because what each file costs differs. Without a catalog
 to show, so the app keeps yesterday's rather than nothing. Bytes that fail their hash never reach
 a game folder. The switches are an improvement on knowing nothing, so a copy that cannot be
 trusted is worth exactly as much as no copy, and the app carries on without it.
+
+Remote switches are enforced in one place: `gpui/crates/mm-core/src/owner/switches.rs` maps every
+channel to either a feature name (`install`, `cosmetics`, `voice`, `report`, `telemetry`,
+`presets`, `community`, `likes`, `follows`, `profiles`, `catalog_accounts`, `sign_in`, `events`,
+`catalog`, `workshop`, `recolor`, `creator`, `map`, `preview3d`, `movies`, `minigames`,
+`item_table`, `match_mode`, `shuffle`, `presence`) or `Always` (turning off/removing mods, game
+repair, app updates, problem reports, settings, reading installed mods and launching Dota). Single
+channels can also be switched off as `channel:<name>`. Window-only features and whole tabs read the
+same state through `gpui/app/src/switches.rs` (`config:state` at start and live `config:changed`
+events from the 90 ± 30 min refresh in `gpui/crates/mm-core/src/owner/owner_start.rs`).
+`minSupported` locks copies below that version behind an update modal only with a signed config
+fetched within 7 days and an update check confirming a newer release for that system; `Always`
+channels and the modal's "Turn off mods" button keep working. `npm run rollback -- require` writes
+and signs it.
 
 ### A mirror can be wrong about a mod without the mod being wrong
 

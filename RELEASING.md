@@ -221,19 +221,52 @@ npm run rollback -- list
 CATALOG_KEY=/path/to/config-key.pem npm run rollback -- block install --versions 2.7.0 --until 2026-09-27 --en "Installing is paused in 2.7.0. Update to 2.7.1." --ru "В 2.7.0 установка на паузе. Обнови до 2.7.1."
 ```
 
-A **block** switches `install`, `cosmetics` or `voice` off for a range of versions (`2.7.0`, or
+A **block** switches a feature (or a single channel `channel:<name>`) off for a range of versions (`2.7.0`, or
 `2.7.0-2.7.2`) until a day, and adds a notice for exactly those versions. The release with the fix is
 not touched, and the block lets go by itself the day after `--until`. Copies before 2.6.13 do not
 read blocks at all, which is what made adding them safe, and the tool refuses a range that reaches
-them rather than write a block that does nothing there.
+them rather than write a block that does nothing there. Copies on 6.10.0 and older read only the
+original five feature names (`install`, `cosmetics`, `voice`, `report`, `telemetry`) and ignore the
+newer names and `minSupported`.
 
-For those older copies, or when the cause is outside the app (a Dota patch), switch the feature off
+| Switch | What it turns off |
+|---|---|
+| `install` | Installing, updating, importing, reordering and packing mods |
+| `cosmetics` | Items tab and applying hero cosmetics |
+| `voice` | Sound and voice mods |
+| `report` | Sending problem and crash reports |
+| `telemetry` | Anonymous daily usage pings |
+| `presets`, `community` | Presets tab, saving/applying presets, community presets |
+| `likes`, `follows` | Catalog likes and author follows |
+| `profiles`, `catalog_accounts`, `sign_in` | Profile tab, author claims and Discord sign-in |
+| `events`, `minigames` | Event tab, event actions and mini-games |
+| `catalog` | Catalog tab, catalog refresh and background patch/fingerprint checks |
+| `workshop`, `map`, `recolor`, `creator` | Workshop tab/tools, Own map and 3D map, Hero recolor, Author's desk |
+| `preview3d`, `movies` | 3D preview stages, mod/portrait movies and preview clips |
+| `item_table` | Turning the item table on (turning it off stays allowed) |
+| `match_mode`, `shuffle`, `presence` | Match mode, shuffle lists and Discord Rich Presence |
+| `channel:<name>` | One switchable channel (any channel outside `Always` in `gpui/crates/mm-core/src/owner/switches.rs`) |
+
+For older copies, or when the cause is outside the app (a Dota patch), switch the feature off
 in **every** version, and restore it once that is safe:
 
 ```bash
 CATALOG_KEY=/path/to/config-key.pem npm run rollback -- everywhere install --en "…" --ru "…"
 CATALOG_KEY=/path/to/config-key.pem npm run rollback -- restore install
 ```
+
+To **require a minimum version** (`minSupported`), locking copies below it until they update:
+
+```bash
+CATALOG_KEY=/path/to/config-key.pem npm run rollback -- require 6.12.0 --en "Update to 6.12.0." --ru "Обнови до 6.12.0." --until 2026-12-31
+CATALOG_KEY=/path/to/config-key.pem npm run rollback -- require off
+```
+
+`require` checks that GitHub has a published release for that version unless `--force` is passed. A
+running copy locks only when it has a fresh signed config from the last 7 days and its own update
+check found a release for its system at or above the required version; switching mods off and other
+`Always` actions keep working. Running copies re-read `config/app.json` every 90 minutes (plus or
+minus 30 minutes) and apply changes live.
 
 `lift <id>` takes a block out early, `prune` takes out everything past its day, and `sign` signs the
 file as it stands. A key that is not the one the app pins is refused before anything is written,

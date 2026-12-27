@@ -60,6 +60,7 @@ pub mod owner_tools;
 pub mod owner_uninstall;
 pub mod owner_update;
 pub mod owner_watch;
+pub mod switches;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -198,6 +199,10 @@ pub struct Owner {
     rebuilding: AtomicBool,
     /// turns of channels that write the game being answered now ([`writes_game`])
     writing: AtomicUsize,
+    /// the signed config, the same one as the state's, read here without the state's lock
+    pub remote: Arc<crate::remote_config::RemoteConfig>,
+    /// the newest release the update check found for this system (owner_update.rs), for `minSupported`
+    newest: Mutex<Option<String>>,
 }
 
 pub type R = Result<Value, String>;
@@ -261,6 +266,21 @@ const GROUPS: &[Group] = &[
     (crate::owner_uninstall::CHANNELS, crate::owner_uninstall::handle),
 ];
 
+/// The language the config's notes are read in, from the app's language: Russian or English.
+pub(crate) fn note_lang_now() -> &'static str {
+    if crate::i18n::lang() == crate::i18n::Lang::Ru {
+        "ru"
+    } else {
+        "en"
+    }
+}
+
+/// What a switched-off channel answers instead of running.
+pub(crate) fn off_answer(note: String) -> Value {
+    let error = if note.is_empty() { crate::i18n::t("Временно отключено", &[]) } else { note };
+    json!({ "error": error, "off": true })
+}
+
 /// The app's game folder, when one is set.
 pub fn game_of(settings: &Settings) -> Option<PathBuf> {
     settings.get("dotaGamePath").filter(|v| crate::js::truthy(v)).map(|v| PathBuf::from(crate::js::string(v)))
@@ -316,7 +336,7 @@ impl Owner {
         }
         crate::i18n::set_lang(crate::i18n::Lang::parse(settings.get("uiLang").and_then(Value::as_str).unwrap_or("")));
         let library = Library::new(&ud);
-        let remote = crate::remote_config::RemoteConfig::new(&ud, &opts.app_version, None, Box::new(opts.now));
+        let remote = Arc::new(crate::remote_config::RemoteConfig::new(&ud, &opts.app_version, None, Box::new(opts.now)));
         let mut upkeep = GameUpkeep::default();
         // the start's upkeep (game/game_upkeep.rs atStart): the game folder, then the mods' folder
         let _ = crate::game_upkeep::check_game_path(
@@ -373,7 +393,7 @@ impl Owner {
             installer,
             schema,
             upkeep,
-            remote: Arc::new(remote),
+            remote: remote.clone(),
             launch_counted: false,
             presence_view: "catalog".into(),
             net: net.clone(),
@@ -427,6 +447,8 @@ impl Owner {
             telemetry_on,
             rebuilding: AtomicBool::new(false),
             writing: AtomicUsize::new(0),
+            remote,
+            newest: Mutex::new(None),
         });
         // the arcana bases downloaded before the app made them all from the game's files
         let old_bases = owner.opts.user_data.join("arcana-bases");
@@ -600,6 +622,10 @@ impl Owner {
 
     /// One of the window's channels, when it is the owner's.
     pub fn invoke(&self, channel: &str, args: &[Value]) -> Option<R> {
+        // the signed config's switches, before anything runs (owner/switches.rs)
+        if let Some(off) = self.switched_off(channel) {
+            return Some(Ok(off));
+        }
         let _turn = core_watch::answering(channel);
         let _writing = owner_busy::writes_game(channel).then(|| owner_busy::Writing::start(&self.writing));
         GROUPS.iter().find_map(|(names, handle)| {
@@ -623,6 +649,56 @@ impl Owner {
     /// Every channel the owner answers.
     pub fn channels() -> Vec<&'static str> {
         GROUPS.iter().flat_map(|(names, _)| names.iter().copied()).collect()
+    }
+
+    /// The answer of a channel the signed config switched off, or that `minSupported` holds back,
+    /// or None to run it. Read without the state's lock: a switch must not wait behind a build.
+    pub fn switched_off(&self, channel: &str) -> Option<Value> {
+        let Some(switches::Gate::Feature(feature)) = switches::gate_of(channel) else { return None };
+        let lang = note_lang_now();
+        if let Some(note) = self.remote.off(feature, Some(channel), lang) {
+            return Some(off_answer(note));
+        }
+        self.required().map(|r| {
+            let mut a = off_answer(crate::js::string(&r["text"]));
+            a["required"] = r;
+            a
+        })
+    }
+
+    /// Whether a feature is off now, by a switch or by `minSupported`: for the work that sends in
+    /// the background (telemetry, the Discord status, the catalog's fingerprints), checked where it sends.
+    pub fn feature_off(&self, feature: &str) -> bool {
+        let lang = note_lang_now();
+        self.remote.off(feature, None, lang).is_some() || (feature != "report" && self.required().is_some())
+    }
+
+    /// `minSupported` when it locks this copy: `{ version, newest, text }`.
+    pub fn required(&self) -> Option<Value> {
+        let newest = self.newest.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        self.remote.required(newest.as_deref(), note_lang_now())
+    }
+
+    /// What the window is told of the switches: every feature and channel off with its note, and
+    /// the minimum version when it locks this copy (`config:state`, the `config:changed` event).
+    pub fn switch_state(&self) -> Value {
+        json!({ "off": self.remote.off_list(note_lang_now()), "required": self.required() })
+    }
+
+    /// The update check found a version: `minSupported` may lock or let go now.
+    pub fn set_newest(&self, version: &str) {
+        let before = self.switch_state();
+        *self.newest.lock().unwrap_or_else(|e| e.into_inner()) = Some(version.to_string());
+        self.tell_switches(&before);
+    }
+
+    /// The window told of the switches when they are not what they were.
+    pub fn tell_switches(&self, before: &Value) {
+        let now = self.switch_state();
+        if &now != before {
+            self.diag(&format!("switches changed: {now}"));
+            self.shell.event("config:changed", vec![now]);
+        }
     }
 
     /// The answer when a feature may not run now: Dota is open and holds its files, or the remote

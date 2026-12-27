@@ -263,6 +263,10 @@ const MODE_ORDER: [PaintMode; 6] = [
 impl Shell {
     /// Open the hero recolour window (`hero-paint.ts openPaint`).
     pub fn open_paint(&mut self, hero: String, label: String, worn: Vec<String>, cx: &mut Context<Self>) {
+        if let Some(note) = self.off("recolor") {
+            self.toast(note, ToastKind::Info, cx);
+            return;
+        }
         let hero = hero.strip_prefix("npc_dota_hero_").unwrap_or(&hero).to_string();
         self.paint.epoch = self.paint.epoch.wrapping_add(1);
         let epoch = self.paint.epoch;
@@ -699,6 +703,40 @@ impl Shell {
             let _ = window.drop_image(old);
         }
         let hero = self.paint.hero.clone()?;
+        if let Some(note) = self.off("recolor") {
+            let head = div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(div().font_family(HEAD).text_size(px(TEXT_LG)).font_weight(FontWeight::BOLD).child(L!("Перекраска героя")))
+                .child(close_button("paintClose").on_click(cx.listener(|this, _, _, cx| this.close_paint(cx))));
+            let box_el = div()
+                .w(px(460.))
+                .p(px(22.))
+                .rounded(px(RADIUS_MD))
+                .bg(surface_solid())
+                .border_1()
+                .border_color(border_strong())
+                .flex()
+                .flex_col()
+                .gap(px(14.))
+                .child(head)
+                .child(crate::switches::off_inline(note));
+            return Some(
+                crate::toast_tray::covering()
+                    .id("paintOverlay")
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .bg(gpui::rgba(0x030306db))
+                    .occlude()
+                    .on_click(cx.listener(|this, _, _, cx| this.close_paint(cx)))
+                    .child(box_el.on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation()))
+                    .into_any_element(),
+            );
+        }
         Some(self.paint_window(&hero, window, cx))
     }
 

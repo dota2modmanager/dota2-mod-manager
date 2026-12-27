@@ -52,6 +52,12 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> R {
             Ok(social.snapshot(api.as_deref(), crate::js::truthy(&arg(args, 0))))
         }
         "social:mark" => {
+            // follows share the channel with likes and are switched on their own
+            if arg(args, 0).as_str() == Some("follow") {
+                if let Some(note) = o.remote.off("follows", None, crate::owner::note_lang_now()) {
+                    return Ok(crate::owner::off_answer(note));
+                }
+            }
             let Some(api) = api else {
                 return Ok(json!({ "error": crate::i18n::t("Лайки пока выключены", &[]) }));
             };

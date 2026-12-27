@@ -430,5 +430,6 @@
   ["Локальные адреса не принимаются", "Local addresses are not allowed"],
   ["Слишком много перенаправлений", "Too many redirects"],
   ["Файл слишком большой (больше 2 ГБ)", "The file is too large (over 2 GB)"],
-  ["Скачивание по ссылке", "Downloading from link"]
+  ["Скачивание по ссылке", "Downloading from link"],
+  ["Временно отключено", "Switched off for now"]
 ]

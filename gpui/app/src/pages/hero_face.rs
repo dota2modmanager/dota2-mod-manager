@@ -47,7 +47,7 @@ pub struct HeroFaces {
 }
 
 impl HeroFaces {
-    fn stop(&mut self) {
+    pub(crate) fn stop(&mut self) {
         self.over = None;
         self.player = None;
         self.run = 0;
@@ -102,6 +102,9 @@ impl Shell {
             return;
         }
         self.hero_faces.over = Some(id.to_string());
+        if self.off("movies").is_some() {
+            return;
+        }
         let Some(movie) = self.hero_faces.faces.get(id).and_then(|f| f.movie.clone()) else { return };
         let lib = match crate::video::libav(self.dota_path.as_deref()) {
             Ok(l) => l,
