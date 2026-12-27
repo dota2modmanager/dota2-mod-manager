@@ -432,5 +432,8 @@
   ["Слишком много перенаправлений", "Too many redirects"],
   ["Файл слишком большой (больше 2 ГБ)", "The file is too large (over 2 GB)"],
   ["Скачивание по ссылке", "Downloading from link"],
-  ["Временно отключено", "Switched off for now"]
+  ["Временно отключено", "Switched off for now"],
+["Тексты способностей","Ability texts"],
+["В игре нет текстов способностей на этом языке","The game has no ability texts in this language"],
+["Текст длиннее {0} символов","The text is longer than {0} characters"]
 ]

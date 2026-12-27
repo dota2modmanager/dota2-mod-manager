@@ -210,6 +210,12 @@ impl TextInput {
         cx.notify();
     }
 
+    /// The cursor before the first letter: a long text put in opens at its beginning, not its end.
+    pub fn at_start(&mut self) {
+        self.selected_range = 0..0;
+        self.follow = true;
+    }
+
     /// Escape: the field emptied, as a search box is.
     fn clear(&mut self, _: &Clear, _: &mut Window, cx: &mut Context<Self>) {
         if self.content.is_empty() || self.many() {
@@ -283,7 +289,9 @@ impl TextInput {
     /// The cursor a row up or down, under where it was.
     fn row_step(&mut self, by: isize, window: &mut Window, cx: &mut Context<Self>) {
         let at = self.cursor_offset();
-        let Some(row) = row_at(&self.area, at) else { return };
+        let Some(row) = row_at(&self.area, at) else {
+            return;
+        };
         let to = match row.checked_add_signed(by).and_then(|n| self.area.get(n)) {
             Some(next) => next.index(self.area[row].x(at)),
             None if by < 0 => 0,

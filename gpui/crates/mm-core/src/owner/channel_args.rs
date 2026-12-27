@@ -108,7 +108,9 @@ fn either(cs: Vec<Check>) -> Check {
 
 pub(super) fn list(of: Check, max: usize) -> Check {
     Box::new(move |v| {
-        let Some(a) = v.and_then(Value::as_array) else { return fail("a list") };
+        let Some(a) = v.and_then(Value::as_array) else {
+            return fail("a list");
+        };
         if a.len() > max {
             return fail(&format!("at most {max} items"));
         }
@@ -119,7 +121,9 @@ pub(super) fn list(of: Check, max: usize) -> Check {
 /// A plain object with these keys and no others; a key whose check allows undefined may be missing.
 pub(super) fn shape(fields: Vec<(&'static str, Check)>) -> Check {
     Box::new(move |v| {
-        let Some(o) = obj_view(v) else { return fail("an object") };
+        let Some(o) = obj_view(v) else {
+            return fail("an object");
+        };
         if let Some(k) = o.keys().find(|k| !fields.iter().any(|(f, _)| f == k)) {
             return Some(format!("unexpected key {k}"));
         }
@@ -225,12 +229,10 @@ fn hud_part() -> Check {
 }
 fn effect_edits() -> Check {
     Box::new(|v| {
-        let Some(o) = obj_view(v) else { return fail("an object") };
-        if o.len() <= 64 {
-            json(16000)(v)
-        } else {
-            fail("at most 64 systems")
-        }
+        let Some(o) = obj_view(v) else {
+            return fail("an object");
+        };
+        if o.len() <= 64 { json(16000)(v) } else { fail("at most 64 systems") }
     })
 }
 fn look_pick() -> Check {
@@ -261,7 +263,9 @@ fn download_proxy(v: Option<&Value>) -> Option<String> {
 }
 
 fn mod_labels(v: Option<&Value>) -> Option<String> {
-    let Some(o) = obj_view(v) else { return fail("an object") };
+    let Some(o) = obj_view(v) else {
+        return fail("an object");
+    };
     if o.len() > 5000 {
         return fail("at most 5000 labels");
     }
@@ -295,7 +299,9 @@ fn lang_folder_lock(v: Option<&Value>) -> Option<String> {
 /// is how sharp its picture is, `pets` whether the worn pets stand beside the hero.
 fn preview3d(v: Option<&Value>) -> Option<String> {
     const PLACES: [&str; 5] = ["catalog", "hero", "paint", "map", "effects"];
-    let Some(o) = obj_view(v) else { return fail("an object") };
+    let Some(o) = obj_view(v) else {
+        return fail("an object");
+    };
     let good = o.iter().all(|(k, v)| match k.as_str() {
         "on" | "pets" => v.is_boolean(),
         "quality" => matches!(v.as_str(), Some("full" | "medium" | "fast")),
@@ -310,7 +316,9 @@ fn preview3d(v: Option<&Value>) -> Option<String> {
 
 /// Each hero's pedestal: a hero id to a model path (hero_pedestals.rs takes only model paths).
 fn hero_pedestals(v: Option<&Value>) -> Option<String> {
-    let Some(o) = obj_view(v) else { return fail("an object") };
+    let Some(o) = obj_view(v) else {
+        return fail("an object");
+    };
     if o.len() > 300 {
         return fail("at most 300 heroes");
     }
@@ -330,7 +338,9 @@ fn hero_pedestals(v: Option<&Value>) -> Option<String> {
 
 /// Each hero's pedestal height: a hero id to a number of the game's units, within the limit.
 fn hero_pedestal_heights(v: Option<&Value>) -> Option<String> {
-    let Some(o) = obj_view(v) else { return fail("an object") };
+    let Some(o) = obj_view(v) else {
+        return fail("an object");
+    };
     if o.len() > 300 {
         return fail("at most 300 heroes");
     }
@@ -367,7 +377,9 @@ fn ui_lang(v: Option<&Value>) -> Option<String> {
 }
 
 fn open_external(v: Option<&Value>) -> Option<String> {
-    let Some(s) = v.and_then(Value::as_str).filter(|s| len16(s) <= 4096) else { return fail("an address") };
+    let Some(s) = v.and_then(Value::as_str).filter(|s| len16(s) <= 4096) else {
+        return fail("an address");
+    };
     match url::Url::parse(s) {
         Ok(u) if matches!(u.scheme(), "http" | "https") => None,
         Ok(_) => fail("an http or https address"),
@@ -554,6 +566,7 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             "music:state",
             "cursor:state",
             "icons:heroes",
+            "abilitytexts:heroes",
             "portraits:state",
             "map:state",
             "arcana:state",
@@ -838,6 +851,11 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
                 ],
             ),
             ("icons:hero", vec![str_(40, 2)]),
+            ("abilitytexts:hero", vec![str_(40, 2)]),
+            (
+                "abilitytexts:set",
+                vec![str_(40, 2), list(shape(vec![("token", str_(200, 1)), ("text", optional(str_(20_000, 0)))]), 200)],
+            ),
             ("portraits:hero", vec![str_(40, 2)]),
             (
                 "portraits:set",
@@ -923,7 +941,9 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
 /// Check one call. Fewer arguments than the channel takes is fine when the missing ones are
 /// optional; more is not.
 pub fn check_args(channel: &str, args: &[Value]) -> Option<String> {
-    let Some(checks) = channel_args().get(channel) else { return Some(format!("no argument check for {channel}")) };
+    let Some(checks) = channel_args().get(channel) else {
+        return Some(format!("no argument check for {channel}"));
+    };
     if args.len() > checks.len() {
         return Some(format!("{channel} takes {} argument(s), got {}", checks.len(), args.len()));
     }

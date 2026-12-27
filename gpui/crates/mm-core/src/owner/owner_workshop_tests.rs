@@ -477,7 +477,9 @@ fn fake_compile_run(
     }
     for src in sources {
         let s = src.to_string_lossy().replace('\\', "/");
-        let Some((before, after)) = s.split_once("/content/dota_addons/") else { continue };
+        let Some((before, after)) = s.split_once("/content/dota_addons/") else {
+            continue;
+        };
         let compiled_rel = if let Some(stem) = after.strip_suffix(".wav").or_else(|| after.strip_suffix(".mp3")) {
             format!("{stem}.vsnd_c")
         } else if let Some(stem) = after.strip_suffix(".vsndevts") {
@@ -572,4 +574,74 @@ fn sounds_editor_add_and_remove() {
     assert_eq!(r2["ok"], json!(true), "sounds:remove failed: {r2}");
     assert!(r2["record"].is_null());
     assert!(!pak.exists(), "sounds pak was not removed");
+}
+
+#[test]
+fn ability_texts_go_in_and_the_games_come_back() {
+    let table = "\"lang\"\n{\n\"Language\" \"english\"\n\"Tokens\"\n{\n\
+        \"DOTA_Tooltip_ability_axe_call\" \"Berserker's Call\"\n\
+        \"DOTA_Tooltip_ability_axe_call_Description\" \"Taunts for %duration% seconds.\"\n\
+        \"DOTA_Tooltip_ability_axe_call_duration\" \"DURATION:\"\n}\n}\n";
+    let file = crate::ability_texts::table_file("english");
+    let game_with = |table: &str| {
+        [
+            entry_at("panorama/images/heroes/selection/npc_dota_hero_axe_png.vtex_c", b"x".to_vec().into()),
+            entry_at("scripts/npc/heroes/npc_dota_hero_axe.txt", b"\"Ability1\"\t\"axe_call\"\n".to_vec().into()),
+            entry_at(&file, table.as_bytes().to_vec().into()),
+        ]
+    };
+    let f = FakeGame::new("ability-texts", &game_with(table));
+    assert_eq!(f.call("abilitytexts:heroes", vec![])["heroes"][0]["changed"], json!(false));
+    let state = f.call("abilitytexts:hero", vec![json!("axe")]);
+    let texts = state["abilities"][0]["texts"].as_array().unwrap();
+    assert_eq!(texts.len(), 2, "the label of a number is not offered: {state}");
+    assert_eq!(texts[1]["numbers"], json!(["%duration%"]));
+
+    // the fields that changed, as ed_ability_texts.rs sends them
+    let token = texts[1]["token"].clone();
+    let typed = "He shouts \"come here\"\nfor %duration% s.";
+    let r = f.call("abilitytexts:set", vec![json!("axe"), json!([{ "token": token, "text": typed }])]);
+    let pak = f.pak_path(&r["record"]);
+    let out = Index::open(&pak).unwrap().read(&file).unwrap().unwrap();
+    let out = String::from_utf8(out).unwrap();
+    assert!(out.contains(r#"He shouts \"come here\"\nfor %duration% s."#) && out.contains("DURATION:"), "{out}");
+    let state = f.call("abilitytexts:hero", vec![json!("axe")]);
+    assert_eq!(state["abilities"][0]["texts"][1]["own"], json!(typed));
+    assert_eq!(state["abilities"][0]["texts"][1]["game"], json!("Taunts for %duration% seconds."));
+    assert_eq!(f.call("abilitytexts:heroes", vec![])["heroes"][0]["changed"], json!(true));
+
+    // a patch rewords the ability and brings another: the repair the patch watch starts builds the
+    // pak again by itself, with the game's new lines and the player's own still in place
+    let patched = table
+        .replace("Taunts for", "Now taunts and slows for")
+        .replace("\"DURATION:\"", "\"LASTS:\"\n\"DOTA_Tooltip_ability_axe_new\" \"New one\"");
+    std::fs::write(f.game.join("dota").join("pak01_dir.vpk"), crate::vpk::build(&game_with(&patched))).unwrap();
+    crate::owner_game::repair_after_patch(&f.o, json!("patch"));
+    f.o.settled();
+    let rec = f.o.core().library.list()[0].clone();
+    let out = Index::open(&f.pak_path(&rec)).unwrap().read(&file).unwrap().unwrap();
+    let out = String::from_utf8(out).unwrap();
+    assert!(
+        out.contains("LASTS:") && out.contains("New one") && !out.contains("DURATION:"),
+        "the old table stayed: {out}"
+    );
+    assert!(out.contains(r#"He shouts \"come here\"\nfor %duration% s."#), "the player's text went: {out}");
+    let state = f.call("abilitytexts:hero", vec![json!("axe")]);
+    assert_eq!(state["abilities"][0]["texts"][1]["game"], json!("Now taunts and slows for %duration% seconds."));
+
+    // built again after an update of the game, switched off as the player left it
+    let id = crate::js::string(&r["record"]["id"]);
+    f.call("mods:setEnabled", vec![json!(id), json!(false)]);
+    {
+        let mut c = f.o.core();
+        assert!(crate::ability_texts::AbilityTexts::due(&c.library, std::slice::from_ref(&id)).is_some());
+        let svc = crate::ability_texts::AbilityTexts::new(c.game());
+        let crate::owner::Core { installer, library, .. } = &mut *c;
+        assert!(svc.rebuild(installer, library, &mut |_| {}));
+        assert_eq!(library.list()[0]["enabled"], json!(false));
+    }
+
+    let r = f.call("abilitytexts:set", vec![json!("axe"), json!([{ "token": token, "text": null }])]);
+    assert!(r["record"].is_null());
+    assert!(!pak.exists(), "the pak was not removed");
 }

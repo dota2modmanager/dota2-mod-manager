@@ -13,6 +13,10 @@ const WORDS: &[(&str, &[&str])] = &[
     ("paint", &["перекрас", "покрас", "свой цвет", "recolor", "recolour", "repaint"]),
     ("sounds", &["звук", "пинги.", "пинга.", "sound", "ping.", "pings."]),
     ("ability-icons", &["иконк", "icon.", "icons."]),
+    (
+        "ability-texts",
+        &["текст способност", "тексты способност", "описани", "тултип", "tooltip", "ability text", "локализац"],
+    ),
     ("portraits", &["портрет", "portrait"]),
     ("match", &["стандартная космет", "у всех", "default cosmetic", "for everyone", "вард.", "варды.", "вардов.", "обзор вард", "ward.", "wards.", "дота плюс", "дота+", "dota plus", "dota+", "смайл", "эмодзи", "emoticon", "emoji"]),
     ("effects", &["редактор эффект", "размер эффект", "цвет эффект", "свои эффект", "effect editor", "effects editor"]),
@@ -62,6 +66,7 @@ mod tests {
             ("перекрасить пуджа", "paint"),
             ("свой звук", "sounds"),
             ("иконки способностей", "ability-icons"),
+            ("тексты способностей", "ability-texts"),
             ("портреты", "portraits"),
             ("варды", "match"),
             ("Dota  Plus", "match"),
