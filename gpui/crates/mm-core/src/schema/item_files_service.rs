@@ -86,7 +86,7 @@ impl ItemFilesPak {
         let mut entries = made.entries;
         if !all.is_empty() {
             let current = |p: &str| entries.iter().find(|e| e.path().to_lowercase() == p).map(|e| e.data.to_vec());
-            let sewn = hero_pedestals::pedestal_files(&all, &pedestals.lifts, bodies, &current, read, pedestals.hide_base, log);
+            let sewn = hero_pedestals::pedestal_files(&all, &pedestals.lifts, bodies, &current, read, true, log);
             entries = hero_pedestals::put_over(entries, sewn.entries);
         }
         let over = worn_over(&entries)?;

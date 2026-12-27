@@ -6,9 +6,8 @@
 //! What happens to the game's own pedestal under it, which every hero stands on:
 //!   - with the item table on, the hero's item says the pedestal is a model that draws nothing,
 //!     for that hero alone (`hide_in_table`);
-//!   - without it, a file can only hide it for everybody: with `pedestalHideBase` on it is
-//!     replaced by that empty model (heroes with no pedestal of their own stand on none), off the
-//!     chosen pedestal stands over the game's.
+//!   - without it, the loadout page's portraits (`PORTRAITS`) name that model for the hero, whose
+//!     entry there has a pedestal of its own (`with_floors_hidden`). The others keep the game's.
 
 use std::collections::HashSet;
 
@@ -27,15 +26,17 @@ use crate::vpk::{entry_at, Entry};
 const PARTICLES: &str = "particles/mm_pedestal";
 /// Models in the pedestals' folder that are no pedestal: the block an effigy of Zeus is carved from.
 const NOT_PEDESTALS: [&str; 1] = ["models/heroes/pedestal/mesh/effigy_zeus_arcana.vmdl"];
+/// How the loadout page shows each hero: its light, its camera, what it stands on.
+const PORTRAITS: &str = "scripts/npc/portraits_full_body_loadout.txt";
+/// What an entry there stands on.
+const STANDS_ON: &str = "PortraitBackgroundModel";
 /// The modifier that names an item's pedestal.
 const MODIFIER: &str = "portrait_background_model";
 
-/// What the person asked for: each hero's pedestal (`heroPedestals`), and whether the game's own
-/// goes for everybody when the table is off (`pedestalHideBase`).
+/// What the person asked for: each hero's pedestal (`heroPedestals`).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PedestalAsk {
     pub chosen: IndexMap<String, String>,
-    pub hide_base: bool,
     /// each hero's pedestal moved up (or down) from its feet, in the game's units
     pub lifts: IndexMap<String, f64>,
 }
@@ -44,7 +45,6 @@ impl PedestalAsk {
     pub fn of(settings: &crate::settings::Settings) -> Self {
         PedestalAsk {
             chosen: chosen(settings.get("heroPedestals")),
-            hide_base: settings.get("pedestalHideBase").is_some_and(crate::js::truthy),
             lifts: lifts(settings.get("heroPedestalHeights")),
         }
     }
@@ -207,9 +207,9 @@ pub fn stage_pedestal(
         Some(m) => Some(Pedestal::plain(m)),
         None => worn()?,
     };
-    // none of its own: the one the game puts under him, unless the person hid it
+    // none of its own: the one the game puts under him
     let lift = if own.is_some() { ask.lifts.get(&short).copied().unwrap_or(0.0) } else { 0.0 };
-    let page = || stage["pedestal"].as_str().filter(|m| !(ask.hide_base && *m == BASE_PEDESTAL)).map(String::from);
+    let page = || stage["pedestal"].as_str().map(String::from);
     let own = own.or_else(|| page().map(|m| Pedestal::plain(&m)));
     stage["pedestalLift"] = serde_json::json!(lift);
     if let Some(p) = own.as_ref().filter(|p| p.skin > 0) {
@@ -275,20 +275,22 @@ pub struct PedestalFiles {
 
 /// The files that put each hero's pedestal on: the hero's model sewn (the one at its path in
 /// `current`, the picks' build, else the game's), with the `bodies` an item worn puts the hero in
-/// (hero id and model), the particles it creates, and with `hide_base`
-/// the game's pedestal made one that draws nothing. They go over any file of the same path.
+/// (hero id and model), the particles it creates, and with `hide_floor`
+/// the portraits that take the game's pedestal from under these heroes. They go over any file of
+/// the same path.
 pub fn pedestal_files(
     pedestals: &IndexMap<String, Pedestal>,
     lifts: &IndexMap<String, f64>,
     bodies: &[(String, String)],
     current: &dyn Fn(&str) -> Option<Vec<u8>>,
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
-    hide_base: bool,
+    hide_floor: bool,
     log: &mut dyn FnMut(String),
 ) -> PedestalFiles {
     let mut out = Vec::new();
     let mut heroes = Vec::new();
     let mut made: HashSet<String> = HashSet::new();
+    let mut floorless: Vec<String> = Vec::new();
     let base = read(PARTICLE_BASE);
     for (hero, Pedestal { model, skin }) in pedestals {
         let r = (|| -> Result<(), String> {
@@ -299,6 +301,10 @@ pub fn pedestal_files(
             let mut paths = vec![own.clone()];
             paths.extend(others.filter(|p| *p != own));
             paths.dedup();
+            // a persona has an entry of its own on the page, by the name of its script
+            let persona = format!("npc_dota_hero_{hero}_persona1");
+            let persona_body = crate::item_builder_assets::hero_model_path(read, &persona).ok();
+            let persona_body = persona_body.map(|m| format!("{}_c", m.replace('\\', "/").to_lowercase()));
             let stem = model.rsplit('/').next().unwrap_or("pedestal").trim_end_matches(".vmdl").to_string();
             let look = if *skin > 0 { format!("_skin{skin}") } else { String::new() };
             let name = |frames: i64| format!("{PARTICLES}/{hero}_{stem}{look}_{frames}.vpcf");
@@ -321,11 +327,15 @@ pub fn pedestal_files(
                     }
                 }
                 out.push(entry_at(&at, sewn.model.into()));
+                if persona_body.as_ref().is_some_and(|m| *m != own && at.eq_ignore_ascii_case(m)) {
+                    floorless.push(persona.clone());
+                }
                 some = true;
             }
             if !some {
                 return Err("no model of his can carry it".into());
             }
+            floorless.push(format!("npc_dota_hero_{hero}"));
             heroes.push(hero.clone());
             Ok(())
         })();
@@ -333,13 +343,33 @@ pub fn pedestal_files(
             log(format!("pedestal: {hero} left on the game's own: {e}"));
         }
     }
-    if hide_base && !out.is_empty() {
-        match read(&format!("{EMPTY_MODEL}_c")) {
-            Some(empty) => out.push(entry_at(&format!("{BASE_PEDESTAL}_c"), empty.into())),
-            None => log("pedestal: the empty model is not in the game, the game's pedestal stays".into()),
+    if hide_floor && !floorless.is_empty() {
+        let page = current(PORTRAITS).or_else(|| read(PORTRAITS)).ok_or("the game has no such file".to_string());
+        match page.and_then(|t| with_floors_hidden(&t, &floorless).map_err(|e| e.to_string())) {
+            Ok(t) => out.push(entry_at(PORTRAITS, t.into())),
+            Err(e) => log(format!("pedestal: the game's own stays under it: {PORTRAITS}: {e}")),
         }
     }
     PedestalFiles { entries: out, heroes }
+}
+
+/// The loadout page's portraits with nothing under the heroes of `names` (`npc_dota_hero_axe`). A
+/// hero whose entry names no pedestal (Lina floats) has none in the game either.
+pub fn with_floors_hidden(text: &[u8], names: &[String]) -> Result<Vec<u8>, KvError> {
+    let mut edits: Vec<(usize, usize)> = Vec::new();
+    for entry in kv::children(text, kv::block_bounds(text, 0)?)? {
+        let Some(body) = entry.body else { continue };
+        if !names.iter().any(|n| entry.key.eq_ignore_ascii_case(n.as_bytes())) {
+            continue;
+        }
+        let fields = kv::children(text, body)?.into_iter();
+        edits.extend(fields.filter(|f| f.key.eq_ignore_ascii_case(STANDS_ON.as_bytes())).map(|f| (f.start, f.end)));
+    }
+    let mut out = text.to_vec();
+    for (start, end) in edits.into_iter().rev() {
+        out.splice(start..end, format!("\"{STANDS_ON}\"\t\t\"{EMPTY_MODEL}\"").bytes());
+    }
+    Ok(out)
 }
 
 /// `entries` with `over` in place of any of the same path, `over` first.
@@ -555,6 +585,21 @@ mod tests {
         chosen.insert("nevermore".to_string(), "models/heroes/pedestal/pedestal_1.vmdl".to_string());
         let all = pedestals(&chosen, [ARCANA.as_bytes()].into_iter());
         assert_eq!(all.get("nevermore").map(|p| p.model.as_str()), Some("models/heroes/pedestal/pedestal_1.vmdl"));
+    }
+
+    /// Reported 2026-12-26: "I put an arcana on and there is no pedestal". It was under the game's.
+    #[test]
+    fn the_games_floor_goes_from_under_the_heroes_with_a_pedestal_alone() {
+        let text = "\"Info\"\r\n{\r\n\t\"npc_dota_hero_axe\"\r\n\t{\r\n\t\t\"PortraitBackgroundModel\"\t\t\"models/floor.vmdl\"\r\n\t\t\"PortraitFOV\"\t\t\"20\"\r\n\t}\r\n\t\"npc_dota_hero_lina\"\r\n\t{\r\n\t\t\"PortraitFOV\"\t\t\"30\"\r\n\t}\r\n\t\"npc_dota_hero_sven\"\r\n\t{\r\n\t\t\"PortraitBackgroundModel\"\t\t\"models/floor.vmdl\"\r\n\t}\r\n}\r\n";
+        let names = ["npc_dota_hero_axe".to_string(), "npc_dota_hero_lina".to_string()];
+        let out = with_floors_hidden(text.as_bytes(), &names).unwrap();
+        let of = |hero: &str| {
+            let got = crate::hero_showcase::showcase_entry(&out, &[format!("npc_dota_hero_{hero}")]).unwrap();
+            (got.get(STANDS_ON).cloned(), got.get("PortraitFOV").cloned())
+        };
+        assert_eq!(of("axe"), (Some(EMPTY_MODEL.into()), Some("20".into())));
+        assert_eq!(of("lina"), (None, Some("30".into())));
+        assert_eq!(of("sven"), (Some("models/floor.vmdl".into()), None));
     }
 
     /// Reported 2026-12-25: Pudge's arcana in its green style stood on the red pedestal. The two are one
