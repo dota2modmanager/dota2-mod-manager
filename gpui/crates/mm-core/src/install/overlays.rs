@@ -141,11 +141,16 @@ impl Installer {
         let mut archive = OpenedZip::open(source, Some(mod_name), None)?;
         let backup_root = self.backups_dir().join(root);
         let before = self.written();
+        // archives name a font in their own case (Radiance-Light.otf over radiance-light.otf), and on
+        // Linux that would be a second file beside the game's: it goes by the name already there
+        let there = if root == "fonts" { crate::js::dir_names(&target) } else { Vec::new() };
         let mut records = Vec::new();
         let mut hashes = Vec::new();
         for file in archive.files.clone() {
             let Some(m) = pattern.captures(&file.path) else { continue };
-            let rel = m[1].to_string();
+            // the game's are in small letters, should an older install have left both
+            let same = there.iter().filter(|n| n.eq_ignore_ascii_case(&m[1]));
+            let rel = same.max_by_key(|n| **n == n.to_lowercase()).cloned().unwrap_or_else(|| m[1].to_string());
             let dest = safe_join(&target, &rel)?;
             let data = archive.read(&file)?;
             let mine = before.get(&written_key(root, &rel)).and_then(Value::as_str);

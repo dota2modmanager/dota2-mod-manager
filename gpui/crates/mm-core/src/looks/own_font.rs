@@ -84,8 +84,13 @@ pub(crate) fn covers(font: &FontFile, name: &str) -> bool {
 /// The font of `rec` was just written: every other font of the interface leaves My mods, and the files
 /// only they had are the game's again. Their names.
 pub fn take_over(inst: &Installer, lib: &mut Library, rec: &Value) -> Result<Vec<String>, String> {
-    let mine: Vec<String> = files_of(&rec["files"]).iter().map(|f| f.rel_path.to_lowercase()).collect();
-    let under = |f: &crate::overlays::LibFile| mine.contains(&f.rel_path.to_lowercase());
+    let mine: Vec<String> = files_of(&rec["files"]).into_iter().map(|f| f.rel_path).collect();
+    let there = crate::js::dir_names(&inst.live_dir("fonts")?);
+    // names that differ in case alone are one file on Windows, and on Linux two when both are listed
+    let two = |a: &String, b: &String| a != b && there.contains(a) && there.contains(b);
+    let under = |f: &crate::overlays::LibFile| {
+        mine.iter().any(|m| m.eq_ignore_ascii_case(&f.rel_path) && !two(m, &f.rel_path))
+    };
     let mut gone = Vec::new();
     for other in lib.list().to_vec() {
         let files = files_of(&other["files"]);
