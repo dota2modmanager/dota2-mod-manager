@@ -36,28 +36,28 @@ fn err(e: impl ToString) -> String {
     e.to_string()
 }
 
-fn int32(n: i32) -> Json {
+pub(crate) fn int32(n: i32) -> Json {
     json!({ "kind": "number", "type": 11, "raw": hex::encode(n.to_le_bytes()) })
 }
 
-fn double(n: f64) -> Json {
+pub(crate) fn double(n: f64) -> Json {
     json!({ "kind": "number", "type": 5, "raw": hex::encode(n.to_le_bytes()) })
 }
 
-fn boolean(b: bool) -> Json {
+pub(crate) fn boolean(b: bool) -> Json {
     json!({ "kind": "other", "type": if b { 13 } else { 14 } })
 }
 
-fn text(s: &str) -> Json {
+pub(crate) fn text(s: &str) -> Json {
     json!({ "kind": "string", "value": s })
 }
 
 /// A string that names a resource.
-fn resource_name(s: &str) -> Json {
+pub(crate) fn resource_name(s: &str) -> Json {
     json!({ "kind": "string", "value": s, "flag": 1 })
 }
 
-fn object(members: Vec<(&str, Json)>) -> Json {
+pub(crate) fn object(members: Vec<(&str, Json)>) -> Json {
     json!({ "kind": "object", "members": members.into_iter().map(|(k, v)| json!([k, v])).collect::<Vec<_>>() })
 }
 
@@ -66,11 +66,11 @@ fn get<'a>(o: &'a Json, key: &str) -> Option<&'a Json> {
     o.get("members")?.as_array()?.iter().find(|m| m[0] == key).map(|m| &m[1])
 }
 
-fn get_mut<'a>(o: &'a mut Json, key: &str) -> Option<&'a mut Json> {
+pub(crate) fn get_mut<'a>(o: &'a mut Json, key: &str) -> Option<&'a mut Json> {
     o.get_mut("members")?.as_array_mut()?.iter_mut().find(|m| m[0] == key).map(|m| &mut m[1])
 }
 
-fn set(o: &mut Json, key: &str, v: Json) {
+pub(crate) fn set(o: &mut Json, key: &str, v: Json) {
     match get_mut(o, key) {
         Some(at) => *at = v,
         None => {
@@ -86,7 +86,7 @@ fn items(o: &Json) -> &[Json] {
     o.get("items").and_then(Json::as_array).map_or(&[], Vec::as_slice)
 }
 
-fn items_mut(o: &mut Json) -> Option<&mut Vec<Json>> {
+pub(crate) fn items_mut(o: &mut Json) -> Option<&mut Vec<Json>> {
     o.get_mut("items").and_then(Json::as_array_mut)
 }
 

@@ -224,6 +224,7 @@ impl Shell {
                 }
                 self.items = Some(data);
                 self.follow_looks(cx);
+                self.gems_follow(cx);
                 self.event_place();
                 // a hero opened before the items were in (MM_GPUI_PAGE=hero:<id>) opens as a click would
                 if let Some(hero) = self.items_hero.clone().filter(|_| first) {
@@ -553,6 +554,7 @@ impl Shell {
                     }
                     this.settle_drafts();
                     this.toast(L!("Надето: {0}", option.name), crate::chrome::ToastKind::Info, cx);
+                    this.gems_follow(cx);
                 }
                 Err(e) => this.toast(e, crate::chrome::ToastKind::Error, cx),
             }

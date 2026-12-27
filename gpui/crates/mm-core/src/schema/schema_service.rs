@@ -211,6 +211,20 @@ impl Inputs {
         Ok(OverWorn { ids, mods })
     }
 
+    /// The bodies the items worn in Dota put their heroes in, but those of `replaced`, which the
+    /// player's look goes over.
+    fn worn_bodies(&self, text: &[u8], replaced: &HashSet<String>) -> Result<Vec<(String, String)>, String> {
+        let err = |e: crate::kv::KvError| e.to_string();
+        if self.worn.is_empty() {
+            return Ok(vec![]);
+        }
+        let places = crate::schema::places_of(text).map_err(err)?;
+        let worn = crate::worn_in_dota::records(text, &self.worn).map_err(err)?;
+        let ids = worn.iter().filter_map(|r| r["itemId"].as_str()).filter(|id| !replaced.contains(*id));
+        let blocks = ids.filter_map(|id| places.get(id)).map(|&(from, to)| &text[from..to]);
+        Ok(blocks.flat_map(|b| crate::hero_pedestals::bodies_of_block(b, false)).collect())
+    }
+
     fn of(ctx: &Ctx) -> Self {
         let hero_set = |key: &str| -> HashSet<String> {
             ctx.settings
@@ -466,6 +480,11 @@ impl SchemaService {
         let Job { game, base, inputs, table, files, .. } = job;
         let records = &inputs.records;
         let mut built = table.build(&base.0, game, records, progress, log)?;
+        for p in built.list.iter_mut().filter(|p| p.item == Some(true)) {
+            if let Some(block) = crate::schema::io_cube::without_the_orb(&p.block) {
+                p.block = block;
+            }
+        }
         if inputs.stock_portraits {
             crate::schema::stock_portraits::keep_stock_portraits(&mut built)?;
         }
@@ -505,7 +524,8 @@ impl SchemaService {
                 let taken = own.keys().cloned().collect();
                 crate::schema::stock_files::worn_files(&base.0, &read, &over.ids, &picked, &taken)
             };
-            let filled = files.build(&built, &read, inputs.picks, &inputs.pedestals, &worn_over, &stock, log)?;
+            let bodies = inputs.worn_bodies(&base.0, &over.ids)?;
+            let filled = files.build(&built, &read, inputs.picks, &inputs.pedestals, &bodies, &worn_over, &stock, log)?;
             if let Some(line) = said.take() {
                 log(line);
             }
@@ -527,6 +547,13 @@ impl SchemaService {
             let read = |p: &str| ix.read(p).ok().flatten();
             crate::schema::effects_on_models::put_on_models(&mut list, &built.list, &built.beneath, &read)?;
         }
+        let over = if inputs.worn.is_empty() {
+            None
+        } else {
+            let ix =
+                crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).map_err(|e| e.to_string())?;
+            Some(inputs.over_worn(&base.0, &|p| ix.read(p).ok().flatten(), log)?)
+        };
         // each hero's pedestal sewn into the model the picks leave it, the game's hidden under it
         let mut beneath = built.beneath.clone();
         let worn = built.list.iter().filter(|p| p.item == Some(true)).map(|p| p.block.as_slice());
@@ -542,8 +569,12 @@ impl SchemaService {
                     .find(|e| e.path().to_lowercase() == p)
                     .map(|e| e.data.to_vec())
             };
-            let sewn =
-                crate::hero_pedestals::pedestal_files(&pedestals, &inputs.pedestals.lifts, &current, &read, false, log);
+            // an arcana's own body is another file
+            let mut bodies = inputs.worn_bodies(&base.0, over.as_ref().map_or(&HashSet::new(), |o| &o.ids))?;
+            let picks = built.list.iter().filter(|p| p.item == Some(true));
+            bodies.extend(picks.flat_map(|p| crate::hero_pedestals::bodies_of_block(&p.block, true)));
+            let lifts = &inputs.pedestals.lifts;
+            let sewn = crate::hero_pedestals::pedestal_files(&pedestals, lifts, &bodies, &current, &read, false, log);
             let paths: HashSet<String> = sewn.entries.iter().map(|e| e.path().to_lowercase()).collect();
             for p in list.iter_mut() {
                 p.assets.retain(|e| !paths.contains(&e.path().to_lowercase()));
@@ -553,11 +584,10 @@ impl SchemaService {
             crate::hero_pedestals::hide_in_table(&mut list, &base.0, &sewn.heroes)?;
         }
         // the player's own look over what they wear in Dota
-        if !inputs.worn.is_empty() {
+        if let Some(over) = over {
             let ix =
                 crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).map_err(|e| e.to_string())?;
             let read = |p: &str| ix.read(p).ok().flatten();
-            let over = inputs.over_worn(&base.0, &read, log)?;
             let read = |p: &str| over.mods.read(p).or_else(|| read(p));
             let more = crate::item_builder_everyone::over_worn(&base.0, &list, &beneath, &read, &over.ids)
                 .map_err(|e| e.to_string())?;
