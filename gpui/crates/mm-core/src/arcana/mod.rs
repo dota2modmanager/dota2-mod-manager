@@ -46,7 +46,8 @@ fn activities(x: &Node) -> Option<&[Node]> {
 }
 
 /// In a list of sequences or animation clips, the ones that need `modifier` made the ones their
-/// activities play: the modifier taken off them, and their activity off the plain ones beside them.
+/// activities play: the modifier taken off them, and the activity of each that is plain now off the
+/// plain ones beside them.
 fn play_without(list: &mut [Node], modifier: &str) -> bool {
     let is_act = |a: &Node| name_of(a).starts_with("ACT_");
     let mut needed = HashSet::new();
@@ -57,12 +58,12 @@ fn play_without(list: &mut [Node], modifier: &str) -> bool {
             continue;
         }
         needed.insert(i);
-        for a in acts.iter() {
-            if is_act(a) {
-                taken.insert(name_of(a).to_string());
-            }
-        }
         acts.retain(|a| name_of(a) != modifier);
+        // one that still waits for another word (the injured hero, a second item) is no plain motion:
+        // taking the plain one's activity for it left Axe with Blood Chaser nothing to stand with
+        if acts.iter().all(is_act) {
+            taken.extend(acts.iter().map(|a| name_of(a).to_string()));
+        }
     }
     for (i, x) in list.iter_mut().enumerate() {
         if needed.contains(&i) || activities(x).is_none_or(|acts| acts.iter().any(|a| !is_act(a))) {

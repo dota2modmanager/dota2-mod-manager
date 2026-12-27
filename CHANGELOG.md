@@ -23,6 +23,9 @@ What changed in each release. The app updates itself, so you get all of this wit
 
 ### Fixed
 
+- **Axe with Blood Chaser** stops running when he stands. Other heroes whose items change only part of their animations
+  could freeze the same way.
+- **Razor in his arcana** swings as he attacks.
 - **A pedestal under an arcana** stands in Dota as you picked it.
 - **Wings and scythes on Terrorblade** take the arcana's colour even when you put them on after it.
 - **An arcana from the app** leaves the hero's picture in the pick grid alone, as Dota does. A persona still changes it.

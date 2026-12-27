@@ -74,3 +74,62 @@ fn techies_body_comes_with_the_arcanas_motions_when_the_table_is_built() {
     assert_ne!(idle(&stock, "idle_anim"), idle(&stock, "arcana_idle_anim"));
     assert_eq!(idle(&own.data, "idle_anim"), idle(&stock, "arcana_idle_anim"));
 }
+
+/// MM_TEST_PAK01. Every modifier an item switches on, over every hero model: what the plain hero does
+/// by itself he still does with the item on.
+#[test]
+fn no_item_leaves_a_hero_without_a_plain_motion() {
+    let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+    let ix = Index::open(std::path::Path::new(&pak)).unwrap();
+    let text = ix.read(crate::schema::SCHEMA_REL).unwrap().unwrap();
+    let switched = crate::models::model_loadout::item_modifiers(&text);
+    let plain = |list: &[Node]| -> HashSet<String> {
+        let own = list.iter().filter_map(activities).filter(|a| a.iter().all(|x| name_of(x).starts_with("ACT_")));
+        own.flatten().map(|a| name_of(a).to_string()).collect()
+    };
+    let mut lost = Vec::new();
+    let mut looked = 0;
+    for path in ix.paths().filter(|p| p.starts_with("models/") && p.ends_with(".vmdl_c")) {
+        let mut parts = path.trim_end_matches(".vmdl_c").rsplit('/');
+        let (file, folder) = (parts.next().unwrap(), parts.next().unwrap());
+        if !(path.starts_with("models/heroes/") && file == folder) {
+            continue;
+        }
+        let data = ix.read(path).unwrap().unwrap();
+        let Ok(aseq) = resource::data(&data, "ASEQ", 0) else { continue };
+        let mut kv = kv3::read(aseq).unwrap();
+        let Some(Value::Array { items, .. }) = kv.root.get_mut("m_localS1SeqDescArray").map(|l| &mut l.value) else {
+            continue;
+        };
+        let mut words: Vec<String> = items.iter().filter_map(activities).flatten().map(|a| name_of(a).to_string()).collect();
+        words.sort();
+        words.dedup();
+        for w in words.iter().filter(|w| switched.contains(&w.to_lowercase())) {
+            let mut worn = items.clone();
+            play_without(&mut worn, w);
+            let (before, after) = (plain(items), plain(&worn));
+            looked += 1;
+            lost.extend(before.difference(&after).map(|a| format!("{file} {w} {a}")));
+        }
+    }
+    assert!(looked > 100, "{looked}");
+    assert!(lost.is_empty(), "{} of {looked}: {lost:#?}", lost.len());
+}
+
+/// Blood Chaser on Axe, 2026-12-27: its only stand is the injured one, which took the activity off the
+/// plain stand, and he ran on the spot for ever.
+#[test]
+fn a_motion_the_item_has_for_the_injured_only_leaves_the_plain_one_alone() {
+    let mut list = vec![
+        node(&["ACT_DOTA_IDLE"], "idle", "stand"),
+        node(&["ACT_DOTA_RUN"], "run_anim", "run"),
+        node(&["ACT_DOTA_IDLE", "injured", "blood_chaser"], "idle_injured_blood_chaser", "limp"),
+        node(&["ACT_DOTA_RUN", "blood_chaser"], "runN_blood_chaser_anim", "drag"),
+    ];
+    assert!(play_without(&mut list, "blood_chaser"));
+    let acts: Vec<Vec<String>> = list.iter().map(|x| said(x).2).collect();
+    assert_eq!(acts[0], ["ACT_DOTA_IDLE"]);
+    assert!(acts[1].is_empty());
+    assert_eq!(acts[2], ["ACT_DOTA_IDLE", "injured"]);
+    assert_eq!(acts[3], ["ACT_DOTA_RUN"]);
+}

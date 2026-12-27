@@ -1195,6 +1195,9 @@ impl Shell {
         let colour = attr_colour(&attr);
         let state = if changed > 0 {
             L!("Изменено {0} из {1}", changed, slot_ixs.len())
+        } else if self.settings.pedestals.contains_key(hero_id) || !self.builder_records(hero_id).is_empty() {
+            // only a recolour, a gem or a pedestal: none of them is a slot
+            L!("Изменён")
         } else {
             L!("Всё стандартное")
         };

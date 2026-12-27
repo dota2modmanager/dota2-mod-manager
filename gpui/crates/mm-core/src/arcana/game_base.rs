@@ -179,13 +179,18 @@ pub fn game_base_entries(
     let plain = normalize_asset_path(&hero_model_path(read, &hero)?);
     // the material set the hero is worn in (Voth Domosh's skin 1)
     let skin: usize = styled("model_skin", false).and_then(|m| m.modifier.parse().ok()).unwrap_or(0);
-    let activities: Vec<String> = mods.iter().filter(|m| m.ty == "activity").map(|m| m.modifier.clone()).collect();
+    let mut activities: Vec<String> = mods.iter().filter(|m| m.ty == "activity").map(|m| m.modifier.clone()).collect();
     // an arcana that keeps the hero's own body (Voth Domosh) still changes what it plays and wears
     let persona = match styled("entity_model", true) {
         Some(m) => normalize_asset_path(&m.modifier),
         None if base.persona != Some(true) && (skin != 0 || !activities.is_empty()) => plain.clone(),
         None => return Err(t("Персона {0} не меняет модель героя", &[serde_json::json!(base.item)])),
     };
+    // Dota's own code tells Razor's arcana how far the target is, and only to the arcana's owner: with
+    // neither word he hit without a move. He fights from afar, so that swing is the plain one.
+    if persona.eq_ignore_ascii_case("models/items/razor/razor_arcana/razor_arcana.vmdl") {
+        activities.push("arcana_ranged".into());
+    }
     let mut out: Vec<Entry> = Vec::new();
     // the first file at a path stays: the persona's own models go in before the empty ones
     let mut put = |path: String, data: Vec<u8>| {
@@ -902,5 +907,26 @@ mod tests {
         let fx: Vec<String> =
             crate::model_particles::model_particle_entries(Some(&weapon.data)).into_iter().map(|l| l.path).collect();
         assert!(fx.iter().any(|p| p.contains("legion_arcana_polearm_ambient")), "{fx:?}");
+    }
+
+    /// On the game's own files (MM_TEST_PAK01). Reported 2026-12-26: Razor in his arcana dealt damage and
+    /// did not swing.
+    #[test]
+    fn razor_swings_in_his_arcana() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let text = read("scripts/items/items_game.txt").unwrap();
+        for base in crate::data::arcana_bases().iter().filter(|b| b.hero == "razor" && b.game == Some(true)) {
+            let out = game_base_entries(base, &text, &read).unwrap();
+            let body = out.iter().find(|e| e.path().eq_ignore_ascii_case("models/heroes/razor/razor.vmdl_c")).unwrap();
+            let kv = crate::kv3::read(crate::resource::data(&body.data, "ASEQ", 0).unwrap()).unwrap();
+            let plain = kv.root.get("m_localS1SeqDescArray").unwrap().items().iter().any(|s| {
+                let acts = s.get("m_activityArray").map(|a| a.items()).unwrap_or_default();
+                let acts: Vec<&str> = acts.iter().filter_map(|a| a.get("m_name").and_then(|n| n.as_str())).collect();
+                acts == ["ACT_DOTA_ATTACK"]
+            });
+            assert!(plain, "{}", base.id);
+        }
     }
 }
