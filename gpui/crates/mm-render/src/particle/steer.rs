@@ -162,11 +162,16 @@ pub fn read(d: Def, lock: Option<i32>) -> Option<Op> {
         "C_OP_SetChildControlPoints" => {
             let (first, from) = (d.int("m_nFirstControlPoint", 0), d.int("m_nFirstSourcePoint", 0));
             let count = d.int("m_nNumControlPoints", 1);
+            let mode = d.text("m_nOrientationMode");
+            let use_normal = mode == "PARTICLE_ORIENTATION_ALIGN_TO_PARTICLE_NORMAL"
+                || mode == "PARTICLE_ORIENTATION_NORMAL";
             Box::new(move |ps, s| {
                 for child in s.children(group) {
                     for i in 0..count {
                         let Some(p) = ps.get((from + i) as usize) else { break };
-                        let turn = orient.then(|| Quat::facing(p.now.normal));
+                        let vel = p.now.pos - p.now.prev;
+                        let dir = if !use_normal && vel.squared() > 1e-8 { vel } else { p.now.normal };
+                        let turn = orient.then(|| Quat::facing(dir));
                         s.give_child(child, first + i, p.now.pos, turn, false);
                     }
                 }
@@ -176,6 +181,9 @@ pub fn read(d: Def, lock: Option<i32>) -> Option<Op> {
         "C_OP_SetControlPointsToParticle" => {
             let (first, from) = (d.int("m_nFirstControlPoint", 0), d.int("m_nFirstSourcePoint", 0));
             let count = d.int("m_nNumControlPoints", 1).max(0);
+            let mode = d.text("m_nOrientationMode");
+            let use_normal = mode == "PARTICLE_ORIENTATION_ALIGN_TO_PARTICLE_NORMAL"
+                || mode == "PARTICLE_ORIENTATION_NORMAL";
             Box::new(move |ps, s| {
                 for i in 0..count {
                     let Some(idx) = from.checked_add(i).and_then(|n| usize::try_from(n).ok()) else { continue };
@@ -183,7 +191,9 @@ pub fn read(d: Def, lock: Option<i32>) -> Option<Op> {
                     let Some(p) = ps.get(idx) else { break };
                     s.move_point(cp, p.now.pos);
                     if orient {
-                        s.turn_point(cp, Quat::facing(p.now.normal));
+                        let vel = p.now.pos - p.now.prev;
+                        let dir = if !use_normal && vel.squared() > 1e-8 { vel } else { p.now.normal };
+                        s.turn_point(cp, Quat::facing(dir));
                     }
                 }
                 false

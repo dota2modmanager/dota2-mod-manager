@@ -222,6 +222,18 @@ pub fn read(d: Def) -> Option<Op> {
                 p.put_at(if local { c.out(off) } else { c.at + off });
             })
         }
+        "C_OP_RemapTransformToVelocity" => {
+            let point = d.point("m_TransformInput", "m_nControlPoint");
+            each(move |p, s| {
+                let vel = s.point(point).at;
+                let step = s.node().before;
+                let dt = if step > 0.0 { step } else { s.dt };
+                if dt > 0.0 {
+                    let target = p.now.pos - vel * dt;
+                    p.now.prev = p.now.prev.lerp(target, saturate(s.strength));
+                }
+            })
+        }
         "C_OP_PinParticleToCP" => {
             let off = d.vector("m_vecOffset", ZERO);
             let (local, which) = (d.flag("m_bOffsetLocal", true), d.text("m_nParticleSelection").to_string());
@@ -883,5 +895,22 @@ mod tests {
         let fades = serde_json::json!({
             "_class": "C_OP_SnapshotSkinToBones", "m_flLifeTimeFadeStart": 0.25, "m_flLifeTimeFadeEnd": 0.75 });
         assert_eq!([2.0, 5.0, 8.0].map(|age| held(fades.clone(), age, 10.0)), [1.0, 0.5, 0.0]);
+    }
+
+    #[test]
+    fn remap_transform_to_velocity_sets_particle_velocity_from_control_point() {
+        let reading = Default::default();
+        let mut world = super::super::state::World::new(1);
+        world.nodes.push(Default::default());
+        world.points.insert(1, Place { at: super::super::math::v3(100.0, 200.0, 0.0), ..Place::default() });
+        let mut ps = vec![Particle::new(Default::default(), 0, 0.0)];
+        let op = serde_json::json!({
+            "_class": "C_OP_RemapTransformToVelocity",
+            "m_TransformInput": { "m_nControlPoint": 1 }
+        });
+        let mut run = read(Def { map: op.as_object().unwrap(), reading: &reading }).unwrap();
+        run(&mut ps, &mut Scope { world: &mut world, me: 0, dt: 0.1, strength: 1.0 });
+        let vel = (ps[0].now.pos - ps[0].now.prev) * 10.0;
+        assert!(vel.far(super::super::math::v3(100.0, 200.0, 0.0)) < 1e-6, "{vel:?}");
     }
 }

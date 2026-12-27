@@ -5,10 +5,11 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
+use mm_core::hero_abilities::{swapped_effect_path, AbilityEffect, ControlPoint, HeroAbility};
 use mm_core::hero_preview_fx::PlannedFx;
 use mm_core::loadout_sheet::loadout_sheet;
 use mm_core::model_hitboxes::{surface_boxes, SurfaceBox};
-use mm_core::particle_spec::{model_attachments_with, model_hitbox_sets_with};
+use mm_core::particle_spec::{model_attachments_with, model_hitbox_sets_with, particle_def};
 use mm_core::particle_surface::PICK_SET;
 use serde_json::{Map, Value};
 
@@ -250,6 +251,8 @@ struct Running {
     off: bool,
     /// The moment of a clip that starts it; None for one that is there all along.
     cue: Option<Waiting>,
+    /// An ability's effect, started at its cast moment with synthetic control points.
+    ability: Option<AbilityCue>,
     /// Whether it has run since it was made or came back into view, so it is not seen starting.
     warm: bool,
 }
@@ -302,7 +305,72 @@ struct Waiting {
     lengths: HashMap<String, Vec<f64>>,
 }
 
+/// Distance in Dota units to the invisible target to the hero's right.
+const ABILITY_TARGET_DIST: f64 = 155.0;
+
+/// An ability particle system spawned at `spec.moment` with synthetic control points.
+struct AbilityCue {
+    spec: AbilityEffect,
+    directional: bool,
+    fired: bool,
+    last_time: f32,
+    def: Value,
+    lengths: HashMap<String, Vec<f64>>,
+}
+
+fn resolve_ability_cp(
+    cp: &ControlPoint,
+    origin: Place,
+    cast_dir: V3,
+    all: &Wearers,
+    stands: &[Vec<Rows>],
+    elapsed: f64,
+    travel: f32,
+) -> Place {
+    let cast_turn = origin.turn;
+    match cp {
+        ControlPoint::Hero(Some(att)) => {
+            let at = all
+                .attached(stands, &att.to_lowercase(), 0, "self_with_wearables")
+                .map_or(origin.at + v3(0.0, 0.0, 70.0), |p| p.at);
+            Place { at, turn: cast_turn }
+        }
+        ControlPoint::Hero(None) => Place { at: origin.at + v3(0.0, 0.0, 65.0), turn: cast_turn },
+        ControlPoint::HeroGround => Place { at: origin.at, turn: cast_turn },
+        ControlPoint::Target { z } => {
+            Place { at: origin.at + cast_dir * ABILITY_TARGET_DIST + v3(0.0, 0.0, f64::from(*z)), turn: cast_turn }
+        }
+        ControlPoint::Travelling { z } => {
+            let t = if travel > 0.0 { (elapsed / f64::from(travel)).clamp(0.0, 1.0) } else { 1.0 };
+            let start = origin.at + v3(0.0, 0.0, f64::from(*z));
+            let end = origin.at + cast_dir * ABILITY_TARGET_DIST + v3(0.0, 0.0, f64::from(*z));
+            Place { at: start.lerp(end, t), turn: cast_turn }
+        }
+        ControlPoint::Forward { distance, z } => {
+            Place { at: origin.at + cast_dir * f64::from(*distance) + v3(0.0, 0.0, f64::from(*z)), turn: cast_turn }
+        }
+        ControlPoint::SkyAboveTarget { height } => Place {
+            at: origin.at + cast_dir * ABILITY_TARGET_DIST + v3(0.0, 0.0, f64::from(*height)),
+            turn: cast_turn,
+        },
+        ControlPoint::Velocity { speed } => Place { at: cast_dir * f64::from(*speed), turn: Quat::default() },
+        ControlPoint::Vector(v) => Place { at: v3(f64::from(v[0]), f64::from(v[1]), f64::from(v[2])), turn: Quat::default() },
+    }
+}
+
 impl Running {
+    fn respawn(&mut self, def: &Value, lengths: &HashMap<String, Vec<f64>>) {
+        let mut fresh = Effect::read(def, &|t| lengths.get(t).cloned().unwrap_or_default(), 1);
+        fresh.world.camera = self.effect.world.camera;
+        std::mem::swap(&mut fresh.world.body, &mut self.effect.world.body);
+        for (new, old) in fresh.world.nodes.iter_mut().zip(&mut self.effect.world.nodes) {
+            new.model_sampler = old.model_sampler.take();
+        }
+        self.effect = fresh;
+        self.drivers.iter_mut().chain(self.children.iter_mut().flat_map(|c| &mut c.1)).for_each(|d| d.fixed = None);
+        self.active = true;
+    }
+
     /// Starts it when its moment comes, and ends it with its clip if it is to end so.
     fn hear(&mut self, plays: &[Playing]) {
         let Some(cue) = &mut self.cue else { return };
@@ -310,16 +378,37 @@ impl Running {
         let come = cue.moment.come(now);
         let before = std::mem::replace(&mut cue.come, come);
         if come.is_some_and(|n| n > 0 && before.unwrap_or(0) != n) {
-            let mut fresh = Effect::read(&cue.def, &|t| cue.lengths.get(t).cloned().unwrap_or_default(), 1);
-            fresh.world.camera = self.effect.world.camera;
-            std::mem::swap(&mut fresh.world.body, &mut self.effect.world.body);
-            for (new, old) in fresh.world.nodes.iter_mut().zip(&mut self.effect.world.nodes) {
-                new.model_sampler = old.model_sampler.take();
-            }
-            self.effect = fresh;
-            self.drivers.iter_mut().chain(self.children.iter_mut().flat_map(|c| &mut c.1)).for_each(|d| d.fixed = None);
-            self.active = true;
+            let def = cue.def.clone();
+            let lengths = cue.lengths.clone();
+            self.respawn(&def, &lengths);
         } else if (come.is_none() && before.is_some() && cue.moment.ends) || cue.moment.past(now) {
+            self.effect.stop();
+        }
+    }
+
+    /// Starts, stops or resets an ability effect according to `ability_time` (seconds into the cycle).
+    fn hear_ability(&mut self, ability_time: Option<f32>) {
+        let Some(ab) = &mut self.ability else { return };
+        let Some(t) = ability_time else {
+            if self.active {
+                self.effect.stop();
+                self.active = false;
+            }
+            ab.fired = false;
+            ab.last_time = -1.0;
+            return;
+        };
+        if t < ab.last_time {
+            ab.fired = false;
+            self.active = false;
+        }
+        ab.last_time = t;
+        if !ab.fired && t >= ab.spec.moment {
+            ab.fired = true;
+            let def = ab.def.clone();
+            let lengths = ab.lengths.clone();
+            self.respawn(&def, &lengths);
+        } else if ab.fired && ab.spec.until.is_some_and(|u| t >= u) {
             self.effect.stop();
         }
     }
@@ -573,11 +662,92 @@ impl Effects {
             });
             let (placed, marks, active, off, warm) = (None, HashMap::new(), cue.is_none(), false, true);
             let running = Running {
-                effect, by: *by, drivers, children, cards, flocks, cables, blobs, lamps, floors, gem, placed, marks, active, off, cue, warm,
+                effect, by: *by, drivers, children, cards, flocks, cables, blobs, lamps, floors, gem, placed, marks, active, off, cue, ability: None, warm,
             };
             out.running.push(running);
         }
         out
+    }
+
+    /// Loads one chosen ability's particle effects on demand (resolving cosmetic swaps from
+    /// `swaps`) and appends them to this set, inactive until `ability_time` reaches their moment.
+    pub fn add_ability(
+        &mut self,
+        files: &Files,
+        ability: &HeroAbility,
+        swaps: &HashMap<String, String>,
+        body: &dyn Fn(usize, &Value) -> Body,
+        wearer_models: &[&str],
+        gems: &[Gem],
+    ) {
+        if ability.effects.is_empty() {
+            return;
+        }
+        let mut read = |path: &str| {
+            let lower = path.to_lowercase();
+            if let Some(stem) = lower.strip_suffix("_c") {
+                if let Some(rep) = swaps.get(stem) {
+                    if let Some(bytes) = (files.game)(&format!("{rep}_c")) {
+                        return Some(bytes);
+                    }
+                }
+            }
+            (files.game)(path)
+        };
+        let mut planned: Vec<(AbilityEffect, PlannedFx)> = Vec::new();
+        let mut budget: i64 = 512;
+        for spec in &ability.effects {
+            let path = swapped_effect_path(&spec.path, swaps);
+            if let Some(def) = particle_def(&mut read, path, &mut budget, 0, &HashMap::new()) {
+                planned.push((spec.clone(), PlannedFx { part: -1, def }));
+            }
+        }
+        if planned.is_empty() {
+            return;
+        }
+        let refs: Vec<(usize, &PlannedFx)> = planned.iter().map(|(_, fx)| (0usize, fx)).collect();
+        let moments: Vec<Option<Moment>> = vec![None; refs.len()];
+        let built = Effects::read(files, &refs, &moments, body, wearer_models, false, gems);
+        for (why, n) in built.undrawn {
+            *self.undrawn.entry(why).or_default() += n;
+        }
+        let sheets: RefCell<HashMap<String, Sheet>> = RefCell::default();
+        let sheet = |texture: &str| {
+            let read = || Sheet::read(&loadout_sheet((files.game)(&format!("{texture}_c")).as_deref()));
+            sheets.borrow_mut().entry(texture.to_string()).or_insert_with(read).clone()
+        };
+        for (mut r, (spec, fx)) in built.running.into_iter().zip(planned) {
+            let mut lengths = HashMap::new();
+            for drawn in &r.cards {
+                for l in &drawn.card.layers {
+                    if let Texture::File(name) = &l.texture {
+                        lengths.entry(name.clone()).or_insert_with(|| sheet(name).lengths());
+                    }
+                }
+            }
+            r.active = false;
+            r.ability = Some(AbilityCue {
+                spec,
+                directional: ability.directional,
+                fired: false,
+                last_time: -1.0,
+                def: fx.def,
+                lengths,
+            });
+            self.running.push(r);
+        }
+    }
+
+    /// Deactivates any loaded ability effects without rebuilding the scene.
+    pub(crate) fn clear_abilities(&mut self) {
+        for r in &mut self.running {
+            if let Some(ab) = &mut r.ability {
+                r.effect.stop();
+                r.active = false;
+                ab.fired = false;
+                ab.last_time = -1.0;
+            }
+        }
     }
 
     /// How far the particles reach now.
@@ -811,6 +981,12 @@ impl Effects {
     /// The clips begin anew: every moment of them is still to come.
     pub(crate) fn start_over(&mut self) {
         for r in &mut self.running {
+            if let Some(ab) = &mut r.ability {
+                ab.fired = false;
+                ab.last_time = -1.0;
+                r.active = false;
+                continue;
+            }
             let Some(cue) = &mut r.cue else { continue };
             if cue.come.take().is_some() && cue.moment.ends {
                 r.effect.stop();
@@ -818,13 +994,22 @@ impl Effects {
         }
     }
 
-    pub(crate) fn update(&mut self, seconds: f64, all: &Wearers, stands: &[Vec<Rows>], root: &Rows, plays: &[Playing]) {
+    pub(crate) fn update_with_ability(
+        &mut self,
+        seconds: f64,
+        all: &Wearers,
+        stands: &[Vec<Rows>],
+        root: &Rows,
+        plays: &[Playing],
+        ability_time: Option<f32>,
+    ) {
         let origin = place(root);
         let angle = f64::from(root[4]).atan2(f64::from(root[0]));
         let by = (angle - self.turned + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
         self.turned = angle;
         for r in &mut self.running {
             r.hear(plays);
+            r.hear_ability(ability_time);
             if !r.active {
                 continue;
             }
@@ -853,6 +1038,18 @@ impl Effects {
             let lone = all.0.len() == 1;
             if let Some(at) = anchor {
                 world.points.extend(lost.into_iter().map(|i| (i, if lone { at } else { origin })));
+            }
+            if let Some(ab) = &r.ability {
+                let cast_dir = if ab.directional {
+                    origin.turn.turn(v3(1.0, 0.0, 0.0))
+                } else {
+                    origin.turn.turn(v3(0.0, 1.0, 0.0))
+                };
+                let elapsed = ability_time.map_or(0.0, |t| f64::from((t - ab.spec.moment).max(0.0)));
+                for (cp_idx, cp) in &ab.spec.points {
+                    let at = resolve_ability_cp(cp, origin, cast_dir, all, stands, elapsed, ab.spec.travel);
+                    world.points.insert(*cp_idx, at);
+                }
             }
             // over what the file says, which is how it looks without one
             if let Some([x, y, z]) = r.gem {

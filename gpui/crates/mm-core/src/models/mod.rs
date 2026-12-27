@@ -2,6 +2,7 @@
 
 pub mod clip_effects;
 pub mod courier_models;
+pub mod hero_abilities;
 pub mod hero_backdrop;
 pub mod hero_companions;
 pub mod hero_particle_styles;

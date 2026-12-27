@@ -29,11 +29,13 @@ use mm_render::viewer::{Shot, Viewer};
 use mm_render::Gpu;
 use serde_json::json;
 
+use mm_core::hero_abilities::HeroAbility;
+
 type AnyError = Box<dyn std::error::Error>;
 
 const USAGE: &str = "mm-render replay <folder> <out.png> [--until <event>] [--size WxH] [--light <0..1>]
-mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--item <model.vmdl>] [--effect <file.vpcf>] ...
-mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--spin <radians>] [--above <degrees>] [--pick <slot>=<item>[+<effect>]] [--mod <pak>] ... [--without <effect>] ... [--clip <name>|entrance|rare]
+mm-render hero <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--item <model.vmdl>] [--effect <file.vpcf>] [--ability <ability_id>] [--size WxH] ...
+mm-render worn <game folder> <npc_dota_hero_...> <out.png> [--at <seconds>] [--spin <radians>] [--above <degrees>] [--pick <slot>=<item>[+<effect>]] [--mod <pak>] ... [--without <effect>] ... [--clip <name>|entrance|rare] [--ability <ability_id>] [--moments <t1,t2,...>]
 mm-render prop <game folder> <model.vmdl> <out.png> [--turn <radians>] [--at <seconds>] [--effect <file.vpcf>]
 mm-render bench <game folder> <npc_dota_hero_...> [--pick <slot>=<item>[+<effect>]] [--mod <pak>] [--size WxH]
 mm-render shader <game folder> <name> <vs|ps> <out.spv> [SWITCH=value ...]
@@ -61,14 +63,49 @@ fn main() {
     }
 }
 
+/// One of them by its id.
+fn find_ability(
+    pak: &Index,
+    hero: &str,
+    id: &str,
+    motions: &[mm_core::model_loadout::Motion],
+) -> Result<HeroAbility, AnyError> {
+    let list = mm_core::hero_abilities::hero_abilities(pak, hero, motions, "en");
+    let known: Vec<String> = list.iter().map(|a| a.id.clone()).collect();
+    let none = || format!("no ability {id} on {hero}, there are: {}", known.join(" "));
+    Ok(list.into_iter().find(|a| a.id.eq_ignore_ascii_case(id)).ok_or_else(none)?)
+}
+
+/// Where the hero's body is as he stands and in the clip of every ability: the lowest and the highest
+/// point, and how far to the sides and forward its middle is.
+fn reaches(mut dressed: mm_render::loadout::Dressed, abilities: &[HeroAbility]) {
+    let body = |dressed: &mm_render::loadout::Dressed, clip: Option<&str>, at: f32| {
+        let figures = dressed.figures(&mut mm_render::loadout::Air::default(), clip, at, 0.0);
+        let [least, most] = mm_render::prop::bounds(&figures)?;
+        Some([least[2], most[2], (least[1] + most[1]) / 2.0, (least[0] + most[0]) / 2.0].map(|v| v.round()))
+    };
+    println!("REACH stands {:?}", body(&dressed, None, 0.0));
+    for ab in abilities {
+        dressed.level(ab.clip.as_deref());
+        let at = [0.0, 0.3, 0.6, 1.0].map(|t| body(&dressed, ab.clip.as_deref(), t));
+        println!("REACH {} {:?} {at:?}", ab.id, ab.clip);
+    }
+}
+
 /// The hero as its loadout page shows it, in a picture the size of that page.
 fn hero(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyError> {
     let (mut items, mut effects, mut seconds) = (Vec::new(), Vec::new(), 0.0);
+    let (mut ability, mut size) = (None::<String>, (1920u32, 1020u32));
     for pair in rest.chunks(2) {
         match pair {
             ["--at", v] => seconds = v.parse()?,
             ["--item", v] => items.push(v.to_string()),
             ["--effect", v] => effects.push(v.to_string()),
+            ["--ability", v] => ability = Some(v.to_string()),
+            ["--size", v] => {
+                let (w, h) = v.split_once('x').ok_or(USAGE)?;
+                size = (w.parse()?, h.parse()?);
+            }
             _ => return Err(USAGE.into()),
         }
     }
@@ -81,11 +118,27 @@ fn hero(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
         material_system: &std::fs::read(game.join("bin/win64/materialsystem2.dll"))?,
     };
     let start = Instant::now();
-    let (width, height) = (1920, 1020);
+    let (width, height) = size;
     let viewport = [0.0, 0.0, width as f32, height as f32];
     let dress = Loadout { hero: name, items: &items, effects: &effects, seconds }.dress(&files)?;
-    let (pixels, draws, images) =
-        dress.render(Arc::new(Gpu::open()?), seconds, &files, &mut Library::default(), (width, height), viewport, 1)?;
+    let (pixels, draws, images) = if let Some(ab_id) = ability.as_deref() {
+        let model_bytes = (files.game)(&format!("{}_c", dress.hero.model));
+        let seqs = mm_core::model_loadout::all_sequences(files.game, model_bytes.as_deref());
+        let motions = mm_core::model_loadout::motion_list(&seqs, &[], &std::collections::HashSet::new());
+        let ab = find_ability(&pak, name, ab_id, &motions)?;
+        dress.render_ability(
+            Arc::new(Gpu::open()?),
+            &ab,
+            seconds,
+            &files,
+            &mut Library::default(),
+            (width, height),
+            viewport,
+            1,
+        )?
+    } else {
+        dress.render(Arc::new(Gpu::open()?), seconds, &files, &mut Library::default(), (width, height), viewport, 1)?
+    };
     println!("{draws} draws, {images} pictures, drawn in {:.1?}", start.elapsed());
     write_png(out, width, height, &pixels)
 }
@@ -97,6 +150,9 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
     let (mut slow, mut size) = (1.0f32, None);
     let mut without: Vec<String> = Vec::new();
     let mut clip: Option<String> = None;
+    let mut ability: Option<String> = None;
+    let mut moments: Vec<f32> = Vec::new();
+    let mut reach = false;
     let short = name.trim_start_matches("npc_dota_hero_");
     for pair in rest.chunks(2) {
         match pair {
@@ -124,6 +180,11 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
             // the effects whose path has this in it are left out: which of them draws a spot
             // he plays this clip of his; `entrance` is the one he comes onto the page with
             ["--clip", v] => clip = Some(v.to_string()),
+            ["--ability", v] => ability = Some(v.to_string()),
+            ["--moments", v] => {
+                moments = v.split(',').map(|s| s.trim().parse::<f32>()).collect::<Result<Vec<_>, _>>()?;
+            }
+            ["--reach", _] => reach = true,
             ["--without", v] => without.push(v.to_string()),
             ["--gem", v] => {
                 let (set, hex) = v.split_once('=').ok_or(USAGE)?;
@@ -151,7 +212,9 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
         println!("creature {i}: {} \"{}\" {}", b.of, b.label, b.model);
     }
     let creature = creature.map(|i| near.get(i).ok_or("he has not so many")).transpose()?;
-    let (width, height) = (1920, 1020);
+    let known = if reach { mm_core::hero_abilities::hero_abilities(&pak, name, &plan.motions, "en") } else { vec![] };
+    let resolved_ability = ability.as_deref().map(|id| find_ability(&pak, name, id, &plan.motions)).transpose()?;
+    let (width, height) = size.unwrap_or((1920, 1020));
     let viewport = [0.0, 0.0, width as f32, height as f32];
     let gpu = Arc::new(Gpu::open()?);
     let (pixels, draws, images) = with_gems(&files, &gems, |files| {
@@ -214,6 +277,46 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
             let shot = Shot { clip: None, seconds, turn: spin, passed: 0.0, camera, width, height };
             return Ok((viewer.frame(&shot)?, viewer.draws(), 0));
         }
+        if reach {
+            reaches(mm_render::loadout::Dressed::read(files, &dress)?, &known);
+            return Ok((Vec::new(), 0, 0));
+        }
+        if let Some(ab) = resolved_ability.as_ref() {
+            if !moments.is_empty() {
+                let mut lib = Library::default();
+                let mut viewer = Viewer::open(gpu.clone(), files, &mut lib, &dress)?;
+                viewer.set_ability(files, &mut lib, Some(ab))?;
+                let (cam, turn) = mm_render::loadout::ability_framing(viewer.camera(), ab);
+                let step = 1.0 / 60.0;
+                let max_t = moments.iter().copied().fold(0.0f32, f32::max);
+                let total_steps = (max_t / step).ceil() as usize;
+                let mut sorted: Vec<(usize, f32)> = moments.iter().copied().enumerate().collect();
+                sorted.sort_by(|a, b| a.1.total_cmp(&b.1));
+                let mut next = 0;
+                for i in 0..=total_steps {
+                    let t = i as f32 * step;
+                    let capture = next < sorted.len() && (t + step * 0.5 >= sorted[next].1);
+                    let shot = Shot {
+                        clip: ab.clip.clone(),
+                        seconds: t,
+                        turn,
+                        passed: if i == 0 { 0.0 } else { step },
+                        camera: cam.clone(),
+                        width: if capture { width } else { 96 },
+                        height: if capture { height } else { 60 },
+                    };
+                    let px = viewer.frame_ability(&shot, t)?;
+                    while next < sorted.len() && (t + step * 0.5 >= sorted[next].1) {
+                        let idx = sorted[next].0;
+                        write_png(&out.with_extension(format!("{idx}.png")), width, height, &px)
+                            .unwrap_or_else(|e| eprintln!("{idx}: {e}"));
+                        next += 1;
+                    }
+                }
+                return Ok((Vec::new(), viewer.draws(), 0));
+            }
+            return dress.render_ability(gpu.clone(), ab, seconds, files, &mut Library::default(), (width, height), viewport, 4);
+        }
         println!("hero: {} skin {} clip {:?}", dress.hero.model, dress.hero.look, dress.hero.clip);
         for item in &dress.items {
             println!("item: {} skin {} hidden {:?}", item.model, item.look, item.hidden);
@@ -227,6 +330,9 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
         dress.render(gpu.clone(), seconds, files, &mut Library::default(), (width, height), viewport, 4)
     })?;
     println!("{draws} draws, {images} pictures");
+    if pixels.is_empty() {
+        return Ok(());
+    }
     write_png(out, width, height, &pixels)
 }
 
