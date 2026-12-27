@@ -1984,6 +1984,20 @@ pub fn cached_hero_particle_paths(pak: &crate::vpk::Index) -> Arc<HashMap<String
     map
 }
 
+/// The castable abilities of a hero as the game's own pak has them. The window names a hero without the
+/// `npc_dota_hero_` its files have, so both names will do.
+pub fn hero_abilities(pak: &crate::vpk::Index, hero: &str, motions: &[Motion], ui_lang: &str) -> Vec<HeroAbility> {
+    let read = |p: &str| pak.read(p).ok().flatten();
+    let short = hero.strip_prefix("npc_dota_hero_").unwrap_or(hero);
+    let Some(script) = read(&format!("scripts/npc/heroes/npc_dota_hero_{short}.txt")) else { return vec![] };
+    let folder =
+        parse_hero_script(&script).particle_folder.unwrap_or_else(|| format!("particles/units/heroes/hero_{short}"));
+    let by_folder = cached_hero_particle_paths(pak);
+    let paths: Vec<&str> = by_folder.get(&folder).into_iter().flatten().map(String::as_str).collect();
+    let titles = cached_ability_titles(&read, ui_lang);
+    list_hero_abilities(short, &script, motions, &|p| pak.has(p), &paths, &|id| titles.get(id).cloned())
+}
+
 /// Applies item particle swaps (`Dress.swaps`) to an ability's stock effect paths.
 pub fn swapped_effect_path<'a>(path: &'a str, swaps: &'a HashMap<String, String>) -> &'a str {
     swaps.get(path).map(String::as_str).unwrap_or(path)
@@ -2184,6 +2198,9 @@ mod tests {
                 .unwrap_or_default();
             let motions = crate::model_loadout::motion_list(&seqs, &[], &HashSet::new());
             let list = list_hero_abilities(hero, &script, &motions, &|p| ix.has(p), fpaths, &|id| titles.get(id).cloned());
+            let short = hero.trim_start_matches("npc_dota_hero_");
+            let ids = |l: &[HeroAbility]| l.iter().map(|a| a.id.clone()).collect::<Vec<_>>();
+            assert_eq!(ids(&hero_abilities(&ix, short, &motions, "en")), ids(&list), "{short}");
             if !list.is_empty() {
                 with_abilities += 1;
             }

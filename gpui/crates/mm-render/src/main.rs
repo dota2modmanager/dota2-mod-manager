@@ -63,19 +63,6 @@ fn main() {
     }
 }
 
-/// The hero's abilities from pak01, their clips found among `motions`.
-fn abilities(pak: &Index, hero: &str, motions: &[mm_core::model_loadout::Motion]) -> Result<Vec<HeroAbility>, AnyError> {
-    let script = pak.read(&format!("scripts/npc/heroes/{hero}.txt"))?.ok_or("no hero script")?;
-    let parsed = mm_core::hero_abilities::parse_hero_script(&script);
-    let short = hero.strip_prefix("npc_dota_hero_").unwrap_or(hero);
-    let folder = parsed.particle_folder.unwrap_or_else(|| format!("particles/units/heroes/hero_{short}"));
-    let prefix = format!("{folder}/");
-    let folder_paths: Vec<&str> = pak.paths().filter(|p| p.starts_with(&prefix) && p.ends_with(".vpcf_c")).collect();
-    let titles = mm_core::hero_abilities::cached_ability_titles(&|p| pak.read(p).ok().flatten(), "en");
-    let title = |id: &str| titles.get(id).cloned();
-    Ok(mm_core::hero_abilities::list_hero_abilities(hero, &script, motions, &|p| pak.has(p), &folder_paths, &title))
-}
-
 /// One of them by its id.
 fn find_ability(
     pak: &Index,
@@ -83,7 +70,7 @@ fn find_ability(
     id: &str,
     motions: &[mm_core::model_loadout::Motion],
 ) -> Result<HeroAbility, AnyError> {
-    let list = abilities(pak, hero, motions)?;
+    let list = mm_core::hero_abilities::hero_abilities(pak, hero, motions, "en");
     let known: Vec<String> = list.iter().map(|a| a.id.clone()).collect();
     let none = || format!("no ability {id} on {hero}, there are: {}", known.join(" "));
     Ok(list.into_iter().find(|a| a.id.eq_ignore_ascii_case(id)).ok_or_else(none)?)
@@ -225,7 +212,7 @@ fn worn(game: &Path, name: &str, out: &Path, rest: &[&str]) -> Result<(), AnyErr
         println!("creature {i}: {} \"{}\" {}", b.of, b.label, b.model);
     }
     let creature = creature.map(|i| near.get(i).ok_or("he has not so many")).transpose()?;
-    let known = if reach { abilities(&pak, name, &plan.motions)? } else { vec![] };
+    let known = if reach { mm_core::hero_abilities::hero_abilities(&pak, name, &plan.motions, "en") } else { vec![] };
     let resolved_ability = ability.as_deref().map(|id| find_ability(&pak, name, id, &plan.motions)).transpose()?;
     let (width, height) = size.unwrap_or((1920, 1020));
     let viewport = [0.0, 0.0, width as f32, height as f32];

@@ -667,29 +667,9 @@ impl Workshop {
             Subject::Hero { hero, .. } | Subject::Mod { hero, .. } if shown.is_none() => Some(hero.as_str()),
             _ => None,
         };
+        let lang = mm_core::i18n::lang().code();
         let abilities: Vec<HeroAbility> = hero_id
-            .and_then(|hero| {
-                let script = read(&format!("scripts/npc/heroes/{hero}.txt"))?;
-                let pak = owner_preview3d::game_files(owner)?;
-                let parsed = mm_core::hero_abilities::parse_hero_script(&script);
-                let short = hero.strip_prefix("npc_dota_hero_").unwrap_or(hero);
-                let folder = parsed.particle_folder.unwrap_or_else(|| format!("particles/units/heroes/hero_{short}"));
-                let by_folder = mm_core::hero_abilities::cached_hero_particle_paths(&pak);
-                let folder_paths: Vec<&str> =
-                    by_folder.get(&folder).map(|v| v.iter().map(String::as_str).collect()).unwrap_or_default();
-                let titles = mm_core::hero_abilities::cached_ability_titles(
-                    &|p| read(p),
-                    mm_core::i18n::lang().code(),
-                );
-                Some(mm_core::hero_abilities::list_hero_abilities(
-                    hero,
-                    &script,
-                    clips,
-                    &|p| pak.has(p),
-                    &folder_paths,
-                    &|id| titles.get(id).cloned(),
-                ))
-            })
+            .and_then(|hero| Some(mm_core::hero_abilities::hero_abilities(&*owner_preview3d::game_files(owner)?, hero, clips, lang)))
             .unwrap_or_default();
         let named: Vec<Named> =
             clips.iter().map(|m| Named { name: m.name.clone(), act: m.act.clone(), mods: m.mods.clone() }).collect();
@@ -1257,7 +1237,7 @@ impl Shell {
         }
         h.go_on();
         let active_ab = h.motions.iter().find(|m| m.name == h.motion).and_then(|m| m.ability.as_ref());
-        let want_blend = if active_ab.is_some_and(|a| !a.effects.is_empty()) { 1. } else { 0. };
+        let want_blend = if active_ab.is_some() { 1. } else { 0. };
         h.ability_blend = follow(h.ability_blend, want_blend, passed);
         if h.waiting || h.size.0 < 1. || h.size.1 < 1. {
             return true;
