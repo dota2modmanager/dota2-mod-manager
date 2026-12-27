@@ -116,10 +116,11 @@ fn rule_of(p: &Value) -> String {
         // combat_events is DOTACombatEvents, which the game flips scaleY(-1) while its child
         // #ToastManager flips back: the pair stacks the feed upward with upright text. This id
         // rule outranks the game's type selector, so a bare translate drops the outer flip and
-        // leaves the inner one, so the feed draws upside down. Keep the flip after the shift: the
-        // move still lands in screen space and the pair stays whole.
-        let flip = if id == "combat_events" { " scaleY(-1)" } else { "" };
-        lines.push(format!("transform: {shift}{flip};"));
+        // leaves the inner one, so the feed draws upside down. Panorama applies the list from left
+        // to right, so the flip goes first: after the shift it turned the shift over as well, and
+        // the feed moved up went down.
+        let flip = if id == "combat_events" { "scaleY(-1) " } else { "" };
+        lines.push(format!("transform: {flip}{shift};"));
     }
     if num(p, "opacity") != 0.0 {
         lines.push(format!("opacity: {};", crate::js::number(num(p, "opacity") / 100.0)));
@@ -140,7 +141,7 @@ fn rule_of(p: &Value) -> String {
     if (x == 0.0 && y == 0.0) || !["lower_hud", "minimap_container"].contains(&id) {
         return rule;
     }
-    format!("{rule}\n.HUDFlipped #{id}\n{{\n\ttransform: {shift} scaleX(-1);\n}}\n")
+    format!("{rule}\n.HUDFlipped #{id}\n{{\n\ttransform: scaleX(-1) {shift};\n}}\n")
 }
 
 /// The CSS read out of the style, with the layout at its end. A viewer's banner comment goes, and

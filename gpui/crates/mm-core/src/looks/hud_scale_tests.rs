@@ -23,8 +23,8 @@ fn transform_of_selector(css: &str, sel: &str) -> String {
     rest[..semi].trim().to_string()
 }
 
-/// Moving the feed even a pixel keeps the game's vertical flip, with the shift outside it so the
-/// move still lands in screen space. Without the flip the inner #ToastManager mirror is left
+/// Moving the feed even a pixel keeps the game's vertical flip, with the shift after it: Panorama
+/// applies the list from left to right, so the move lands in screen space. Without the flip the inner #ToastManager mirror is left
 /// uncancelled and the feed draws upside down.
 #[test]
 fn moving_the_event_feed_keeps_the_games_flip() {
@@ -34,8 +34,8 @@ fn moving_the_event_feed_keeps_the_games_flip() {
     assert!(body.contains("scaleY(-1)"), "the game's flip survives the move: {body}");
     let line = &body[body.find("transform:").expect("a transform")..];
     assert!(
-        line.find("translateY(1px)").unwrap() < line.find("scaleY(-1)").unwrap(),
-        "the shift is outside the flip, so +y moves down the screen: {line}"
+        line.find("scaleY(-1)").unwrap() < line.find("translateY(1px)").unwrap(),
+        "the shift comes after the flip, so +y moves down the screen: {line}"
     );
 }
 
