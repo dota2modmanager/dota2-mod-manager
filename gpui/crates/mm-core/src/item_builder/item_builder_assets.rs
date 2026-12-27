@@ -495,7 +495,10 @@ pub fn game_asset_entries(
         let bytes = match copy {
             AssetCopy::Unit { .. } => worn.and_then(|w| numbered_as(&w, &read(&to).unwrap_or_default())),
             AssetCopy::Hero { activities, .. } => {
-                worn.map(|w| attached_as(&hero_model_bytes(w, activities), &read(&to).unwrap_or_default()))
+                worn.map(|w| {
+                    let (own, plain) = (hero_model_bytes(w, activities), read(&to).unwrap_or_default());
+                    attached_as(&numbered_as(&own, &plain).unwrap_or(own), &plain)
+                })
             }
             AssetCopy::Path { form, .. } => {
                 let drags = to.ends_with(".vmdl_c") && form != &Some(true) && dragger.drags(&to);

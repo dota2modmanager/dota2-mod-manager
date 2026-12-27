@@ -23,6 +23,7 @@ use serde::Deserialize;
 use std::collections::HashSet;
 
 use crate::kv3::{self, Block, Node, Value};
+use crate::model_sequences::numbered_as;
 use crate::recolor::{recolor_files, recolor_resource, recolor_set, Failed, Options, Rgb};
 use crate::resource;
 use crate::vpk::{self, Index};
@@ -517,7 +518,10 @@ pub fn build_arcana(
     let mut files = r.files;
     for (to, m) in &def.models {
         let model = read(index, &m.from)?.ok_or_else(|| format!("arcana: no {}", m.from))?;
-        files.insert(to.clone(), as_model(&model, m.modifier.as_deref())?);
+        let own = as_model(&model, m.modifier.as_deref())?;
+        // the hero's body: the server sends the plain one's sequence numbers
+        let plain = if m.modifier.is_some() { read(index, to)? } else { None };
+        files.insert(to.clone(), plain.and_then(|p| numbered_as(&own, &p)).unwrap_or(own));
     }
     files.extend(arcana_pictures(index, set)?);
     files.extend(arcana_swaps(index, set, target)?);

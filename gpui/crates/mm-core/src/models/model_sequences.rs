@@ -1,13 +1,16 @@
 //! A model put under another model's path that numbers its sequences as that one does.
 //!
 //! Online the server picks a unit's animation in its own copy of the plain model and sends the
-//! client a number: the place of the sequence in the model's name list (ASEQ
-//! m_localSequenceNameArray). So the plain model's names come first, in the plain order, each
+//! client a number: the place of the sequence among the described ones (ASEQ m_localS1SeqDescArray).
+//! With the name list alone (m_localSequenceNameArray, which the sequences point into) in the plain
+//! order, Razor in his arcana went on sliding in a frozen attack pose on Valve's servers
+//! (2026-12-27). So the plain model's sequences come first in both, in the plain order, each
 //! matched to the item's sequence of the same name (any case, with or without underscores) or of
-//! the same activity; the rest follow in their own order, and every reference into the list moves
-//! with its entry. A plain name with nothing left to stand for it gets a copy of the item's own
-//! sequence for that activity under the plain name; a part with no activity holds its place with
-//! the item's bind pose. A model with no run or no idle of its own still gets none.
+//! the same activity, the one asking for the same modifiers first; the rest follow in their own
+//! order, and every reference into the list moves with its entry. A plain name with nothing left to
+//! stand for it gets a copy of the item's own sequence for that activity under the plain name; a
+//! part with no activity holds its place with the item's bind pose. A model with no run or no idle
+//! of its own still gets none.
 
 use std::collections::{HashMap, HashSet};
 
@@ -26,8 +29,19 @@ fn items(n: Option<&Node>) -> &[Node] {
 struct Described {
     name: String,
     act: Option<String>,
+    /// the activity modifiers it waits for, in lower case
+    mods: Vec<String>,
     /// its place in m_localS1SeqDescArray
     at: usize,
+}
+
+impl Described {
+    /// How far it is from what the plain sequence with these modifiers plays: the modifiers it asks for
+    /// that the plain one does not (Razor's melee swing for his plain one), then those it leaves out.
+    fn distance(&self, plain: &[String]) -> (usize, usize) {
+        let missing = |a: &[String], b: &[String]| a.iter().filter(|m| !b.contains(m)).count();
+        (missing(&self.mods, plain), missing(plain, &self.mods))
+    }
 }
 
 /// Each sequence's name and the activity it plays (the first ACT_ of its list), or None.
@@ -35,10 +49,14 @@ fn described(root: &Node) -> Vec<Described> {
     items(root.get("m_localS1SeqDescArray"))
         .iter()
         .enumerate()
-        .map(|(at, d)| Described {
-            name: text(d.get("m_sName")),
-            act: items(d.get("m_activityArray")).iter().map(|a| text(a.get("m_name"))).find(|n| n.starts_with("ACT_")),
-            at,
+        .map(|(at, d)| {
+            let acts: Vec<String> = items(d.get("m_activityArray")).iter().map(|a| text(a.get("m_name"))).collect();
+            Described {
+                name: text(d.get("m_sName")),
+                act: acts.iter().find(|n| n.starts_with("ACT_")).cloned(),
+                mods: acts.iter().filter(|n| !n.starts_with("ACT_")).map(|n| n.to_lowercase()).collect(),
+                at,
+            }
         })
         .collect()
 }
@@ -166,8 +184,9 @@ fn same_rest(names: &[String], used: &HashSet<usize>, name: &str, prefix: &str) 
 }
 
 /// Any sequence left over, for a plain one that plays no activity and has no namesake.
-fn spare(names: &[String], used: &HashSet<usize>, name: &str) -> Option<usize> {
-    let free: Vec<(usize, &String)> = names.iter().enumerate().filter(|(i, _)| !used.contains(i)).collect();
+fn spare(names: &[String], used: &HashSet<usize>, name: &str, fits: &dyn Fn(&usize) -> bool) -> Option<usize> {
+    let free: Vec<(usize, &String)> =
+        names.iter().enumerate().filter(|(i, _)| !used.contains(i) && fits(i)).collect();
     free.iter().find(|(_, n)| n.starts_with('@') == name.starts_with('@')).or(free.first()).map(|(i, _)| *i)
 }
 
@@ -177,14 +196,15 @@ fn is_bind_pose(name: &str) -> bool {
 }
 
 /// The item's sequence to copy for a plain one that has nothing left.
-fn stand_in<'a>(seqs: &'a [Described], act: Option<&str>) -> Option<&'a Described> {
+fn stand_in<'a>(seqs: &'a [Described], act: Option<&str>, mods: &[String]) -> Option<&'a Described> {
     let Some(act) = act.filter(|a| !a.is_empty()) else {
-        return seqs.iter().find(|s| s.act.is_none() && is_bind_pose(&s.name));
+        // nothing asks for it by itself, so with no bind pose (Lifestealer's persona) any does
+        return seqs.iter().find(|s| s.act.is_none() && is_bind_pose(&s.name)).or(seqs.first());
     };
     let by = |a: &str| {
         seqs.iter()
-            .find(|s| s.act.as_deref() == Some(a) && !s.name.starts_with('@'))
-            .or_else(|| seqs.iter().find(|s| s.act.as_deref() == Some(a)))
+            .filter(|s| s.act.as_deref() == Some(a))
+            .min_by_key(|s| (s.name.starts_with('@'), s.distance(mods)))
     };
     let common = act.strip_suffix("_RARE").unwrap_or(act);
     by(act).or_else(|| by(common)).or_else(|| {
@@ -261,20 +281,24 @@ pub fn numbered_as(model: &[u8], plain: &[u8]) -> Option<Vec<u8>> {
     let names: Vec<String> = items(kv.root.get("m_localSequenceNameArray")).iter().map(|n| text(Some(n))).collect();
     let wanted: Vec<String> =
         items(theirs.root.get("m_localSequenceNameArray")).iter().map(|n| text(Some(n))).collect();
-    if names == wanted {
+    let order_of = |root: &Node| -> Vec<String> { described(root).into_iter().map(|s| s.name).collect() };
+    let plain_descs = order_of(&theirs.root);
+    if names == wanted && order_of(&kv.root) == plain_descs {
         return Some(model.to_vec());
     }
 
-    // a name described twice plays what its last description does, in the place of its first
-    let mut plain_acts: HashMap<String, Option<String>> = HashMap::new();
+    // a name described twice plays what its last description does, in the place of its first. The list
+    // writes "bindpose" and "lookframe" where the description has "bindPose" and "lookFrame"
+    let mut plain_acts: HashMap<String, (Option<String>, Vec<String>)> = HashMap::new();
     let mut plain_order: Vec<String> = Vec::new();
     for s in described(&theirs.root) {
-        if !plain_acts.contains_key(&s.name) {
-            plain_order.push(s.name.clone());
+        let key = s.name.to_lowercase();
+        if !plain_acts.contains_key(&key) {
+            plain_order.push(s.name);
         }
-        plain_acts.insert(s.name, s.act);
+        plain_acts.insert(key, (s.act, s.mods));
     }
-    let act_of = |name: &str| plain_acts.get(name).cloned().flatten();
+    let act_of = |name: &str| plain_acts.get(&name.to_lowercase()).and_then(|p| p.0.clone());
     let seqs = described(&kv.root);
     let mut used: HashSet<usize> = HashSet::new();
     let mut stand_ins: Vec<StandIn> = Vec::new();
@@ -288,28 +312,37 @@ pub fn numbered_as(model: &[u8], plain: &[u8]) -> Option<Vec<u8>> {
     let prefix = name_prefix(&acted);
     for name in &wanted {
         let act = act_of(name);
+        // one the server can send by number needs a described one to stand for it
+        let fits = |i: &usize| !plain_acts.contains_key(&name.to_lowercase()) || seqs.iter().any(|s| s.name.eq_ignore_ascii_case(&names[*i]));
+        let mods = plain_acts.get(&name.to_lowercase()).map(|p| p.1.as_slice()).unwrap_or_default();
         let mut at = index_of(name).filter(|i| !used.contains(i));
         if at.is_none() {
             let ln = loose(name);
             at = names.iter().enumerate().position(|(i, n)| !used.contains(&i) && loose(n) == ln);
         }
+        at = at.filter(fits);
         if at.is_none() {
             // a sequence of its own name before one played through another ("@forge_spirit_runx")
-            let same: Vec<&Described> = match &act {
-                Some(a) => seqs
-                    .iter()
-                    .filter(|s| s.act.as_ref() == Some(a) && index_of(&s.name).is_none_or(|i| !used.contains(&i)))
-                    .collect(),
-                None => vec![],
-            };
-            let pick = same.iter().find(|s| !s.name.starts_with('@')).or(same.first());
+            let free = |s: &&Described| index_of(&s.name).is_none_or(|i| !used.contains(&i));
+            let pick = act.as_ref().and_then(|a| {
+                seqs.iter()
+                    .filter(|s| s.act.as_ref() == Some(a))
+                    .filter(free)
+                    .min_by_key(|s| (s.name.starts_with('@'), s.distance(mods)))
+            });
+            // the plain hero has three swings and the arcana one: a copy of that one, not the swing it
+            // keeps for the enemy next to it
+            let pick = pick.filter(|p| {
+                let asks = p.distance(mods).0;
+                asks == 0 || stand_in(&seqs, act.as_deref(), mods).is_none_or(|s| s.distance(mods).0 >= asks)
+            });
             at = pick.and_then(|p| index_of(&p.name));
         }
         if at.is_none() {
-            at = same_rest(&names, &used, name, &prefix);
+            at = same_rest(&names, &used, name, &prefix).filter(fits);
         }
         if at.is_none() && act.is_none() {
-            at = spare(&names, &used, name);
+            at = spare(&names, &used, name, &fits);
         }
         match at {
             Some(i) => {
@@ -317,7 +350,7 @@ pub fn numbered_as(model: &[u8], plain: &[u8]) -> Option<Vec<u8>> {
                 order.push(Some(i));
             }
             None => {
-                let from = stand_in(&seqs, act.as_deref())?.clone();
+                let from = stand_in(&seqs, act.as_deref(), mods)?.clone();
                 let written = free_name(name, names.iter().chain(stand_ins.iter().map(|s| &s.name)));
                 stand_ins.push(StandIn { place: order.len(), name: written, act, from });
                 order.push(None);
@@ -364,7 +397,8 @@ pub fn numbered_as(model: &[u8], plain: &[u8]) -> Option<Vec<u8>> {
     }
     let mut copy_names: HashMap<usize, String> = HashMap::new();
     for (s, mut desc, refs) in copies {
-        for (p, old) in refs {
+        // below zero it points at nothing
+        for (p, old) in refs.into_iter().filter(|(_, old)| old.is_nan() || *old >= 0.0) {
             let place = place_of(&place_map, old)?;
             let like = at_ref(&desc, p)?.clone();
             set_ptr(&mut desc, p, made_like(&like, place as i64)?)?;
@@ -400,6 +434,30 @@ pub fn numbered_as(model: &[u8], plain: &[u8]) -> Option<Vec<u8>> {
             })
             .collect();
     }
+    let shown: Vec<String> = items(root.get("m_localSequenceNameArray")).iter().map(|n| text(Some(n))).collect();
+    let mut left: Vec<Option<Node>> = desc_list(&mut root)?.drain(..).map(Some).collect();
+    let mut next: Vec<Node> = Vec::new();
+    for name in &plain_descs {
+        let Some(at) = wanted.iter().position(|w| w.eq_ignore_ascii_case(name)) else {
+            // Earthshaker's first one has no name and no place in the list: it only moves the rest by one
+            let mut blank = left.iter().flatten().chain(&next).next()?.clone();
+            let Value::Object(members) = &mut blank.value else { return None };
+            members.insert("m_sName".into(), Node::new(Value::Str(name.clone())));
+            members.insert("m_activityArray".into(), Node::new(Value::Array { ty: 8, element: None, items: vec![] }));
+            next.push(blank);
+            continue;
+        };
+        let ours = shown.get(at)?;
+        let of = |d: &Node| text(d.get("m_sName")).eq_ignore_ascii_case(ours);
+        let desc = match left.iter_mut().find(|d| d.as_ref().is_some_and(of)) {
+            Some(d) => d.take()?,
+            // a plain name described twice
+            None => next.iter().find(|d| of(d))?.clone(),
+        };
+        next.push(desc);
+    }
+    next.extend(left.into_iter().flatten());
+    *desc_list(&mut root)? = next;
     kv.root = root;
     resource::replace(model, "ASEQ", 0, &kv3::write(&kv).ok()?).ok()
 }
@@ -414,6 +472,78 @@ mod tests {
         assert_eq!(free_name("Idle", taken.iter()), "Idle_d2mm");
         assert_eq!(free_name("RUN", taken.iter()), "RUN_d2mm2");
         assert_eq!(free_name("die", taken.iter()), "die");
+    }
+
+    /// A model of these sequences (name, activities, what it fetches), described in this order, and its
+    /// name list.
+    fn model(list: &[&str], descs: &[(&str, &[&str], usize)]) -> Vec<u8> {
+        let str = |s: &str| Node::new(Value::Str(s.to_string()));
+        let list_of = |items: Vec<Node>| Node::new(Value::Array { ty: 8, element: None, items });
+        let object = |m: Vec<(&str, Node)>| {
+            Node::new(Value::Object(Box::new(m.into_iter().map(|(k, v)| (k.into(), v)).collect())))
+        };
+        let desc = |(name, acts, fetch): &(&str, &[&str], usize)| {
+            object(vec![
+                ("m_sName", str(name)),
+                ("m_activityArray", list_of(acts.iter().map(|a| object(vec![("m_name", str(a))])).collect())),
+                ("m_fetch", object(vec![("m_localReferenceArray", list_of(vec![made_int(*fetch as i64).unwrap()]))])),
+            ])
+        };
+        let kv = Block::made(object(vec![
+            ("m_localSequenceNameArray", list_of(list.iter().map(|n| str(n)).collect())),
+            ("m_localS1SeqDescArray", list_of(descs.iter().map(desc).collect())),
+        ]));
+        resource::made(&[("ASEQ", kv3::write(&kv).unwrap())])
+    }
+
+    /// Each described sequence in its order: its activities, and the name of the clip it plays.
+    fn played(file: &[u8]) -> Vec<(String, String)> {
+        let kv = kv3::read(resource::data(file, "ASEQ", 0).unwrap()).unwrap();
+        let names: Vec<String> = items(kv.root.get("m_localSequenceNameArray")).iter().map(|n| text(Some(n))).collect();
+        items(kv.root.get("m_localS1SeqDescArray"))
+            .iter()
+            .map(|d| {
+                let acts: Vec<String> = items(d.get("m_activityArray")).iter().map(|a| text(a.get("m_name"))).collect();
+                let clip = at_ref(d, Ptr::Fetch(0)).and_then(|n| kv.number_of(n)).unwrap();
+                (acts.join(" "), names[clip as usize].clone())
+            })
+            .collect()
+    }
+
+    /// Razor in his arcana, 2026-12-27: on Valve's servers he slid in a frozen attack pose, since the
+    /// number the server sends is a place among the described sequences and only the names were moved.
+    #[test]
+    fn a_body_describes_its_sequences_where_the_server_looks_for_them() {
+        let plain = model(
+            &["@run", "bindpose", "idle", "@@run", "run", "attack", "attack2"],
+            &[
+                ("", &[], 0),
+                ("bindPose", &[], 1),
+                ("idle", &["ACT_DOTA_IDLE"], 2),
+                ("run", &["ACT_DOTA_RUN"], 0),
+                ("attack", &["ACT_DOTA_ATTACK"], 5),
+                ("attack2", &["ACT_DOTA_ATTACK"], 6),
+            ],
+        );
+        let arcana = model(
+            &["bind_pose", "arc_melee", "arc_far", "@far", "@arc_run", "arc_run", "arc_idle"],
+            &[
+                ("bind_pose", &[], 0),
+                ("arc_melee", &["ACT_DOTA_ATTACK", "arcana_melee"], 1),
+                ("arc_far", &["ACT_DOTA_ATTACK"], 3),
+                ("@far", &[], 3),
+                ("arc_run", &["ACT_DOTA_RUN"], 4),
+                ("arc_idle", &["ACT_DOTA_IDLE"], 6),
+            ],
+        );
+        let out = played(&numbered_as(&arcana, &plain).unwrap());
+        let of = |act: &str, clip: &str| (act.to_string(), clip.to_string());
+        assert_eq!(out[2], of("ACT_DOTA_IDLE", "arc_idle"));
+        assert_eq!(out[3], of("ACT_DOTA_RUN", "@arc_run"));
+        // both of the plain swings are the far one: the melee one waits for its word
+        assert_eq!(out[4], of("ACT_DOTA_ATTACK", "@far"));
+        assert_eq!(out[5], of("ACT_DOTA_ATTACK", "@far"));
+        assert!(out[6..].contains(&of("ACT_DOTA_ATTACK arcana_melee", "arc_melee")), "{out:?}");
     }
 
     #[test]

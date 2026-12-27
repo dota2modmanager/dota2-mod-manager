@@ -145,8 +145,8 @@ hero stood in the injured idle at full health. Its fix keeps every activity the 
 on and has the plain sequence play the item's clips instead (`withImmosh` in the set's build,
 described in `skills/dota2-modding/references/items-from-game.md`, checked in a private lobby on
 a real server), and the doctor now warns about
-a sequence like that. `asModel` still takes the activity off; whether the arcana goes wrong online
-the same way has not been checked in a lobby.
+a sequence like that. `asModel` still takes the activity off, and gives the plain sequence the item's
+clips first, so the number the server sends plays them.
 
 **Portraits and icons.** The HUD draws the hero's model with the camera and lights that
 `scripts/npc/portraits.txt` gives its path, so an arcana model under the plain path brings its own
@@ -170,8 +170,12 @@ picture is every hero's.
 | a model compiled again keeps a clip of the turns source itself, one pose of the full turn, which Valve's has not | the head looked backward whenever the hero walked | the walk pictures |
 
 Online the server keeps the plain model and sends the client sequence numbers, so a swapped model
-has to number its sequences as the hero's does. The numbers are the model's sequence name list,
-which also counts clips a sequence plays under a name of their own (`@@cast_ghost_shroud`); the
-"Scream" Necrophos model lost one of those in a recompile and numbered every sequence from 30 on
-one lower than the game. The doctor compares that list now (`sequence_numbers_of` in
+has to number its sequences as the hero's does. A number is a place among the described sequences
+(`m_localS1SeqDescArray`). The name list (`m_localSequenceNameArray`) is what the sequences point
+into, and it also counts clips a sequence plays under a name of their own (`@@cast_ghost_shroud`).
+The app puts both in the plain hero's order (`numbered_as` in
+`gpui/crates/mm-core/src/models/model_sequences.rs`): in a lobby on Valve's server Razor's arcana
+slid in a frozen attack pose with only the name list in order, and ran once both were. The
+"Scream" Necrophos model lost a clip in a recompile and numbered every sequence from 30 on one
+lower than the game. The doctor compares the name list now (`sequence_numbers_of` in
 `mod_doctor.rs`), and `mm-ci modkit clips` puts Valve's names and numbers back.

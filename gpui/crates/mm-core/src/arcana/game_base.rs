@@ -23,6 +23,7 @@ use crate::item_builder_assets::{
 use crate::item_builder_slots::is_persona_slot;
 use crate::item_visuals::{item_visuals, AssetModifier};
 use crate::loadout_pedestal::EMPTY_MODEL;
+use crate::model_sequences::numbered_as;
 use crate::model_skin::with_skin;
 use crate::recolor::{covers, recolor_one, recolor_paths, recolor_set, Rgb};
 use crate::schema::{items_of, SchemaItem};
@@ -107,7 +108,9 @@ type Put<'a> = dyn FnMut(String, Vec<u8>) + 'a;
 /// A compiled model `from` put at `to` the way the game would read it there: its own name and the
 /// folder named after it moved in every block, and the files it names in that folder (its morph
 /// textures) copied to the new one as they are. `activities`: what the hero's body is made to play;
-/// `skin`: the material set it is worn in; `scale`: how much bigger it is made (body_scale).
+/// `skin`: the material set it is worn in; `scale`: how much bigger it is made (body_scale);
+/// `unit`: whether the server animates it, by the numbers of the plain model at `to`.
+#[allow(clippy::too_many_arguments)]
 fn moved_model(
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
     from: &str,
@@ -115,12 +118,15 @@ fn moved_model(
     activities: &[String],
     skin: usize,
     scale: f64,
+    unit: bool,
     put: &mut Put,
 ) -> Result<(), String> {
     let data = read(&compiled_asset_path(from)).ok_or_else(|| t("Не найден {0}", &[serde_json::json!(from)]))?;
     let data = if activities.is_empty() { data } else { hero_model_bytes(data, activities) };
     let data = if skin == 0 { data } else { with_skin(&data, skin).unwrap_or(data) };
     let data = if scale == 1.0 { data } else { crate::model_scale::scale_model(&data, scale)? };
+    let plain = if unit { read(&compiled_asset_path(to)) } else { None };
+    let data = plain.and_then(|p| numbered_as(&data, &p)).unwrap_or(data);
     let (a, b) = (without_extension(from).to_string(), without_extension(to).to_string());
     let rename = |s: &str| moved_to(s, &a, &b);
     let moved = crate::resource::renamed(&data, &rename);
@@ -202,7 +208,7 @@ pub fn game_base_entries(
     // the body: Valve's persona model with its own name and its folder moved to the plain hero's,
     // at the size the persona has in a match
     let scale = body_scale(read, &hero, styled("hero_scale", true));
-    moved_model(read, &persona, &plain, &activities, skin, scale, &mut put)?;
+    moved_model(read, &persona, &plain, &activities, skin, scale, true, &mut put)?;
 
     let items = items_of(text).map_err(|e| e.to_string())?;
     // the stock models in the slots an arcana's set fills: its pieces go there, not the stock
@@ -226,7 +232,7 @@ pub fn game_base_entries(
             continue;
         }
         if read(&compiled_asset_path(&from)).is_some() {
-            moved_model(read, &from, &to, &[], 0, 1.0, &mut put)?;
+            moved_model(read, &from, &to, &[], 0, 1.0, false, &mut put)?;
         }
     }
 
@@ -307,7 +313,7 @@ pub fn game_base_entries(
         if m.ty == "hero_model_change" && !m.asset.is_empty() && !m.modifier.is_empty() {
             let (from, to) = (normalize_asset_path(&m.modifier), normalize_asset_path(&m.asset));
             if !from.eq_ignore_ascii_case(&to) && read(&compiled_asset_path(&from)).is_some() {
-                moved_model(read, &from, &to, &[], 0, 1.0, &mut put)?;
+                moved_model(read, &from, &to, &[], 0, 1.0, true, &mut put)?;
             }
             continue;
         }
@@ -318,7 +324,7 @@ pub fn game_base_entries(
         let Some(unit) = unit_model(read, &m.asset) else { continue };
         let from = normalize_asset_path(&m.modifier);
         if !unit.eq_ignore_ascii_case(&from) && read(&compiled_asset_path(&from)).is_some() {
-            moved_model(read, &from, &unit, &[], 0, 1.0, &mut put)?;
+            moved_model(read, &from, &unit, &[], 0, 1.0, true, &mut put)?;
         }
     }
 
@@ -928,5 +934,52 @@ mod tests {
             });
             assert!(plain, "{}", base.id);
         }
+    }
+
+    /// On the game's own files (MM_TEST_PAK01). Reported 2026-12-27: Razor in his arcana slid in a frozen
+    /// pose on Valve's servers. The server sends the place of the plain hero's sequence among the
+    /// described ones, so at each place every body plays what the plain hero plays there.
+    #[test]
+    fn a_body_from_the_game_moves_by_the_servers_numbers() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let text = read("scripts/items/items_game.txt").unwrap();
+        // each described sequence: its activity, and the clips it plays
+        let played = |model: &[u8]| -> Vec<(Option<String>, String)> {
+            let kv = crate::kv3::read(crate::resource::data(model, "ASEQ", 0).unwrap()).unwrap();
+            let descs = kv.root.get("m_localS1SeqDescArray").map(|a| a.items()).unwrap_or_default();
+            descs
+                .iter()
+                .map(|s| {
+                    let acts = s.get("m_activityArray").map(|a| a.items()).unwrap_or_default();
+                    let mut acts = acts.iter().filter_map(|a| a.get("m_name").and_then(|n| n.as_str()));
+                    let refs = s.get("m_fetch").and_then(|f| f.get("m_localReferenceArray")).map(|r| r.items());
+                    let refs: Vec<_> = refs.unwrap_or_default().iter().map(|n| kv.number_of(n)).collect();
+                    (acts.find(|a| a.starts_with("ACT_")).map(String::from), format!("{refs:?}"))
+                })
+                .collect()
+        };
+        let (mut looked, mut wrong) = (0, Vec::new());
+        for base in crate::data::arcana_bases().iter().filter(|b| b.game == Some(true)) {
+            let at = compiled_asset_path(&hero_model_path(&read, &format!("npc_dota_hero_{}", base.hero)).unwrap());
+            let out = game_base_entries(base, &text, &read).unwrap();
+            let body = out.iter().find(|e| e.path().eq_ignore_ascii_case(&at)).unwrap();
+            let (theirs, ours) = (played(&read(&at).unwrap()), played(&body.data));
+            // an effigy is not the hero, and a taunt takes an item of its own
+            let in_match = |p: &Option<String>| p.as_ref().is_some_and(|a| !a.ends_with("_STATUE") && a != "ACT_DOTA_TAUNT");
+            for (i, (act, _)) in theirs.iter().enumerate().filter(|(_, p)| in_match(&p.0)) {
+                // as_model shows the arcana's motion in the plain one too, and leaves the activity to the
+                // arcana's (Legion Commander's two swords)
+                let shown = ours[i].0.is_none() && ours.iter().any(|(a, clips)| a == act && *clips == ours[i].1);
+                let common = act.as_ref().map(|a| a.trim_end_matches("_RARE"));
+                if ours[i].0.as_deref() != common && ours[i].0 != *act && !shown {
+                    wrong.push(format!("{} at {i}: {:?}, not {act:?}", base.id, ours[i].0));
+                }
+            }
+            looked += 1;
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+        assert!(looked > 30, "{looked}");
     }
 }
