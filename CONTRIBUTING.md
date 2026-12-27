@@ -86,6 +86,7 @@ every one of those tests exists because something in it broke somebody's game on
 cd gpui
 cargo run --release -p mm-ci -- fuzz
 cargo run --release -p mm-ci -- fuzz --target zip
+cargo run --release -p mm-ci -- fuzz --target kv
 cargo run --release -p mm-ci -- fuzz --seed 20260916 --iterations 500000
 ```
 
@@ -95,7 +96,7 @@ that did not catch one. The command above throws truncations, forged lengths and
 seeded byte noise at them for as long as you like.
 
 Every zip the app opens comes through `gpui/crates/mm-core/src/formats/safe_zip.rs`, and `--target zip` fuzzes that
-door.
+door. Valve's text KeyValues parser (`gpui/crates/mm-core/src/formats/kv.rs`) is fuzzed with `--target kv`.
 
 A finding is written to `fuzz-output/` together with the seed that made it. Add it to the test
 before touching the parser, so the fix has proof.
