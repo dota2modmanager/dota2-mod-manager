@@ -6,10 +6,7 @@
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
-use gpui::{
-    Animation, AnimationExt, AnyElement, Context, Corners, Div, FontWeight, Image, Rgba, div, linear_color_stop,
-    linear_gradient, prelude::*, px,
-};
+use gpui::{div, linear_color_stop, linear_gradient, prelude::*, px, Animation, AnimationExt, AnyElement, Context, Corners, Div, FontWeight, Image, Rgba};
 
 use crate::icons::icon_filled;
 use crate::theme::*;
@@ -116,9 +113,7 @@ fn whole(pic: Arc<Image>) -> gpui::Img {
 
 /// An emoticon, playing as it does in the chat while the pointer is on its tile.
 fn emote(name: &'static str, frames: Vec<Arc<Image>>, plays: bool) -> AnyElement {
-    let Some(first) = frames.first().cloned() else {
-        return div().into_any_element();
-    };
+    let Some(first) = frames.first().cloned() else { return div().into_any_element() };
     if !plays {
         return whole(first).into_any_element();
     }

@@ -273,9 +273,7 @@ impl Shell {
         }
         let card = m.card.clone();
         let style = m.style;
-        let Some(mm) = self.modal.as_mut() else {
-            return;
-        };
+        let Some(mm) = self.modal.as_mut() else { return };
         mm.installing = true;
         let modal_key = fav_key(&card.cat_id, &card.name);
         let payload = install_payload(&card, style);
@@ -351,9 +349,7 @@ impl Shell {
         }
         let pack_name = m.card.name.to_string();
         let pack_key = fav_key(&m.card.cat_id, &m.card.name);
-        let Some(raw) = self.mod_info.raw.as_ref() else {
-            return;
-        };
+        let Some(raw) = self.mod_info.raw.as_ref() else { return };
         let excluded = self.mod_info.pack_excluded.clone();
         let mut run = PackRun { name: pack_name, key: pack_key, left: vec![], ok: 0, skip: 0, fail: 0, reasons: vec![] };
         for name in pack_names(raw) {
@@ -416,9 +412,7 @@ impl Shell {
     }
 
     fn pack_install_done(&mut self, cx: &mut gpui::Context<Self>) {
-        let Some(run) = self.mod_info.pack_run.take() else {
-            return;
-        };
+        let Some(run) = self.mod_info.pack_run.take() else { return };
         if let Some(mm) = self.modal.as_mut().filter(|mm| fav_key(&mm.card.cat_id, &mm.card.name) == run.key) {
             mm.installing = false;
         }
@@ -438,18 +432,14 @@ impl Shell {
     pub fn remove_open_mod_ask(&mut self, window: &mut gpui::Window, cx: &mut gpui::Context<Self>) {
         let Some(m) = self.modal.as_ref() else { return };
         let name = m.card.name.to_string();
-        let Some(rec) = self.open_mod_rec() else {
-            return;
-        };
+        let Some(rec) = self.open_mod_rec() else { return };
         let key = rec.pack.map_or(rec.id.clone(), |(p, _)| format!("{p}/{}", rec.id));
         let d = self.removal_dialog(L!("Удалить «{0}»?", name), &[key], L!("Удалить"), |this, cx| this.remove_open_mod_do(cx));
         self.open_dialog(d, window, cx);
     }
 
     fn remove_open_mod_do(&mut self, cx: &mut gpui::Context<Self>) {
-        let Some(rec) = self.open_mod_rec() else {
-            return;
-        };
+        let Some(rec) = self.open_mod_rec() else { return };
         let (id, name, pack) = (rec.id, rec.name, rec.pack);
         let (channel, args) = match pack {
             Some((p, _)) => ("packs:removeMember", vec![json!(p), json!(id)]),
@@ -466,9 +456,7 @@ impl Shell {
 
     /// mod-window.ts enable: the switched-off mod comes back, in its pack when it lies in one.
     pub fn enable_open_mod(&mut self, cx: &mut gpui::Context<Self>) {
-        let Some(rec) = self.open_mod_rec() else {
-            return;
-        };
+        let Some(rec) = self.open_mod_rec() else { return };
         let (id, name, pack) = (rec.id, rec.name, rec.pack);
         let (channel, args) = match pack {
             Some((p, _)) => ("packs:setMemberEnabled", vec![json!(p), json!(id), json!(true)]),
@@ -486,9 +474,7 @@ impl Shell {
     /// ModActions.tsx runTool / openToolFolder: the tool's own folder, read off the library
     /// record at the press, then the core runs the first exe in it or opens the folder.
     fn tool_call(&mut self, channel: &'static str, cx: &mut gpui::Context<Self>) {
-        let Some(rec) = self.open_mod_rec() else {
-            return;
-        };
+        let Some(rec) = self.open_mod_rec() else { return };
         let id = rec.id.clone();
         self.call("mods:list", vec![], cx, move |this, r, cx| {
             let Ok(v) = r else { return };
@@ -631,9 +617,7 @@ impl Shell {
 
     /// mod-window.ts applyMenuPanels: the keys switched off go to the game.
     pub fn apply_menu_panels(&mut self, cx: &mut gpui::Context<Self>) {
-        let Some(p) = self.mod_info.panels.as_mut() else {
-            return;
-        };
+        let Some(p) = self.mod_info.panels.as_mut() else { return };
         if p.busy {
             return;
         }
@@ -710,11 +694,7 @@ fn is_network_error(e: &str) -> bool {
 
 /// The toast of an install that failed.
 pub(super) fn install_failed(name: &str, e: &str) -> String {
-    let hint = if is_network_error(e) {
-        format!(" — {}", L!("Возможно, нужно настроить прокси или включить VPN"))
-    } else {
-        String::new()
-    };
+    let hint = if is_network_error(e) { format!(" — {}", L!("Возможно, нужно настроить прокси или включить VPN")) } else { String::new() };
     format!("{name}: {e}{hint}")
 }
 

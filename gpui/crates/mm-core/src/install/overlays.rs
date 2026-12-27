@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use regex::Regex;
 use serde_json::{json, Map, Value};
 
-use crate::file_tx::{FileTx, copy_into, write_into};
+use crate::file_tx::{copy_into, write_into, FileTx};
 use crate::font_file::FontFile;
 use crate::i18n::t;
 use crate::installer::Installer;
@@ -144,9 +144,7 @@ impl Installer {
         let mut records = Vec::new();
         let mut hashes = Vec::new();
         for file in archive.files.clone() {
-            let Some(m) = pattern.captures(&file.path) else {
-                continue;
-            };
+            let Some(m) = pattern.captures(&file.path) else { continue };
             let rel = m[1].to_string();
             let dest = safe_join(&target, &rel)?;
             let data = archive.read(&file)?;
@@ -261,9 +259,7 @@ impl Installer {
     /// Keep a copy of the set that is live right now (only for the record that owns it).
     pub fn ensure_cursor_store(&self, rec_id: Option<&str>, files: &[LibFile]) -> Result<bool, String> {
         let own = Self::cursor_files(files);
-        let Some(rec_id) = rec_id.filter(|r| !r.is_empty()) else {
-            return Ok(false);
-        };
+        let Some(rec_id) = rec_id.filter(|r| !r.is_empty()) else { return Ok(false) };
         if own.is_empty() {
             return Ok(false);
         }
@@ -378,9 +374,7 @@ impl Installer {
         }
         let mut out = BTreeMap::new();
         fn walk(d: &Path, out: &mut BTreeMap<String, String>) {
-            let Ok(entries) = crate::js::read_dir(d) else {
-                return;
-            };
+            let Ok(entries) = crate::js::read_dir(d) else { return };
             for e in entries {
                 let full = e.path();
                 let Ok(ft) = e.file_type() else { continue };
@@ -405,9 +399,7 @@ impl Installer {
         if f.root != "fonts" && f.root != "cursor" {
             return false;
         }
-        let Ok(live) = self.live_dir(&f.root) else {
-            return false;
-        };
+        let Ok(live) = self.live_dir(&f.root) else { return false };
         let deployed = rel_join(&live, &f.rel_path);
         if !deployed.exists() {
             return true;
@@ -416,9 +408,7 @@ impl Installer {
         if !backup.exists() {
             return false;
         }
-        let (Ok(now), Ok(orig)) = (fs::read(&deployed), fs::read(&backup)) else {
-            return false;
-        };
+        let (Ok(now), Ok(orig)) = (fs::read(&deployed), fs::read(&backup)) else { return false };
         if written.get(&written_key(&f.root, &f.rel_path)).and_then(Value::as_str) == Some(sha1_hex(&now).as_str()) {
             return false;
         }
@@ -462,9 +452,7 @@ impl Installer {
         }
         let cat = rec.get("categoryId").and_then(Value::as_str);
         let file_ref = rec.get("fileRef").and_then(Value::as_str);
-        let Some(local) = self.cached_archive(cat, file_ref) else {
-            return Ok(None);
-        };
+        let Some(local) = self.cached_archive(cat, file_ref) else { return Ok(None) };
         if is_cursor {
             self.install_cursor(Source::File(&local), &name, None)?;
         } else {

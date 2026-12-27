@@ -432,9 +432,7 @@ pub(crate) fn single_vpk(inst: &crate::installer::Installer, rec: &Value) -> Res
 }
 
 fn export_single(o: &Owner, id: &Value) -> Value {
-    let Some(rec) = o.core().library.find(id).cloned() else {
-        return not_found();
-    };
+    let Some(rec) = o.core().library.find(id).cloned() else { return not_found() };
     let run = || -> Result<Value, String> {
         // a cursor set is loose files, not a pak: it travels as the zip the catalog uses
         let cursor = crate::cursors::is_cursor_record(Some(&rec));
@@ -471,9 +469,7 @@ fn export_single(o: &Owner, id: &Value) -> Value {
 }
 
 fn unpack(o: &Owner, id: &Value) -> Value {
-    let Some(rec) = o.core().library.find(id).cloned() else {
-        return not_found();
-    };
+    let Some(rec) = o.core().library.find(id).cloned() else { return not_found() };
     let run = || -> Result<Value, String> {
         let res = o.shell.request(
             "dialog.open",
@@ -481,9 +477,7 @@ fn unpack(o: &Owner, id: &Value) -> Value {
                 json!({ "title": t("Куда распаковать мод", &[]), "properties": ["openDirectory", "createDirectory"] }),
             ],
         )?;
-        let Some(paths) = chosen(&res) else {
-            return Ok(json!({ "cancelled": true }));
-        };
+        let Some(paths) = chosen(&res) else { return Ok(json!({ "cancelled": true })) };
         let dest =
             PathBuf::from(crate::js::path_join(&[&paths[0].to_string_lossy(), &safe_name(&text(rec.get("name")))]));
         std::fs::create_dir_all(&dest).map_err(io)?;
@@ -658,9 +652,7 @@ pub(crate) fn patch_marks(o: &Owner, fresh: bool) -> Value {
             Some(Err(e)) => (store.load(), Some(e)),
             None => (store.load(), None),
         };
-        let Some(impact) = impact else {
-            return Ok(json!({ "marks": {}, "error": error }));
-        };
+        let Some(impact) = impact else { return Ok(json!({ "marks": {}, "error": error })) };
         let cat = o.core().catalog.load(&net, false)?;
         let data = cat.get("mods").map(|m| m.get("modsData").unwrap_or(m)).cloned().unwrap_or(Value::Null);
         let last = impact.pointer("/last/build").cloned().unwrap_or(Value::Null);
