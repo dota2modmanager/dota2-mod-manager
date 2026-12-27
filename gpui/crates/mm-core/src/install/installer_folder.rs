@@ -483,6 +483,27 @@ impl Installer {
         fixed
     }
 
+    /// Deletes the paks of nobody's with nothing in them, and names them. A write a failing disk cut
+    /// short leaves one, and Dota stops on it: "VPK directory for pak05.vpk corrupt" (report SN9X9A).
+    /// One less than a minute old stays: another program can be about to fill it.
+    pub fn drop_empty_paks(&self, known_files: &[Value]) -> Vec<String> {
+        let (Ok(lang), Ok(foreign)) = (self.lang_folder(), self.external_files(known_files, false)) else { return vec![] };
+        let empty = |p: &Path| {
+            std::fs::metadata(p).is_ok_and(|m| {
+                let old = m.modified().ok().and_then(|t| t.elapsed().ok()).is_some_and(|d| d.as_secs() >= 60);
+                m.is_file() && m.len() == 0 && old
+            })
+        };
+        let names = foreign.into_iter().filter(|f| f.enabled).filter_map(|f| f.file_name);
+        names
+            .filter(|n| n.to_lowercase().ends_with("_dir.vpk"))
+            .filter(|n| {
+                let at = lang.join(n);
+                empty(&at) && crate::write_jail::guard_io(&at).is_ok() && std::fs::remove_file(&at).is_ok()
+            })
+            .collect()
+    }
+
     pub fn external_files(&self, known_files: &[Value], scan_extras: bool) -> Result<Vec<ForeignItem>, String> {
         let Some(game) = self.game.as_ref().filter(|g| !g.as_os_str().is_empty()) else { return Ok(Vec::new()) };
         let str_of = |f: &Value, k: &str| f.get(k).map(crate::js::string).unwrap_or_default();
