@@ -224,6 +224,20 @@ struct StandIn {
     from: Described,
 }
 
+/// The name a stand-in goes in under: its own, or one with a tail when it is taken. The game reads
+/// names without their case, and a model with "idle" and "Idle" closed it when the hero left the
+/// match (the bug of Weaver's Golden Cyrridae, report KAQXE7).
+fn free_name<'a>(name: &str, taken: impl Iterator<Item = &'a String>) -> String {
+    let taken: HashSet<String> = taken.map(|n| n.to_lowercase()).collect();
+    let mut out = name.to_string();
+    let mut n = 1;
+    while taken.contains(&out.to_lowercase()) {
+        out = if n == 1 { format!("{name}_d2mm") } else { format!("{name}_d2mm{n}") };
+        n += 1;
+    }
+    out
+}
+
 /// `model` with its sequences numbered as `plain` numbers its own, or None where that cannot be
 /// done: a plain run or idle with nothing to play it, a list either has not got, or sequences of
 /// kinds whose references this does not move (multi, synth, command).
@@ -304,7 +318,7 @@ pub fn numbered_as(model: &[u8], plain: &[u8]) -> Option<Vec<u8>> {
             }
             None => {
                 let from = stand_in(&seqs, act.as_deref())?.clone();
-                let written = if names.contains(name) { format!("{name}_d2mm") } else { name.clone() };
+                let written = free_name(name, names.iter().chain(stand_ins.iter().map(|s| &s.name)));
                 stand_ins.push(StandIn { place: order.len(), name: written, act, from });
                 order.push(None);
             }
@@ -388,4 +402,34 @@ pub fn numbered_as(model: &[u8], plain: &[u8]) -> Option<Vec<u8>> {
     }
     kv.root = root;
     resource::replace(model, "ASEQ", 0, &kv3::write(&kv).ok()?).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stand_in_never_shares_a_name_that_differs_by_case() {
+        let taken = ["idle", "run", "run_d2mm"].map(String::from);
+        assert_eq!(free_name("Idle", taken.iter()), "Idle_d2mm");
+        assert_eq!(free_name("RUN", taken.iter()), "RUN_d2mm2");
+        assert_eq!(free_name("die", taken.iter()), "die");
+    }
+
+    #[test]
+    #[ignore = "needs MM_TEST_PAK01"]
+    fn weavers_golden_bug_has_one_clip_of_each_name() {
+        let pak = std::env::var("MM_TEST_PAK01").expect("MM_TEST_PAK01");
+        let pak = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| pak.read(p).unwrap().unwrap();
+        let bug = read("models/items/weaver/weaver_immortal_head_ti7/weaver_bug_ti7.vmdl_c");
+        let out = numbered_as(&bug, &read("models/heroes/weaver/weaver_bug.vmdl_c")).unwrap();
+        let kv = kv3::read(resource::data(&out, "ASEQ", 0).unwrap()).unwrap();
+        let mut names: Vec<String> =
+            items(kv.root.get("m_localSequenceNameArray")).iter().map(|n| text(Some(n)).to_lowercase()).collect();
+        let all = names.len();
+        names.sort();
+        names.dedup();
+        assert_eq!(names.len(), all, "{names:?}");
+    }
 }
