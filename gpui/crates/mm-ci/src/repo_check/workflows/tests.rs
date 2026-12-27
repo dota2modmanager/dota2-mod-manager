@@ -129,6 +129,10 @@ const MUTATIONS: &[(&str, &str, &str, &str)] = &[
      "# omitted"),
     ("workflows/release-gate-first", ".github/workflows/release.yml",
      "run: gpui/target/ci-tool/mm-ci release-gate \"$GITHUB_SHA\"", "run: echo skipping gate"),
+    // the condition that stopped 6.11.1 at its draft
+    ("workflows/release-gate-first", ".github/workflows/release.yml",
+     "      always() &&\n      startsWith(github.ref, 'refs/tags/') &&\n      needs.draft.result == 'success'\n",
+     "      startsWith(github.ref, 'refs/tags/')\n"),
     ("workflows/release-no-shadowed-checks", ".github/workflows/release.yml",
      "    name: Build for Windows", "    name: windows"),
     ("workflows/release-single-signer", ".github/workflows/release.yml",
