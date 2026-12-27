@@ -30,7 +30,7 @@ async function open(path, screen = 'desktop') {
 }
 
 /** The catalog page has swapped its first HTML cards for the ones it draws from data. */
-const ready = (page) => page.waitForFunction(() => document.querySelectorAll('#browse-grid .mcard').length >= 48 && !document.getElementById('browse-count')?.textContent?.includes('48 of'));
+const ready = (page) => page.waitForFunction(() => document.querySelectorAll('#browse-grid .mcard').length >= 48 && !document.getElementById('browse-count')?.textContent?.includes(' 48 of'));
 const cards = (page) => page.locator('#browse-grid .mcard:not([hidden])');
 const attr = (page, name) => cards(page).evaluateAll((els, n) => els.map((e) => e.dataset[n]), name);
 

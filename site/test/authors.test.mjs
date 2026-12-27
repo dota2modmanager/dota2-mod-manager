@@ -94,7 +94,7 @@ test("a mod's \"made by\" leads to the author's page, or to their profile when t
 test('the catalog drawn from data leads to author pages, in the cards and the closer look', async () => {
   const { context, page, problems } = await openPage(browser, server.url, 'desktop', { motion: 'reduce' });
   await page.goto(`${server.url}/catalog/`, { waitUntil: 'load' });
-  await page.waitForFunction(() => document.querySelectorAll('#browse-grid .mcard').length >= 48 && !document.getElementById('browse-count')?.textContent?.includes('48 of'));
+  await page.waitForFunction(() => document.querySelectorAll('#browse-grid .mcard').length >= 48 && !document.getElementById('browse-count')?.textContent?.includes(' 48 of'));
   const withPage = data.mods.find((m) => m[10]);
   // a card drawn by the script for a mod whose author has a page
   await page.locator('#browse-q').fill(withPage[1]);
