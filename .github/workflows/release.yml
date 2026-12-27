@@ -716,6 +716,10 @@ jobs:
           done
           echo "one release, still a draft, carrying the builds, their signatures and the manifests"
 
+  # Every job from here on names the results it needs. A plain `if` also looks at the jobs before
+  # those, and a `rust` or `program` skipped for a tree that had passed skipped the whole release
+  # after its draft (6.11.1).
+
   # Every file on the draft, fingerprinted and signed for, before anything tries it.
   #
   # SHA256SUMS lists each file's SHA-256. The provenance attestation signs that list through
@@ -727,7 +731,10 @@ jobs:
   checksums:
     name: Fingerprint and attest the draft
     needs: draft
-    if: startsWith(github.ref, 'refs/tags/')
+    if: >-
+      always() &&
+      startsWith(github.ref, 'refs/tags/') &&
+      needs.draft.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -839,7 +846,10 @@ jobs:
   try-windows:
     name: Install a mod with the installer on the draft
     needs: checksums
-    if: startsWith(github.ref, 'refs/tags/')
+    if: >-
+      always() &&
+      startsWith(github.ref, 'refs/tags/') &&
+      needs.checksums.result == 'success'
     runs-on: windows-latest
     timeout-minutes: 45
     # a draft can be read only by a token that can write to the repository
@@ -902,7 +912,10 @@ jobs:
   try-linux:
     name: Install a mod with the AppImage on the draft
     needs: checksums
-    if: startsWith(github.ref, 'refs/tags/')
+    if: >-
+      always() &&
+      startsWith(github.ref, 'refs/tags/') &&
+      needs.checksums.result == 'success'
     # not the image it was built on: the software Vulkan of 22.04 (Mesa 23.2) shows any of GPUI's
     # windows black, and this also starts the build on another system
     runs-on: ubuntu-24.04
@@ -972,7 +985,10 @@ jobs:
   try-update:
     name: Update the last release with the installer on the draft
     needs: checksums
-    if: startsWith(github.ref, 'refs/tags/')
+    if: >-
+      always() &&
+      startsWith(github.ref, 'refs/tags/') &&
+      needs.checksums.result == 'success'
     runs-on: windows-latest
     timeout-minutes: 45
     # a draft can be read only by a token that can write to the repository
@@ -1099,7 +1115,15 @@ jobs:
   # to do with it, and what to do when a release that did go out turns out to be broken.
   publish:
     needs: [gate, draft, checksums, try-windows, try-linux, try-update]
-    if: startsWith(github.ref, 'refs/tags/')
+    if: >-
+      always() &&
+      startsWith(github.ref, 'refs/tags/') &&
+      needs.gate.result == 'success' &&
+      needs.draft.result == 'success' &&
+      needs.checksums.result == 'success' &&
+      needs.try-windows.result == 'success' &&
+      needs.try-linux.result == 'success' &&
+      needs.try-update.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -1205,7 +1229,12 @@ jobs:
   macos-release:
     name: Publish the Mac images
     needs: [gate, publish, macos]
-    if: startsWith(github.ref, 'refs/tags/')
+    if: >-
+      always() &&
+      startsWith(github.ref, 'refs/tags/') &&
+      needs.gate.result == 'success' &&
+      needs.publish.result == 'success' &&
+      needs.macos.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -1276,7 +1305,11 @@ jobs:
   # release-watch.yml asks again if nothing ran the check.
   antivirus:
     needs: [gate, publish]
-    if: startsWith(github.ref, 'refs/tags/')
+    if: >-
+      always() &&
+      startsWith(github.ref, 'refs/tags/') &&
+      needs.gate.result == 'success' &&
+      needs.publish.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -1317,7 +1350,11 @@ jobs:
   # release-watch.yml, which runs as soon as this workflow ends.
   mirror-update:
     needs: [gate, publish]
-    if: startsWith(github.ref, 'refs/tags/')
+    if: >-
+      always() &&
+      startsWith(github.ref, 'refs/tags/') &&
+      needs.gate.result == 'success' &&
+      needs.publish.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

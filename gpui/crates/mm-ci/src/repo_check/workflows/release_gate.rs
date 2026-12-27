@@ -99,6 +99,11 @@ fn release_gate_first(repo: &dyn Repo) -> Vec<Problem> {
     // A `needs` of a job that failed skips it, unless its own condition says otherwise.
     // `draft` uses `always()` only so a verified skip of `rust`/`program` does not skip `draft`,
     // and must explicitly require `gate`, `passed`, `windows`, `linux` and both checks (or verified skip).
+    let after_draft = |name: &str| {
+        let mut seen = BTreeSet::new();
+        transitive_needs(&graph, name, &mut seen);
+        seen.contains("draft")
+    };
     let bad_if = re!(r"always\(\)|cancelled\(\)|failure\(\)");
     for (name, job) in &graph.jobs {
         if name == "notify" {
@@ -121,6 +126,17 @@ fn release_gate_first(repo: &dyn Repo) -> Vec<Problem> {
                         ID,
                         RELEASE_YML,
                         format!("draft `if:` could run after a failed gate, build or check (if: {cond})"),
+                    ));
+                }
+            } else if after_draft(name) {
+                // `rust` and `program` may be skipped behind `draft`, and a condition without
+                // `always()` is skipped with them: 6.11.1 stopped at its draft
+                let named = job.needs.iter().all(|n| cond.contains(&format!("needs.{n}.result == 'success'")));
+                if !named || !cond.contains("always()") || !cond.contains("startsWith(github.ref, 'refs/tags/')") {
+                    out.push(Problem::new(
+                        ID,
+                        RELEASE_YML,
+                        format!("{name} needs always() and the success of each job it waits for (if: {cond})"),
                     ));
                 }
             } else if bad_if.is_match(&cond) {
