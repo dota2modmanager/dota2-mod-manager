@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use ash::vk;
+use mm_core::hero_abilities::HeroAbility;
 use mm_core::hero_companions::{aside, Beside, Place};
 use indexmap::IndexMap;
 use mm_core::hidden_meshes;
@@ -233,7 +234,67 @@ impl Loadout<'_> {
     }
 }
 
+/// Camera position/angles and hero yaw turn while an ability plays: the hero casts toward his
+/// right as seen in the window and the camera stands back enough for the effect to fit the frame.
+pub fn ability_framing(home: &Camera, ability: &HeroAbility) -> (Camera, f32) {
+    let mut cam = home.clone();
+    let [front, right, up] = home.axes();
+    let dist: f32 = front.iter().zip(home.position).map(|(f, p)| -f * p).sum::<f32>().max(100.0);
+    let back = dist * (ability.zoom_out.max(1.0) - 1.0);
+    let shift_right = if ability.directional { 62.0 } else { 0.0 };
+    let lift = if ability.zoom_out > 1.05 { 14.0 } else { 0.0 };
+    for k in 0..3 {
+        cam.position[k] += -front[k] * back + right[k] * shift_right + up[k] * lift;
+    }
+    cam.far = home.far + back + 200.0;
+    let turn = if ability.directional { 68.0_f32.to_radians() } else { 0.0 };
+    (cam, turn)
+}
+
 impl Dress {
+    fn build_scene_with(
+        &self,
+        seconds: f32,
+        ability: Option<&HeroAbility>,
+        files: &Files,
+        library: &mut Library,
+        size: (u32, u32),
+        viewport: [f32; 4],
+    ) -> Result<(Scene, Effects, Camera)> {
+        let mut dressed = Dressed::read(files, self)?;
+        let turn = if let Some(ab) = ability {
+            let (cam, turn) = ability_framing(&dressed.stage.camera, ab);
+            dressed.stage.camera = cam;
+            turn
+        } else {
+            0.0
+        };
+        let clip = ability.and_then(|ab| ab.clip.as_deref());
+        let (mut air, mut effects) = (Air::default(), dressed.effects_with_ability(files, self, ability));
+        // the particles have no moment to be drawn at, they come to it, by the frames of the game: one
+        // born between two of them is as fast as they are apart
+        const FRAME: f32 = 1.0 / 60.0;
+        let steps = if effects.is_empty() { 0 } else { (seconds / FRAME).ceil() as i32 };
+        // Give ambient effects a brief warm-up before an ability cast starts at t=0.
+        if ability.is_some() {
+            dressed.figures(&mut air, clip, 0.0, turn);
+            dressed.blow_on_ability(&mut effects, &air, 0.0, Some(0.0));
+        }
+        for i in 1..=steps {
+            let t = (i as f32 * FRAME).min(seconds);
+            dressed.figures(&mut air, clip, t, turn);
+            dressed.blow_on_ability(&mut effects, &air, FRAME.into(), ability.map(|_| t));
+        }
+        let figures = dressed.figures(&mut air, clip, seconds, turn);
+        let (behind, place) = (self.backdrop.as_ref(), (size, viewport));
+        let mut scene = assemble(files, library, behind, &figures, &mut effects, &dressed.stage, place)?;
+        effects.fill_scene(&mut scene)?;
+        for (why, n) in &effects.undrawn {
+            eprintln!("{n} not drawn: {why}");
+        }
+        Ok((scene, effects, dressed.stage.camera))
+    }
+
     fn build_scene(
         &self,
         seconds: f32,
@@ -242,24 +303,34 @@ impl Dress {
         size: (u32, u32),
         viewport: [f32; 4],
     ) -> Result<(Scene, Effects, Camera)> {
-        let dressed = Dressed::read(files, self)?;
-        let (mut air, mut effects) = (Air::default(), dressed.effects(files, self));
-        // the particles have no moment to be drawn at, they come to it, by the frames of the game: one
-        // born between two of them is as fast as they are apart
-        const FRAME: f32 = 1.0 / 60.0;
-        let steps = if effects.is_empty() { 0 } else { (seconds / FRAME) as i32 };
-        for i in 1..=steps {
-            dressed.figures(&mut air, None, i as f32 * FRAME, 0.0);
-            dressed.blow_on(&mut effects, &air, FRAME.into());
+        self.build_scene_with(seconds, None, files, library, size, viewport)
+    }
+
+    /// Draws the moment `seconds` of an ability into RGBA pixels, returning `(pixels, draw_count, image_count)`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_ability(
+        &self,
+        gpu: Arc<Gpu>,
+        ability: &HeroAbility,
+        seconds: f32,
+        files: &Files,
+        library: &mut Library,
+        size: (u32, u32),
+        viewport: [f32; 4],
+        samples: u32,
+    ) -> Result<(Vec<u8>, usize, usize)> {
+        let (scene, mut effects, camera) =
+            self.build_scene_with(seconds, Some(ability), files, library, size, viewport)?;
+        let (draws, images) = (scene.draws.len(), scene.images.len());
+        let mut renderer = Renderer::new(gpu, &scene, samples)?;
+        let plan = effects.visibility_plan();
+        if plan.probes.is_empty() {
+            return Ok((renderer.render()?, draws, images));
         }
-        let figures = dressed.figures(&mut air, None, seconds, 0.0);
-        let (behind, place) = (self.backdrop.as_ref(), (size, viewport));
-        let mut scene = assemble(files, library, behind, &figures, &mut effects, &dressed.stage, place)?;
-        effects.fill_scene(&mut scene)?;
-        for (why, n) in &effects.undrawn {
-            eprintln!("{n} not drawn: {why}");
-        }
-        Ok((scene, effects, dressed.stage.camera))
+        let (_, shares) = renderer.render_with_probes(&camera, viewport, &plan.probes)?;
+        effects.apply_visibility(&plan, &shares, 0.0);
+        effects.show(&mut renderer)?;
+        Ok((renderer.render()?, draws, images))
     }
 
     /// The moment `seconds` after everyone came to stand there. `viewport` is the part of the picture
@@ -656,6 +727,10 @@ impl Dressed {
     }
 
     pub fn effects(&self, files: &Files, dress: &Dress) -> Effects {
+        self.effects_with_ability(files, dress, None)
+    }
+
+    pub fn effects_with_ability(&self, files: &Files, dress: &Dress, ability: Option<&HeroAbility>) -> Effects {
         let by = |fx: &PlannedFx| match usize::try_from(fx.part) {
             Ok(part) => Some(self.placed.get(part).copied()?? + 1),
             Err(_) => Some(0),
@@ -698,21 +773,18 @@ impl Dressed {
             .chain(self.items.iter().map(|b| b.worn.model.as_str()))
             .chain(self.pedestal.iter().map(|b| b.worn.model.as_str()))
             .collect();
-        Effects::read(
-            files,
-            &worn,
-            &moments,
-            &|by, def| {
-                let body = effects::body_with(&file, &hero.model.bones, files.game);
-                let item = by.checked_sub(1).and_then(|i| self.items.iter().chain(&self.pedestal).nth(i));
-                let own = item.and_then(|b| (files.game)(&format!("{}_c", b.worn.model))).unwrap_or_default();
-                let item = item.map(|b| (&own[..], &b.model.bones[..], &b.wearer));
-                effects::fitted(body, (&file, &hero.wearer), item, def, files.game)
-            },
-            &models,
-            split,
-            &dress.gems,
-        )
+        let body_fn = |by: usize, def: &Value| {
+            let body = effects::body_with(&file, &hero.model.bones, files.game);
+            let item = by.checked_sub(1).and_then(|i| self.items.iter().chain(&self.pedestal).nth(i));
+            let own = item.and_then(|b| (files.game)(&format!("{}_c", b.worn.model))).unwrap_or_default();
+            let item = item.map(|b| (&own[..], &b.model.bones[..], &b.wearer));
+            effects::fitted(body, (&file, &hero.wearer), item, def, files.game)
+        };
+        let mut out = Effects::read(files, &worn, &moments, &body_fn, &models, split, &dress.gems);
+        if let Some(ab) = ability {
+            out.add_ability(files, ab, &dress.swaps, &body_fn, &models, &dress.gems);
+        }
+        out
     }
 
     /// How far the effects of the dress get in their first two seconds.
@@ -730,12 +802,17 @@ impl Dressed {
 
     /// The particles go on by a time, on everyone as the last frame left them.
     pub fn blow_on(&self, effects: &mut Effects, air: &Air, seconds: f64) {
+        self.blow_on_ability(effects, air, seconds, None);
+    }
+
+    /// The same, while an ability is playing at `ability_time` seconds into its cycle.
+    pub fn blow_on_ability(&self, effects: &mut Effects, air: &Air, seconds: f64, ability_time: Option<f32>) {
         let all = std::iter::once(&self.hero).chain(&self.items).chain(&self.pedestal).map(|b| &b.wearer).collect();
         effects.set_camera(self.stage.camera.position);
         let items = self.items.iter().map(|i| self.follows(i, air.plays.as_deref()));
         let hero = air.plays.as_deref().or(self.hero.worn.clip.as_deref());
         let plays: Vec<_> = std::iter::once(hero).chain(items).map(|c| Some((c?, air.seconds))).collect();
-        effects.update(seconds, &Wearers(all), &air.stands, &air.root.unwrap_or(STILL), &plays);
+        effects.update_with_ability(seconds, &Wearers(all), &air.stands, &air.root.unwrap_or(STILL), &plays, ability_time);
     }
 
     /// How long a clip of the hero's lasts, in seconds; None when the model has no such clip.
@@ -861,5 +938,38 @@ impl Dressed {
         air.root = Some(turned);
         (air.plays, air.seconds) = (clip.map(String::from), seconds);
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ability_framing_pulls_camera_back_and_turns_hero_for_directional_spells() {
+        let home = Camera { position: [668.0, 0.0, 80.0], angles: [0.0, 180.0, 0.0], fov: 15.0, far: 2000.0 };
+        let base = HeroAbility {
+            id: "test".into(),
+            name: "Test".into(),
+            activity: None,
+            clip: None,
+            cast_point: 0.3,
+            duration: 2.0,
+            channelled: false,
+            directional: true,
+            radius: 110.0,
+            zoom_out: 1.5,
+            effects: vec![],
+        };
+        let (cam, turn) = ability_framing(&home, &base);
+        assert!(cam.position[0] > home.position[0] + 300.0, "pulled back: {:?}", cam.position);
+        assert!(cam.position[1] > 40.0, "shifted right to frame target: {:?}", cam.position);
+        assert!(turn > 1.0, "hero turned toward screen-right: {turn}");
+
+        let radial = HeroAbility { directional: false, ..base };
+        let (cam_r, turn_r) = ability_framing(&home, &radial);
+        assert!(cam_r.position[0] > home.position[0] + 300.0);
+        assert!(cam_r.position[1].abs() < 1e-4, "{:?}", cam_r.position);
+        assert_eq!(turn_r, 0.0);
     }
 }

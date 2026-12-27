@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use futures::channel::{mpsc::channel as channel_of_beats, oneshot};
 use futures::StreamExt;
 use gpui::{canvas, div, img, prelude::*, px, AnyElement, Context, FocusHandle, FontWeight, MouseButton, ObjectFit, RenderImage, Window};
+use mm_core::hero_abilities::HeroAbility;
 use mm_core::hero_companions::Beside;
 use mm_core::model_loadout::{drawn, Turn, Turns, RARE};
 use mm_render::gems::Gem;
@@ -87,6 +88,8 @@ pub struct Motion {
     pub length: f32,
     /// It has an end, and starts over there: it was picked to be looked at.
     pub once: bool,
+    /// Present when this entry is a hero ability (effects loaded lazily on selection).
+    pub ability: Option<HeroAbility>,
 }
 
 /// Who stands on the stage.
@@ -244,6 +247,7 @@ pub(super) struct Shot {
     clip: String,
     seconds: f32,
     turn: f32,
+    ability_seconds: Option<f32>,
     size: (u32, u32),
     position: [f32; 3],
     angles: [f32; 3],
@@ -258,6 +262,8 @@ pub(super) enum Job {
     /// The shaders most heroes need, ahead of the first one.
     Prepare,
     Open { subject: Subject, reply: oneshot::Sender<Result<Opened, String>> },
+    /// Load (or clear) one chosen ability's particle effects on demand.
+    Ability { ability: Option<HeroAbility> },
     Frame { shot: Shot, reply: oneshot::Sender<Result<Arc<RenderImage>, String>> },
     /// What lies under a pixel of the map's frame (the live mode, MM_MAP_LIVE), written to its folder.
     Pick { frame: MapFrame, x: f32, y: f32, reply: oneshot::Sender<Result<String, String>> },
@@ -320,6 +326,9 @@ pub struct Hero3d {
     fresh: bool,
     generation: u64,
     orbit: Option<Orbit>,
+    home_camera: Option<mm_render::stage::Camera>,
+    ability_blend: f32,
+    last_ability: Option<HeroAbility>,
     motions: Vec<Motion>,
     motion: String,
     motion_from: Option<Instant>,
@@ -504,6 +513,14 @@ impl Shop {
     }
 }
 
+/// Files and appearance state kept for the currently open hero so an ability chosen later can
+/// load its particle effects lazily without reopening the hero.
+struct HeroFiles {
+    read: ReadGame,
+    gems: Vec<Gem>,
+    painted: Option<mm_core::hero_paint_service::Painted>,
+}
+
 /// What the thread of the 3D view holds.
 #[derive(Default)]
 pub(super) struct Workshop {
@@ -511,6 +528,7 @@ pub(super) struct Workshop {
     gpu: Option<Arc<mm_render::Gpu>>,
     library: mm_render::library::Library,
     viewer: Option<mm_render::viewer::Viewer>,
+    hero_files: Option<HeroFiles>,
     map: Option<mm_render::map::MapViewer>,
     /// The light of the map's zones, each weather's (owner_preview3d::map_light), the weather the
     /// map is lit by now, and when it opened: its clouds drift from then.
@@ -562,6 +580,7 @@ impl Workshop {
         use mm_core::owner::{owner_mod_look, owner_preview3d};
         use mm_render::{gems::with_gems, loadout, paint::with_paint, prop, viewer::Viewer};
         self.viewer = None;
+        self.hero_files = None;
         self.map = None;
         if let Subject::Map(look) = subject {
             return self.open_map(owner, look);
@@ -644,16 +663,75 @@ impl Workshop {
             log::info!("render3d: {name}: {n} not drawn: {why}");
         }
         let clips = plan.as_ref().map(|p| p.motions.as_slice()).unwrap_or_default();
+        let hero_id = match subject {
+            Subject::Hero { hero, .. } | Subject::Mod { hero, .. } if shown.is_none() => Some(hero.as_str()),
+            _ => None,
+        };
+        let abilities: Vec<HeroAbility> = hero_id
+            .and_then(|hero| {
+                let script = read(&format!("scripts/npc/heroes/{hero}.txt"))?;
+                let pak = owner_preview3d::game_files(owner)?;
+                let parsed = mm_core::hero_abilities::parse_hero_script(&script);
+                let short = hero.strip_prefix("npc_dota_hero_").unwrap_or(hero);
+                let folder = parsed.particle_folder.unwrap_or_else(|| format!("particles/units/heroes/hero_{short}"));
+                let by_folder = mm_core::hero_abilities::cached_hero_particle_paths(&pak);
+                let folder_paths: Vec<&str> =
+                    by_folder.get(&folder).map(|v| v.iter().map(String::as_str).collect()).unwrap_or_default();
+                let titles = mm_core::hero_abilities::cached_ability_titles(
+                    &|p| read(p),
+                    mm_core::i18n::lang().code(),
+                );
+                Some(mm_core::hero_abilities::list_hero_abilities(
+                    hero,
+                    &script,
+                    clips,
+                    &|p| pak.has(p),
+                    &folder_paths,
+                    &|id| titles.get(id).cloned(),
+                ))
+            })
+            .unwrap_or_default();
         let named: Vec<Named> =
             clips.iter().map(|m| Named { name: m.name.clone(), act: m.act.clone(), mods: m.mods.clone() }).collect();
-        // a name no file of the hero has a clip for is left out
-        let motions = clips.iter().zip(motion_labels(&named, &activity_word)).filter_map(|(m, label)| {
-            Some(Motion { name: m.name.clone(), label, length: viewer.length(&m.name)?, once: m.once })
-        });
+        let claimed: BTreeSet<&str> = abilities.iter().filter_map(|a| a.clip.as_deref()).collect();
+        let mut motions = Vec::new();
+        let mut inserted_abilities = false;
+        let push_abilities = |out: &mut Vec<Motion>| {
+            for ab in &abilities {
+                out.push(Motion {
+                    name: format!("ability:{}", ab.id),
+                    label: ab.name.clone(),
+                    length: ab.duration,
+                    once: true,
+                    ability: Some(ab.clone()),
+                });
+            }
+        };
+        for (m, label) in clips.iter().zip(motion_labels(&named, &activity_word)) {
+            if !abilities.is_empty() && !inserted_abilities && matches!(m.group, "ability" | "emote" | "other") {
+                push_abilities(&mut motions);
+                inserted_abilities = true;
+            }
+            if !abilities.is_empty() {
+                if claimed.contains(m.name.as_str()) {
+                    continue;
+                }
+                if m.group == "ability" && !m.act.starts_with("ACT_DOTA_GENERIC_CHANNEL") {
+                    continue;
+                }
+            }
+            // a name no file of the hero has a clip for is left out
+            if let Some(length) = viewer.length(&m.name) {
+                motions.push(Motion { name: m.name.clone(), label, length, once: m.once, ability: None });
+            }
+        }
+        if !abilities.is_empty() && !inserted_abilities {
+            push_abilities(&mut motions);
+        }
         let c = viewer.camera();
         let opened = Opened {
             camera: GameCamera { position: c.position, angles: c.angles, fov: c.fov },
-            motions: motions.collect(),
+            motions,
             page: Page::read(&turns, |name| viewer.length(name)),
             missing: viewer.missing().to_vec(),
             models,
@@ -670,7 +748,27 @@ impl Workshop {
             (planned - prepared).as_millis()
         );
         self.viewer = Some(viewer);
+        if hero_id.is_some() {
+            self.hero_files = Some(HeroFiles { read, gems: gems.to_vec(), painted });
+        }
         Ok(opened)
+    }
+
+    fn set_ability(&mut self, ability: Option<&HeroAbility>) -> Result<(), String> {
+        use mm_render::{gems::with_gems, paint::with_paint};
+        let Some(viewer) = self.viewer.as_mut() else { return Ok(()) };
+        let Some(shop) = self.shop.as_ref() else { return Ok(()) };
+        let Some(hf) = self.hero_files.as_ref() else { return Ok(()) };
+        let files = mm_render::assembly::Files {
+            game: &|p| (hf.read)(p).or_else(|| shop.engine(p)),
+            shaders: &|p| shop.shader(p),
+            material_system: &shop.material_system,
+        };
+        let library = &mut self.library;
+        with_gems(&files, &hf.gems, |files| {
+            with_paint(files, hf.painted.as_ref(), |files| viewer.set_ability(files, library, ability))
+        })
+        .map_err(|e| e.to_string())
     }
 
     /// The map's light copy on the GPU: it needs Vulkan. Its standing effects (flames, fireflies,
@@ -800,7 +898,11 @@ impl Workshop {
             height,
         };
         let started = Instant::now();
-        let pixels = viewer.frame(&look).map_err(|e| e.to_string())?;
+        let pixels = match shot.ability_seconds {
+            Some(t) => viewer.frame_ability(&look, t),
+            None => viewer.frame(&look),
+        }
+        .map_err(|e| e.to_string())?;
         let (drawn, converting) = (started.elapsed(), Instant::now());
         let image = to_image(width, height, pixels);
         log::trace!("render3d: frame {width}x{height}: drawn in {} ms, made a picture in {} ms", drawn.as_millis(), converting.elapsed().as_millis());
@@ -869,6 +971,11 @@ fn worker(backend: crate::backend::Backend, jobs: std::sync::mpsc::Receiver<Job>
                 Job::Pick { frame, x, y, reply } => {
                     let _ = reply.send(answer(&mut shop, |s| s.pick(frame, x, y)));
                 }
+                Job::Ability { ability } => {
+                    if let Err(e) = answer(&mut shop, |s| s.set_ability(ability.as_ref())) {
+                        log::warn!("render3d:ability: {e}");
+                    }
+                }
                 next => job = next,
             }
         }
@@ -880,10 +987,16 @@ fn worker(backend: crate::backend::Backend, jobs: std::sync::mpsc::Receiver<Job>
             }
             Job::Close => {
                 shop.viewer = None;
+                shop.hero_files = None;
                 shop.map = None;
                 crate::give_back_freed_memory();
             }
             Job::Picture { .. } => {}
+            Job::Ability { ability } => {
+                if let Err(e) = answer(&mut shop, |s| s.set_ability(ability.as_ref())) {
+                    log::warn!("render3d:ability: {e}");
+                }
+            }
             Job::Pick { frame, x, y, reply } => {
                 let _ = reply.send(answer(&mut shop, |s| s.pick(frame, x, y)));
             }
@@ -938,6 +1051,9 @@ impl Shell {
             let old = self.hero3d.frame.take();
             self.hero3d.stale.extend(old);
             self.hero3d.orbit = None;
+            self.hero3d.home_camera = None;
+            self.hero3d.ability_blend = 0.;
+            self.hero3d.last_ability = None;
             self.hero3d.yaw = 0.;
             self.hero3d.motion.clear();
             self.hero3d.doing = None;
@@ -953,6 +1069,9 @@ impl Shell {
         if std::mem::replace(&mut self.hero3d.who, who.clone()) != who && same_hero {
             // another body: the camera finds its place anew, and its motions are its own
             self.hero3d.orbit = None;
+            self.hero3d.home_camera = None;
+            self.hero3d.ability_blend = 0.;
+            self.hero3d.last_ability = None;
             (self.hero3d.yaw, self.hero3d.yaw_to) = (0., 0.);
             self.hero3d.motion.clear();
             self.hero3d.doing = None;
@@ -974,6 +1093,12 @@ impl Shell {
                 }
                 match r {
                     Ok(o) => {
+                        this.hero3d.home_camera = Some(mm_render::stage::Camera {
+                            position: o.camera.position,
+                            angles: o.camera.angles,
+                            fov: o.camera.fov,
+                            far: 2000.0,
+                        });
                         let mut orbit = Orbit::new(o.camera);
                         if let Some(wide) = o.wide {
                             let (w, h) = this.hero3d.size;
@@ -994,6 +1119,16 @@ impl Shell {
                             this.hero3d.motion.clear();
                         }
                         this.hero3d.motions = o.motions;
+                        if let Some(ab) = this
+                            .hero3d
+                            .motions
+                            .iter()
+                            .find(|m| m.name == this.hero3d.motion)
+                            .and_then(|m| m.ability.clone())
+                        {
+                            this.hero3d.last_ability = Some(ab.clone());
+                            this.hero3d_send(Job::Ability { ability: Some(ab) });
+                        }
                         this.hero3d.missing = o.missing;
                         this.hero3d.models = o.models;
                         this.hero3d.empty = o.empty;
@@ -1121,16 +1256,36 @@ impl Shell {
             h.motion_from = Some(Instant::now());
         }
         h.go_on();
+        let active_ab = h.motions.iter().find(|m| m.name == h.motion).and_then(|m| m.ability.as_ref());
+        let want_blend = if active_ab.is_some_and(|a| !a.effects.is_empty()) { 1. } else { 0. };
+        h.ability_blend = follow(h.ability_blend, want_blend, passed);
         if h.waiting || h.size.0 < 1. || h.size.1 < 1. {
             return true;
         }
         let Some(orbit) = h.orbit.as_ref() else { return true };
-        let (position, angles) = orbit.at();
+        let (mut position, angles) = orbit.at();
+        let mut turn = h.yaw;
+        if h.ability_blend > 0.001
+            && let (Some(home), Some(ab)) = (h.home_camera.as_ref(), h.last_ability.as_ref())
+        {
+            let (ab_cam, ab_turn) = mm_render::loadout::ability_framing(home, ab);
+            for k in 0..3 {
+                position[k] += (ab_cam.position[k] - home.position[k]) * h.ability_blend;
+            }
+            turn += ab_turn * h.ability_blend;
+        }
         let seconds = h.motion_from.map_or(0., |t| t.elapsed().as_secs_f32());
         let size = frame_size(h.size.0, h.size.1, h.scale);
         let map = h.map.map(|m| (MapShot { width: size.0, height: size.1, ..m }, h.map_hidden.clone(), h.map_weather.clone()));
-        let clip = h.doing.as_ref().map_or_else(|| h.motion.clone(), |(name, _)| name.clone());
-        let shot = Shot { clip, seconds, turn: h.yaw, size, position, angles, map };
+        let clip = h.doing.as_ref().map_or_else(
+            || match active_ab {
+                Some(ab) => ab.clip.clone().unwrap_or_default(),
+                None => h.motion.clone(),
+            },
+            |(name, _)| name.clone(),
+        );
+        let ability_seconds = active_ab.map(|_| seconds);
+        let shot = Shot { clip, seconds, turn, ability_seconds, size, position, angles, map };
         h.waiting = true;
         h.asked = Some(Instant::now());
         let generation = h.generation;
@@ -1475,10 +1630,15 @@ impl Shell {
         let picker = (!choices.is_empty()).then(|| {
             let ic = if busy { "progress_activity" } else { "animation" };
             let pick = |this: &mut Self, name: String, _: &mut Context<Self>| {
+                let ability = this.hero3d.motions.iter().find(|m| m.name == name).and_then(|m| m.ability.clone());
                 let h = &mut this.hero3d;
                 h.motion = name;
                 h.doing = None;
                 h.motion_from = Some(Instant::now());
+                if ability.is_some() {
+                    h.last_ability = ability.clone();
+                }
+                this.hero3d_send(Job::Ability { ability });
             };
             self.dropdown(MOTIONS, ic, &motion, Some(L!("Как в игре")), None, choices, pick, cx)
         });

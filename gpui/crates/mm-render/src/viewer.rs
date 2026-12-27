@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use mm_core::hero_abilities::HeroAbility;
+
 use crate::assembly::{assemble, bones, faces, faces_size, Files, BONES_BUFFER, FACES_IMAGE, FADE_BUFFER, LAMP_BUFFER, VIEW_BUFFER};
 use crate::backdrop::fade;
 use crate::effects::Effects;
@@ -40,12 +42,16 @@ const SLOW: Duration = Duration::from_millis(24);
 const SLOW_FRAMES: u32 = 20;
 
 pub struct Viewer {
+    gpu: Arc<Gpu>,
+    dress: Dress,
     dressed: Dressed,
     /// Where the stage puts the camera.
     home: Camera,
     air: Air,
     effects: Effects,
     renderer: Renderer,
+    /// Ability whose particle systems are currently loaded on the GPU (loaded lazily on demand).
+    ability: Option<HeroAbility>,
     /// What is drawn now: the picture's size, and how many times finer.
     size: (u32, u32, u32),
     finer: u32,
@@ -68,7 +74,7 @@ impl Viewer {
         let seen = dress.fit.then(|| bounds(&figures).or_else(|| dressed.reach(files, dress))).flatten();
         let (behind, whole) = (dress.backdrop.as_ref(), (size, [0.0, 0.0, 16.0, 16.0]));
         let scene = assemble(files, library, behind, &figures, &mut effects, &dressed.stage, whole)?;
-        let renderer = Renderer::new(gpu, &scene, 4)?;
+        let renderer = Renderer::new(gpu.clone(), &scene, 4)?;
         let faces = faces(&figures);
         drop(figures);
         if let Some(all) = seen {
@@ -77,7 +83,55 @@ impl Viewer {
         }
         let (home, empty) = (dressed.stage.camera.clone(), dress.fit && seen.is_none());
         let size = (size.0, size.1, 1);
-        Ok(Viewer { dressed, home, air: Air::default(), effects, renderer, size, finer: FINER, slow: 0, pace: 0.0, faces, empty })
+        Ok(Viewer {
+            gpu,
+            dress: dress.clone(),
+            dressed,
+            home,
+            air: Air::default(),
+            effects,
+            renderer,
+            ability: None,
+            size,
+            finer: FINER,
+            slow: 0,
+            pace: 0.0,
+            faces,
+            empty,
+        })
+    }
+
+    /// Loads an ability's particle effects on demand (never during `Viewer::open`), or deactivates
+    /// them when `None`. Reuses the already-loaded models and shader library.
+    pub fn set_ability(&mut self, files: &Files, library: &mut Library, ability: Option<&HeroAbility>) -> Result<()> {
+        if self.ability.as_ref() == ability {
+            return Ok(());
+        }
+        let Some(ab) = ability else {
+            self.ability = None;
+            self.effects.clear_abilities();
+            return Ok(());
+        };
+        if ab.effects.is_empty() {
+            self.ability = Some(ab.clone());
+            self.effects.clear_abilities();
+            return Ok(());
+        }
+        let (w, h, finer) = self.size;
+        let px = (w * finer, h * finer);
+        let figures = self.dressed.figures(&mut Air::default(), ab.clip.as_deref(), 0.0, 0.0);
+        let mut effects = self.dressed.effects_with_ability(files, &self.dress, Some(ab));
+        let whole = (px, [0.0, 0.0, px.0 as f32, px.1 as f32]);
+        let scene = assemble(files, library, self.dress.backdrop.as_ref(), &figures, &mut effects, &self.dressed.stage, whole)?;
+        let mut renderer = Renderer::new(self.gpu.clone(), &scene, 4)?;
+        if w > 16 || h > 16 || finer > 1 {
+            renderer.resize_finer(w, h, finer)?;
+        }
+        self.faces = faces(&figures);
+        self.effects = effects;
+        self.renderer = renderer;
+        self.ability = Some(ab.clone());
+        Ok(())
     }
 
     /// Nothing of what was asked for can be seen.
@@ -135,6 +189,15 @@ impl Viewer {
 
     /// RGBA rows from the top, sRGB, the colour already multiplied by alpha.
     pub fn frame(&mut self, shot: &Shot) -> Result<Vec<u8>> {
+        self.frame_with(shot, None)
+    }
+
+    /// Same as [`Viewer::frame`], while an ability plays at `ability_seconds` into its cycle.
+    pub fn frame_ability(&mut self, shot: &Shot, ability_seconds: f32) -> Result<Vec<u8>> {
+        self.frame_with(shot, Some(ability_seconds))
+    }
+
+    fn frame_with(&mut self, shot: &Shot, ability_seconds: Option<f32>) -> Result<Vec<u8>> {
         let began = Instant::now();
         let largest = shot.width.max(shot.height) * self.finer;
         let finer = if largest <= LARGEST { self.finer } else { 1 };
@@ -144,7 +207,7 @@ impl Viewer {
             self.renderer.resize_finer(size.0, size.1, size.2)?;
             self.size = size;
         }
-        let pixels = self.drawn(shot, [size.0 * finer, size.1 * finer])?;
+        let pixels = self.drawn(shot, ability_seconds, [size.0 * finer, size.1 * finer])?;
         // the first of a size is slow on any card
         self.slow = if began.elapsed() > SLOW && !anew { self.slow + 1 } else { 0 };
         if self.slow >= SLOW_FRAMES {
@@ -153,7 +216,7 @@ impl Viewer {
         Ok(pixels)
     }
 
-    fn drawn(&mut self, shot: &Shot, size: [u32; 2]) -> Result<Vec<u8>> {
+    fn drawn(&mut self, shot: &Shot, ability_seconds: Option<f32>, size: [u32; 2]) -> Result<Vec<u8>> {
         let (width, height) = (size[0] as f32, size[1] as f32);
         self.dressed.stage.camera = shot.camera.clone().away_from(&self.home);
         if shot.passed <= 0.0 {
@@ -169,7 +232,8 @@ impl Viewer {
         if let Some(lamp) = self.dressed.stage.view_of_lamp(sheet, shot.seconds) {
             self.renderer.set_buffer(LAMP_BUFFER, &lamp)?;
         }
-        self.renderer.set_buffer(FADE_BUFFER, &fade(&self.home, &self.dressed.stage.camera, [width, height]))?;
+        let fade_home = if ability_seconds.is_some() { &self.dressed.stage.camera } else { &self.home };
+        self.renderer.set_buffer(FADE_BUFFER, &fade(fade_home, &self.dressed.stage.camera, [width, height]))?;
         self.renderer.set_buffer(BONES_BUFFER, &bones(&figures))?;
         let faces = faces(&figures);
         if faces != self.faces {
@@ -179,7 +243,7 @@ impl Viewer {
         drop(figures);
         self.pace = even(self.pace, shot.passed);
         let passed = f64::from(self.pace);
-        self.dressed.blow_on(&mut self.effects, &self.air, passed);
+        self.dressed.blow_on_ability(&mut self.effects, &self.air, passed, ability_seconds);
         if shot.passed <= 0.0 {
             // a standalone still shot should jump straight to this pose's visibility
             self.effects.clear_visibility();

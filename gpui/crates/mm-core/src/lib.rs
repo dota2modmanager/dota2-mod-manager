@@ -114,7 +114,7 @@ pub(crate) use models::{
 };
 pub use models::mod_props::PROPS as MODEL_CATEGORIES;
 pub use models::{
-    hero_backdrop, hero_companions, hero_preview, hero_preview_fx, hero_preview_prefetch, hero_preview_staged, hero_showcase, loadout_material, loadout_sheet, model_hitboxes,
+    hero_abilities, hero_backdrop, hero_companions, hero_preview, hero_preview_fx, hero_preview_prefetch, hero_preview_staged, hero_showcase, loadout_material, loadout_sheet, model_hitboxes,
     model_loadout, model_particles, particle_spec, particle_points, particle_surface,
 };
 pub use owner::{
