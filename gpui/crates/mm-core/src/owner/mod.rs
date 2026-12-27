@@ -656,9 +656,7 @@ impl Owner {
     /// The answer of a channel the signed config switched off, or that `minSupported` holds back,
     /// or None to run it. Read without the state's lock: a switch must not wait behind a build.
     pub fn switched_off(&self, channel: &str) -> Option<Value> {
-        let Some(switches::Gate::Feature(feature)) = switches::gate_of(channel) else {
-            return None;
-        };
+        let Some(switches::Gate::Feature(feature)) = switches::gate_of(channel) else { return None };
         let lang = note_lang_now();
         if let Some(note) = self.remote.off(feature, Some(channel), lang) {
             return Some(off_answer(note));
@@ -931,9 +929,7 @@ fn other_step(name: &str, ctx: &mut crate::schema_service::Ctx) -> Result<(), St
     match name {
         "cursor reconcile" => crate::cursors::reconcile_cursors(ctx.inst, ctx.lib, game.is_some()),
         "schema migrate" => {
-            let Some(game) = game.filter(|_| crate::schema_harvest::wants_migrate(ctx.lib)) else {
-                return Ok(());
-            };
+            let Some(game) = game.filter(|_| crate::schema_harvest::wants_migrate(ctx.lib)) else { return Ok(()) };
             let (text, _) = crate::schema::read_game_schema(&game)?;
             let m = crate::schema_harvest::migrate(ctx.inst, ctx.lib, &text);
             if m.changed > 0 {

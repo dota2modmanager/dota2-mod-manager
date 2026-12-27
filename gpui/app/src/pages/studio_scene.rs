@@ -113,9 +113,7 @@ fn whole(pic: Arc<Image>) -> gpui::Img {
 
 /// An emoticon, playing as it does in the chat while the pointer is on its tile.
 fn emote(name: &'static str, frames: Vec<Arc<Image>>, plays: bool) -> AnyElement {
-    let Some(first) = frames.first().cloned() else {
-        return div().into_any_element();
-    };
+    let Some(first) = frames.first().cloned() else { return div().into_any_element() };
     if !plays {
         return whole(first).into_any_element();
     }
@@ -371,14 +369,8 @@ impl Shell {
             // what its window has: a hero's look, a ward, Dota Plus, an emoticon
             "match" => {
                 let cw = (w - 3. * 14.) / 4.;
-                let pic = |p: Option<Arc<Image>>| {
-                    div()
-                        .bg(gpui::rgb(0x23252e))
-                        .when_some(p, |d, p| d.child(crate::cover_shaped(p, Corners::all(px(9.)), cw / h)))
-                };
-                let plus = div()
-                    .size(px((h * 0.78).min(cw * 0.9)))
-                    .when_some(self.interface_picture("dota_plus/dotaplus_logo", cx), |d, p| d.child(whole(p)));
+                let pic = |p: Option<Arc<Image>>| div().bg(gpui::rgb(0x23252e)).when_some(p, |d, p| d.child(crate::cover_shaped(p, Corners::all(px(9.)), cw / h)));
+                let plus = div().size(px((h * 0.78).min(cw * 0.9))).when_some(self.interface_picture("dota_plus/dotaplus_logo", cx), |d, p| d.child(whole(p)));
                 let side = (h * 0.5).min(cw * 0.29);
                 let faces = ["happy", "laugh", "cool"].map(|n| div().size(px(side)).child(emote(n, self.emoticon(n, cx), t > 0.)));
                 let things = [
@@ -394,8 +386,7 @@ impl Shell {
                 tens(SPELLS.iter().map(|s| self.spell_icon(s, cx)).collect(), side, side, t).into_any_element()
             }
             "ability-texts" => tooltip(self.spell_icon("invoker_sun_strike", cx), w, h, t).into_any_element(),
-            "grids" => tens(FACES.iter().map(|f| self.portrait(f, cx)).collect(), (w - 40.) / 5., (h - 6.) / 2., t)
-                .into_any_element(),
+            "grids" => tens(FACES.iter().map(|f| self.portrait(f, cx)).collect(), (w - 40.) / 5., (h - 6.) / 2., t).into_any_element(),
             "hud" => {
                 let parts = Hud {
                     land: self.item_icon("Seasonal Terrain - Spring", cx),

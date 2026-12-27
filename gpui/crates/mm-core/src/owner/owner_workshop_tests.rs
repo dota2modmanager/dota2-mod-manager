@@ -477,9 +477,7 @@ fn fake_compile_run(
     }
     for src in sources {
         let s = src.to_string_lossy().replace('\\', "/");
-        let Some((before, after)) = s.split_once("/content/dota_addons/") else {
-            continue;
-        };
+        let Some((before, after)) = s.split_once("/content/dota_addons/") else { continue };
         let compiled_rel = if let Some(stem) = after.strip_suffix(".wav").or_else(|| after.strip_suffix(".mp3")) {
             format!("{stem}.vsnd_c")
         } else if let Some(stem) = after.strip_suffix(".vsndevts") {
