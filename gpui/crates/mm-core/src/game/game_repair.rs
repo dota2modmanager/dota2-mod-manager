@@ -201,6 +201,12 @@ impl GameRepair {
                 ids.push(id);
             }
         }
+        if let Some(id) = impact.note.game.as_deref().and_then(|g| crate::ability_texts::outdated(g, ctx.lib)) {
+            if !ids.contains(&id) {
+                diag("the game's ability texts changed: the player's are built again over them".into());
+                ids.push(id);
+            }
+        }
         // an own pak taken from the folder by hand: its record is all the app needs to build it again
         let missing = crate::generated_pak::missing_generated(ctx.inst, ctx.lib);
         if !missing.is_empty() {

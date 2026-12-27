@@ -144,6 +144,21 @@ fn edits_json(e: &Edits) -> Value {
     json!(e)
 }
 
+/// Which of the game's tables a pak was made over: the CRC of each language's, null for none.
+fn tables_of<'a>(ix: &Index, languages: impl Iterator<Item = &'a String>) -> Value {
+    Value::Object(languages.map(|l| (l.clone(), json!(ix.crc(&table_file(l))))).collect())
+}
+
+/// The record, when the game's tables are not the ones its pak was made over. The note a patch is
+/// checked against (game/update_impact.rs) learns of a mod only at the next check, so texts typed
+/// since the app started, and a patch right after them, would leave the old table in the game.
+pub fn outdated(game: &std::path::Path, lib: &Library) -> Option<String> {
+    let rec = record_of(lib)?;
+    let ix = crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).ok()?;
+    let now = tables_of(&ix, edits_in(&rec).keys());
+    (rec["generated"]["tables"] != now).then(|| crate::js::string(&rec["id"]))
+}
+
 /// The service the abilitytexts:* channels call.
 pub struct AbilityTexts {
     game: Option<PathBuf>,
@@ -277,7 +292,8 @@ impl AbilityTexts {
             return Err(t("В игре нет текстов способностей на этом языке", &[]));
         }
         let vpk = crate::vpk::build(&list);
-        let generated = json!({ "abilityTexts": edits_json(&edits) });
+        let generated =
+            json!({ "abilityTexts": edits_json(&edits), "tables": tables_of(&self.pak01()?, edits.keys()) });
         let name = t("Тексты способностей", &[]);
         log(format!("ability texts: {} text(s)", edits.values().map(IndexMap::len).sum::<usize>()));
         let rec = if let Some(old) = old {
