@@ -83,9 +83,10 @@ fn find_ability(
         &folder_paths,
         &|id| titles.get(id).cloned(),
     );
+    let known: Vec<String> = list.iter().map(|a| a.id.clone()).collect();
     list.into_iter()
         .find(|a| a.id.eq_ignore_ascii_case(ability_id))
-        .ok_or_else(|| format!("ability {ability_id} not found on {hero}").into())
+        .ok_or_else(|| format!("no ability {ability_id} on {hero}, there are: {}", known.join(" ")).into())
 }
 
 /// The hero as its loadout page shows it, in a picture the size of that page.
