@@ -132,12 +132,14 @@ pub struct Prefs3d {
     /// 3D anywhere at all
     pub on: bool,
     pub quality: Quality,
+    /// the pets of the worn items beside the hero, as on the game's page
+    pub pets: bool,
     open: [Open; 5],
 }
 
 impl Default for Prefs3d {
     fn default() -> Self {
-        Prefs3d { on: true, quality: Quality::Full, open: [Open::Auto; 5] }
+        Prefs3d { on: true, quality: Quality::Full, pets: true, open: [Open::Auto; 5] }
     }
 }
 
@@ -150,6 +152,7 @@ impl Prefs3d {
         if saved.is_object() {
             p.on = saved["on"].as_bool().unwrap_or(true);
             p.quality = Quality::ALL.into_iter().find(|q| Some(q.key()) == saved["quality"].as_str()).unwrap_or(Quality::Full);
+            p.pets = saved["pets"].as_bool().unwrap_or(true);
             for place in Place::ALL {
                 if let Some(o) = saved[place.key()].as_str().and_then(Open::parse) {
                     p.open[place.index()] = o;
@@ -165,6 +168,7 @@ impl Prefs3d {
         let mut o = serde_json::Map::new();
         o.insert("on".into(), json!(self.on));
         o.insert("quality".into(), json!(self.quality.key()));
+        o.insert("pets".into(), json!(self.pets));
         for place in Place::ALL {
             o.insert(place.key().into(), json!(self.open[place.index()].key()));
         }
@@ -386,6 +390,11 @@ impl Shell {
             let group = div().when(!prefs.on, |d| d.opacity(0.45)).child(group);
             s = s.child(row(place.label(), "").child(group));
         }
+        let pets = div().id("preview3dPets").when(!prefs.on, |d| d.opacity(0.45)).child(toggle_sw(prefs.pets, !prefs.on)).when(prefs.on, |d| {
+            let prefs = prefs.clone();
+            d.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.set_prefs3d(Prefs3d { pets: !prefs.pets, ..prefs.clone() }, cx)))
+        });
+        s = s.child(row(L!("Питомцы рядом с героем"), L!("Если надетая вещь приводит питомца, он стоит рядом, как на странице героя в Dota.")).child(pets));
         s
     }
 }
@@ -411,11 +420,14 @@ mod tests {
         let mut p = Prefs3d::default();
         p.set(Place::Paint, Open::Button);
         p.quality = Quality::Fast;
+        p.pets = false;
         p.on = false;
         assert!(Place::ALL.iter().all(|&pl| p.open(pl) == Open::Off));
         assert_eq!(p.chosen(Place::Paint), Open::Button);
         let back = Prefs3d::from_settings(&json!({ "preview3d": p.to_json() }));
         assert_eq!(back, p);
+        let kept = mm_core::channel_args::check_args("settings:set", &[json!("preview3d"), p.to_json()]);
+        assert_eq!(kept, None, "the core keeps what the window writes");
     }
 
     #[test]

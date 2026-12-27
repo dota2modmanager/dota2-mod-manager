@@ -199,6 +199,8 @@ pub struct Beside {
     pub replacements: IndexMap<String, String>,
     /// The place the game's hero page gives this creature, for the few it shows.
     pub place: Option<Place>,
+    /// A pet a worn item brings, which the 3D view can do without.
+    pub pet: bool,
 }
 
 /// The ability behind a form or a unit the game has no word for.
@@ -367,6 +369,7 @@ fn swaps(text: &[u8], slots: &[Value], library: &[Value], persona: bool) -> Resu
             fx,
             replacements: picks::preview_particle_replacements(&visuals, false).unwrap_or_default(),
             place: None,
+            pet: false,
         };
         let fx = crate::particle_spec::item_particles(&visuals, 0.0);
         let mut some = false;
@@ -439,7 +442,7 @@ fn pets_of(visuals: &[u8], style: u64, hero: &str) -> Result<Vec<Beside>, String
             angles: [0.0; 3],
             scale: m.get("loadout_scale").and_then(|s| s.parse().ok()).unwrap_or(1.0),
         };
-        out.push(Beside { of: model.clone(), model, place: Some(place), ..Beside::default() });
+        out.push(Beside { of: model.clone(), model, place: Some(place), pet: true, ..Beside::default() });
     }
     Ok(out)
 }

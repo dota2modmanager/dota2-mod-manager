@@ -186,7 +186,7 @@ fn with_worn(
 /// recolour he has on is left out, as the window is about to show another.
 pub fn staged_for(o: &Owner, hero: &str, slots: &[Value], repainted: bool) -> Result<StagedHero, String> {
     let i = inputs(o);
-    let (paks, table_on, worn, own) = {
+    let (paks, table_on, worn, own, pets) = {
         let c = o.core();
         crate::hero_pedestals::set_preview_ask(crate::hero_pedestals::PedestalAsk::of(&c.settings));
         let table_on = c.settings.get("schemaPatch").is_some_and(crate::js::truthy);
@@ -194,7 +194,7 @@ pub fn staged_for(o: &Owner, hero: &str, slots: &[Value], repainted: bool) -> Re
         let worn = c.game().map(|g| crate::worn_in_dota::read(&g)).unwrap_or_default();
         let replaces = c.settings.get("replaceWorn").is_some_and(crate::js::truthy) && !worn.is_empty();
         let without = if repainted { Without::RecolourOf(hero) } else { Without::Nothing };
-        (paks(without), table_on, worn, replaces.then(|| paks(Without::Recolours)))
+        (paks(without), table_on, worn, replaces.then(|| paks(Without::Recolours)), c.settings.get("preview3d").is_none_or(|p| p["pets"] != false))
     };
     let (Some(text), Some(pak)) = (i.text, i.index) else { return Err("no game".into()) };
     let log = |m: &str| o.diag(m);
@@ -217,7 +217,8 @@ pub fn staged_for(o: &Owner, hero: &str, slots: &[Value], repainted: bool) -> Re
     let over = over.as_ref().map(|f| f as &Replaced);
     let library = with_worn(i.library, slots, worn, over).map_err(|e| e.to_string())?;
     let (plan, _) = crate::hero_preview_staged::staged(&text.0, &game, &library, hero, slots, &log)?;
-    let beside = crate::hero_companions::beside(&text.0, &game, &library, hero, slots, &plan)?;
+    let mut beside = crate::hero_companions::beside(&text.0, &game, &library, hero, slots, &plan)?;
+    beside.retain(|b| pets || !b.pet);
     Ok(StagedHero { plan, beside, files })
 }
 

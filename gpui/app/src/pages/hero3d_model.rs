@@ -46,9 +46,11 @@ pub struct GameCamera {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Pose {
+pub struct Pose {
     tilt: f32,
     zoom: f32,
+    /// how much higher than the page's own middle it looks
+    lift: f32,
 }
 
 /// The game's x toward the player, y to the right, z up.
@@ -78,7 +80,7 @@ impl Orbit {
         let flat = (look[0] * look[0] + look[1] * look[1]).max(1e-6);
         let distance = (-(px * look[0] + py * look[1]) / flat).max(1.);
         let target = [px + look[0] * distance, py + look[1] * distance, pz + look[2] * distance];
-        let home = Pose { tilt: pitch, zoom: 1. };
+        let home = Pose { tilt: pitch, zoom: 1., lift: 0. };
         Orbit { camera, target, free: false, distance, view: (-yaw.cos(), -yaw.sin()), home, now: home }
     }
 
@@ -100,6 +102,14 @@ impl Orbit {
         self
     }
 
+    /// The camera let go on a hero's own page, or put back in its place there.
+    pub fn look_around(&mut self, on: bool) {
+        self.free = on;
+        if !on {
+            self.reset();
+        }
+    }
+
     /// Whether the camera moves at all.
     pub fn is_free(&self) -> bool {
         self.free
@@ -111,9 +121,16 @@ impl Orbit {
         }
     }
 
-    pub fn zoom(&mut self, dy: f32) {
+    /// `up`: how far over the middle of the stage the pointer is, in halves of its height. What is
+    /// at that height stays there, so the wheel comes closer to the face it is turned on.
+    pub fn zoom(&mut self, dy: f32, up: f32) {
         if self.free {
-            self.now.zoom = step_zoom(self.now.zoom, dy);
+            let was = self.now.zoom;
+            self.now.zoom = step_zoom(was, dy);
+            let seen = (self.camera.fov * RADIANS / 2.).tan() * self.distance;
+            // no nearer than he was, the page's own middle is in the middle
+            let most = seen * (1. - self.now.zoom).max(0.);
+            self.now.lift = (self.now.lift + up.clamp(-1., 1.) * seen * (was - self.now.zoom)).clamp(-most, most);
         }
     }
 
@@ -123,7 +140,7 @@ impl Orbit {
 
     /// Where the camera stands and where it looks now: position and angles in the game's axes.
     pub fn at(&self) -> (Point, Point) {
-        let [x, y, z] = self.target;
+        let [x, y, z] = [self.target[0], self.target[1], self.target[2] + self.now.lift];
         let distance = self.distance * self.now.zoom;
         let flat = self.now.tilt.cos() * distance;
         // orbit.ts swaps y and z for camera.ts's axes and back
@@ -137,12 +154,12 @@ impl Orbit {
     }
 
     /// The view as it is, kept while what stands there changes.
-    pub fn state(&self) -> (f32, f32) {
-        (self.now.tilt, self.now.zoom)
+    pub fn state(&self) -> Pose {
+        self.now
     }
 
-    pub fn restore(&mut self, state: (f32, f32)) {
-        self.now = Pose { tilt: state.0, zoom: state.1 };
+    pub fn restore(&mut self, state: Pose) {
+        self.now = state;
     }
 }
 
@@ -357,13 +374,23 @@ mod tests {
         let moved = |mut o: Orbit| {
             let home = o.at();
             o.tilt(0.3);
-            o.zoom(-NOTCH_PX);
+            o.zoom(-NOTCH_PX, 0.);
             let away = o.at() != home;
             o.reset();
             assert_eq!(o.at(), home);
             away
         };
         assert!(!moved(Orbit::new(cam())));
+        let mut o = Orbit::new(cam());
+        o.look_around(true);
+        assert!(moved(o.clone()));
+        o.zoom(-300., 0.5);
+        let up = o.now.lift;
+        assert!(up > 0., "it looks where the pointer is");
+        o.zoom(900., 0.);
+        assert_eq!(o.now.lift, 0., "and at the middle again from afar");
+        o.look_around(false);
+        assert!(o.is_home() && !moved(o), "the camera is the game's again");
         assert!(moved(Orbit::new(cam()).free(1.3, 1600., 900.)));
     }
 
