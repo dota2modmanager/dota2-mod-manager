@@ -69,7 +69,7 @@ fn release_single_signer(repo: &dyn Repo) -> Vec<Problem> {
     };
     let mut needs = draft.needs.clone();
     needs.sort();
-    let want_needs = ["gate", "linux", "program", "rust", "windows"];
+    let want_needs = ["gate", "linux", "passed", "program", "rust", "windows"];
     if needs.iter().map(String::as_str).collect::<Vec<_>>() != want_needs {
         out.push(Problem::new(
             ID,
@@ -193,13 +193,18 @@ fn release_tokens_and_pack(repo: &dyn Repo) -> Vec<Problem> {
             ));
             continue;
         };
-        let tools = steps
-            .iter()
-            .position(|s| s.contains("cargo build --release --locked -p mm-ci\n"));
+        let tools = steps.iter().position(|s| {
+            s.contains("cargo build --release --locked -p mm-ci\n")
+                || s.contains("cargo build --profile ci-tool --locked -p mm-ci\n")
+        });
         for token in ["stats-token", "uploader-token"] {
             let u = format!("run: gpui/target/release/mm-ci {token}\n");
             let w = format!("run: gpui/target/release/mm-ci.exe {token}\n");
-            let given = steps.iter().position(|s| s.contains(&u) || s.contains(&w));
+            let cu = format!("run: gpui/target/ci-tool/mm-ci {token}\n");
+            let cw = format!("run: gpui/target/ci-tool/mm-ci.exe {token}\n");
+            let given = steps
+                .iter()
+                .position(|s| s.contains(&u) || s.contains(&w) || s.contains(&cu) || s.contains(&cw));
             if !matches!((tools, given), (Some(t), Some(g)) if t < g && g < build_idx) {
                 out.push(Problem::new(
                     ID,
@@ -218,7 +223,12 @@ fn release_tokens_and_pack(repo: &dyn Repo) -> Vec<Problem> {
         }
         let pu = format!("gpui/target/release/mm-ci {tool} --exe gpui/target/release/mm-gpui");
         let pw = format!("gpui/target/release/mm-ci.exe {tool} --exe gpui/target/release/mm-gpui");
-        match steps.iter().position(|s| s.contains(&pu) || s.contains(&pw)) {
+        let pcu = format!("gpui/target/ci-tool/mm-ci {tool} --exe gpui/target/release/mm-gpui");
+        let pcw = format!("gpui/target/ci-tool/mm-ci.exe {tool} --exe gpui/target/release/mm-gpui");
+        match steps
+            .iter()
+            .position(|s| s.contains(&pu) || s.contains(&pw) || s.contains(&pcu) || s.contains(&pcw))
+        {
             Some(pack_idx) if pack_idx > build_idx => {
                 if !steps[pack_idx].contains(r#"--version "$TAG""#) {
                     out.push(Problem::new(

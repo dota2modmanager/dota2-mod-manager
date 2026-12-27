@@ -175,3 +175,32 @@ jobs:
           rustup component add clippy
           cargo clippy --locked --workspace --all-targets -- -D warnings
           echo "$GITHUB_SHA" > target/clippy-passed
+
+  # Records that this exact git tree passed Linux/Windows tests and clippy, so release.yml can skip
+  # calling this workflow again for the same tree.
+  record:
+    name: Record that this tree passed
+    needs: [rust-tests, windows-tests, macos-tests, rust-clippy]
+    if: >-
+      always() &&
+      needs.rust-tests.result == 'success' &&
+      needs.windows-tests.result == 'success' &&
+      needs.rust-clippy.result == 'success' &&
+      (needs.macos-tests.result == 'success' || needs.macos-tests.result == 'skipped') &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Write the record
+        id: tree
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          printf 'tree=%s\n' "$tree" >> "$GITHUB_OUTPUT"
+          printf 'tree=%s\nsha=%s\nevent=%s\nrun=%s\n' "$tree" "$GITHUB_SHA" "$GITHUB_EVENT_NAME" "$GITHUB_RUN_ID" > passed.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: passed-rust-${{ steps.tree.outputs.tree }}
+          path: passed.txt
+          retention-days: 30
+          if-no-files-found: error

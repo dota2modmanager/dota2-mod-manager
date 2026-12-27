@@ -288,7 +288,7 @@ fn release_after_independent(repo: &dyn Repo) -> Vec<Problem> {
         if waits.is_empty() {
             continue;
         }
-        let cond = job_if(&job.body).unwrap_or("");
+        let cond = job_if(&job.body).unwrap_or_default();
         if !cond.contains("always()") || !cond.contains("needs.publish.result == 'success'") {
             out.push(Problem::new(
                 ID,
@@ -373,7 +373,7 @@ fn release_gate_preflight(repo: &dyn Repo) -> Vec<Problem> {
     };
     let mut out = Vec::new();
     let step = &gate.body[at..];
-    if !step.contains("run: gpui/target/release/mm-ci release-preflight\n") {
+    if !re!(r"run: gpui/target/(?:release|ci-tool)/mm-ci release-preflight\n").is_match(step) {
         out.push(Problem::new(ID, RELEASE_YML, "the gate does not run the preflight"));
     }
     if !gate.body.contains("actions: read") {

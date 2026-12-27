@@ -16,6 +16,12 @@
 # takes nothing from here.
 # A change to our own code builds only our own crates: the hundreds under them come as main-cache.yml built
 # them. Only main writes that cache, everything else reads it.
+#
+# A pull request builds and tries the program itself and uploads a tiny `passed-gpui-<scope>-<tree>`
+# artifact on green. When the merge queue sees the same git tree (main has not moved), it verifies that
+# record and reports success for the four required checks without rebuilding; if main moved, it builds
+# and tries in full. A pull request that changes package.json's version runs every install too (scope
+# `all`), so a release of that tree can skip calling this workflow again.
 name: GPUI
 
 on:
@@ -51,33 +57,114 @@ jobs:
     name: What to try here
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      # read passed-gpui-* artifacts and their workflow runs across refs
+      actions: read
     outputs:
       installs: ${{ steps.scope.outputs.installs }}
       here: ${{ steps.scope.outputs.here }}
+      tree: ${{ steps.scope.outputs.tree }}
+      record: ${{ steps.scope.outputs.record }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # HEAD is the pull request merged into main, and its first parent is main
           fetch-depth: 2
       # Installing, updating and removing it for real takes nine more jobs, so a pull request that changes
-      # nothing they look at leaves them out, and so does the merge queue: they run every night.
-      # A branch of this repository leaves the rest to the merge queue, which does all of it again on the
-      # commit that lands. A fork's pull request, and one that can alter an install, run it here as well.
-      - name: Whether this change can alter an install
+      # nothing they look at (and does not bump package.json's version) leaves them out, and so does the
+      # merge queue: they run every night and on release pull requests.
+      # Pull requests build and try the program themselves so the record exists before the merge queue;
+      # the merge queue skips building when the same git tree already has a verified record, and runs in
+      # full whenever main moved or the API is in doubt.
+      - name: Whether this change can alter an install or already passed
         id: scope
         env:
-          FROM: ${{ github.event.pull_request.head.repo.full_name }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          REPO_ID: ${{ github.repository_id }}
         run: |
-          installs=true here=true
+          set -euo pipefail
+          tree=$(git rev-parse 'HEAD^{tree}')
+          now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+          find_passed() {
+            local want_wf="$1"
+            shift
+            [[ "$REPO_ID" =~ ^[0-9]+$ ]] || return 1
+            [[ "$tree" =~ ^[0-9a-f]{40}$ ]] || return 1
+            local name json ids id run url
+            for name in "$@"; do
+              json=$(gh api "repos/$REPO/actions/artifacts?name=$name&per_page=100" 2>/dev/null) || continue
+              ids=$(printf '%s\n' "$json" | jq -r --arg name "$name" --arg repo_id "$REPO_ID" --arg now "$now" '
+                if (type != "object") or ((.artifacts | type) != "array") then empty else
+                  [ .artifacts[]
+                    | select(
+                        type == "object"
+                        and .name == $name
+                        and .expired == false
+                        and ((.expires_at == null) or ((.expires_at | type) == "string" and .expires_at > $now))
+                        and (.workflow_run | type) == "object"
+                        and (.workflow_run.id | type) == "number"
+                        and (.workflow_run.repository_id | type) == "number"
+                        and (.workflow_run.head_repository_id | type) == "number"
+                        and ((.workflow_run.repository_id | tostring) == $repo_id)
+                        and ((.workflow_run.head_repository_id | tostring) == $repo_id)
+                      )
+                    | .workflow_run.id
+                  ] | unique | reverse | .[:5] | .[]
+                end
+              ' 2>/dev/null) || continue
+              while IFS= read -r id; do
+                [[ "$id" =~ ^[0-9]+$ ]] || continue
+                run=$(gh api "repos/$REPO/actions/runs/$id" 2>/dev/null) || continue
+                url=$(printf '%s\n' "$run" | jq -r --arg repo_id "$REPO_ID" --arg wf "$want_wf" '
+                  if type != "object" then empty
+                  elif (.repository | type) != "object" or (.head_repository | type) != "object" then empty
+                  elif (.repository.id | type) != "number" or (.head_repository.id | type) != "number" then empty
+                  elif ((.repository.id | tostring) != $repo_id) or ((.head_repository.id | tostring) != $repo_id) then empty
+                  elif .status != "completed" or .conclusion != "success" then empty
+                  elif (
+                    (.path == $wf and (.event == "pull_request" or .event == "merge_group" or .event == "schedule" or .event == "workflow_dispatch"))
+                    or (.path == ".github/workflows/release.yml" and (.event == "push" or .event == "workflow_dispatch"))
+                  ) then
+                    if (.html_url | type) == "string" and (.html_url | startswith("https://")) then .html_url else empty end
+                  else empty end
+                ' 2>/dev/null) || continue
+                if [[ "$url" =~ ^https://[^[:space:]]+$ ]]; then
+                  printf '%s\n' "$url"
+                  return 0
+                fi
+              done <<< "$ids"
+            done
+            return 1
+          }
+
+          installs=true here=true record=
           case "$GITHUB_EVENT_NAME" in
-            merge_group) installs=false ;;
+            merge_group)
+              installs=false
+              if record=$(find_passed ".github/workflows/gpui.yml" "passed-gpui-all-$tree" "passed-gpui-use-$tree"); then
+                here=false
+                echo "tree $tree already passed: $record"
+              else
+                record=
+                echo "no valid passed record for tree $tree; building and trying here"
+              fi
+              ;;
             pull_request)
               if git diff --quiet HEAD^1 HEAD -- gpui/installer gpui/tools build LICENSE NOTICE \
                 gpui/app/src/update.rs gpui/crates/mm-core/src/app gpui/crates/mm-core/src/install gpui/crates/mm-ci/src/package \
-                .github/workflows/gpui.yml; then installs=false; fi ;;
+                .github/workflows/gpui.yml; then
+                old_ver=$(git show HEAD^1:package.json 2>/dev/null | jq -r '.version // ""' 2>/dev/null || true)
+                new_ver=$(jq -r '.version // ""' package.json 2>/dev/null || true)
+                if [ -n "$old_ver" ] && [ "$old_ver" = "$new_ver" ]; then
+                  installs=false
+                fi
+              fi
+              ;;
           esac
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$FROM" = "$GITHUB_REPOSITORY" ]; then here=$installs; fi
-          printf 'installs=%s\nhere=%s\n' "$installs" "$here" | tee -a "$GITHUB_OUTPUT"
+          printf 'installs=%s\nhere=%s\ntree=%s\nrecord=%s\n' "$installs" "$here" "$tree" "$record" | tee -a "$GITHUB_OUTPUT"
 
   windows:
     name: Build the Windows installer
@@ -142,30 +229,44 @@ jobs:
   windows-window:
     name: Install a mod through the window on Windows
     needs: [scope, windows]
-    # not run is 'false' and nothing else: a scope that failed says nothing, and this job fails below
-    if: always() && needs.scope.outputs.here != 'false'
-    runs-on: windows-latest
+    # Always runs so a failed scope or build fails the required check, and so a merge_group skip-by-record
+    # reports conclusion "success" (not "skipped", which mm-ci release-gate refuses on main).
+    if: always()
+    runs-on: ${{ needs.scope.outputs.here == 'false' && 'ubuntu-latest' || 'windows-latest' }}
     timeout-minutes: 30
     steps:
       # A job whose build failed is skipped, and the ruleset takes "skipped" for passed. So this one
-      # always runs, and fails here.
+      # always runs, and fails here unless scope verified an existing passed record for this tree.
       - name: The build it tries came out
         shell: bash
         env:
+          SCOPE: ${{ needs.scope.result }}
+          HERE: ${{ needs.scope.outputs.here }}
+          RECORD: ${{ needs.scope.outputs.record }}
           BUILT: ${{ needs.windows.result }}
         run: |
+          [ "$SCOPE" = success ] || { echo "::error::scope ended as $SCOPE"; exit 1; }
+          if [ "$HERE" = false ]; then
+            [ -n "$RECORD" ] || { echo "::error::skipped without a passed record URL"; exit 1; }
+            echo "skipped: tree already passed in $RECORD"
+            exit 0
+          fi
           [ "$BUILT" = success ] || { echo "::error::nothing to try: the build ended as $BUILT"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: needs.scope.outputs.here == 'true'
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.scope.outputs.here == 'true'
         with:
           name: mm-gpui-windows-x64
           path: dist
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.scope.outputs.here == 'true'
         with:
           name: mm-ci-windows
           path: gpui/target/release
       # /S installs without asking anything, into the same per-user folder a person's click does.
       - name: Install it
+        if: needs.scope.outputs.here == 'true'
         shell: pwsh
         run: |
           $p = Start-Process -FilePath .\dist\Dota-2-Mod-Manager-Setup.exe -ArgumentList '/S' -Wait -PassThru
@@ -175,10 +276,11 @@ jobs:
           "APP=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "installed: $($exe.FullName)"
       - name: Install, switch off, switch on and remove a mod by clicking
+        if: needs.scope.outputs.here == 'true'
         shell: pwsh
         run: .\gpui\target\release\mm-ci.exe e2e --app "$env:APP"
       - name: What the window showed
-        if: always()
+        if: always() && needs.scope.outputs.here == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: e2e-windows
@@ -326,14 +428,30 @@ jobs:
   linux:
     name: Build the AppImage
     needs: scope
-    if: needs.scope.outputs.here == 'true'
+    # Always runs so a failed scope fails this required check, and a merge_group skip-by-record
+    # reports conclusion "success" (not "skipped", which mm-ci release-gate refuses on main).
+    if: always()
     # the oldest image: a program linked against its glibc starts on Mint 21 and everything newer
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
+      - name: Whether this run needs a build
+        shell: bash
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          HERE: ${{ needs.scope.outputs.here }}
+          RECORD: ${{ needs.scope.outputs.record }}
+        run: |
+          [ "$SCOPE" = success ] || { echo "::error::scope ended as $SCOPE"; exit 1; }
+          if [ "$HERE" = false ]; then
+            [ -n "$RECORD" ] || { echo "::error::skipped without a passed record URL"; exit 1; }
+            echo "skipped: tree already passed in $RECORD"
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: needs.scope.outputs.here == 'true'
       # needed with the program out of the cache too: the AppImage carries some of these libraries
       - name: Libraries to link, and rpmbuild
+        if: needs.scope.outputs.here == 'true'
         timeout-minutes: 10
         run: |
           bash tools/apt-missing.sh libxkbcommon-x11-dev libxkbcommon-dev libwayland-dev \
@@ -341,12 +459,13 @@ jobs:
       # raise the number in the key when the program is built another way
       - name: The program, if this tree's was built already
         id: program
+        if: needs.scope.outputs.here == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: gpui/target/release/mm-gpui
           key: mm-gpui-ubuntu-22.04-2-${{ hashFiles('gpui/app/**', 'gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml', 'gpui/.cargo/**', '.cargo/**', 'package.json', 'CHANGELOG.md', 'CHANGELOG.ru.md', 'build/icon.ico', 'build/icon.png') }}
       - name: The crates main has built
-        if: steps.program.outputs.cache-hit != 'true'
+        if: needs.scope.outputs.here == 'true' && steps.program.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: gpui
@@ -354,26 +473,29 @@ jobs:
           cache-bin: false
           save-if: 'false'
       - name: Build
-        if: steps.program.outputs.cache-hit != 'true'
+        if: needs.scope.outputs.here == 'true' && steps.program.outputs.cache-hit != 'true'
         # in the folder, so rustup takes its rust-toolchain.toml
         working-directory: gpui
         run: cargo build --release --locked -p mm-gpui
       - name: Restore mm-ci
         id: mm-ci
+        if: needs.scope.outputs.here == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: gpui/target/release/mm-ci
           key: mm-ci-ubuntu-22.04-2-${{ hashFiles('gpui/crates/**', 'gpui/Cargo.toml', 'gpui/Cargo.lock', 'gpui/rust-toolchain.toml') }}
       - name: Build mm-ci
-        if: steps.mm-ci.outputs.cache-hit != 'true'
+        if: needs.scope.outputs.here == 'true' && steps.mm-ci.outputs.cache-hit != 'true'
         working-directory: gpui
         run: cargo build --release --locked -p mm-ci
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: needs.scope.outputs.here == 'true'
         with:
           name: mm-ci-linux
           path: gpui/target/release/mm-ci
           if-no-files-found: error
       - name: The AppImage tools
+        if: needs.scope.outputs.here == 'true'
         timeout-minutes: 10
         env:
           APPIMAGETOOL_SHA256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
@@ -386,6 +508,7 @@ jobs:
           echo "$APPIMAGE_RUNTIME_SHA256  $RUNNER_TEMP/runtime" | sha256sum -c
           chmod +x "$RUNNER_TEMP/appimagetool"
       - name: Pack the AppImage and the packages
+        if: needs.scope.outputs.here == 'true'
         env:
           NEXT: require('./package.json').version.replace(/(\d+)$/, (n) => Number(n) + 1)
         run: |
@@ -393,6 +516,7 @@ jobs:
           gpui/target/release/mm-ci package-linux --exe gpui/target/release/mm-gpui --out dist --version "$(node -p "$NEXT")" \
             --appimagetool "$RUNNER_TEMP/appimagetool" --runtime "$RUNNER_TEMP/runtime"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: needs.scope.outputs.here == 'true'
         with:
           name: mm-gpui-linux-packages
           path: dist/
@@ -401,6 +525,7 @@ jobs:
       # which program owns a d2mm:// link. Whether the session then honours it depends on the
       # desktop, but whether we shipped the claim at all is checkable right here.
       - name: The desktop entry claims the preset scheme
+        if: needs.scope.outputs.here == 'true'
         run: |
           set -euo pipefail
           cp dist/Dota-2-Mod-Manager.AppImage "$RUNNER_TEMP/app.AppImage"
@@ -415,47 +540,64 @@ jobs:
   linux-start:
     name: Start it against the sandbox
     needs: [scope, linux]
-    # not run is 'false' and nothing else: a scope that failed says nothing, and this job fails below
-    if: always() && needs.scope.outputs.here != 'false'
+    # Always runs so a failed scope or build fails this required check, and a merge_group skip-by-record
+    # reports conclusion "success" (not "skipped", which mm-ci release-gate refuses on main).
+    if: always()
     # a newer image on purpose: the software Vulkan of 22.04 (Mesa 23.2) shows any of GPUI's windows
     # black, and this also starts the build on a system it was not made on
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       # A job whose build failed is skipped, and the ruleset takes "skipped" for passed. So this one
-      # always runs, and fails here.
+      # always runs, and fails here unless scope verified an existing passed record for this tree.
       - name: The build it tries came out
         shell: bash
         env:
+          SCOPE: ${{ needs.scope.result }}
+          HERE: ${{ needs.scope.outputs.here }}
+          RECORD: ${{ needs.scope.outputs.record }}
           BUILT: ${{ needs.linux.result }}
         run: |
+          [ "$SCOPE" = success ] || { echo "::error::scope ended as $SCOPE"; exit 1; }
+          if [ "$HERE" = false ]; then
+            [ -n "$RECORD" ] || { echo "::error::skipped without a passed record URL"; exit 1; }
+            echo "skipped: tree already passed in $RECORD"
+            exit 0
+          fi
           [ "$BUILT" = success ] || { echo "::error::nothing to try: the build ended as $BUILT"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: needs.scope.outputs.here == 'true'
       - name: A screen, a window manager and a software Vulkan
+        if: needs.scope.outputs.here == 'true'
         timeout-minutes: 10
         run: |
           bash tools/apt-missing.sh xvfb openbox mesa-vulkan-drivers libvulkan1 \
             imagemagick x11-apps xdg-utils desktop-file-utils
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.scope.outputs.here == 'true'
         with:
           name: mm-gpui-linux-packages
           path: dist
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.scope.outputs.here == 'true'
         with:
           name: mm-ci-linux
           path: gpui/target/release
       # a runner has no FUSE to mount an AppImage with; AppRun is what the AppImage would have started
       - name: Unpack the AppImage
+        if: needs.scope.outputs.here == 'true'
         run: |
           chmod +x dist/Dota-2-Mod-Manager.AppImage
           dist/Dota-2-Mod-Manager.AppImage --appimage-extract > /dev/null
       # The tree only: the mods themselves are a few hundred megabytes and prove nothing about
       # whether the app starts.
       - name: Seed the sandbox
+        if: needs.scope.outputs.here == 'true'
         run: |
           chmod +x gpui/target/release/mm-ci
           gpui/target/release/mm-ci sandbox seed --no-mods
       - name: Start the window and photograph it
+        if: needs.scope.outputs.here == 'true'
         run: |
           set -euo pipefail
           mkdir -p shots
@@ -473,6 +615,7 @@ jobs:
       # A window can appear with the code behind it already broken: a panic on another thread leaves it
       # standing. Each is in the log, and in crashes.json, which the next start would report.
       - name: Read the log for code that could not run
+        if: needs.scope.outputs.here == 'true'
         run: |
           set -euo pipefail
           if grep -n "panicked at" shots/linux.log; then
@@ -490,6 +633,7 @@ jobs:
       # desktop has to name it for both types (#229). A jailed run writes none, so this start has an empty
       # home instead. It shows the registration, not a browser handing a link over.
       - name: After one start, xdg-mime names the app for d2mm links and presets
+        if: needs.scope.outputs.here == 'true'
         timeout-minutes: 5
         run: |
           set -euo pipefail
@@ -518,7 +662,7 @@ jobs:
             exit 1
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
+        if: always() && needs.scope.outputs.here == 'true'
         with:
           name: shots-linux
           path: shots/
@@ -527,41 +671,57 @@ jobs:
   linux-window:
     name: Install a mod through the window
     needs: [scope, linux]
-    # not run is 'false' and nothing else: a scope that failed says nothing, and this job fails below
-    if: always() && needs.scope.outputs.here != 'false'
+    # Always runs so a failed scope or build fails this required check, and a merge_group skip-by-record
+    # reports conclusion "success" (not "skipped", which mm-ci release-gate refuses on main).
+    if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       # A job whose build failed is skipped, and the ruleset takes "skipped" for passed. So this one
-      # always runs, and fails here.
+      # always runs, and fails here unless scope verified an existing passed record for this tree.
       - name: The build it tries came out
         shell: bash
         env:
+          SCOPE: ${{ needs.scope.result }}
+          HERE: ${{ needs.scope.outputs.here }}
+          RECORD: ${{ needs.scope.outputs.record }}
           BUILT: ${{ needs.linux.result }}
         run: |
+          [ "$SCOPE" = success ] || { echo "::error::scope ended as $SCOPE"; exit 1; }
+          if [ "$HERE" = false ]; then
+            [ -n "$RECORD" ] || { echo "::error::skipped without a passed record URL"; exit 1; }
+            echo "skipped: tree already passed in $RECORD"
+            exit 0
+          fi
           [ "$BUILT" = success ] || { echo "::error::nothing to try: the build ended as $BUILT"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: needs.scope.outputs.here == 'true'
       - name: A screen, a window manager and a software Vulkan
+        if: needs.scope.outputs.here == 'true'
         timeout-minutes: 10
         run: |
           bash tools/apt-missing.sh xvfb openbox mesa-vulkan-drivers libvulkan1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.scope.outputs.here == 'true'
         with:
           name: mm-gpui-linux-packages
           path: dist
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.scope.outputs.here == 'true'
         with:
           name: mm-ci-linux
           path: gpui/target/release
       # a runner has no FUSE to mount an AppImage with; AppRun is what the AppImage would have started
       - name: Unpack the AppImage
+        if: needs.scope.outputs.here == 'true'
         run: |
           chmod +x dist/Dota-2-Mod-Manager.AppImage gpui/target/release/mm-ci
           dist/Dota-2-Mod-Manager.AppImage --appimage-extract > /dev/null
       - name: Click through installing a mod, removing it, and the removal window
+        if: needs.scope.outputs.here == 'true'
         run: xvfb-run -a -s '-screen 0 1500x950x24' bash -c 'openbox & sleep 1; gpui/target/release/mm-ci e2e --app squashfs-root/AppRun'
       - name: What the window showed
-        if: always()
+        if: always() && needs.scope.outputs.here == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: e2e-linux
@@ -613,3 +773,40 @@ jobs:
             appimage) bash gpui/installer/linux/rehearse.sh appimage "dist/$FILE" "released/$FILE" ;;
             rpm) bash gpui/installer/linux/rehearse.sh rpm "$IMAGE" "dist/$FILE" "$version" "released/$FILE" ;;
           esac
+
+  # Records that this exact git tree passed so the merge queue (and a release, when scope is `all`)
+  # can skip rebuilding it. Artifacts are readable across refs with actions: read, unlike caches.
+  record:
+    name: Record that this tree passed
+    needs: [scope, windows, windows-window, windows-installer, update, linux, linux-start, linux-window, linux-packages]
+    if: >-
+      always() &&
+      needs.scope.result == 'success' &&
+      needs.scope.outputs.here == 'true' &&
+      needs.windows.result == 'success' &&
+      needs.windows-window.result == 'success' &&
+      needs.linux.result == 'success' &&
+      needs.linux-start.result == 'success' &&
+      needs.linux-window.result == 'success' &&
+      (needs.scope.outputs.installs != 'true' || (
+        needs.windows-installer.result == 'success' &&
+        needs.update.result == 'success' &&
+        needs.linux-packages.result == 'success'
+      )) &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Write the record
+        env:
+          TREE: ${{ needs.scope.outputs.tree }}
+          SCOPE: ${{ needs.scope.outputs.installs == 'true' && 'all' || 'use' }}
+        run: |
+          printf 'tree=%s\nscope=%s\nsha=%s\nevent=%s\nrun=%s\n' \
+            "$TREE" "$SCOPE" "$GITHUB_SHA" "$GITHUB_EVENT_NAME" "$GITHUB_RUN_ID" > passed.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: passed-gpui-${{ needs.scope.outputs.installs == 'true' && 'all' || 'use' }}-${{ needs.scope.outputs.tree }}
+          path: passed.txt
+          retention-days: 30
+          if-no-files-found: error

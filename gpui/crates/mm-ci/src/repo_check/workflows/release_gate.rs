@@ -67,7 +67,7 @@ fn release_gate_first(repo: &dyn Repo) -> Vec<Problem> {
         })
         .map(String::as_str)
         .collect();
-    let expected_early = ["windows", "linux", "macos", "rust", "program"];
+    let expected_early = ["passed", "windows", "linux", "macos", "rust", "program"];
     if early != expected_early {
         out.push(Problem::new(
             ID,
@@ -97,10 +97,33 @@ fn release_gate_first(repo: &dyn Repo) -> Vec<Problem> {
         }
     }
     // A `needs` of a job that failed skips it, unless its own condition says otherwise.
+    // `draft` uses `always()` only so a verified skip of `rust`/`program` does not skip `draft`,
+    // and must explicitly require `gate`, `passed`, `windows`, `linux` and both checks (or verified skip).
     let bad_if = re!(r"always\(\)|cancelled\(\)|failure\(\)");
     for (name, job) in &graph.jobs {
-        if name != "notify" {
-            if let Some(cond) = job_if(&job.body).filter(|c| bad_if.is_match(c)) {
+        if name == "notify" {
+            continue;
+        }
+        if let Some(cond) = job_if(&job.body) {
+            if name == "draft" {
+                let required_guards = [
+                    "startsWith(github.ref, 'refs/tags/')",
+                    "needs.gate.result == 'success'",
+                    "needs.passed.result == 'success'",
+                    "needs.windows.result == 'success'",
+                    "needs.linux.result == 'success'",
+                    "(needs.rust.result == 'success' || (needs.rust.result == 'skipped' && needs.passed.outputs.rust == 'skip'))",
+                    "(needs.program.result == 'success' || (needs.program.result == 'skipped' && needs.passed.outputs.program == 'skip'))",
+                ];
+                let ok = required_guards.iter().all(|g| cond.contains(g));
+                if !ok {
+                    out.push(Problem::new(
+                        ID,
+                        RELEASE_YML,
+                        format!("draft `if:` could run after a failed gate, build or check (if: {cond})"),
+                    ));
+                }
+            } else if bad_if.is_match(&cond) {
                 out.push(Problem::new(
                     ID,
                     RELEASE_YML,
@@ -166,10 +189,8 @@ fn release_no_shadowed_checks(repo: &dyn Repo) -> Vec<Problem> {
     out
 }
 
-/// A release runs by itself every check a pull request leaves to the night.
-///
-/// The night's checks say nothing of a commit tagged in the afternoon. The release calls the same
-/// files, and the draft waits for them.
+/// A release runs by itself every check a pull request leaves to the night, unless this exact git
+/// tree already has a verified passed record from this repository.
 fn release_runs_night_checks(repo: &dyn Repo) -> Vec<Problem> {
     const ID: &str = "workflows/release-runs-night-checks";
     let (_, graph) = match release_jobs(repo, ID) {
@@ -177,7 +198,30 @@ fn release_runs_night_checks(repo: &dyn Repo) -> Vec<Problem> {
         Err(p) => return vec![p],
     };
     let mut out = Vec::new();
-    let bad_extra = re!(r"secrets|permissions|continue-on-error");
+    match graph.jobs.get("passed") {
+        None => out.push(Problem::new(ID, RELEASE_YML, "release.yml has no `passed` job")),
+        Some(passed) => {
+            for (needle, msg) in [
+                ("actions: read", "passed job needs actions: read"),
+                ("passed-gpui-all-$tree", "passed job does not require scope=all for program"),
+                ("passed-rust-$tree", "passed job does not check passed-rust for rust"),
+                ("and .expired == false", "passed job does not reject expired artifacts"),
+                (
+                    "((.workflow_run.head_repository_id | tostring) == $repo_id)",
+                    "passed job does not reject fork artifacts",
+                ),
+                (
+                    "elif .status != \"completed\" or .conclusion != \"success\" then empty",
+                    "passed job does not require a completed successful run",
+                ),
+            ] {
+                if !passed.body.contains(needle) {
+                    out.push(Problem::new(ID, RELEASE_YML, msg));
+                }
+            }
+        }
+    }
+    let bad_extra = re!(r"secrets|continue-on-error|: write\b|write-all");
     for (job_name, file) in [("rust", "rust.yml"), ("program", "gpui.yml")] {
         match graph.jobs.get(job_name) {
             None => out.push(Problem::new(
@@ -191,6 +235,17 @@ fn release_runs_night_checks(repo: &dyn Repo) -> Vec<Problem> {
                         ID,
                         RELEASE_YML,
                         format!("{job_name} does not call ./.github/workflows/{file}"),
+                    ));
+                }
+                if !job.needs.iter().any(|n| n == "passed")
+                    || !job
+                        .body
+                        .contains(&format!("needs.passed.outputs.{job_name} != 'skip'"))
+                {
+                    out.push(Problem::new(
+                        ID,
+                        RELEASE_YML,
+                        format!("{job_name} does not gate skipping on `passed`"),
                     ));
                 }
                 if bad_extra.is_match(&job.body) {
@@ -220,20 +275,36 @@ fn release_runs_night_checks(repo: &dyn Repo) -> Vec<Problem> {
         }
     }
     match read_wf(repo, ID, "rust.yml") {
-        Ok(rust_yml) => match require_job(&rust_yml, "rust.yml", "macos-tests", ID) {
-            Ok(mac_tests) => {
-                if !mac_tests.contains(
-                    "\n    if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/')\n",
-                ) {
-                    out.push(Problem::new(
-                        ID,
-                        wf_path("rust.yml"),
-                        "macos-tests does not skip pull requests and tags",
-                    ));
+        Ok(rust_yml) => {
+            match require_job(&rust_yml, "rust.yml", "macos-tests", ID) {
+                Ok(mac_tests) => {
+                    if !mac_tests.contains(
+                        "\n    if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/')\n",
+                    ) {
+                        out.push(Problem::new(
+                            ID,
+                            wf_path("rust.yml"),
+                            "macos-tests does not skip pull requests and tags",
+                        ));
+                    }
                 }
+                Err(p) => out.push(p),
             }
-            Err(p) => out.push(p),
-        },
+            match require_job(&rust_yml, "rust.yml", "record", ID) {
+                Ok(rec) => {
+                    if !rec.contains("name: passed-rust-${{ steps.tree.outputs.tree }}")
+                        || !rec.contains("github.event.pull_request.head.repo.full_name == github.repository")
+                    {
+                        out.push(Problem::new(
+                            ID,
+                            wf_path("rust.yml"),
+                            "rust.yml record job does not upload passed-rust-<tree> for same-repo runs only",
+                        ));
+                    }
+                }
+                Err(p) => out.push(p),
+            }
+        }
         Err(p) => out.push(p),
     }
     // The Macs' .dmg is built and tried by the release itself.

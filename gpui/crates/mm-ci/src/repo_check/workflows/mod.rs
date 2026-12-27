@@ -204,12 +204,31 @@ pub(super) fn job_display_name(id: &str, body: &str) -> String {
     }
 }
 
-/// Job-level `    if: ...` expression, if present.
-pub(super) fn job_if(body: &str) -> Option<&str> {
-    re!(r"\n    if: ([^\n]*)")
-        .captures(body)
-        .and_then(|c| c.get(1))
-        .map(|m| m.as_str())
+/// Job-level `    if: ...` expression, if present (single-line or block scalar).
+pub(super) fn job_if(body: &str) -> Option<String> {
+    let mut lines = body.split('\n');
+    while let Some(line) = lines.next() {
+        let Some(rest) = line.strip_prefix("    if: ") else {
+            continue;
+        };
+        let trimmed = rest.trim();
+        if matches!(trimmed, ">" | ">-" | "|" | "|-") {
+            let mut parts = Vec::new();
+            for next in lines {
+                if next.trim().is_empty() {
+                    continue;
+                }
+                if next.starts_with("      ") {
+                    parts.push(next.trim());
+                } else {
+                    break;
+                }
+            }
+            return Some(parts.join(" "));
+        }
+        return Some(rest.to_string());
+    }
+    None
 }
 
 /// Steps of one job (`      - name:` / `- uses:` / `- run:`), with the `      - ` prefix removed

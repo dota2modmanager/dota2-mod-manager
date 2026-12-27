@@ -49,6 +49,21 @@ codegen-units = 256
 incremental = true
 strip = false
 
+# Light build of mm-ci in release.yml (clean builds with no cache): no LTO and no opt keep the
+# tool out of the release's critical path while mm-gpui still builds with [profile.release].
+[profile.ci-tool]
+inherits = "release"
+lto = "off"
+opt-level = 0
+codegen-units = 16
+strip = false
+
+# In release.yml windows/linux, mm-ci shares 164 of 169 crates with mm-gpui so both stay on
+# [profile.release]; skipping -O3 on mm-ci itself cuts its own compile time without recompiling
+# shared crates for mm-gpui.
+[profile.release.package.mm-ci]
+opt-level = 0
+
 # The renderer's frames, shaders and models are all loops over big buffers: at opt-level 0 a frame
 # took twice as long and an opening seven times
 [profile.dev.package.mm-render]
