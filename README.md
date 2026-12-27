@@ -472,6 +472,18 @@ Every other page that links here, from the catalog's README to the projects buil
 code, is listed with dates in [MENTIONS.md](MENTIONS.md). The few the maintainer wrote are in a
 list of their own.
 
+<h2><a name="support-thefleece"></a><img src=".github/readme/head-support.svg" alt="Support TheFleece" width="100%"></h2>
+
+These are the personal pages of [TheFleece](https://github.com/TheFleece), the developer who
+started this app and maintains it. The money goes to TheFleece, not to the whole Mod Manager team
+and not to the mod authors. The app is free and stays free: a donation unlocks nothing.
+
+<p align="center">
+<a href="https://ko-fi.com/thefleece"><img src="https://img.shields.io/badge/Ko--fi-thefleece-c4b5fd?style=flat-square&labelColor=211f26" alt="Support TheFleece on Ko-fi"></a>
+<a href="https://boosty.to/thefleece"><img src="https://img.shields.io/badge/Boosty-thefleece-c4b5fd?style=flat-square&labelColor=211f26" alt="Support TheFleece on Boosty"></a>
+<a href="https://github.com/sponsors/TheFleece"><img src="https://img.shields.io/badge/GitHub%20Sponsors-TheFleece-c4b5fd?style=flat-square&labelColor=211f26" alt="Sponsor TheFleece on GitHub"></a>
+</p>
+
 <h2><a name="license"></a><img src=".github/readme/head-license.svg" alt="License" width="100%"></h2>
 
 [GPL-3.0](LICENSE). Copyright (C) 2026 TheFleece.
