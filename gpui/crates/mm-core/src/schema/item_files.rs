@@ -18,11 +18,10 @@ use crate::schema_build::{FilesShared, TablePatch};
 use crate::vpk::{entry_at, Entry};
 
 /// What of an item a file cannot say, by the type of its asset_modifier, with the word the log uses.
-const TABLE_ONLY: [(&str, &str); 9] = [
+const TABLE_ONLY: [(&str, &str); 8] = [
     ("entity_scale", "its size"),
     ("hero_scale", "its size"),
     ("custom_kill_effect", "its kill effect"),
-    ("particle_combined", "its paired effects"),
     ("particle_control_point", "its effect points"),
     ("hex_model", "its hex model"),
     ("buff_modifier", "its buff effect"),
@@ -645,6 +644,43 @@ fn quieted(
     Ok(out)
 }
 
+/// Puts the effects an item has for wearing it with another one of the hero's (particle_combined:
+/// the arcana's Chronosphere over the one Mace of Aeons brings) in the place of that one's own: under
+/// its path, for a hero who wears it in Dota, and wherever a pick here put it. Says which picks have
+/// one the game has no file for.
+fn pair_effects(
+    list: &[TablePatch],
+    entries: &mut IndexMap<String, Entry>,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> Result<Vec<LeftBehind>, String> {
+    let picks = || list.iter().filter(|p| p.item == Some(true));
+    let mut left = Vec::new();
+    for patch in picks() {
+        let mut lost = false;
+        for f in of_type(&modifiers(&patch.block).map_err(|e| e.to_string())?, "particle_combined") {
+            let (Some(of), Some(both)) = (truthy(f.get("asset")), truthy(f.get("modifier"))) else { continue };
+            let [of, both] = [of, both].map(|p| compiled(&normalize_asset_path(p).to_lowercase()));
+            let Some(file) = read(&both) else {
+                lost = true;
+                continue;
+            };
+            let mut places = vec![of.clone()];
+            if let Some(one) = read(&of) {
+                let brought = picks().flat_map(|p| p.assets.as_deref().unwrap_or(&[]));
+                places.extend(brought.filter(|en| *en.data == *one).map(|en| en.path().to_lowercase()));
+            }
+            for at in places {
+                entries.insert(at.clone(), entry_at(&at, file.clone().into()));
+            }
+        }
+        if lost && !patch.based {
+            let source = if patch.source.is_empty() { patch.id.clone() } else { patch.source.clone() };
+            left.push(LeftBehind { source, what: vec!["its paired effects".into()] });
+        }
+    }
+    Ok(left)
+}
+
 /// The list a table build made, as one pak's files. `read`: a file of the game's pak01, for the
 /// models the picks did not already copy; `beneath`: files that go in after the picks' (the bases).
 pub fn item_files(
@@ -1191,6 +1227,7 @@ pub fn item_files(
             None => left.push(LeftBehind { source: hero.clone(), what: vec!["its effect".into()] }),
         }
     }
+    left.extend(pair_effects(list, &mut entries, read)?);
     for (at, set) in &points {
         if let Some(made) = current(&entries, at).and_then(|file| with_points(&file, set).ok()) {
             entries.insert(at.to_string(), entry_at(at, made.into()));
@@ -1358,15 +1395,41 @@ mod tests {
         let beneath = vec![entry_at(body, b"the base's body".to_vec().into())];
         let read = |_: &str| None;
         let plain = item_files(&[TablePatch::worn_pick("9059", block, false)], &beneath, &read, None).unwrap();
-        assert_eq!(plain.left.len(), 1);
-        assert!(plain.left[0].what.contains(&"its arcana levels".to_string()), "{:?}", plain.left);
-        assert!(plain.left[0].what.contains(&"its paired effects".to_string()), "{:?}", plain.left);
+        let lost: Vec<&String> = plain.left.iter().flat_map(|l| &l.what).collect();
+        assert!(lost.contains(&&"its arcana levels".to_string()), "{lost:?}");
+        assert!(lost.contains(&&"its paired effects".to_string()), "{lost:?}");
         let based = item_files(&[TablePatch::worn_pick("9059", block, true)], &beneath, &read, None).unwrap();
         // the aura the arcana hangs on the hero goes on too: nothing is left behind
         assert!(based.left.is_empty(), "{:?}", based.left);
         let paths: Vec<String> = based.entries.iter().map(|e| e.path()).collect();
         assert_eq!(paths, vec![body.to_string()]);
         assert_eq!(&*based.entries[0].data, b"the base's body");
+    }
+
+    /// Mace of Aeons has a Chronosphere of its own and the arcana one for the two together. Without the
+    /// table the mace's was drawn, whether the mace was picked here or worn in Dota.
+    #[test]
+    fn an_arcanas_effect_for_a_pair_goes_over_the_other_items() {
+        let swap = |ty: &str, asset: &str, modifier: &str| {
+            format!("\"1\"\n{{\n\"visuals\"\n{{\n\"asset_modifier0\"\n{{\n\"type\" \"{ty}\"\n\"asset\" \"{asset}\"\n\"modifier\" \"{modifier}\"\n}}\n}}\n}}")
+        };
+        let read = |p: &str| {
+            let known = ["particles/mace.vpcf_c", "particles/both.vpcf_c"].contains(&p);
+            known.then(|| p.as_bytes().to_vec())
+        };
+        let mut mace = TablePatch::worn_pick("1", swap("particle", "particles/plain.vpcf", "particles/mace.vpcf").as_bytes(), false);
+        mace.assets = Some(vec![entry_at("particles/plain.vpcf_c", b"particles/mace.vpcf_c".to_vec().into())]);
+        let arcana = swap("particle_combined", "particles/mace.vpcf", "particles/both.vpcf");
+        let arcana = TablePatch::worn_pick("2", arcana.as_bytes(), false);
+        let files = |list: &[TablePatch]| -> Vec<(String, Vec<u8>)> {
+            let made = item_files(list, &[], &read, None).unwrap();
+            assert!(made.left.is_empty(), "{:?}", made.left);
+            made.entries.iter().map(|e| (e.path(), e.data.to_vec())).collect()
+        };
+        let both = b"particles/both.vpcf_c".to_vec();
+        let worn = ("particles/mace.vpcf_c".to_string(), both.clone());
+        assert_eq!(files(std::slice::from_ref(&arcana)), std::slice::from_ref(&worn));
+        assert_eq!(files(&[mace, arcana]), [("particles/plain.vpcf_c".to_string(), both), worn]);
     }
 
     /// The files of one item of the game's put over its hero's stock one, on the game's own files.

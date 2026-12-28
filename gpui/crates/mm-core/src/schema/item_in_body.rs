@@ -79,9 +79,16 @@ pub fn rides_its_bones(system: &str, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
 
 /// Whether an effect hangs on a point of the hero who wears the item. Listed in the item's model it
 /// loses the hero once a match sews the item into him: he is no parent any more but the model itself,
-/// and the sparks of Phantom Assassin's Hell's Guide flew at her feet.
+/// and the sparks of Phantom Assassin's Hell's Guide flew at her feet. One that names no point but the
+/// hero himself shows until he is hidden, and never again: Zeus lost his arcana's cloud to a banish.
 pub fn hangs_on_wearer(system: &str, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> bool {
-    in_tree(system, read, &|root| hangs_on(root, "parent"))
+    let on_him = |root: &Node| {
+        let mut drivers = list(root, "m_controlPointConfigurations").into_iter().flat_map(|c| list(&c, "m_drivers"));
+        drivers.any(|d| text(d.get("m_entityName")) == "parent")
+    };
+    let root = read(&format!("{}_c", system.to_lowercase()))
+        .and_then(|f| crate::kv3::read(crate::resource::data(&f, "DATA", 0).ok()?).ok());
+    root.is_some_and(|kv| on_him(&kv.root)) || in_tree(system, read, &|root| hangs_on(root, "parent"))
 }
 
 fn text(n: Option<&Node>) -> String {
@@ -245,6 +252,9 @@ mod tests {
         let read = |p: &str| ix.read(p).ok().flatten();
         let guide = "particles/econ/items/phantom_assassin/phantom_assassin_weapon_hells_guide/phantom_assassin_hells_guide_ambient.vpcf";
         assert!(hangs_on_wearer(guide, &read) && !rides_its_bones(guide, &read));
+        // Zeus's cloud names the hero and no point of his
+        let cloud = "particles/econ/items/zeus/arcana_chariot/zeus_arcana_chariot.vpcf";
+        assert!(hangs_on_wearer(cloud, &read) && !rides_its_bones(cloud, &read));
         let table = read(crate::schema::SCHEMA_REL).unwrap();
         let (start, end) = crate::schema::find_item(&table, "7211", None).unwrap().unwrap();
         let blade = crate::particle_spec::showcase_particles(&table[start..end], 0.0);
