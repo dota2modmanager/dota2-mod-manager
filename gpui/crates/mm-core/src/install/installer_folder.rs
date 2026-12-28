@@ -485,7 +485,9 @@ impl Installer {
 
     /// Deletes the paks of nobody's with nothing in them, and names them. A write a failing disk cut
     /// short leaves one, and Dota stops on it: "VPK directory for pak05.vpk corrupt" (report SN9X9A).
-    /// One less than a minute old stays: another program can be about to fill it.
+    /// One less than a minute old stays: another program can be about to fill it. The app's own
+    /// notice pak is not in the list of foreign files, and an empty one is not known by its marker
+    /// either, so nothing ever wrote it again (report JVS9K8).
     pub fn drop_empty_paks(&self, known_files: &[Value]) -> Vec<String> {
         let (Ok(lang), Ok(foreign)) = (self.lang_folder(), self.external_files(known_files, false)) else { return vec![] };
         let empty = |p: &Path| {
@@ -496,6 +498,7 @@ impl Installer {
         };
         let names = foreign.into_iter().filter(|f| f.enabled).filter_map(|f| f.file_name);
         names
+            .chain([crate::notice_text::notice_pak()])
             .filter(|n| n.to_lowercase().ends_with("_dir.vpk"))
             .filter(|n| {
                 let at = lang.join(n);

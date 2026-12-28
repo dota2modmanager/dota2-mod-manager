@@ -146,6 +146,35 @@ pub struct LookPick<'a> {
     pub name: &'a str,
     pub slot: &'a str,
     pub item_id: &'a str,
+    /// the item's style, 0 for its first one
+    pub style: u64,
+}
+
+/// An item table and the files that go in beside it.
+type Dressed = (Vec<u8>, Vec<AssetCopy>);
+
+/// The table with the item's `style` made its only one, or None for the first style and for one the
+/// item has not got; and the files that style needs besides (a HUD's pictures).
+fn in_style(text: &[u8], id: &str, style: u64) -> Result<Option<Dressed>, KvError> {
+    if style == 0 {
+        return Ok(None);
+    }
+    let Some((start, _)) = crate::schema::find_item(text, id, None)? else { return Ok(None) };
+    let mut at = None;
+    each_child(text, block_bounds(text, start)?, |c| {
+        if c.is_block() && c.key.eq_ignore_ascii_case(b"visuals") {
+            at = Some(c.start..c.end);
+        }
+        at.is_none()
+    })?;
+    let Some(at) = at else { return Ok(None) };
+    let own = &text[at.clone()];
+    let (styled, _, applied) = crate::item_builder_styles::with_style(own, style)?;
+    if !applied {
+        return Ok(None);
+    }
+    let copies = crate::item_builder_assets::hud_style_copies(own, style);
+    Ok(Some(([&text[..at.start], &styled[..], &text[at.end..]].concat(), copies)))
 }
 
 /// A look's patch: its slot's base item dressed in the picked item's visuals, and for a courier
@@ -157,6 +186,8 @@ pub fn look_patch(
     rec: &LookPick,
     log: &mut dyn FnMut(String),
 ) -> Result<Option<SchemaPatch>, String> {
+    let styled = in_style(text, rec.item_id, rec.style).map_err(|e| e.to_string())?;
+    let (text, pictures) = styled.as_ref().map_or((text, &[][..]), |(t, c)| (&t[..], &c[..]));
     let items = list_items(text).map_err(|e| e.to_string())?;
     let Some(target) = items.iter().find(|i| i.baseitem && slot_of(i) == rec.slot) else {
         return Ok(ownerless_patch(text, &items, rec.slot, rec.item_id).map(|block| SchemaPatch {
@@ -167,7 +198,8 @@ pub fn look_patch(
         }));
     };
     let block = crate::schema_merge::base_item_patch(text, &target.id, rec.item_id).map_err(|e| e.to_string())?;
-    let copies = courier_copies(text, &target.id, rec.item_id).map_err(|e| e.to_string())?;
+    let models = courier_copies(text, &target.id, rec.item_id).map_err(|e| e.to_string())?;
+    let copies = [&models[..], pictures].concat();
     let patch = |assets: Vec<Entry>| SchemaPatch {
         id: target.id.clone(),
         block: block.clone(),
@@ -184,12 +216,12 @@ pub fn look_patch(
             return Ok(Some(patch(Vec::new())));
         }
     };
-    if assets.len() < copies.len() {
+    if assets.len() < models.len() {
         log(format!(
             "schema: {}: {} of its {} models left as the plain courier",
             rec.name,
-            copies.len() - assets.len(),
-            copies.len()
+            models.len() - assets.len(),
+            models.len()
         ));
     }
     let entries = assets.into_iter().map(|(p, d)| crate::vpk::entry_at(&p, d.into())).collect();

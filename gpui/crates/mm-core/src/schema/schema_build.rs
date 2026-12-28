@@ -793,7 +793,8 @@ impl TableBuild {
                             Some(ix) => Box::new(reader(ix.clone())),
                             None => Box::new(none),
                         };
-                        let look = LookPick { name: &name, slot: &slot_of(rec), item_id: &text_of(rec, "itemId") };
+                        let style = style_of(&effect_key(&effect_ids(rec)));
+                        let look = LookPick { name: &name, slot: &slot_of(rec), item_id: &text_of(rec, "itemId"), style };
                         if let Some(p) = look_patch(vanilla, &read, &look, log)? {
                             if let Some(ix) = &ix {
                                 let lines = crate::announcer_voice::announcer_swaps(ix, vanilla, look.slot, look.item_id);

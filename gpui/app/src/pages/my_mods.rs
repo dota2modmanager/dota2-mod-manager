@@ -164,7 +164,7 @@ fn lib_tag(t: &Tag) -> Div {
 
 /// `.lib-pak`: the file as the mods folder names it.
 fn pak_file(name: &str) -> Div {
-    div().font_family(MONO).text_size(px(11.)).text_color(faint()).opacity(0.85).child(name.to_string())
+    div().font_family(mono()).text_size(px(11.)).text_color(faint()).opacity(0.85).child(name.to_string())
 }
 
 impl Shell {

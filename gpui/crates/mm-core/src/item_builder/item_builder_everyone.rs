@@ -14,7 +14,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::OnceLock;
 
 use crate::item_builder::as_item;
-use crate::item_builder_assets::{hero_model_path, normalize_asset_path};
+use crate::item_builder_assets::{form_of_unit, hero_form_path, normalize_asset_path};
 use crate::item_builder_slots::{canonical_item_slot, is_persona_item, item_heroes};
 use crate::item_builder_styles::block_in_every_style;
 use crate::kv::{latin1, KvError};
@@ -87,17 +87,20 @@ fn compiled(p: &str) -> String {
     format!("{}_c", normalize_asset_path(p))
 }
 
-/// The bodies an item swaps the hero's for, or None where it swaps a unit that is not him.
-fn bodies_of(raw: &[u8], hero: &str) -> Option<Vec<String>> {
+/// The bodies an item swaps the hero's for, each with the form it is the body of (Tiny grows), or
+/// None where it swaps a unit that is not him.
+fn bodies_of(raw: &[u8], hero: &str) -> Option<Vec<(String, u64)>> {
     let mut out = Vec::new();
     for m in modifiers(raw) {
         if field(m, "type").to_lowercase() != "entity_model" {
             continue;
         }
-        if field(m, "asset").to_lowercase() != hero || field(m, "modifier").is_empty() {
+        let unit = field(m, "asset").to_lowercase();
+        let (of, form) = form_of_unit(&unit).unwrap_or((&unit, 0));
+        if of != hero || field(m, "modifier").is_empty() {
             return None;
         }
-        out.push(compiled(&field(m, "modifier")).to_lowercase());
+        out.push((compiled(&field(m, "modifier")).to_lowercase(), form));
     }
     Some(out)
 }
@@ -295,12 +298,12 @@ fn build(
             .clone()
     };
     // the body the user's hero has: a base's at his path, else the game's own
-    let mut bodies_cache: HashMap<String, Option<Entry>> = HashMap::new();
-    let mut body_of = |hero: &str| -> Option<Entry> {
+    let mut bodies_cache: HashMap<(String, u64), Option<Entry>> = HashMap::new();
+    let mut body_of = |hero: &str, form: u64| -> Option<Entry> {
         bodies_cache
-            .entry(hero.to_string())
+            .entry((hero.to_string(), form))
             .or_insert_with(|| {
-                let at = hero_model_path(read, hero).ok().map(|m| compiled(&m).to_lowercase())?;
+                let at = hero_form_path(read, hero, form).ok().map(|m| compiled(&m).to_lowercase())?;
                 files.get(&at).map(|e| (*e).clone()).or_else(|| game_file(read, &at))
             })
             .clone()
@@ -331,7 +334,6 @@ fn build(
         let Some(bodies) = bodies_of(raw, &hero) else { continue };
         let Some(stock) = stock_of.get(&slot_key(&hero, item)).copied() else { continue };
         let ours = worn_in(stock);
-        let body = if bodies.is_empty() { None } else { body_of(&hero) };
         let mut paths: IndexSet<String> = IndexSet::new();
         for m in models_re().captures_iter(raw) {
             let p = compiled(&latin1(&m[1])).to_lowercase();
@@ -342,10 +344,8 @@ fn build(
         if let Some(o) = &ours {
             assets.extend(paths.iter().map(|p| under(p, o)));
         }
-        if let Some(b) = &body {
-            let unique: IndexSet<&String> = bodies.iter().collect();
-            assets.extend(unique.into_iter().map(|p| under(p, b)));
-        }
+        let unique: IndexSet<&(String, u64)> = bodies.iter().collect();
+        assets.extend(unique.into_iter().filter_map(|(p, form)| Some(under(p, &body_of(&hero, *form)?))));
         let ours_path = ours.as_ref().map(Entry::path);
         assets.retain(|en| {
             !files.contains_key(&en.path().to_lowercase()) && ours_path.as_deref() != Some(en.path().as_str())

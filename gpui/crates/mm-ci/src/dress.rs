@@ -99,8 +99,17 @@ pub fn run(args: &[String], out: Out) -> Result<u8, String> {
     let slots = item_slots(&text).map_err(|e| e.to_string())?;
     let sets = item_sets(&text, &slots).map_err(|e| e.to_string())?;
     let mut records = Vec::new();
+    let world = schema::items_of(&text).map_err(|e| e.to_string())?;
     for word in &opts.words[1..] {
         let want = asked(word);
+        // a look of the world, which only the table can put on: a HUD, a courier, a ward
+        let of_hero = ["default_item", "wearable", "bundle"];
+        if let Some(i) = world.iter().find(|i| {
+            !i.baseitem && !of_hero.contains(&i.prefab.as_str()) && i.has_visuals && (i.id == want.name || i.name == want.name)
+        }) {
+            records.push(record(if i.slot.is_empty() { &i.prefab } else { &i.slot }, &i.id, &want));
+            continue;
+        }
         match named(want.name, &slots, &sets) {
             Ok(items) => records.extend(items.into_iter().map(|(slot, item)| record(slot, item, &want))),
             Err(near) => {

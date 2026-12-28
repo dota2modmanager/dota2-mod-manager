@@ -522,7 +522,10 @@ impl SchemaService {
                     mine.iter().map(|e| (e.path().to_lowercase(), e)).collect();
                 let read = |p: &str| own.get(p).map(|e| e.data.to_vec()).or_else(|| over.mods.read(p)).or_else(|| read(p));
                 let taken = own.keys().cloned().collect();
-                crate::schema::stock_files::worn_files(&base.0, &read, &over.ids, &picked, &taken)
+                let mut made = crate::schema::stock_files::worn_files(&base.0, &read, &over.ids, &picked, &taken)?;
+                // a mod with its own file for the worn item is what the player put there
+                made.retain(|e| !over.mods.has(&e.path().to_lowercase()));
+                Ok(made)
             };
             let bodies = inputs.worn_bodies(&base.0, &over.ids)?;
             let filled = files.build(&built, &read, inputs.picks, &inputs.pedestals, &bodies, &worn_over, &stock, log)?;
@@ -589,8 +592,11 @@ impl SchemaService {
                 crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).map_err(|e| e.to_string())?;
             let read = |p: &str| ix.read(p).ok().flatten();
             let read = |p: &str| over.mods.read(p).or_else(|| read(p));
-            let more = crate::item_builder_everyone::over_worn(&base.0, &list, &beneath, &read, &over.ids)
+            let mut more = crate::item_builder_everyone::over_worn(&base.0, &list, &beneath, &read, &over.ids)
                 .map_err(|e| e.to_string())?;
+            for p in more.iter_mut() {
+                p.assets.retain(|e| !over.mods.has(&e.path().to_lowercase()));
+            }
             list.extend(more);
         }
         // every other player of the hero in the user's look, when asked for

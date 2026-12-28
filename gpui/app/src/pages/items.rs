@@ -24,7 +24,7 @@ use crate::motion::{CardIn, Enters};
 use crate::data::matches;
 use crate::dialog::Dialog;
 use crate::icons::icon;
-use crate::item_choice::option_of;
+use crate::item_choice::{option_of, Choice};
 use crate::item_drafts::{hero_prefix, Drafts};
 use crate::items_data::{rarity_color, ItemOption, ItemSet, ATTRIBUTES};
 use crate::shuffle::{can_shuffle, group_of};
@@ -502,6 +502,11 @@ impl Shell {
 
     /// The chosen card on its slot: an item put on, or the game's own back ("").
     fn wear(&mut self, slot_ix: usize, id: String, cx: &mut Context<Self>) {
+        self.wear_in(slot_ix, id, 0, cx);
+    }
+
+    /// The same, in one of the item's styles.
+    fn wear_in(&mut self, slot_ix: usize, id: String, style: usize, cx: &mut Context<Self>) {
         let Some(slot) = self.items.as_ref().and_then(|d| d.slots.get(slot_ix)) else { return };
         if self.busy_item.is_some() {
             return;
@@ -533,13 +538,14 @@ impl Shell {
         if !self.settings.schema_patch && !mm_core::schema::goes_as_files(&slot.slot) {
             self.allow_item_table(cx, move |this, yes, cx| {
                 if yes {
-                    this.wear(slot_ix, id, cx);
+                    this.wear_in(slot_ix, id, style, cx);
                 }
             });
             return;
         }
         self.busy_item = Some(option.id.clone());
-        let args = vec![json!(slot.slot), json!(option.id), json!(option.name.as_ref()), json!("")];
+        let key = Choice { style, ..Default::default() }.effect_key(slot);
+        let args = vec![json!(slot.slot), json!(option.id), json!(option.name.as_ref()), json!(key)];
         self.call("cosmetics:pick", args, cx, move |this, r, cx| {
             this.busy_item = None;
             match r {
@@ -550,7 +556,7 @@ impl Shell {
                     if let Some(s) = this.items.as_mut().and_then(|d| d.slots.get_mut(slot_ix)) {
                         s.picked = Some(option.id.clone());
                         s.record_id = v["record"]["id"].as_str().map(str::to_string);
-                        (s.picked_effect, s.picked_target) = Default::default();
+                        (s.picked_effect, s.picked_target) = (key, String::new());
                     }
                     this.settle_drafts();
                     this.toast(L!("Надето: {0}", option.name), crate::chrome::ToastKind::Info, cx);
@@ -1002,6 +1008,7 @@ impl Shell {
                 cx.notify();
             }))
         });
+        let styles = self.style_row(slot_ix, cx);
         let hint = L!("После каждого закрытия Dota здесь будет другой образ из списка");
         let bar = div()
             .flex()
@@ -1034,9 +1041,33 @@ impl Shell {
             .px(px(26.))
             .child(div().mb_4().child(view_title(title)))
             .children(unseen)
-            .child(toolbar().child(bar))
+            .child(toolbar().child(bar).children(styles))
             .child(rows)
             .into_any_element()
+    }
+
+    /// The styles of the item on a world slot, the worn one lit; a press puts on another.
+    fn style_row(&self, slot_ix: usize, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let slot = self.items.as_ref()?.slots.get(slot_ix)?;
+        let worn = option_of(slot, slot.picked.as_deref().filter(|p| !p.is_empty())?)?;
+        if worn.styles.len() < 2 {
+            return None;
+        }
+        let now = Choice::live(slot).style;
+        let chips = worn.styles.iter().enumerate().map(|(n, name)| {
+            let id = worn.id.clone();
+            let name = if name.is_empty() { format!("{} {}", L!("Стиль"), n + 1) } else { name.clone() };
+            fchip(SharedString::from(format!("worldStyle-{n}")), None, name, n == now).flex_none().whitespace_nowrap().on_click(cx.listener(
+                move |this, _, _, cx| {
+                    if n != now {
+                        this.wear_in(slot_ix, id.clone(), n, cx);
+                    }
+                },
+            ))
+        });
+        let label = div().flex().flex_none().items_center().gap_1().text_size(px(TEXT_SM)).text_color(faint());
+        let row = div().flex().flex_wrap().items_center().gap_2().mt(px(11.)).pt(px(11.)).border_t_1().border_color(border());
+        Some(row.child(label.child(icon("palette", 15.)).child(L!("Стиль"))).children(chips).into_any_element())
     }
 
     /// Something of the player's is on the slot, the game's own look aside.

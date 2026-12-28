@@ -20,16 +20,25 @@ pub enum Named {
     Layout(String),
     /// a file of the game's own that is gone or damaged: no mod has a say in it
     Game(String),
+    /// a damaged archive, as the folder it is in and its file: "dota_russian", "pak64_dir.vpk"
+    Pak(String, String),
 }
 
 /// The file in Dota's message, None when it names neither kind.
 pub fn named(message: &str) -> Option<Named> {
     static LAYOUT: OnceLock<Regex> = OnceLock::new();
     static GAME: OnceLock<Regex> = OnceLock::new();
+    static PAK: OnceLock<Regex> = OnceLock::new();
     let text = message.to_lowercase().replace('\\', "/");
     let layout = LAYOUT.get_or_init(|| Regex::new(r"layout file '(?:file://\{resources\}/|panorama/)([^']+)\.xml'").unwrap());
     if let Some(m) = layout.captures(&text) {
         return Some(Named::Layout(format!("panorama/{}.vxml_c", &m[1])));
+    }
+    let pak = PAK.get_or_init(|| {
+        Regex::new(r#"(?:vpk directory for|loaded packed store) ['"](?:[^'"]*/)?([^/'"]+)/([^/'"]+?)(?:_dir)?\.vpk['"]"#).unwrap()
+    });
+    if let Some(m) = pak.captures(&text) {
+        return Some(Named::Pak(m[1].to_string(), format!("{}_dir.vpk", &m[2])));
     }
     let game = GAME.get_or_init(|| Regex::new(r"(?:failed to load ([a-z0-9_]+\.dll)|unable to load (gameinfo\.gi) file)").unwrap());
     game.captures(&text).and_then(|m| m.get(1).or(m.get(2))).map(|m| Named::Game(m.as_str().to_string()))
@@ -56,10 +65,26 @@ fn holder(lang: &Path, path: &str) -> Option<String> {
 /// program (`foreignPaks`) or the file of the game (`broken`) they lead to.
 pub fn explain(message: &str, lang: Option<&Path>, mods: &[Value]) -> Value {
     let mut out = json!({ "text": message, "broken": null, "suspects": [], "foreignPaks": [] });
-    match named(message) {
+    let named = named(message);
+    match &named {
         Some(Named::Game(file)) => out["broken"] = json!(file),
-        Some(Named::Layout(path)) => {
-            let Some(pak) = lang.and_then(|l| holder(l, &path)) else { return out };
+        // the game's own archives: the ones of dota/, and the voice-over a language folder starts with
+        Some(Named::Pak(folder, file)) if folder == "dota" || file == "pak01_dir.vpk" => out["broken"] = json!(file),
+        Some(Named::Layout(_) | Named::Pak(..)) => {
+            let pak = match &named {
+                Some(Named::Layout(path)) => lang.and_then(|l| holder(l, path)),
+                Some(Named::Pak(_, file)) => Some(file.clone()),
+                _ => None,
+            };
+            let Some(pak) = pak else {
+                // no mod brought this layout: it is the game's own, older than the game that reads it
+                if let (Some(Named::Layout(path)), Some(lang)) = (&named, lang) {
+                    if lang.is_dir() && !lang.join(path).exists() && !lang.join(path.trim_end_matches("_c")).exists() {
+                        out["broken"] = json!(path.rsplit('/').next());
+                    }
+                }
+                return out;
+            };
             let of = |r: &&Value| {
                 files_of(r.get("files").unwrap_or(&Value::Null))
                     .iter()
@@ -176,6 +201,23 @@ mod tests {
         assert_eq!(named("FATAL ERROR: out of memory"), None);
     }
 
+    /// The messages of reports JVS9K8 and F83DJD: the search for the culprit used to switch off
+    /// every mod in turn, with the damaged file named in the message.
+    #[test]
+    fn a_damaged_pak_is_blamed_by_its_name() {
+        let corrupt = |at: &str| format!("FATAL ERROR: VPK directory for 'C:\\Steam\\dota 2 beta\\game\\{at}.vpk' corrupt");
+        let read = "FATAL ERROR: Error reading from loaded packed store \"C:\\game\\dota_ukrainian\\pak48_dir.vpk\"";
+        assert_eq!(named(read), Some(Named::Pak("dota_ukrainian".into(), "pak48_dir.vpk".into())));
+        let mods = [json!({ "id": "a", "name": "A", "files": [{ "root": "lang", "relPath": "pak48_dir.vpk" }] })];
+        assert_eq!(explain(read, None, &mods)["suspects"], json!([{ "id": "a", "name": "A" }]));
+        let told = explain(&corrupt("dota_russian\\pak07"), None, &mods);
+        assert_eq!((&told["suspects"], &told["foreignPaks"]), (&json!([]), &json!(["pak07_dir.vpk"])));
+        for own in ["dota\\pak01", "dota_russian\\pak01"] {
+            let told = explain(&corrupt(own), None, &mods);
+            assert_eq!((&told["broken"], &told["foreignPaks"]), (&json!("pak01_dir.vpk"), &json!([])));
+        }
+    }
+
     /// A real message box, read the way Dota's is.
     #[cfg(windows)]
     #[test]
@@ -229,6 +271,9 @@ mod tests {
         assert_eq!((&told["suspects"], &told["foreignPaks"]), (&json!([]), &json!(["pak02_dir.vpk"])));
         let told = explain(LIBRARY, Some(&lang), &mods);
         assert_eq!((&told["broken"], &told["suspects"]), (&json!("rendersystemdx11.dll"), &json!([])));
+        // QE5A5R: no mod has the layout, so the game's own is out of date, and no mod is hunted for
+        let told = explain(SHOWCASE, Some(&lang), &mods);
+        assert_eq!((&told["broken"], &told["suspects"]), (&json!("dashboard_page_showcase.vxml_c"), &json!([])));
         let _ = std::fs::remove_dir_all(lang);
     }
 }
