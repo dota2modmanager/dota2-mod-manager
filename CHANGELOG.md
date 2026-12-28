@@ -2,6 +2,33 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 6.13.0
+
+### Highlights
+
+- **Your own font in Dota.** The Workshop has a new window, "Fonts": take one from the catalog or a file of yours, for the text, the bold
+  text and the titles. A catalog font now goes over every weight, so install the one you had again to get that.
+- **Your own words on abilities.** Change the name, description, notes and lore of any hero's abilities in the Workshop. After a patch the
+  app keeps your lines and takes the new text for the rest.
+- **Icons of items.** In the Workshop, give any of the game's items your picture or the icon of another item.
+- **Couriers and wards without the item table.** The ones you pick now go into the game as plain files, with their effects. Four of 304 do
+  not go in whole, and the app names what stayed behind.
+- **Demons and dragons move as they should.** Terrorblade's demon forms, Dragon Knight's dragons and most of Gyrocopter's missiles showed
+  the wrong animations in online matches: a demon stood in the pose of an attack.
+
+### New
+
+- **An arcana's portrait and icons without its model.** For a hero who wears a model of a mod: a switch under the item in the hero's window.
+
+### Fixed
+
+- **ERROR in place of a head after a reconnect.** Pieces like the head of Earthshaker's Planetfall are now a part of the hero's body with
+  the item table on too.
+- **Old looks and animations that would not go away.** A build made while Dota was open could stay in the folder without a trace in the
+  app, and Dota read it first. The app switches such leftovers off.
+- **Items that waited for a restart.** If Dota held the files, the app now builds your items as soon as you close the game.
+- **The "Mods" switch takes fonts out too** and brings them back.
+
 ## 6.12.1
 
 ### Fixed
