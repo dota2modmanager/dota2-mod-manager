@@ -44,6 +44,7 @@ mod single;
 mod rest;
 mod section_keys;
 mod shuffle;
+mod shuffle_popup;
 mod feel;
 mod panels;
 mod smooth_scroll;
@@ -260,6 +261,7 @@ pub struct Shell {
     match_ui: match_dialog::MatchUi,
     /// the shuffle lists as the core last told them (shuffle.rs)
     shuffle: shuffle::Shuffle,
+    shuffle_ui: shuffle_popup::ShuffleUi,
     studio: pages::studio::StudioState,
     motion: motion::Motion,
     event_on: bool,
@@ -488,6 +490,7 @@ impl Shell {
             match_now: Default::default(),
             match_ui: Default::default(),
             shuffle: Default::default(),
+            shuffle_ui: Default::default(),
             studio: Default::default(),
             motion: Default::default(),
             event_on: pages::event_season_on(),

@@ -633,6 +633,7 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             ("match:plan", vec![optional(either(vec![str_(64, 1), list(str_(64, 1), crate::match_hold::MAX_PLAN_HEROES)]))]),
             ("match:state", vec![optional(bool_())]),
             ("shuffle:roll", vec![optional(str_(200, 1))]),
+            ("shuffle:setOnClose", vec![bool_()]),
             ("shuffle:member", vec![str_(200, 1), either(vec![str_(200, 1), list(str_(200, 1), 20000)]), bool_()]),
             ("shuffle:setSwitch", vec![str_(200, 1), bool_(), optional(list(str_(200, 1), 20000))]),
             ("mods:setEnabled", vec![ID(), bool_()]),

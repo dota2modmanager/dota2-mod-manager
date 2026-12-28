@@ -95,6 +95,8 @@ impl Shell {
         }
         self.match_ui.open = open;
         if open {
+            // one window over the status bar at a time
+            self.shuffle_ui.open = false;
             // new until the dialog that holds it was opened once (shell/match-new.ts)
             self.kept.set(kept::PLAN_SEEN, json!(true));
         }
@@ -340,6 +342,8 @@ impl Shell {
             self.profile.menu_open = false;
         } else if self.match_ui.open {
             self.open_match_dialog(false, cx);
+        } else if self.shuffle_ui.open {
+            self.open_shuffle_popup(false, cx);
         } else if self.help_open || self.open_dropdown.is_some() {
             self.help_open = false;
             self.open_dropdown = None;

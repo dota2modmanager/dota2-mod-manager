@@ -2,10 +2,11 @@
 //! another look from the player's list each time Dota closes. Dota reads the item table once, at its
 //! start, so the look changes between launches and never in the middle of one.
 //!
-//! Two things roll. A close of Dota, told by match mode (owner_match.rs on_running), which owns that
-//! moment: the roll only changes the library and match mode's own build writes it, so one close is
-//! one build. And the ReShuffle button, which asks for a build of its own. Either is all or nothing:
-//! a build that is cancelled or fails takes the roll back with it (looks/shuffle_undo.rs).
+//! Two things roll. A close of Dota (unless `shuffle:setOnClose` turned that off), told by match mode
+//! (owner_match.rs on_running), which owns that moment: the roll only changes the library and match
+//! mode's own build writes it, so one close is one build. And the ReShuffle button, which asks for a
+//! build of its own. Either is all or nothing: a build that is cancelled or fails takes the roll back
+//! with it (looks/shuffle_undo.rs).
 //!
 //! `shuffle:setSwitch` with a list of looks as its third argument is Shuffle all: the looks into the
 //! list, the switch on, and a look on what has nothing equipped, as one action. What the app changes
@@ -20,11 +21,13 @@ use super::{arg, Core, Owner, R};
 use crate::i18n::t;
 use crate::shuffle_roll::{random, Roll};
 use crate::shuffle_state::{
-    current_groups, equipped_in, hero_of_group, is_group, set_member, set_switch, shown, worn_by, Group, Groups,
+    current_groups, equipped_in, hero_of_group, is_group, rolls_on_close, set_member, set_switch, shown, worn_by,
+    Group, Groups, ON_CLOSE,
 };
 use crate::shuffle_undo;
 
-pub const CHANNELS: &[&str] = &["shuffle:state", "shuffle:member", "shuffle:setSwitch", "shuffle:roll"];
+pub const CHANNELS: &[&str] =
+    &["shuffle:state", "shuffle:member", "shuffle:setSwitch", "shuffle:roll", "shuffle:setOnClose"];
 
 pub fn handle(o: &Owner, channel: &str, args: &[Value]) -> Option<R> {
     CHANNELS.contains(&channel).then(|| {
@@ -42,6 +45,11 @@ pub fn handle(o: &Owner, channel: &str, args: &[Value]) -> Option<R> {
                 (true, Value::Array(all)) => fill(o, &group, &strings(&all)),
                 (on, _) => changed(o, &group, |c| set_switch(&mut c.settings, c.library.list(), &group, on)),
             },
+            "shuffle:setOnClose" => {
+                let on = Value::Bool(arg(args, 0) == Value::Bool(true));
+                let kept = o.core().settings.set(ON_CLOSE, on);
+                with_state(o, kept.map_or_else(|e| json!({ "error": e.to_string() }), |()| json!({ "ok": true })))
+            }
             _ => reshuffle(o, arg(args, 0).as_str()),
         })
     })
@@ -94,12 +102,13 @@ fn refusal(o: &Owner) -> Option<String> {
     o.building().then(wait_for_the_build)
 }
 
-/// `{ groups, refusal }`.
+/// `{ groups, refusal, onClose }`.
 fn state(o: &Owner) -> Value {
     let refusal = refusal(o);
     let mut core = o.core();
     let c = &mut *core;
-    json!({ "groups": shown(&current_groups(&mut c.settings, c.library.list())), "refusal": refusal })
+    let groups = shown(&current_groups(&mut c.settings, c.library.list()));
+    json!({ "groups": groups, "refusal": refusal, "onClose": rolls_on_close(&c.settings) })
 }
 
 /// An answer to a change, with the lists as they are after it.
@@ -269,7 +278,10 @@ pub(super) fn closed(o: &Owner, normal: bool, mid_match: bool) -> bool {
         let mut core = o.core();
         let c = &mut *core;
         let played = std::mem::take(&mut c.shuffle.saw_open);
-        if !played || !normal || !current_groups(&mut c.settings, c.library.list()).values().any(|g| g.on) {
+        if !played || !normal || !rolls_on_close(&c.settings) {
+            return false;
+        }
+        if !current_groups(&mut c.settings, c.library.list()).values().any(|g| g.on) {
             return false;
         }
     }

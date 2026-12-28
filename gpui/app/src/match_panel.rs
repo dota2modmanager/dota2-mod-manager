@@ -3,7 +3,7 @@
 //! open, what it waits for or the restart. What the mode does is in mm-core schema/match_hold.rs:
 //! only the item builder's hero looks are held back, never the catalog's mods.
 
-use gpui::{div, img, prelude::*, px, AnyElement, ClipboardItem, Context, Div, FontWeight, MouseDownEvent, ObjectFit};
+use gpui::{div, img, prelude::*, px, AnyElement, ClipboardItem, Context, Div, FontWeight, MouseDownEvent, ObjectFit, Stateful};
 use serde_json::json;
 
 use crate::feel::Lit;
@@ -72,6 +72,63 @@ fn step(n: usize, words: String) -> Div {
         .child(div().flex_1().min_w_0().line_height(gpui::relative(1.4)).child(words))
 }
 
+/// The frame of a window hung over the status bar, above the button it opens from: a lit edge, a
+/// head with its name, and what is under it.
+pub(crate) fn bar_window(id: &'static str, width: f32, glyph: &str, title: String, about: String, body: AnyElement) -> Stateful<Div> {
+    div()
+        .id(id)
+        .absolute()
+        .bottom(px(34. + 8.))
+        .right_0()
+        .w(px(width))
+        .occlude()
+        .p(px(1.5))
+        .rounded(px(RADIUS_LG))
+        .bg(gpui::linear_gradient(135., gpui::linear_color_stop(primary(), 0.), gpui::linear_color_stop(alpha(accent(), 0.35), 1.)))
+        .shadow(vec![light_of(shadow_ink(0.6), 0., 16., 48.), light_of(alpha(primary(), 0.22), 0., 0., 50.)])
+        .text_size(px(TEXT_SM))
+        .text_color(text())
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .rounded(px(RADIUS_LG - 1.5))
+                .bg(surface_solid())
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(14.))
+                        .px(px(20.))
+                        .py(px(14.))
+                        .rounded_t(px(RADIUS_LG - 1.5))
+                        .border_b_1()
+                        .border_color(alpha(primary(), 0.25))
+                        .bg(gpui::linear_gradient(100., gpui::linear_color_stop(alpha(primary(), 0.26), 0.), gpui::linear_color_stop(alpha(accent(), 0.05), 1.)))
+                        .child(tile(glyph, 40., primary()))
+                        .child(
+                            div()
+                                .child(div().font_weight(FontWeight::BOLD).font_family(HEAD).text_size(px(TEXT_LG)).line_height(gpui::relative(1.3)).child(title))
+                                .child(note(about)),
+                        ),
+                )
+                .child(body),
+        )
+}
+
+/// A switch with what it does under its name; the caller gives it its press.
+pub(crate) fn switch_row(id: &'static str, title: String, about: String, on: bool, ready: bool) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .gap(px(14.))
+        .child(div().flex_1().min_w_0().child(div().font_weight(FontWeight::SEMIBOLD).child(title)).child(note(about).text_size(px(TEXT_XS))))
+        .child(toggle(on))
+        .when(!ready, |d| d.opacity(0.5))
+        .when(ready, |d| d.cursor_pointer())
+}
+
 /// Over the panel's body: the title bar, the panel's header and the gaps.
 const ABOVE_BODY: f32 = 48. + 72. + 8. + 8.;
 
@@ -99,19 +156,12 @@ impl Shell {
         let at = self.match_ui.at.clone();
         // fifteen heroes are taller than a small window: what is under the header scrolls then
         let room = (f32::from(at.get().top()) - ABOVE_BODY).max(200.);
-        div()
-            .id("matchDialog")
-            .absolute()
-            .bottom(px(34. + 8.))
-            .right_0()
-            .w(px(440.))
-            .occlude()
-            .p(px(1.5))
-            .rounded(px(RADIUS_LG))
-            .bg(gpui::linear_gradient(135., gpui::linear_color_stop(primary(), 0.), gpui::linear_color_stop(alpha(accent(), 0.35), 1.)))
-            .shadow(vec![light_of(shadow_ink(0.6), 0., 16., 48.), light_of(alpha(primary(), 0.22), 0., 0., 50.)])
-            .text_size(px(TEXT_SM))
-            .text_color(text())
+        let body = div()
+            .id("matchBody")
+            .max_h(px(room))
+            .overflow_y_scroll()
+            .child(div().flex().flex_col().gap(px(14.)).px(px(20.)).py(px(18.)).children(parts));
+        bar_window("matchDialog", 440., "swords", L!("Матч-режим"), L!("Твои образы только на твоём герое"), body.into_any_element())
             // a click beside it closes it; one on the pill is the pill's own
             .on_mouse_down_out(cx.listener(move |this, e: &MouseDownEvent, _, cx| {
                 if !at.get().contains(&e.position) {
@@ -119,38 +169,6 @@ impl Shell {
                 }
             }))
             .child(crate::pages::widgets::shuts_on_scroll(|this, cx| this.open_match_dialog(false, cx), cx))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .rounded(px(RADIUS_LG - 1.5))
-                    .bg(surface_solid())
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(14.))
-                            .px(px(20.))
-                            .py(px(14.))
-                            .rounded_t(px(RADIUS_LG - 1.5))
-                            .border_b_1()
-                            .border_color(alpha(primary(), 0.25))
-                            .bg(gpui::linear_gradient(100., gpui::linear_color_stop(alpha(primary(), 0.26), 0.), gpui::linear_color_stop(alpha(accent(), 0.05), 1.)))
-                            .child(tile("swords", 40., primary()))
-                            .child(
-                                div()
-                                    .child(div().font_weight(FontWeight::BOLD).font_family(HEAD).text_size(px(TEXT_LG)).line_height(gpui::relative(1.3)).child(L!("Матч-режим")))
-                                    .child(note(L!("Твои образы только на твоём герое"))),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .id("matchBody")
-                            .max_h(px(room))
-                            .overflow_y_scroll()
-                            .child(div().flex().flex_col().gap(px(14.)).px(px(20.)).py(px(18.)).children(parts)),
-                    ),
-            )
             .into_any_element()
     }
 
@@ -357,15 +375,8 @@ impl Shell {
     /// A switch with what it does under its name.
     fn match_switch(&self, title: String, about: String, on: bool, ready: bool, channel: &'static str, cx: &mut Context<Self>) -> Div {
         div().child(
-            div()
-                .id(channel)
-                .flex()
-                .items_center()
-                .gap(px(14.))
-                .child(div().flex_1().min_w_0().child(div().font_weight(FontWeight::SEMIBOLD).child(title)).child(note(about).text_size(px(TEXT_XS))))
-                .child(toggle(on))
-                .when(!ready, |d| d.opacity(0.5))
-                .when(ready, |d| d.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.match_run(channel, json!(!on), cx)))),
+            switch_row(channel, title, about, on, ready)
+                .when(ready, |d| d.on_click(cx.listener(move |this, _, _, cx| this.match_run(channel, json!(!on), cx)))),
         )
     }
 

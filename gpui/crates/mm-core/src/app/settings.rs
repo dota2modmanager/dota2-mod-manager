@@ -40,6 +40,7 @@ pub fn defaults() -> Map<String, Value> {
         "cosmetics": {},
         "itemLooks": [],
         "shuffle": {},
+        "shuffleOnClose": true,
         "schemaStamp": null,
         "lastPreset": null,
         "everyoneWearsMine": false,
