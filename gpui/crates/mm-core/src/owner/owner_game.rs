@@ -968,6 +968,21 @@ fn worn(o: &Owner) -> Result<Value, String> {
     Ok(records.into_iter().map(of).collect())
 }
 
+/// The bought cursor set worn in Dota, which can hide a cursor mod; null for none. It only words a hint:
+/// what cannot be read is none.
+pub(crate) fn worn_cursor(o: &Owner) -> Value {
+    let read = || {
+        let (worn, text) = {
+            let mut core = o.core();
+            let game = core.game()?;
+            let worn = crate::worn_in_dota::read(&game);
+            (worn, core.schema.vanilla(&game).ok()?)
+        };
+        crate::worn_in_dota::cursor_set(&text.0, &worn).ok()?
+    };
+    read().map_or(Value::Null, Value::String)
+}
+
 fn slots_key(game: &Path, lib: &crate::library::Library, lang: &str) -> Option<String> {
     let stamp = crate::pak_stamp::game_schema_stamp(game).ok()?;
     let picks: Vec<&Value> =
