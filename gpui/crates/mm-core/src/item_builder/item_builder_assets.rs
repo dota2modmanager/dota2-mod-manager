@@ -16,6 +16,7 @@ use crate::model_attachments::attached_as;
 use crate::model_cloth::{without_cloth, ClothDragger};
 use crate::model_sequences::numbered_as;
 use crate::model_skin::with_skin;
+use crate::schema::items_of;
 
 /// A file of the game's archive staged under another path in the built VPK.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -192,6 +193,31 @@ fn js_number(s: &str) -> f64 {
     crate::js::to_number(&serde_json::Value::String(s.to_string()))
 }
 
+/// Whether a file is another hero's, by the hero's folder it lies in. An item may swap those for its
+/// wearer alone (Rubick's arcana has its own look for the spells he steals and what they summon), and
+/// a file under the plain path is everyone's: with the arcana on, every Chronosphere of the match was
+/// green. A folder no hero is named after (Zeus's is "zeus", and he is "zuus") is nobody else's.
+pub(crate) fn of_another_hero(text: &[u8], heroes: &[String], path: &str) -> Result<bool, KvError> {
+    let path = normalize_asset_path(path);
+    let folder = path
+        .strip_prefix("particles/units/heroes/hero_")
+        .or_else(|| path.strip_prefix("models/heroes/"))
+        .and_then(|rest| rest.split_once('/'));
+    let Some((folder, file)) = folder else { return Ok(false) };
+    let bare = |s: &str| s.trim_start_matches("npc_dota_hero_").replace('_', "").to_lowercase();
+    let folder = bare(folder);
+    let file = bare(file);
+    if heroes.is_empty() || heroes.iter().any(|h| bare(h) == folder || file.contains(&bare(h))) {
+        return Ok(false);
+    }
+    for item in items_of(text)?.iter().filter(|i| i.prefab == "default_item") {
+        if crate::item_builder_slots::item_heroes(text, item.start)?.iter().any(|h| bare(h) == folder) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// The files, sounds, voice, portraits and sprites an item's visuals swap, its first style's.
 /// `text` is items_game, for the heroes' stock models; `heroes` the item's, npc_dota_hero_*.
 pub fn item_assets(
@@ -304,13 +330,17 @@ pub fn item_assets(
             .filter(|f| stock.contains(&normalize_asset_path(&get(f, "asset"))))
             .map(|f| path(f, false)),
     );
-    copies.extend(
-        typed("hero_model_change", &["asset", "modifier"])
-            .iter()
-            .filter(|f| normalize_asset_path(&get(f, "asset")).starts_with("models/heroes/"))
-            .map(|f| path(f, true)),
-    );
-    copies.extend(typed("particle", &["asset", "modifier"]).iter().map(|f| path(f, false)));
+    for f in typed("hero_model_change", &["asset", "modifier"]) {
+        let asset = get(f, "asset");
+        if normalize_asset_path(&asset).starts_with("models/heroes/") && !of_another_hero(text, heroes, &asset)? {
+            copies.push(path(&f, true));
+        }
+    }
+    for f in typed("particle", &["asset", "modifier"]) {
+        if !of_another_hero(text, heroes, &get(f, "asset"))? {
+            copies.push(path(&f, false));
+        }
+    }
     copies.extend(pictures);
     Ok(ItemAssets {
         asset_copies: copies,
@@ -686,5 +716,25 @@ mod picture_tests {
         };
         assert_eq!(to(""), (false, true));
         assert_eq!(to("\"asset_modifier1\"\n{\n\"type\" \"persona\"\n\"persona\" \"1\"\n}\n"), (true, true));
+    }
+
+    /// Rubick's arcana gives the spells he steals its own look, and under the plain path that look was on
+    /// the heroes he steals from: every Void in the match cast a green Chronosphere.
+    #[test]
+    fn a_look_for_stolen_spells_stays_off_the_heroes_they_are_from() {
+        let stock = |id: u32, hero: &str| {
+            format!("\"{id}\" {{ \"prefab\" \"default_item\" \"used_by_heroes\" {{ \"npc_dota_hero_{hero}\" \"1\" }} }}\n")
+        };
+        let heroes = [stock(1, "rubick"), stock(2, "faceless_void"), stock(3, "zuus")].concat();
+        let text = format!("\"items_game\" {{ \"items\" {{ {heroes} }} }}");
+        let theirs = |hero: &str, path: &str| {
+            super::of_another_hero(text.as_bytes(), &[format!("npc_dota_hero_{hero}")], path).unwrap()
+        };
+        let sphere = "particles/units/heroes/hero_faceless_void/faceless_void_chronosphere.vpcf";
+        assert!(theirs("rubick", sphere) && !theirs("faceless_void", sphere));
+        assert!(theirs("rubick", "models/heroes/facelessvoid/clone.vmdl"), "a folder may drop the underscore");
+        assert!(!theirs("rubick", "particles/units/heroes/hero_faceless_void/sphere_rubick.vpcf"), "his by its name");
+        assert!(!theirs("rubick", "particles/units/heroes/hero_zeus/zeus_eyes.vpcf"), "no hero is called zeus");
+        assert!(!theirs("rubick", "particles/items_fx/blink_dagger_end.vpcf"));
     }
 }
