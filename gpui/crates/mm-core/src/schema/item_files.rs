@@ -137,6 +137,43 @@ fn form_models(block: &[u8]) -> Result<Vec<(usize, String)>, KvError> {
     Ok((1..4).filter_map(model).collect())
 }
 
+/// Files by their paths in the game.
+type Files = Vec<(String, Vec<u8>)>;
+
+/// The bodies of the hero's other forms with the pick's models for them sewn in, and their effects'
+/// copies: Night Stalker lost his head and arms at night. None where one of them does not go in.
+fn other_bodies(
+    pick: &Unplaced,
+    hero: &str,
+    first: &str,
+    made: &dyn Fn(&str) -> Option<Vec<u8>>,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> Result<Option<Files>, String> {
+    let e = |x: KvError| x.to_string();
+    let mods = modifiers(&pick.block).map_err(e)?;
+    let by_path = |p: &str| made(&p.to_lowercase()).or_else(|| read(p));
+    let mut out = Files::new();
+    for (n, model) in form_models(&pick.block).map_err(e)? {
+        let at = compiled(&crate::item_builder_assets::hero_form_path(read, hero, n as u64)?).to_lowercase();
+        if at == first || out.iter().any(|(p, _)| *p == at) {
+            continue;
+        }
+        let model = model.to_lowercase();
+        let (Some(host), Some(item)) = (by_path(&at), by_path(&model)) else { return Ok(None) };
+        let own = of_type(&mods, "particle_create")
+            .filter(|f| form_of_effect(f) == n || !f.contains_key("required_model_variant"))
+            .filter_map(|f| truthy(f.get("modifier")).cloned());
+        let systems =
+            unique(own.chain(pick.systems.iter().filter(|s| pick.added.contains(&s.to_lowercase())).cloned()));
+        let token = crate::item_in_body::pick_token(&pick.id, &model);
+        let sewn = crate::item_in_body::sewn_anyway(&host, &item, pick.skin, &systems, &pick.added, &token, &by_path)?;
+        let Some(sewn) = sewn else { return Ok(None) };
+        out.extend(sewn.files);
+        out.push((at, sewn.body));
+    }
+    Ok(Some(out))
+}
+
 /// A pick's models for the hero's other forms, under the paths of the stock item's: without them
 /// Night Stalker took his wings off every night and Tiny his set at the first growth.
 fn other_forms(
@@ -550,6 +587,10 @@ pub(crate) fn unplaced_into(
             // a game file it cannot read costs Io his look, not everybody else theirs
             let drawn = crate::schema::io_cube::drawn(&worn, &pick.block, &token, orb, read).unwrap_or_default();
             files.extend(drawn.into_iter().flatten());
+        }
+        match other_bodies(pick, hero, &host_at, made, read)? {
+            Some(more) => files.extend(more),
+            None => all_extras = false,
         }
         return Ok(Some((host_at, body, files, with_fx, all_extras)));
     }

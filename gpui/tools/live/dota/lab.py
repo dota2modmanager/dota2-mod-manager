@@ -68,6 +68,7 @@ class Dota:
     def __init__(self, mode):
         self.mode, self.text, self.began, self.guest, self.said = mode, "", time.time(), None, set()
         self.closed, self.host, self.port = False, None, mode.get("port", 29000)
+        paks = [Path(f).read_bytes() for f in mode["mod"]] + ([dress(mode["item"], mode["table"])] if mode["item"] else [])
         if mode.get("apart"):
             self.host = Dota({**mode, "apart": False, "port": 29100, "sound": False, "mod": [], "item": [], "mods": False, "table": False})
         exe, flags = GAME / "bin/win64/dota2.exe", FLAGS + (["+volume", "0"] if mode["sound"] else ["-nosound"])
@@ -77,7 +78,6 @@ class Dota:
         else:
             exe = self.guest = GAME / f"bin/win64/mm_lab{'_host' if self.port != 29000 else ''}.exe"  # the engine finds its files from where the program lies
             shutil.copyfile(build(), exe)
-        paks = [Path(f).read_bytes() for f in mode["mod"]] + ([dress(mode["item"], mode["table"])] if mode["item"] else [])
         os.environ.pop("MM_LAB_GAME", None)
         os.environ["MM_LAB_PORT"] = str(self.port)
         language = ["-language", "russian" if mode["mods"] else "english"]
@@ -98,7 +98,12 @@ class Dota:
             for n, pak in enumerate(paks, 1 if mode["table"] else 2):
                 (OWN / f"pak{n:02}_dir.vpk").write_bytes(without(pak, mode["without"]))
         self.line = [exe, *flags, *language]
-        self.start()
+        try:
+            self.start()
+        except Exception:
+            if self.host:
+                self.host.close()
+            raise
         if self.guest and not self.host:  # one that joins a match needs nothing of Steam
             k = ctypes.WinDLL("kernel32")
             k.OpenEventA.restype = ctypes.c_void_p

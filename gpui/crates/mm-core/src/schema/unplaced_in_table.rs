@@ -95,15 +95,22 @@ pub fn put_in_bodies(built: &mut Built, table: &[u8], read: &dyn Fn(&str) -> Opt
         }
         let gone = pick.systems.iter().map(|s| s.to_lowercase()).collect();
         let mut block = set_scalar_field(&pick.block, "model_player", "").map_err(e)?;
+        for (key, _) in crate::schema::item_fields(&pick.block, 0).map_err(e)? {
+            if key.strip_prefix("model_player").is_some_and(|n| n.parse::<u8>().is_ok()) {
+                block = set_scalar_field(&block, &key, "").map_err(e)?;
+            }
+        }
         if let Some(visuals) = item_visuals(&block, 0).map_err(e)? {
             block = set_visuals_block(&block, &without_sewn(&visuals, &gone).map_err(e)?).map_err(e)?;
         }
+        // a body of another form is among the copies
+        let again: HashSet<String> = copies.iter().map(|(p, _)| p.to_lowercase()).chain([at.to_lowercase()]).collect();
         for p in built.list.iter_mut() {
             if let Some(assets) = &mut p.assets {
-                assets.retain(|en| !en.path().eq_ignore_ascii_case(&at));
+                assets.retain(|en| !again.contains(&en.path().to_lowercase()));
             }
         }
-        built.beneath.retain(|en| !en.path().eq_ignore_ascii_case(&at));
+        built.beneath.retain(|en| !again.contains(&en.path().to_lowercase()));
         let patch = &mut built.list[i];
         patch.block = block;
         patch.unplaced = Some(false);
@@ -150,5 +157,41 @@ mod tests {
         let fields = crate::schema::item_fields(&head.block, 0).unwrap();
         assert!(fields.iter().filter(|(k, _)| k == "model_player").all(|(_, v)| v.is_empty()), "{fields:?}");
         assert!(!built.list.iter().any(|p| p.unplaced == Some(true)));
+    }
+
+    /// The same of Night Stalker's head and arms (Dread of Night), whose night body is another
+    /// model: at night the table named files the server does not know, and they turned into ERROR.
+    #[test]
+    fn night_stalkers_head_and_arms_are_in_both_his_bodies() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let pak = std::path::PathBuf::from(pak);
+        let ix = crate::vpk::Index::open(&pak).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let text = read(crate::schema::SCHEMA_REL).unwrap();
+        let rec = |slot: &str, id: &str| {
+            serde_json::json!({ "categoryId": "cosmetic", "slot": format!("item:night_stalker:{slot}"), "itemId": id, "name": id, "enabled": true })
+        };
+        let recs = [rec("head", "28431"), rec("arms", "32606")];
+        let game = pak.parent().unwrap().parent().unwrap();
+        let mut built = crate::schema_build::TableBuild::new()
+            .build(&text, game, &recs, &mut |_, _| {}, &mut |_| {})
+            .unwrap();
+        put_in_bodies(&mut built, &text, &read).unwrap();
+        for at in ["models/heroes/nightstalker/nightstalker.vmdl_c", "models/heroes/nightstalker/nightstalker_night.vmdl_c"] {
+            let mine: Vec<_> = built.list.iter().flat_map(|p| p.assets.iter().flatten()).filter(|en| en.path() == at).collect();
+            assert_eq!(mine.len(), 1, "{at}");
+            let meshes = |m: &[u8]| {
+                let ctrl = crate::kv3::read(crate::resource::data(m, "CTRL", 0).unwrap()).unwrap();
+                match ctrl.root.get("embedded_meshes").map(|n| &n.value) {
+                    Some(crate::kv3::Value::Array { items, .. }) => items.len(),
+                    _ => 0,
+                }
+            };
+            assert!(meshes(&mine[0].data) >= meshes(&read(at).unwrap()) + 2, "{at}");
+        }
+        for p in built.list.iter().filter(|p| p.item == Some(true)) {
+            let fields = crate::schema::item_fields(&p.block, 0).unwrap();
+            assert!(fields.iter().filter(|(k, _)| k.starts_with("model_player")).all(|(_, v)| v.is_empty()), "{fields:?}");
+        }
     }
 }
