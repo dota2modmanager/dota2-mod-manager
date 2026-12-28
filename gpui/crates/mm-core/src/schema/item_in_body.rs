@@ -91,6 +91,11 @@ pub fn hangs_on_wearer(system: &str, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
     root.is_some_and(|kv| on_him(&kv.root)) || in_tree(system, read, &|root| hangs_on(root, "parent"))
 }
 
+/// Whether an effect hangs on a point of the item itself, or looks for one among the wearables.
+pub fn hangs_on_item(system: &str, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> bool {
+    in_tree(system, read, &|root| hangs_on(root, "self") || hangs_on(root, "self_with_wearables"))
+}
+
 fn text(n: Option<&Node>) -> String {
     n.and_then(Node::as_str).unwrap_or("").to_string()
 }
