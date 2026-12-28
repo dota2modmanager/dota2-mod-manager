@@ -219,13 +219,17 @@ impl Installer {
         Ok((deltas, stripped))
     }
 
-    /// A mod's packs written again without the shop's item pictures,
-    /// switched on or off as they were; folded volumes drop out of `records`. How many went.
+    /// A mod's packs written again without the shop's item pictures. How many went.
     pub fn drop_item_icons(&self, records: &mut Vec<LibFile>) -> Result<usize, String> {
+        self.drop_files(records, &|p| p.starts_with("panorama/images/items/"))
+    }
+
+    /// A mod's packs written again without the files `gone` names,
+    /// switched on or off as they were; folded volumes drop out of `records`. How many went.
+    pub fn drop_files(&self, records: &mut Vec<LibFile>, gone: &dyn Fn(&str) -> bool) -> Result<usize, String> {
         let lang = self.lang_folder()?;
         let on_disk =
             |rel: &str| ["", ".off", MASTER_OFF].iter().map(|s| with_suffix(&lang.join(rel), s)).find(|p| p.exists());
-        let icon = |p: &str| p.starts_with("panorama/images/items/");
         let mut dropped = 0;
         for rec in records.iter() {
             if rec.root != "lang" || !is_dir_vpk(&rec.rel_path) {
@@ -233,12 +237,12 @@ impl Installer {
             }
             let Some(abs) = on_disk(&rec.rel_path) else { continue };
             let Ok(paths) = vpk::read_index_file(&abs).and_then(|b| vpk::list_paths(&b)) else { continue };
-            if !paths.iter().any(|p| icon(p)) {
+            if !paths.iter().any(|p| gone(p)) {
                 continue;
             }
             let buf = fs::read(&abs).map_err(io)?;
             let entries = vpk::read_entries(&buf, &abs, None).map_err(io)?;
-            let keep: Vec<Entry> = entries.iter().filter(|e| !icon(&e.path())).cloned().collect();
+            let keep: Vec<Entry> = entries.iter().filter(|e| !gone(&e.path())).cloned().collect();
             dropped += entries.len() - keep.len();
             let re = part_re(&strip_dir(&rec.rel_path));
             let parts: Vec<String> = crate::js::dir_names(&lang).into_iter().filter(|f| re.is_match(f)).collect();

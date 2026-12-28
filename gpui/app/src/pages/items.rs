@@ -17,8 +17,9 @@ use serde_json::json;
 use super::pref3d::Place;
 use super::catalog::HeroTile;
 use super::item_slot::SlotTab;
-use super::lib_banners::Kind;
+use super::lib_banners::{Kind, Say};
 use super::widgets::{btn, fchip, nothing_found, toolbar, view_title, Btn, Size};
+use crate::chrome::ToastKind;
 use crate::feel::Lit;
 use crate::motion::{CardIn, Enters};
 use crate::data::matches;
@@ -97,6 +98,8 @@ pub struct ItemsUi {
     pub dressed: bool,
     /// the saved looks of every hero, as the settings keep them
     pub looks: Vec<serde_json::Value>,
+    /// the hero asked about, and the imported builds that dress him (`mods:heroBuilds`)
+    pub builds: (String, Vec<String>),
     /// the random look's menu is open
     pub random_open: bool,
     /// the pad the mouse is held on (pad.rs)
@@ -116,6 +119,7 @@ impl Default for ItemsUi {
     fn default() -> Self {
         ItemsUi {
             world: None,
+            builds: Default::default(),
             worn_only: false, typing: Default::default(), preset_wanted: None, looks_on: vec![], looks_new: false,
             shuffled_in: None,
             read_gen: 0,
@@ -366,6 +370,7 @@ impl Shell {
         self.items_ui.typing.clear();
         self.load_effects(&hero, cx);
         self.load_gems(&hero, cx);
+        self.load_builds(&hero, cx);
         let data = self.items.as_ref();
         let has_sets = data.is_some_and(|d| d.sets_of(&hero).next().is_some());
         let first = data.and_then(|d| d.hero(&hero)).and_then(|h| h.slots.first().copied());
@@ -379,6 +384,47 @@ impl Shell {
         self.items_ui.drafts.clear();
         self.ward_input.update(cx, |input, cx| input.set_text("", cx));
         cx.notify();
+    }
+
+    /// The builds imported once that still dress the hero.
+    fn load_builds(&mut self, hero: &str, cx: &mut Context<Self>) {
+        self.items_ui.builds = (hero.to_string(), vec![]);
+        let asked = hero.to_string();
+        self.call("mods:heroBuilds", vec![json!(hero)], cx, move |this, r, cx| {
+            let Ok(v) = r else { return };
+            if this.items_ui.builds.0 == asked {
+                this.items_ui.builds.1 = v["builds"].as_array().into_iter().flatten().filter_map(|n| Some(n.as_str()?.to_string())).collect();
+                cx.notify();
+            }
+        });
+    }
+
+    /// The old build's items on this hero, and the way to take them off him alone.
+    fn builds_banner(&self, hero_id: &str, label: &str, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (of, names) = &self.items_ui.builds;
+        if of != hero_id || names.is_empty() {
+            return None;
+        }
+        let names = names.join("», «");
+        let (hero, label) = (hero_id.to_string(), label.to_string());
+        let body = vec![Say::Bold(L!("На герое ещё и вещи из «{0}»", names).into()), Say::Plain(L!(": они видны в слотах, которые ты здесь не менял.").into())];
+        let go = btn("heroBuildsBtn", Btn::Ghost, Size::Sm, None, L!("Убрать с героя")).on_click(cx.listener(move |this, _, window, cx| {
+            let hero = hero.clone();
+            let ask = L!("Убрать вещи героя {0} из «{1}»? Остальные герои там не изменятся. Вернуть их можно, только поставив мод заново.", label, names);
+            let d = Dialog::confirm(ask, L!("Убрать"), true, move |this, cx| {
+                let hero = hero.clone();
+                this.call("mods:dropHero", vec![json!(hero)], cx, move |this, r, cx| {
+                    match r {
+                        Err(e) => this.toast(e, ToastKind::Error, cx),
+                        Ok(_) => this.toast(L!("Старые вещи с героя убраны"), ToastKind::Ok, cx),
+                    }
+                    this.load_builds(&hero, cx);
+                    this.load_library(cx);
+                });
+            });
+            this.open_dialog(d, window, cx);
+        }));
+        Some(self.banner_box(Kind::Info, "layers", body, Some(go.into_any_element())))
     }
 
     pub fn close_hero(&mut self, cx: &mut Context<Self>) {
@@ -1307,6 +1353,7 @@ impl Shell {
             .child(close_button("modalCloseBtn").on_click(cx.listener(|this, _, _, cx| this.close_hero(cx))));
 
         let stage = (!narrow).then(|| self.ward_stage(hero_id, &attr, self.builder_changed(hero_id), stage_w, window, cx));
+        let builds = self.builds_banner(hero_id, &label, cx);
         let rail = self.ward_rail(hero_id, &slot_ixs, sets, cx);
         let pane = match self.items_view {
             ItemView::Slot(i) => self.ward_slot(hero_id, i, pane_w, cx),
@@ -1350,6 +1397,7 @@ impl Shell {
                     .shadow(win_light())
                     .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(head)
+                    .children(builds)
                     .child(body),
             )
             .into_any_element()
