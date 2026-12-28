@@ -669,6 +669,7 @@ pub fn rebuild_generated(
     owed.extend(crate::hero_paint_service::HeroPaintService::new(game.clone(), lang()).due(lib, ids));
     owed.extend(AbilityIconsService::due(lib, ids));
     owed.extend(crate::item_icons::ItemIcons::due(lib, ids));
+    owed.extend(crate::ability_texts::AbilityTexts::due(lib, ids));
     owed.extend(crate::map_make::MapMake::due(lib, ids));
     owed.extend(crate::map_decor::MapDecor::due(lib, ids));
     owed.extend(crate::ability_sounds_service::AbilitySoundsService::due(lib, ids).into_iter().map(|(id, _)| id));
@@ -742,6 +743,10 @@ pub fn build_later(
     if crate::item_icons::ItemIcons::due(&c.library, ids).is_some() {
         let svc = crate::item_icons::ItemIcons::new(&c.user_data, game.clone());
         any |= svc.rebuild(&c.installer, &mut c.library, log);
+    }
+    if crate::ability_texts::AbilityTexts::due(&c.library, ids).is_some() {
+        let texts = crate::ability_texts::AbilityTexts::new(game.clone());
+        any |= texts.rebuild(&c.installer, &mut c.library, log);
     }
     // the map first: Optimization reads whatever map is on
     if crate::map_make::MapMake::due(&c.library, ids).is_some() {

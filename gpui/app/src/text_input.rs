@@ -210,6 +210,12 @@ impl TextInput {
         cx.notify();
     }
 
+    /// The cursor before the first letter: a long text put in opens at its beginning, not its end.
+    pub fn at_start(&mut self) {
+        self.selected_range = 0..0;
+        self.follow = true;
+    }
+
     /// Escape: the field emptied, as a search box is.
     fn clear(&mut self, _: &Clear, _: &mut Window, cx: &mut Context<Self>) {
         if self.content.is_empty() || self.many() {

@@ -12,6 +12,7 @@ use gpui::{div, img, prelude::*, px, AnyElement, Context, Div, Entity, FontWeigh
 use serde_json::Value;
 
 use super::catalog::LeadCard;
+use super::ed_ability_texts::AbilityTextsUi;
 use super::ed_cursor::CursorUi;
 use super::ed_effects::EffectsUi;
 use super::ed_hud::HudUi;
@@ -49,6 +50,7 @@ pub enum StudioTool {
     Effects,
     Hud,
     Icons,
+    AbilityTexts,
     Cursor,
     Portraits,
     Sounds,
@@ -65,7 +67,7 @@ const HEAD_H: f32 = 76.;
 
 impl StudioTool {
     /// The icon the tool wears on its card, on the head of its window too.
-    fn icon(self) -> &'static str {
+    pub(super) fn icon(self) -> &'static str {
         match self {
             StudioTool::Match => "groups",
             StudioTool::Grids => "grid_view",
@@ -75,6 +77,7 @@ impl StudioTool {
             StudioTool::Effects => "auto_awesome",
             StudioTool::Hud => "dashboard_customize",
             StudioTool::Icons => "imagesmode",
+            StudioTool::AbilityTexts => "text_fields",
             StudioTool::Cursor => "arrow_selector_tool",
             StudioTool::Portraits => "portrait",
             StudioTool::Sounds => "graphic_eq",
@@ -102,6 +105,7 @@ pub struct StudioState {
     pub hud: HudUi,
     pub icons: IconsUi,
     pub item_icons: ItemIconsUi,
+    pub ability_texts: AbilityTextsUi,
     pub cursor: CursorUi,
     pub portraits: PortraitsUi,
     pub sounds: SoundsUi,
@@ -124,7 +128,7 @@ const EDGE: f32 = 20.;
 /// How much taller the first row is.
 const FIRST: f32 = 1.35;
 /// The tiles two columns wide.
-const WIDE: [&str; 2] = ["map-make", "match"];
+const WIDE: [&str; 1] = ["map-make"];
 
 /// What a tile does when pressed (views/studio.ts open).
 #[derive(Clone, Copy, PartialEq)]
@@ -214,7 +218,7 @@ impl Shell {
         });
     }
 
-    /// The tiles in their order: four columns, and the two of [`WIDE`] take two each, so every row is full.
+    /// The tiles in their order: four columns, and the one of [`WIDE`] takes two, so every row is full.
     fn studio_tiles(&self) -> Vec<Tile> {
         let s = &self.studio.settings;
         let there = |v: &Option<Value>| v.as_ref().is_some_and(|v| !v["installed"].is_null());
@@ -222,6 +226,8 @@ impl Shell {
         let sounds_on = self.lib.extras.values().filter(|e| matches!(e.built_by, Some(BuiltBy::Sounds(_)))).count();
         let icons_on = self.lib.extras.values().filter(|e| matches!(e.built_by, Some(BuiltBy::Icons(_)))).count();
         let item_icons_on = self.lib.extras.values().any(|e| e.built_by == Some(BuiltBy::ItemIcons));
+        let texts_on =
+            self.lib.extras.values().any(|e| matches!(e.built_by, Some(BuiltBy::Tool(StudioTool::AbilityTexts))));
         let portraits_on = self.studio.portraits_state.as_ref().and_then(|v| v["own"].as_object()).map_or(0, |o| o.len());
         let hud_changed = self.studio.hud_state.as_ref().filter(|v| v["installed"].is_object()).map(|v| v["installed"]["parts"].as_array().map_or(2, Vec::len));
         let cursor_on = self.lib.extras.values().any(|e| matches!(e.built_by, Some(BuiltBy::Tool(StudioTool::Cursor))));
@@ -240,6 +246,14 @@ impl Shell {
                 L!("Из игры или своей картинкой"),
                 (icons_on > 0 || item_icons_on).then(|| L!("Стоит")),
                 Open::Tool(StudioTool::Icons),
+            ),
+            tile(
+                "ability-texts",
+                "text_fields",
+                L!("Тексты способностей"),
+                L!("Свои названия и описания"),
+                texts_on.then(|| L!("Стоит")),
+                Open::Tool(StudioTool::AbilityTexts),
             ),
             tile("sounds", "graphic_eq", L!("Свои звуки"), L!("Способности, пинги, руны, найденный матч"), (sounds_on > 0).then(|| L!("Героев со своими звуками: {0}", sounds_on)), Open::Tool(StudioTool::Sounds)),
             tile("music", "library_music", L!("Своя музыка"), L!("Твои песни в меню, в матче и в драках"), (songs > 0).then(|| L!("Песен: {0}", songs)), Open::Tool(StudioTool::Music)),
@@ -434,6 +448,7 @@ impl Shell {
                 self.studio.icons = Default::default();
                 self.studio.item_icons = Default::default();
             }
+            StudioTool::AbilityTexts => self.studio.ability_texts = Default::default(),
             StudioTool::Cursor => self.studio.cursor.reset(),
             StudioTool::Portraits => self.studio.portraits = Default::default(),
             StudioTool::Sounds => self.studio.sounds = Default::default(),
@@ -627,6 +642,12 @@ impl Shell {
                 ),
                 None,
                 self.studio_icons_body(inner_w, cx),
+            ),
+            StudioTool::AbilityTexts => (
+                L!("Тексты способностей"),
+                L!("Свои названия и описания"),
+                None,
+                self.studio_ability_texts_body(inner_w, cx),
             ),
             StudioTool::Cursor => (L!("Свой курсор"), L!("Каждый курсор Доты — как в игре, из любого набора курсоров игры или своей картинкой."), None, self.studio_cursor_body(inner_w, cx)),
             StudioTool::Portraits => match self.off("movies") {

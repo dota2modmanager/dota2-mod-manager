@@ -307,6 +307,29 @@ fn scream(pic: Option<Arc<Image>>, w: f32, h: f32, t: f32) -> Div {
     )
 }
 
+/// An ability's tooltip: its icon, and beside it the lines of its text, fanning out a little.
+fn tooltip(pic: Option<Arc<Image>>, w: f32, h: f32, t: f32) -> Div {
+    let cw = (h * 2.1).min(w - 12.);
+    let side = (h * 0.56).min(cw * 0.34);
+    let pad = (h * 0.1).min(12.);
+    let lines = [(0.62, 0.9), (1., 0.45), (0.86, 0.45), (0.7, 0.45)].map(|(share, seen): (f32, f32)| {
+        div()
+            .h(px((h * 0.055).clamp(3., 7.)))
+            .w(gpui::relative(share * (0.86 + 0.14 * t)))
+            .rounded_full()
+            .bg(alpha(white(), seen))
+    });
+    div().absolute().inset_0().child(
+        card(None, w / 2., h * 0.08, cw, h * 0.84, 10.)
+            .flex()
+            .items_center()
+            .gap(px(pad))
+            .px(px(pad))
+            .child(card(pic, side / 2., 0., side, side, 8.).relative().flex_none())
+            .child(div().flex_1().min_w_0().flex().flex_col().gap(px(h * (0.06 + 0.04 * t))).children(lines)),
+    )
+}
+
 /// Three cards of the catalog.
 fn cards(pics: Vec<Option<Arc<Image>>>, w: f32, h: f32, t: f32) -> Div {
     let cw = (h * 1.36).min(w * 0.5);
@@ -347,7 +370,7 @@ impl Shell {
             "match" => {
                 let cw = (w - 3. * 14.) / 4.;
                 let pic = |p: Option<Arc<Image>>| div().bg(gpui::rgb(0x23252e)).when_some(p, |d, p| d.child(crate::cover_shaped(p, Corners::all(px(9.)), cw / h)));
-                let plus = div().size(px(h * 0.78)).when_some(self.interface_picture("dota_plus/dotaplus_logo", cx), |d, p| d.child(whole(p)));
+                let plus = div().size(px((h * 0.78).min(cw * 0.9))).when_some(self.interface_picture("dota_plus/dotaplus_logo", cx), |d, p| d.child(whole(p)));
                 let side = (h * 0.5).min(cw * 0.29);
                 let faces = ["happy", "laugh", "cool"].map(|n| div().size(px(side)).child(emote(n, self.emoticon(n, cx), t > 0.)));
                 let things = [
@@ -362,6 +385,7 @@ impl Shell {
                 let side = ((h - 6.) / 2.).min((w - 40.) / 5.);
                 tens(SPELLS.iter().map(|s| self.spell_icon(s, cx)).collect(), side, side, t).into_any_element()
             }
+            "ability-texts" => tooltip(self.spell_icon("invoker_sun_strike", cx), w, h, t).into_any_element(),
             "grids" => tens(FACES.iter().map(|f| self.portrait(f, cx)).collect(), (w - 40.) / 5., (h - 6.) / 2., t).into_any_element(),
             "hud" => {
                 let parts = Hud {

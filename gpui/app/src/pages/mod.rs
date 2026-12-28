@@ -1,4 +1,5 @@
 mod card;
+mod ed_ability_texts;
 mod ed_cursor;
 mod ed_effects;
 mod ed_hud;

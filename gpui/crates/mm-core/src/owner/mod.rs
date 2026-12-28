@@ -16,6 +16,7 @@ pub mod channel_args;
 pub mod channel_profile_args;
 pub mod core_watch;
 pub mod large_answer;
+pub mod owner_ability_texts;
 pub mod owner_account;
 pub mod owner_app;
 pub mod owner_bisect;
@@ -255,6 +256,7 @@ const GROUPS: &[Group] = &[
     (crate::owner_pictures::CHANNELS, crate::owner_pictures::handle),
     (crate::owner::owner_portraits::CHANNELS, crate::owner::owner_portraits::handle),
     (crate::owner::owner_item_icons::CHANNELS, crate::owner::owner_item_icons::handle),
+    (crate::owner::owner_ability_texts::CHANNELS, crate::owner::owner_ability_texts::handle),
     (crate::owner::owner_cursor_maker::CHANNELS, crate::owner::owner_cursor_maker::handle),
     (crate::owner_preview3d::CHANNELS, crate::owner_preview3d::handle),
     (crate::owner_mod_look::CHANNELS, crate::owner_mod_look::handle),

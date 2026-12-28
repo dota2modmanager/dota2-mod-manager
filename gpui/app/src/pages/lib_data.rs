@@ -71,6 +71,8 @@ pub fn built_by(g: &Value) -> Option<BuiltBy> {
         StudioTool::Cursor
     } else if g["rank"].is_object() {
         StudioTool::Rank
+    } else if g["abilityTexts"].is_object() {
+        StudioTool::AbilityTexts
     } else {
         crate::Shell::map_tool_of(g)?
     };

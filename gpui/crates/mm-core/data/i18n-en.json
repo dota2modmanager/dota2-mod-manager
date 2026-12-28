@@ -436,5 +436,8 @@
 ["Иконки предметов","Item icons"],
 ["Такого предмета в игре нет","The game has no such item"],
 ["Такой иконки в игре нет","The game has no such icon"],
-["Свою картинку поставить не на что: в игре нет подходящей иконки","There is nothing to put your picture on: the game has no icon that fits"]
+["Свою картинку поставить не на что: в игре нет подходящей иконки","There is nothing to put your picture on: the game has no icon that fits"],
+["Тексты способностей","Ability texts"],
+["В игре нет текстов способностей на этом языке","The game has no ability texts in this language"],
+["Текст длиннее {0} символов","The text is longer than {0} characters"]
 ]
