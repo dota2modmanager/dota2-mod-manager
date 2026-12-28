@@ -2,6 +2,22 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 6.13.1
+
+### Highlights
+
+- **Earthshaker stays above ground.** With Judgement of the Fallen on, Enchant Totem sank him into the ground in online matches. He swings
+  the totem as he should.
+- **Skywrath Mage flaps his arcana's wings.** Standing still in an online match, he hung there with his wings frozen.
+- **Weather without the item table.** Pick one on the Items page and the app offers a choice: build a map of your own with it, or turn the
+  item table on.
+
+### Fixed
+
+- **Planetfall speaks when Echo Slam hits one hero.** Dota has no line for that, so the arcana now says one of its big slam lines.
+- **Night Stalker keeps his head and arms at night.** Without the item table they went missing after dark, and with it a reconnect turned
+  him into ERROR.
+
 ## 6.13.0
 
 ### Highlights
