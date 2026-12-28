@@ -88,9 +88,12 @@ struct Group {
     lines: Vec<String>,
 }
 
-/// The plain lines of a hero, each as the item's line for the same situation (see the top of the
-/// file). A plain line already given one keeps it: a line can be in several rules.
-pub fn voice_swaps(rules: &Node, key: &str, value: &str, whole: bool) -> Vec<SoundSwap> {
+/// The plain lines of a hero, each with the item's lines for the same situation (see the top of the
+/// file): the game says the plain one, and the player hears any of its own. The plain lines of a
+/// situation share out the item's, so none is lost where the item has more (Earthshaker has one line
+/// for a great Echo Slam and Planetfall 28). A plain line already given some keeps them: a line can
+/// be in several rules.
+pub fn voice_swaps(rules: &Node, key: &str, value: &str, whole: bool) -> Vec<(String, Vec<String>)> {
     let criteria = list(Some(rules), "m_Requirements");
     let key = key.to_lowercase();
     let named = |expr: &str| -> HashSet<&str> {
@@ -137,7 +140,7 @@ pub fn voice_swaps(rules: &Node, key: &str, value: &str, whole: bool) -> Vec<Sou
         .filter(|g| !g.lines.is_empty())
         .collect();
     let own: Vec<&Group> = groups.iter().filter(|g| g.item).collect();
-    let mut out: IndexMap<String, String> = IndexMap::new();
+    let mut out: IndexMap<String, Vec<String>> = IndexMap::new();
     for plain in groups.iter().filter(|g| !g.item) {
         let twin = own
             .iter()
@@ -165,11 +168,12 @@ pub fn voice_swaps(rules: &Node, key: &str, value: &str, whole: bool) -> Vec<Sou
         let Some(twin) = twin else { continue };
         for (i, line) in plain.lines.iter().enumerate() {
             if !out.contains_key(line) {
-                out.insert(line.clone(), twin.lines[i % twin.lines.len()].clone());
+                let first = i % twin.lines.len();
+                out.insert(line.clone(), twin.lines.iter().skip(first).step_by(plain.lines.len()).cloned().collect());
             }
         }
     }
-    out.into_iter().map(|(sound, as_)| SoundSwap { sound, as_ }).collect()
+    out.into_iter().collect()
 }
 
 /// A sound the game plays where the hero has no line to say, and the lines an item's voice says there:
@@ -201,8 +205,14 @@ fn lines_for(rules: &Node, value: &str, situation: &str) -> Vec<String> {
 /// `lines` as one event that plays any of them.
 fn any_of(lines: &[String], events: &HashMap<String, Node>) -> Option<Node> {
     let of: Vec<&Node> = lines.iter().filter_map(|l| events.get(l)).collect();
-    let files: Vec<Node> = of.iter().filter_map(|e| e.get("vsnd_files")).cloned().collect();
     let mut one = (*of.first()?).clone();
+    if of.len() == 1 {
+        return Some(one);
+    }
+    let files = of.iter().filter_map(|e| e.get("vsnd_files"));
+    let files: Vec<Node> = files
+        .flat_map(|f| if matches!(f.value, Value::Array { .. }) { f.items().to_vec() } else { vec![f.clone()] })
+        .collect();
     let Value::Object(m) = &mut one.value else { return None };
     m.insert("vsnd_files".into(), Node::new(Value::Array { ty: 8, element: None, items: files }));
     Some(one)
@@ -214,14 +224,14 @@ pub fn sound_entries(ix: &Index, swaps: &[SoundSwap], cues: &[VoiceCue]) -> Vec<
     if swaps.is_empty() && cues.is_empty() {
         return vec![];
     }
-    let mut all = swaps.to_vec();
+    let mut said: Vec<(String, Vec<String>)> = Vec::new();
     let mut unsaid: Vec<(&str, Vec<String>)> = Vec::new();
     for cue in cues {
         if let Some(rules) = rules_of(ix, &cue.hero) {
             for (voice, sound, situation) in UNSAID.iter().filter(|(voice, ..)| *voice == cue.value) {
                 unsaid.push((sound, lines_for(&rules, voice, situation)));
             }
-            all.extend(voice_swaps(&rules, &cue.key, &cue.value, cue.whole));
+            said.extend(voice_swaps(&rules, &cue.key, &cue.value, cue.whole));
         }
     }
     // every event, by the files that have it. An event can be in more than one (Earthshaker's spawn
@@ -249,7 +259,8 @@ pub fn sound_entries(ix: &Index, swaps: &[SoundSwap], cues: &[VoiceCue]) -> Vec<
     }
     // the item's events as the game has them, before any swap here writes over one of them
     let mut original: HashMap<String, Node> = HashMap::new();
-    for as_ in all.iter().map(|swap| &swap.as_).chain(unsaid.iter().flat_map(|(_, lines)| lines)) {
+    let voiced = said.iter().flat_map(|(_, lines)| lines).chain(unsaid.iter().flat_map(|(_, lines)| lines));
+    for as_ in swaps.iter().map(|swap| &swap.as_).chain(voiced) {
         if original.contains_key(as_) {
             continue;
         }
@@ -261,11 +272,10 @@ pub fn sound_entries(ix: &Index, swaps: &[SoundSwap], cues: &[VoiceCue]) -> Vec<
         }
     }
     let mut changed: IndexSet<String> = IndexSet::new();
-    for SoundSwap { sound, as_ } in &all {
-        let Some(event) = original.get(as_) else { continue };
-        if sound == as_ {
-            continue;
-        }
+    let swapped = swaps.iter().filter(|s| s.sound != s.as_).map(|s| (&s.sound, original.get(&s.as_).cloned()));
+    let spoken = said.iter().filter(|(sound, lines)| *lines != [sound.clone()]);
+    for (sound, event) in swapped.chain(spoken.map(|(sound, lines)| (sound, any_of(lines, &original)))) {
+        let Some(event) = event else { continue };
         for at in homes.get(sound).into_iter().flatten() {
             if let Some((_, kv)) = files.get_mut(at) {
                 if let Value::Object(m) = &mut kv.root.value {
@@ -276,7 +286,7 @@ pub fn sound_entries(ix: &Index, swaps: &[SoundSwap], cues: &[VoiceCue]) -> Vec<
         }
     }
     for (sound, lines) in &unsaid {
-        let Some(said) = any_of(lines, &original) else { continue };
+        let Some(any) = any_of(lines, &original) else { continue };
         let name = format!("ModManager.{sound}");
         for at in homes.get(*sound).into_iter().flatten() {
             let Some((_, kv)) = files.get_mut(at) else { continue };
@@ -284,7 +294,7 @@ pub fn sound_entries(ix: &Index, swaps: &[SoundSwap], cues: &[VoiceCue]) -> Vec<
             // 1.0, as the switch of a layer is written
             let Some(on) = event.get("volume").map(|n| detached(kv, n)) else { continue };
             let Value::Object(m) = &mut kv.root.value else { continue };
-            m.insert(name.clone(), said.clone());
+            m.insert(name.clone(), any.clone());
             if let Some(Value::Object(e)) = m.get_mut(*sound).map(|e| &mut e.value) {
                 e.insert("soundevent_layer2".into(), Node::new(Value::Str(name.clone())));
                 e.insert("soundevent_layer2_on".into(), on);
@@ -351,5 +361,9 @@ mod tests {
         let files = list(kv.root.get(layer), "vsnd_files");
         assert!(files.len() >= 20, "{}", files.len());
         assert!(files.iter().all(|f| f.as_str().unwrap().contains("/earth_arcana_")));
+        // and the one plain line for a great slam is any of them too
+        let (_, file) = out.iter().find(|(p, _)| p.ends_with("/game_sounds_vo_earthshaker.vsndevts_c")).unwrap();
+        let kv = kv3::read(resource::data_block(file).unwrap()).unwrap();
+        assert_eq!(list(kv.root.get("earthshaker_erth_ability_echo_03"), "vsnd_files").len(), files.len());
     }
 }
