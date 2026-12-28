@@ -322,7 +322,6 @@ impl Shell {
         self.studio_open(StudioTool::Map, cx);
         self.studio.map.asked_weather = Some(id);
         self.studio.map.for_weather = true;
-        self.toast(L!("Погода живёт в самой карте: собери карту, и она появится в игре"), ToastKind::Info, cx);
     }
 
     fn map_read(&mut self, cx: &mut Context<Self>) {

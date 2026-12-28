@@ -1267,6 +1267,7 @@ impl Render for Shell {
             .children(self.creator_layer(cx))
             .children(self.clip_layer(window, cx))
             .children(self.preset_table_layer(cx))
+            .children(self.weather_ask_layer(cx))
             // feedback.css z-index 250: over the windows, under the questions
             .children(self.update_layer(cx))
             .children(self.hunt_layer(window, cx))

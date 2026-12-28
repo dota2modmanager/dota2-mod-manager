@@ -94,6 +94,7 @@ impl Shell {
             || self.items_hero.is_some()
             || self.studio.tool.is_some()
             || self.preset_ui.table_ask.is_some()
+            || self.preset_ui.weather_ask.is_some()
             || self.preset_ui.share.is_some()
             || self.preset_ui.menu.is_some()
             || self.profile.menu_open
