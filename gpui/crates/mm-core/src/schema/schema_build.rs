@@ -898,6 +898,10 @@ impl TableBuild {
             .map(|r| format!("{}|", text_of(r, "itemId")))
             .collect();
         self.built.retain(|k, _| used.contains(k) || held.iter().any(|h| k.starts_with(h.as_str())));
+        // a gem's go the same way: beside an arcana, the plain body with them took its body's place
+        for (hero, on) in std::mem::take(&mut gems) {
+            motions.entry(hero).or_default().extend(on);
+        }
         if !motions.is_empty() {
             let read = reader(pak.index()?);
             for (hero, on) in motions {
