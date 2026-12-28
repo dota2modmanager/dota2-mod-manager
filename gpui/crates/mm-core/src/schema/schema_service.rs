@@ -124,11 +124,24 @@ impl Ctx<'_> {
         let mods = if worn.is_empty() { vec![] } else { worn_mods::paks(self.inst, self.lib.list(), Without::Recolours) };
         (worn, mods)
     }
+    /// The paks of the player's mods, while a pick gives its hero an item's pictures alone: the
+    /// portrait's camera goes with a body of a mod's.
+    fn picture_mods(&self) -> Vec<PathBuf> {
+        let on = |r: &Value| r.get("enabled") != Some(&Value::Bool(false)) && crate::schema_build::is_pictures_pick(r);
+        if !self.records().iter().any(on) {
+            return vec![];
+        }
+        worn_mods::paks(self.inst, self.lib.list(), Without::Recolours)
+    }
     /// What the last build took of `worn`, told apart from the next; null for nothing worn.
     fn worn_stamp(&self) -> Value {
-        let (worn, mods) = self.worn();
-        if worn.is_empty() {
+        let (worn, mut mods) = self.worn();
+        let pictures = self.picture_mods();
+        if worn.is_empty() && pictures.is_empty() {
             return Value::Null;
+        }
+        if mods.is_empty() {
+            mods = pictures;
         }
         let size = |p: &PathBuf| std::fs::metadata(p).map_or(0, |m| m.len());
         let mods: Vec<_> = mods.iter().map(|p| (p.file_name().map(|n| n.to_os_string()), size(p))).collect();
@@ -180,6 +193,7 @@ pub struct Inputs {
     pedestals: PedestalAsk,
     worn: Vec<Worn>,
     mods: Vec<PathBuf>,
+    picture_mods: Vec<PathBuf>,
 }
 
 /// The items worn in Dota that the player's look goes over, and the files of their mods.
@@ -238,6 +252,7 @@ impl Inputs {
         Inputs {
             worn,
             mods,
+            picture_mods: ctx.picture_mods(),
             mods_off: ctx.mods_off(),
             schema_patch: ctx.on("schemaPatch"),
             everyone: ctx.on("everyoneWearsMine"),
@@ -479,6 +494,7 @@ impl SchemaService {
     ) -> Result<Making, String> {
         let Job { game, base, inputs, table, files, .. } = job;
         let records = &inputs.records;
+        table.bodies_of_mods(&inputs.picture_mods);
         let mut built = table.build(&base.0, game, records, progress, log)?;
         for p in built.list.iter_mut().filter(|p| p.item == Some(true)) {
             if let Some(block) = crate::schema::io_cube::without_the_orb(&p.block) {

@@ -432,9 +432,18 @@ pub struct TableBuild {
     /// the bases made from the game's files for the picks as they were, by those picks: a second
     /// of work on every build otherwise, the same for every pick that is not an arcana's
     bases: Option<(String, Vec<ReadyBase>)>,
+    /// the heroes' models that the player's mods bring, asked for a pick of pictures alone
+    modded: HashSet<String>,
 }
 
 impl TableBuild {
+    /// The paks of mods to look for heroes' bodies in.
+    pub fn bodies_of_mods(&mut self, paks: &[PathBuf]) {
+        let mods = crate::worn_mods::WornMods::open(paks, &|_| {});
+        let models = mods.paths().map(str::to_lowercase).filter(|p| p.starts_with("models/") && p.ends_with(".vmdl_c"));
+        self.modded = models.collect();
+    }
+
     pub fn new() -> Self {
         Self::default()
     }
@@ -732,7 +741,15 @@ impl TableBuild {
                         let item_id = text_of(rec, "itemId");
                         if is_pictures_pick(rec) {
                             pictures.extend(pick.assets.iter().filter(|e| e.path().starts_with("panorama/images/")).cloned());
-                            portraits.extend(pick.swaps.portraits.iter().map(|p| (p.clone(), false)));
+                            // the live portrait's camera is set for the item's body: over the stock one it
+                            // looked at Earthshaker's back
+                            let ix = pak.index()?;
+                            let read = reader(ix.clone());
+                            portraits.extend(pick.swaps.portraits.iter().filter_map(|p| {
+                                let body = crate::item_builder_assets::hero_model_path(&read, &p.hero).ok()?;
+                                let body = crate::item_builder_assets::compiled_asset_path(&body).to_lowercase();
+                                self.modded.contains(&body).then(|| (p.clone(), false))
+                            }));
                             sprites.extend(pick.swaps.sprites.iter().map(|s| (s.clone(), false)));
                             // the slot's stock item as it is, for the pictures to have a patch to go with
                             if let Some((start, end)) =
@@ -1010,23 +1027,28 @@ mod pictures_tests {
         let read = |p: &str| ix.read(p).ok().flatten();
         let text = read(crate::schema::SCHEMA_REL).unwrap();
         // Planetfall, which changes the body and so the portrait
-        let build = |effect: &str| {
+        let build = |effect: &str, modded: bool| {
             let rec = json!({ "id": "a", "name": "a", "categoryId": "cosmetic", "slot": "item:earthshaker:hero_base",
                 "itemId": "12692", "effectId": effect, "enabled": true });
-            let built = TableBuild::new().build(&text, game, &[rec], &mut |_, _| {}, &mut |l| panic!("{l}")).unwrap();
+            let mut table = TableBuild::new();
+            if modded {
+                table.modded.insert("models/heroes/earthshaker/earthshaker.vmdl_c".into());
+            }
+            let built = table.build(&text, game, &[rec], &mut |_, _| {}, &mut |l| panic!("{l}")).unwrap();
             let files = crate::item_files::item_files(&built.list, &built.beneath, &read, Some(&built.files_shared));
             let files: Vec<String> = files.unwrap().entries.iter().map(|e| e.path().to_lowercase()).collect();
             let table = built.list.iter().flat_map(|p| p.assets.iter().flatten()).chain(&built.beneath);
             (files, table.map(|e| e.path().to_lowercase()).collect::<Vec<_>>())
         };
-        let (files, table) = build("pictures");
-        for paths in [&files, &table] {
+        let ((files, table), (plain, _)) = (build("pictures", true), build("pictures", false));
+        assert!(!plain.iter().any(|p| p == "scripts/npc/portraits.txt"), "the stock body keeps its camera: {plain:?}");
+        for paths in [&files, &table, &plain] {
             let has = |p: &str| paths.iter().any(|x| x.contains(p));
-            assert!(has("scripts/npc/portraits.txt"), "{paths:?}");
+            assert!(std::ptr::eq(paths, &plain) || has("scripts/npc/portraits.txt"), "{paths:?}");
             assert!(has("panorama/images/heroes/npc_dota_hero_earthshaker"), "{paths:?}");
             assert!(!has(".vmdl_c") && !has(".vpcf_c") && !has("soundevents"), "{paths:?}");
         }
-        assert!(build("").0.iter().any(|p| p.ends_with("earthshaker.vmdl_c")), "worn whole it brings the body");
+        assert!(build("", false).0.iter().any(|p| p.ends_with("earthshaker.vmdl_c")), "worn whole it brings the body");
     }
 }
 
