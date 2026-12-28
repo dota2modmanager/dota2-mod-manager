@@ -788,48 +788,38 @@ mod layout_tests {
         assert!(pic.w >= 2 && pic.w <= 854 && pic.bgra.len() == (pic.w * pic.h * 4) as usize);
     }
 
-    /// With MM_GPUI_LIBAV_GAME and MM_GPUI_LIBAV_CLIP set (a clip 300 or 350 wide shows it): what
-    /// swscale writes past the last row stays in the room left for it, at every width.
+    /// With MM_GPUI_LIBAV_GAME set: what the game's swscale writes past a picture's last row stays in
+    /// the room left for it, at every width a clip can have (300 and 350 wide did write there).
     #[test]
     fn swscale_stays_in_the_room_after_the_last_row() {
-        let (Ok(game), Ok(clip)) = (std::env::var("MM_GPUI_LIBAV_GAME"), std::env::var("MM_GPUI_LIBAV_CLIP")) else { return };
+        let Ok(game) = std::env::var("MM_GPUI_LIBAV_GAME") else { return };
         let lib = libav(Some(&game)).unwrap();
-        let url = CString::new(clip.as_bytes()).unwrap();
-        let mut o = Open { lib, fmt: null_mut(), codec: null_mut(), packet: null_mut(), frame: null_mut(), sws: null_mut(), sws_key: (0, 0, 0, 0, 0) };
-        unsafe {
-            assert!((lib.avformat_open_input)(&mut o.fmt, url.as_ptr(), std::ptr::null(), null_mut()) >= 0);
-            (lib.avformat_find_stream_info)(o.fmt, null_mut());
-            let mut decoder: *const c_void = std::ptr::null();
-            let ix = (lib.av_find_best_stream)(o.fmt, AVMEDIA_TYPE_VIDEO, -1, -1, &mut decoder, 0);
-            let par = (**(*o.fmt).streams.add(ix as usize)).codecpar;
-            o.codec = (lib.avcodec_alloc_context3)(decoder);
-            (lib.avcodec_parameters_to_context)(o.codec, par);
-            (lib.avcodec_open2)(o.codec, decoder, null_mut());
-            o.packet = (lib.av_packet_alloc)();
-            o.frame = (lib.av_frame_alloc)();
-            loop {
-                assert!((lib.av_read_frame)(o.fmt, o.packet) >= 0);
-                if *(o.packet as *const c_int).byte_add(36) == ix { (lib.avcodec_send_packet)(o.codec, o.packet); }
-                (lib.av_packet_unref)(o.packet);
-                if (lib.avcodec_receive_frame)(o.codec, o.frame) >= 0 { break; }
-            }
-            let f = &*o.frame;
-            for max_w in 64..=1280u32 {
-                let (sw, sh) = (f.width as u32, f.height as u32);
-                let dw = sw.min(max_w) & !1;
-                let dh = ((sh as u64 * dw as u64 / sw as u64) as u32) & !1;
-                if max_w != dw { continue; }
-                let sws = (lib.sws_get_context)(f.width, f.height, f.format, dw as c_int, dh as c_int, AV_PIX_FMT_BGRA, SWS_BILINEAR, null_mut(), null_mut(), std::ptr::null());
-                let len = (dw * dh * 4) as usize;
-                let mut b = vec![0xA5u8; len + ROW_ROOM * 4];
-                let dst = [b.as_mut_ptr(), null_mut(), null_mut(), null_mut()];
-                let stride = [dw as c_int * 4, 0, 0, 0];
-                let src: [*const u8; 8] = f.data.map(|p| p as *const u8);
-                (lib.sws_scale)(sws, src.as_ptr(), f.linesize.as_ptr(), 0, f.height, dst.as_ptr(), stride.as_ptr());
-                (lib.sws_free_context)(sws);
-                let over = b[len..].iter().rposition(|&x| x != 0xA5).map_or(0, |i| i + 1);
-                assert!(over <= ROW_ROOM / 2, "{dw} wide: {over} bytes");
+        const H: usize = 64;
+        let mut most = 0;
+        // yuv420p and the same with transparency, as the game's clips are
+        for format in [0, 33] {
+            for w in (64..=MAX_WIDTH as usize).step_by(2) {
+                let row = w.next_multiple_of(64) + 64;
+                let plane = vec![0x40u8; row * (H + 2)];
+                let src = [plane.as_ptr(); 4];
+                let rows = [row as c_int; 4];
+                let len = w * H * 4;
+                let mut out = vec![0xA5u8; len + ROW_ROOM * 4];
+                let to = [out.as_mut_ptr(), null_mut(), null_mut(), null_mut()];
+                let stride = [w as c_int * 4, 0, 0, 0];
+                let (cw, ch) = (w as c_int, H as c_int);
+                // SAFETY: every plane has room for the rows read of it, and `out` for more than is written
+                let done = unsafe {
+                    let sws = (lib.sws_get_context)(cw, ch, format, cw, ch, AV_PIX_FMT_BGRA, SWS_BILINEAR, null_mut(), null_mut(), std::ptr::null());
+                    assert!(!sws.is_null());
+                    let done = (lib.sws_scale)(sws, src.as_ptr(), rows.as_ptr(), 0, ch, to.as_ptr(), stride.as_ptr());
+                    (lib.sws_free_context)(sws);
+                    done
+                };
+                assert_eq!(done, ch);
+                most = most.max(out[len..].iter().rposition(|&x| x != 0xA5).map_or(0, |i| i + 1));
             }
         }
+        assert!(most > 0 && most <= ROW_ROOM / 2, "{most} bytes past the end");
     }
 }
