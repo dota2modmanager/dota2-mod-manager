@@ -135,6 +135,16 @@ fn has_morphs(model: &[u8]) -> bool {
     crate::resource::blocks(model).map_or(true, |b| b.iter().any(|b| b.name == "MRPH"))
 }
 
+/// Whether a model has no mesh at all: Pangolier's parrot is drawn by the item's effect alone.
+/// A model this cannot read counts as one that has.
+fn no_meshes(model: &[u8]) -> bool {
+    let list = |block: &str, key: &str| {
+        let part = crate::kv3::read(crate::resource::data(model, block, 0).ok()?).ok()?;
+        Some(part.root.get(key).map_or(0, |m| m.items().len()))
+    };
+    list("CTRL", "embedded_meshes") == Some(0) && list("DATA", "m_refMeshes") == Some(0)
+}
+
 /// The token a pick's scope goes by: its stock item and the path it is worn under, as 8 hex digits.
 pub fn pick_token(id: &str, own: &str) -> String {
     format!("{:08x}", crc32fast::hash(format!("{id}\0{}", own.to_lowercase()).as_bytes()))
@@ -172,14 +182,15 @@ pub fn sewn_into_body(
     token: &str,
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
 ) -> Result<Option<Sewn>, String> {
-    if moves_by_itself(item) || has_morphs(item) {
+    if moves_by_itself(item) || has_morphs(item) || no_meshes(item) {
         return Ok(None);
     }
     sewn_anyway(body, item, skin, systems, added, token, read)
 }
 
 /// `sewn_into_body` for an item with no model of its own to stay on: one that moves by itself stands
-/// still in the body, which is better than going without its effects.
+/// still in the body, which is better than going without its effects. One with no mesh brings the
+/// body its effects alone.
 pub fn sewn_anyway(
     body: &[u8],
     item: &[u8],
@@ -204,7 +215,9 @@ pub fn sewn_anyway(
     let scope = item_scope(token);
     // the item's points under names of its own: the body's point of the same name would win
     let prefix = point_prefix(token);
-    let (worn, renamed) = crate::model_attachments::namespaced(&worn, &prefix).unwrap_or((worn, HashSet::new()));
+    let bare = no_meshes(item);
+    let own_points = if bare { None } else { crate::model_attachments::namespaced(&worn, &prefix) };
+    let (worn, renamed) = own_points.unwrap_or((worn, HashSet::new()));
     let moved = moved_bind(body, item);
     let mut files = Vec::new();
     // the item's own ambients go with it: its key values do not come along into the body
@@ -232,7 +245,9 @@ pub fn sewn_anyway(
             roots.push(root);
         }
     }
-    let Some(joined) = crate::model_merge::merged_model(body, &worn).ok().flatten() else { return Ok(None) };
+    let joined =
+        if bare { Some(body.to_vec()) } else { crate::model_merge::merged_model(body, &worn).ok().flatten() };
+    let Some(joined) = joined else { return Ok(None) };
     let boxed = match boxes {
         Some(boxes) => crate::model_hitboxes::with_hitbox_set(&joined, &scope.set, &boxes),
         None => Some(joined),
@@ -240,7 +255,8 @@ pub fn sewn_anyway(
     let Some(boxed) = boxed else { return Ok(None) };
     let refs: Vec<&str> = roots.iter().map(String::as_str).collect();
     let Some(body) = crate::model_particles::with_more_particles(&boxed, &refs) else { return Ok(None) };
-    let Some(empty_item) = crate::model_bodygroups::without_meshes(item)? else { return Ok(None) };
+    let empty_item = if bare { Some(item.to_vec()) } else { crate::model_bodygroups::without_meshes(item)? };
+    let Some(empty_item) = empty_item else { return Ok(None) };
     Ok(Some(Sewn { body, empty_item, files }))
 }
 
@@ -264,6 +280,24 @@ mod tests {
         let (start, end) = crate::schema::find_item(&table, "7211", None).unwrap().unwrap();
         let blade = crate::particle_spec::showcase_particles(&table[start..end], 0.0);
         assert!(blade.iter().any(|s| rides_its_bones(s, &read)), "{blade:?}");
+    }
+
+    /// On the game's own files (MM_TEST_PAK01): Pangolier's parrot has no mesh, its effect draws the
+    /// bird, and the pick went without both.
+    #[test]
+    fn an_item_with_no_mesh_brings_its_effect() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let body = read("models/heroes/pangolier/pangolier.vmdl_c").unwrap();
+        let off_hand = "ti9_cache_pango_navigator_off_hand";
+        let parrot = read(&format!("models/items/pangolier/{off_hand}/{off_hand}.vmdl_c")).unwrap();
+        assert!(no_meshes(&parrot) && !no_meshes(&body));
+        let effect = "particles/econ/items/pangolier/pangolier_ti9_cache/pangolier_ti9_cache_offhand_ambient.vpcf";
+        let sewn = sewn_anyway(&body, &parrot, 0.0, &[effect.into()], &HashSet::new(), "ab12", &read).unwrap().unwrap();
+        assert_eq!(meshes(&sewn.body), meshes(&body));
+        let listed = crate::model_particles::model_particle_entries(Some(&sewn.body));
+        assert!(listed.iter().any(|l| l.path.ends_with("/pangolier_ti9_cache_offhand_ambient.vpcf")), "{listed:?}");
     }
 
     /// On the game's own files (MM_TEST_PAK01). Reported 2026-12-28: Razor's arcana sword shone at his feet.
