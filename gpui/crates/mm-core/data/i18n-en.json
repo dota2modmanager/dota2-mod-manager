@@ -432,5 +432,9 @@
   ["Слишком много перенаправлений", "Too many redirects"],
   ["Файл слишком большой (больше 2 ГБ)", "The file is too large (over 2 GB)"],
   ["Скачивание по ссылке", "Downloading from link"],
-  ["Временно отключено", "Switched off for now"]
+  ["Временно отключено", "Switched off for now"],
+["Иконки предметов","Item icons"],
+["Такого предмета в игре нет","The game has no such item"],
+["Такой иконки в игре нет","The game has no such icon"],
+["Свою картинку поставить не на что: в игре нет подходящей иконки","There is nothing to put your picture on: the game has no icon that fits"]
 ]

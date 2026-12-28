@@ -142,7 +142,7 @@ pub fn menu_entries(r: &MenuRec) -> Vec<MenuEntry> {
                 BuiltBy::Arcana(..) => (L!("Перекрасить"), "palette"),
                 BuiltBy::Paint(_) => (L!("Перекрасить"), "format_paint"),
                 BuiltBy::Sounds(_) => (L!("Изменить звуки"), "graphic_eq"),
-                BuiltBy::Icons(_) => (L!("Изменить иконки"), "imagesmode"),
+                BuiltBy::Icons(_) | BuiltBy::ItemIcons => (L!("Изменить иконки"), "imagesmode"),
                 BuiltBy::Tool(StudioTool::Background) => (L!("Изменить фон"), "wallpaper"),
                 BuiltBy::Tool(StudioTool::Hud) => (L!("Изменить размер"), "aspect_ratio"),
                 BuiltBy::Tool(StudioTool::Cursor) => (L!("Изменить курсор"), "arrow_selector_tool"),

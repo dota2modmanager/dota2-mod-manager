@@ -36,6 +36,8 @@ struct Ability {
 
 #[derive(Default)]
 pub struct IconsUi {
+    /// the items' half of the window (ed_item_icons.rs), not the abilities'
+    pub(super) of_items: bool,
     read: bool,
     filter: Option<Entity<TextInput>>,
     query: String,
@@ -283,8 +285,33 @@ impl Shell {
             .into_any_element()
     }
 
-    /// IconModal: the heroes (SoundHeroes portrait grid), or one hero's abilities.
+    /// The window: abilities or items, and the half that is on.
     pub fn studio_icons_body(&mut self, inner_w: f32, cx: &mut Context<Self>) -> AnyElement {
+        let of_items = self.studio.icons.of_items;
+        let half = |id: &'static str, items: bool, label: String, cx: &mut Context<Self>| {
+            Shell::studio_style_btn(id.into(), of_items == items, label, None).on_click(cx.listener(
+                move |this, _, _, cx| {
+                    this.studio.icons.of_items = items;
+                    cx.notify();
+                },
+            ))
+        };
+        let halves = div().flex().gap(px(8.)).child(half("iconsAbilities", false, L!("Способности"), cx)).child(half(
+            "iconsItems",
+            true,
+            L!("Предметы"),
+            cx,
+        ));
+        let body = if of_items {
+            self.studio_item_icons_body(inner_w, cx)
+        } else {
+            self.studio_ability_icons_body(inner_w, cx)
+        };
+        div().flex().flex_col().gap(px(12.)).child(halves).child(body).into_any_element()
+    }
+
+    /// IconModal: the heroes (SoundHeroes portrait grid), or one hero's abilities.
+    fn studio_ability_icons_body(&mut self, inner_w: f32, cx: &mut Context<Self>) -> AnyElement {
         if !self.studio.icons.read {
             self.icons_read(cx);
         }

@@ -573,3 +573,53 @@ fn sounds_editor_add_and_remove() {
     assert!(r2["record"].is_null());
     assert!(!pak.exists(), "sounds pak was not removed");
 }
+
+#[test]
+fn item_icons_take_a_picture_or_another_items_icon_and_give_the_games_back() {
+    use crate::item_icons::icon_file;
+    let script = "\"DOTAAbilities\"\n{\n\t\"item_blink\"\n\t{\n\t}\n\t\"item_desolator\"\n\t{\n\t}\n}\n";
+    let words = "\"lang\"\n{\n\"Tokens\"\n{\n\"DOTA_Tooltip_Ability_item_blink\" \"Blink Dagger\"\n\"DOTA_Tooltip_Ability_item_desolator\" \"Desolator\"\n}\n}\n";
+    let deso = fake_png_vtex(88, 64);
+    let f = FakeGame::new(
+        "item-icons",
+        &[
+            entry_at("scripts/npc/items.txt", script.as_bytes().to_vec().into()),
+            entry_at("resource/localization/abilities_english.txt", words.as_bytes().to_vec().into()),
+            entry_at(&icon_file("blink"), b"compressed".to_vec().into()),
+            entry_at(&icon_file("desolator"), deso.clone().into()),
+        ],
+    );
+    let state = f.call("itemicons:state", vec![]);
+    assert_eq!(state["size"], json!([88, 64]));
+    assert_eq!(state["items"][0], json!({ "item": "blink", "name": "Blink Dagger" }));
+
+    // another item's icon, as ed_item_icons.rs sends it
+    let r = f.call("itemicons:set", vec![json!("blink"), json!("item:desolator")]);
+    let pak = f.pak_path(&r["record"]);
+    assert_eq!(Index::open(&pak).unwrap().read(&icon_file("blink")).unwrap().unwrap(), deso);
+
+    // a picture of the wrong size is refused, one of the right size goes in
+    let png = |w: u32, h: u32| b64(&crate::png_strip::encode_png(w, h, &vec![90u8; (w * h * 4) as usize]));
+    let bad = f.o.invoke("itemicons:set", &[json!("blink"), json!("own"), png(10, 10)]).unwrap().unwrap();
+    assert!(bad["error"].is_string(), "{bad}");
+    let r = f.call("itemicons:set", vec![json!("blink"), json!("own"), png(88, 64)]);
+    let file = Index::open(&f.pak_path(&r["record"])).unwrap().read(&icon_file("blink")).unwrap().unwrap();
+    assert_eq!(crate::png_strip::decode_png(crate::vtex::png_from_vtex(&file).unwrap()).unwrap().width, 88);
+    let state = f.call("itemicons:state", vec![]);
+    assert_eq!(state["own"].as_object().unwrap().len(), 1);
+
+    // built again after an update of the game, switched off as the player left it
+    let id = crate::js::string(&r["record"]["id"]);
+    f.call("mods:setEnabled", vec![json!(id), json!(false)]);
+    let mut c = f.o.core();
+    assert_eq!(crate::item_icons::ItemIcons::due(&c.library, std::slice::from_ref(&id)), Some(id.clone()));
+    let svc = crate::item_icons::ItemIcons::new(&c.user_data, c.game());
+    let crate::owner::Core { installer, library, .. } = &mut *c;
+    assert!(svc.rebuild(installer, library, &mut |_| {}));
+    assert_eq!(library.list().iter().find(|r| r["id"] == json!(id)).unwrap()["enabled"], json!(false));
+    drop(c);
+
+    let r = f.call("itemicons:set", vec![json!("blink"), Value::Null]);
+    assert!(r["record"].is_null());
+    assert!(f.call("itemicons:state", vec![])["picks"].as_object().unwrap().is_empty());
+}

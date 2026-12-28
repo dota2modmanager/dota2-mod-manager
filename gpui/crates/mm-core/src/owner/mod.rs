@@ -28,6 +28,7 @@ pub mod owner_cursor_maker;
 pub mod owner_event;
 pub mod owner_foreign;
 pub mod owner_game;
+pub mod owner_item_icons;
 pub mod hero_builds;
 pub mod owner_library;
 pub mod owner_links;
@@ -253,6 +254,7 @@ const GROUPS: &[Group] = &[
     (crate::owner::owner_shuffle::CHANNELS, crate::owner::owner_shuffle::handle),
     (crate::owner_pictures::CHANNELS, crate::owner_pictures::handle),
     (crate::owner::owner_portraits::CHANNELS, crate::owner::owner_portraits::handle),
+    (crate::owner::owner_item_icons::CHANNELS, crate::owner::owner_item_icons::handle),
     (crate::owner::owner_cursor_maker::CHANNELS, crate::owner::owner_cursor_maker::handle),
     (crate::owner_preview3d::CHANNELS, crate::owner_preview3d::handle),
     (crate::owner_mod_look::CHANNELS, crate::owner_mod_look::handle),
