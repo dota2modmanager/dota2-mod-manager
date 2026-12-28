@@ -21,6 +21,7 @@ pub mod hud_repatch;
 pub mod hud_scale;
 pub mod hud_scale_service;
 pub mod icon_paint;
+pub mod item_icons;
 pub mod map_base;
 pub mod map_build;
 pub mod map_decor;

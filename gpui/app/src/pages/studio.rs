@@ -17,6 +17,7 @@ use super::ed_cursor::CursorUi;
 use super::ed_effects::EffectsUi;
 use super::ed_hud::HudUi;
 use super::ed_icons::IconsUi;
+use super::ed_item_icons::ItemIconsUi;
 use super::ed_portraits::PortraitsUi;
 use super::ed_sounds::SoundsUi;
 use super::lib_data::BuiltBy;
@@ -103,6 +104,7 @@ pub struct StudioState {
     pub fx: EffectsUi,
     pub hud: HudUi,
     pub icons: IconsUi,
+    pub item_icons: ItemIconsUi,
     pub ability_texts: AbilityTextsUi,
     pub cursor: CursorUi,
     pub portraits: PortraitsUi,
@@ -223,6 +225,7 @@ impl Shell {
         let songs = self.studio.music_state.as_ref().filter(|v| v["installed"] == true).map(|v| v["songs"].as_array().map_or(0, Vec::len)).unwrap_or(0);
         let sounds_on = self.lib.extras.values().filter(|e| matches!(e.built_by, Some(BuiltBy::Sounds(_)))).count();
         let icons_on = self.lib.extras.values().filter(|e| matches!(e.built_by, Some(BuiltBy::Icons(_)))).count();
+        let item_icons_on = self.lib.extras.values().any(|e| e.built_by == Some(BuiltBy::ItemIcons));
         let texts_on =
             self.lib.extras.values().any(|e| matches!(e.built_by, Some(BuiltBy::Tool(StudioTool::AbilityTexts))));
         let portraits_on = self.studio.portraits_state.as_ref().and_then(|v| v["own"].as_object()).map_or(0, |o| o.len());
@@ -236,7 +239,14 @@ impl Shell {
             tile("map-make", "landscape", L!("Своя карта"), L!("Ландшафт, погода, деревья и башни"), map_on.then(|| L!("Стоит")), Open::Tool(StudioTool::Map)),
             tile("decor", "speed", L!("Оптимизация карты"), L!("Убери с карты лишнее ради FPS"), lighter.then(|| L!("Стоит")), Open::Tool(StudioTool::Optimize)),
             tile("portraits", "portrait", L!("Портреты героев"), L!("Своя картинка или ролик в выборе героя"), (portraits_on > 0).then(|| L!("Героев со своими портретами: {0}", portraits_on)), Open::Tool(StudioTool::Portraits)),
-            tile("ability-icons", "imagesmode", L!("Иконки способностей"), L!("Возьми иконки от арканы, стиля или набора"), (icons_on > 0).then(|| L!("Героев со своими иконками: {0}", icons_on)), Open::Tool(StudioTool::Icons)),
+            tile(
+                "ability-icons",
+                "imagesmode",
+                L!("Иконки способностей и предметов"),
+                L!("Из игры или своей картинкой"),
+                (icons_on > 0 || item_icons_on).then(|| L!("Стоит")),
+                Open::Tool(StudioTool::Icons),
+            ),
             tile(
                 "ability-texts",
                 "text_fields",
@@ -434,7 +444,10 @@ impl Shell {
             StudioTool::Music => self.studio.music.reset(),
             StudioTool::Effects => self.studio.fx = Default::default(),
             StudioTool::Hud => self.studio.hud = Default::default(),
-            StudioTool::Icons => self.studio.icons = Default::default(),
+            StudioTool::Icons => {
+                self.studio.icons = Default::default();
+                self.studio.item_icons = Default::default();
+            }
             StudioTool::AbilityTexts => self.studio.ability_texts = Default::default(),
             StudioTool::Cursor => self.studio.cursor.reset(),
             StudioTool::Portraits => self.studio.portraits = Default::default(),
@@ -474,6 +487,7 @@ impl Shell {
                 self.studio_open(StudioTool::Icons, cx);
                 self.icons_hero(hero, cx);
             }
+            BuiltBy::ItemIcons => self.open_item_icons(cx),
             BuiltBy::Tool(tool) => self.studio_open(tool, cx),
         }
     }
@@ -621,7 +635,14 @@ impl Shell {
                 (title, String::new(), None, body)
             }
             StudioTool::Hud => (L!("Редактор интерфейса"), String::new(), None, self.studio_hud_body(inner_w, cx)),
-            StudioTool::Icons => (L!("Иконки способностей"), L!("Любая иконка способности из предметов этого героя"), None, self.studio_icons_body(inner_w, cx)),
+            StudioTool::Icons => (
+                L!("Иконки способностей и предметов"),
+                L!(
+                    "Способностям — любая иконка из косметики героя, предметам — своя картинка или иконка другого предмета"
+                ),
+                None,
+                self.studio_icons_body(inner_w, cx),
+            ),
             StudioTool::AbilityTexts => (
                 L!("Тексты способностей"),
                 L!("Свои названия и описания"),

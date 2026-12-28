@@ -12,7 +12,7 @@ const WORDS: &[(&str, &[&str])] = &[
     ("builder", &["конструктор", "собрать сет", "свой сет", "builder"]),
     ("paint", &["перекрас", "покрас", "свой цвет", "recolor", "recolour", "repaint"]),
     ("sounds", &["звук", "пинги.", "пинга.", "sound", "ping.", "pings."]),
-    ("ability-icons", &["иконк", "icon.", "icons."]),
+    ("ability-icons", &["иконк", "icon.", "icons.", "значок предмет", "значки предмет"]),
     (
         "ability-texts",
         &["текст способност", "тексты способност", "описани", "тултип", "tooltip", "ability text", "локализац"],
@@ -66,6 +66,7 @@ mod tests {
             ("перекрасить пуджа", "paint"),
             ("свой звук", "sounds"),
             ("иконки способностей", "ability-icons"),
+            ("иконка дезолятора", "ability-icons"),
             ("тексты способностей", "ability-texts"),
             ("портреты", "portraits"),
             ("варды", "match"),
