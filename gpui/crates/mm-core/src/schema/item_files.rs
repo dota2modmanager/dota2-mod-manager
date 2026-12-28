@@ -915,7 +915,9 @@ pub fn item_files(
                     // the choice of the level goes in with it: in the body no level is set on it
                     let leveled = crate::model_bodygroups::with_arcana_level(&en.data, level.max(1.0))?;
                     let item = leveled.map_or_else(|| en.clone(), |m| entry_at(own, m.into()));
-                    sew_in(&patch.block, &patch.id, &at, &item, skin, &systems, &added, &entries, &under, read, false)?
+                    // one that moves by itself as well, where the game would sew it in (Juggernaut's mask)
+                    let anyway = sewn_by_game;
+                    sew_in(&patch.block, &patch.id, &at, &item, skin, &systems, &added, &entries, &under, read, anyway)?
                 }
                 // the game sews in what goes under this stock path, and the item's points stay behind
                 // (and what it moves by itself: Ember Spirit's nunchaku hung in the air)

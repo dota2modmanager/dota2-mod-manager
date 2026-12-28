@@ -31,7 +31,8 @@ struct Asked<'a> {
 
 fn is_effect(id: &str) -> bool {
     let known = data::item_effects().iter().any(|e| e.id == id);
-    known || id.strip_prefix("unusual-").is_some_and(|n| n.parse::<u32>().is_ok())
+    let gem = id.strip_prefix("kinetic-").is_some_and(|n| !n.is_empty() && !n.contains(char::is_whitespace));
+    known || gem || id.strip_prefix("unusual-").is_some_and(|n| n.parse::<u32>().is_ok())
 }
 
 /// `Name@2+fx`: a name may hold a "+" of its own, so only what is an effect is taken for one.
@@ -88,7 +89,7 @@ pub fn run(args: &[String], out: Out) -> Result<u8, String> {
     let opts = parse_args(args, &["table"]);
     let (Some(file), true) = (opts.word(0), opts.words.len() > 1) else {
         mm_core::say!("usage: {RUN} dress <out.vpk> \"<item, set or id>[@style][+effect]...\" [more] [--table] [--game \"<...>/dota 2 beta/game\"]");
-        mm_core::say!("effects: unusual-<number>, or:");
+        mm_core::say!("effects: unusual-<number>, kinetic-<gem>, or:");
         for e in data::item_effects() {
             mm_core::say!("  {:<24} {}", e.id, e.name);
         }
@@ -158,6 +159,7 @@ mod tests {
     fn a_word_gives_the_name_the_style_and_only_known_effects() {
         assert_eq!(asked("Blade"), Asked { name: "Blade", style: 0, effects: vec![] });
         assert_eq!(asked("Blade@2+unusual-7"), Asked { name: "Blade", style: 2, effects: vec!["unusual-7"] });
+        assert_eq!(asked("Blade+kinetic-odachi"), Asked { name: "Blade", style: 0, effects: vec!["kinetic-odachi"] });
         assert_eq!(asked("Salt + Light"), Asked { name: "Salt + Light", style: 0, effects: vec![] });
         assert_eq!(asked("me@home"), Asked { name: "me@home", style: 0, effects: vec![] });
     }

@@ -53,10 +53,16 @@ const KEPT: [&str; 4] = ["g_tColor", "g_tNormal", "g_tMasks1", "g_tMasks2"];
 /// The material a match would draw a sewn piece with: the body's, with the piece's own pictures. For
 /// the pieces the game does sew in, once the body leaves every piece its own (with_own_materials):
 /// Monkey King's stock armour is teal under the second style of his arcana, and stayed gold. None
-/// where the two are not of the hero shader, or a picture has no place in the body's.
+/// where the two are not of the hero shader, or a picture has no place in the body's. A piece cut out
+/// by its picture's transparency keeps its own material in the game where the body is not cut so:
+/// under the body's, the torn hem of Juggernaut's belt closed up.
 pub fn drawn_as(body: &[u8], piece: &[u8]) -> Option<Vec<u8>> {
     let (b, p) = (crate::loadout_material::read_loadout_material(Some(body))?, crate::loadout_material::read_loadout_material(Some(piece))?);
     if ![&b, &p].iter().all(|m| m.shader.eq_ignore_ascii_case("hero.vfx")) {
+        return None;
+    }
+    let cut = |m: &crate::loadout_material::NativeMaterial| m.ints.get("F_ALPHA_TEST").is_some_and(|v| *v != 0.0);
+    if cut(&p) && !cut(&b) {
         return None;
     }
     let mut to = std::collections::HashMap::new();
@@ -136,6 +142,20 @@ mod tests {
         }
         assert_eq!((&made.floats, &made.vectors), (&body.floats, &body.vectors));
         assert_eq!(made.textures.get("g_tFresnelWarp"), body.textures.get("g_tFresnelWarp"));
+    }
+
+    /// On the game's own files (MM_TEST_PAK01): the hem of the Belt of the Bladeform Aesthete is torn.
+    #[test]
+    fn a_piece_with_a_torn_edge_keeps_its_material() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let file = |n: &str| ix.read(&format!("materials/models/{n}.vmat_c")).ok().flatten().unwrap();
+        let body = file("heroes/juggernaut/juggernaut_torso");
+        let belt = file("items/juggernaut/armor_for_the_favorite_legs/armor_for_the_favorite_legs");
+        assert!(drawn_as(&body, &belt).is_none());
+        // his arcana's body is cut out itself, and the game draws the plain legs by it
+        let arcana = file("items/juggernaut/arcana/juggernaut_arcana_torso");
+        assert!(drawn_as(&arcana, &file("heroes/juggernaut/juggernaut_pants")).is_some());
     }
 
     /// Reported 2026-12-25: a blue Spectre arcana was red in a match, and only there.
