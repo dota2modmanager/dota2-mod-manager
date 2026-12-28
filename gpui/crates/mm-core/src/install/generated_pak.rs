@@ -80,17 +80,24 @@ pub fn write_pak(inst: &Installer, vpk: &[u8]) -> Result<Vec<LibFile>, String> {
 
 /// `vpk` in place of the record's pak: written beside it, then moved into the slot the old one
 /// had, and switched off when `off`. The caller builds first, so a build that fails leaves the old one.
+/// So does an old pak that cannot go, held by a running Dota: the new one is taken back. It used to
+/// stay with no record, ahead of every later build (report UBZDX5, 2026-12-28).
 pub fn swap_pak(inst: &Installer, rec: &Value, vpk: &[u8], off: bool) -> Result<Vec<LibFile>, String> {
     let old_base = inst.slot_base(rec);
     let mut files = write_pak(inst, vpk)?;
     let rec_id = rec.get("id").map(crate::js::string);
-    inst.remove(&files_of(rec), rec_id.as_deref(), true)?;
+    if let Err(e) = inst.remove(&files_of(rec), rec_id.as_deref(), true) {
+        let _ = inst.remove(&files, None, true);
+        return Err(e);
+    }
     let made = json!({ "files": as_json(&files) });
     let new_base = inst.slot_base(&made);
     if let (Some(old), Some(new)) = (&old_base, &new_base) {
         if old != new {
-            let moved = inst.move_to_slot(&made, old, Some(new), None)?;
-            files = files_of(&json!({ "files": moved }));
+            // the old pak is gone by now: one that cannot move is kept where it is, with its record
+            if let Ok(moved) = inst.move_to_slot(&made, old, Some(new), None) {
+                files = files_of(&json!({ "files": moved }));
+            }
         }
     }
     if off {
@@ -176,6 +183,34 @@ mod tests {
         }
         let inst = Installer::new(Some(root.join("game")), "russian");
         (Tree(root), inst)
+    }
+
+    /// Report UBZDX5: Dota held the old pak, and each build tried left its new one in the folder.
+    #[cfg(windows)]
+    #[test]
+    fn a_pak_the_game_holds_open_leaves_no_second_one_behind() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let (tree, inst) = game_with_paks("held", &["pak30_dir.vpk"]);
+        std::fs::create_dir_all(tree.0.join("game/dota")).unwrap();
+        std::fs::write(tree.0.join("game/dota/pak01_dir.vpk"), crate::vpk::build(&[])).unwrap();
+        let lang = inst.lang_folder().unwrap();
+        let paks = || {
+            let names = std::fs::read_dir(&lang).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned());
+            let mut names: Vec<String> = names.filter(|n| n.ends_with(".vpk")).collect();
+            names.sort();
+            names
+        };
+        let rec = json!({ "id": "picks", "files": [{ "root": "lang", "relPath": "pak30_dir.vpk" }] });
+        let new = crate::vpk::build(&[crate::vpk::entry_at("models/a.vmdl_c", vec![1u8].into())]);
+        // read by others, neither moved nor deleted: how the game keeps its paks
+        let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(lang.join("pak30_dir.vpk")).unwrap();
+        assert!(swap_pak(&inst, &rec, &new, false).is_err());
+        assert_eq!(paks(), ["pak30_dir.vpk"]);
+        drop(held);
+        let files = swap_pak(&inst, &rec, &new, false).unwrap();
+        assert_eq!(files[0].rel_path, "pak30_dir.vpk");
+        assert_eq!(paks(), ["pak30_dir.vpk"]);
+        assert_eq!(std::fs::read(lang.join("pak30_dir.vpk")).unwrap(), new);
     }
 
     // pak64 was called "an unknown file" and deleted by hand on Discord; the app's own paks must
