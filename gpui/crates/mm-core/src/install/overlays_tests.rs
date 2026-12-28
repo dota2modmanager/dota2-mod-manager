@@ -78,7 +78,7 @@ fn the_master_switch_takes_the_fonts_out_and_puts_them_back() {
         assert_eq!(fs::read(fonts.join("a.ttf")).unwrap(), b"valve");
         assert!(!fonts.join("Sub").join("Extra.ttf").exists());
         assert_eq!(fs::read(fonts.join("game.ttf")).unwrap(), b"the game's");
-        assert!(t.inst.lost_to_verify(&[record.clone()]).is_empty(), "not put back as lost to Steam");
+        assert!(t.inst.lost_to_verify(std::slice::from_ref(&record)).is_empty(), "not put back as lost to Steam");
     }
 
     t.inst.set_master_enabled(true).unwrap();
