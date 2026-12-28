@@ -153,7 +153,7 @@ pub fn matches(haystack: &str, query: &str) -> bool {
     fold(query).split(' ').filter(|w| !w.is_empty()).all(|w| haystack.contains(w))
 }
 
-/// A hero's item and an announcer go in by files, every other look by the table.
+/// A hero's item, a courier, a ward and an announcer go in by files, every other look by the table.
 pub fn needs_table(slots: &[String]) -> bool {
     slots.iter().any(|s| !mm_core::schema::goes_as_files(s))
 }
