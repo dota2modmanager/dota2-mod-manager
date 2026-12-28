@@ -61,6 +61,37 @@ pub fn stays_apart(block: &[u8]) -> bool {
     re.is_match(block)
 }
 
+/// Whether an effect sits on the skeleton of the item it is worn with: it looks for a point among the
+/// wearables, or bends a picture of the model by its bones. A match sews the item into the hero and
+/// leaves the item's own skeleton standing where it was made, so Razor's sword shone at his feet. The
+/// table keeps such an item out of the sewing; under a stock path nothing does.
+pub fn rides_its_bones(system: &str, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> bool {
+    use crate::kv3::Node;
+    let text = |n: Option<&Node>| n.and_then(Node::as_str).unwrap_or("").to_string();
+    let mut left = vec![system.to_lowercase()];
+    let mut seen: HashSet<String> = HashSet::new();
+    while let Some(at) = left.pop() {
+        let at = at.strip_suffix("_c").unwrap_or(&at).to_string();
+        if seen.len() > 60 || !seen.insert(at.clone()) {
+            continue;
+        }
+        let Some(file) = read(&format!("{at}_c")) else { continue };
+        let Some(kv) = crate::resource::data(&file, "DATA", 0).ok().and_then(|d| crate::kv3::read(d).ok()) else { continue };
+        let list = |n: &Node, key: &str| n.get(key).map(|l| l.items().to_vec()).unwrap_or_default();
+        let on_wearables = |d: &Node| {
+            text(d.get("m_entityName")) == "self_with_wearables" && !text(d.get("m_attachmentName")).is_empty()
+        };
+        let bent = |o: &Node| ["C_OP_SnapshotSkinToBones", "C_OP_SnapshotRigidSkinToBones"].contains(&text(o.get("_class")).as_str());
+        if list(&kv.root, "m_controlPointConfigurations").iter().any(|c| list(c, "m_drivers").iter().any(on_wearables))
+            || list(&kv.root, "m_Operators").iter().any(bent)
+        {
+            return true;
+        }
+        left.extend(list(&kv.root, "m_Children").iter().map(|c| text(c.get("m_ChildRef")).to_lowercase()).filter(|r| !r.is_empty()));
+    }
+    false
+}
+
 /// Whether a model has morphs of its own (MRPH): their controllers are the model's, and the body's
 /// would not drive them. A model this cannot read counts as one that has.
 fn has_morphs(model: &[u8]) -> bool {
@@ -70,6 +101,24 @@ fn has_morphs(model: &[u8]) -> bool {
 /// The token a pick's scope goes by: its stock item and the path it is worn under, as 8 hex digits.
 pub fn pick_token(id: &str, own: &str) -> String {
     format!("{:08x}", crc32fast::hash(format!("{id}\0{}", own.to_lowercase()).as_bytes()))
+}
+
+/// How far the item's bones stand from the same bones of the body in their bind poses, where all of
+/// them stand as far: Spectre's arcana body is 35 units above her items. The game bends a snapshot
+/// by the bones of the model that plays the effect, so in the body its points have to go along.
+fn moved_bind(body: &[u8], item: &[u8]) -> Option<[f32; 3]> {
+    let on_body: std::collections::HashMap<_, _> = crate::source2::model::bind_places(body).into_iter().collect();
+    let mut by: Option<[f32; 3]> = None;
+    for (name, at) in crate::source2::model::bind_places(item) {
+        let Some(to) = on_body.get(&name) else { continue };
+        let here = [0, 1, 2].map(|k| to[k] - at[k]);
+        match by {
+            Some(b) if (0..3).any(|k| (b[k] - here[k]).abs() > 0.5) => return None,
+            Some(_) => {}
+            None => by = Some(here),
+        }
+    }
+    by.filter(|b| b.iter().any(|v| v.abs() > 0.5))
 }
 
 /// `item` (worn in material set `skin`) sewn into `body`, with `systems` its effects, of which the
@@ -119,6 +168,7 @@ pub fn sewn_anyway(
     // the item's points under names of its own: the body's point of the same name would win
     let prefix = point_prefix(token);
     let (worn, renamed) = crate::model_attachments::namespaced(&worn, &prefix).unwrap_or((worn, HashSet::new()));
+    let moved = moved_bind(body, item);
     let mut files = Vec::new();
     // the item's own ambients go with it: its key values do not come along into the body
     let mut all: Vec<String> =
@@ -131,7 +181,7 @@ pub fn sewn_anyway(
     let mut roots: Vec<String> = Vec::new();
     for s in &all {
         let rework =
-            Rework { spread: added.contains(&s.to_lowercase()), body: Some((renamed.clone(), prefix.clone())) };
+            Rework { spread: added.contains(&s.to_lowercase()), body: Some((renamed.clone(), prefix.clone())), moved };
         let mut r = |p: &str| read(p);
         let copy = scoped_system(&mut r, s, &scope, &rework)?;
         let root = match copy {
@@ -160,6 +210,45 @@ pub fn sewn_anyway(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// On the game's own files (MM_TEST_PAK01). Reported 2026-12-28: Razor's arcana sword shone at his feet.
+    #[test]
+    fn an_effect_on_its_items_skeleton_is_told_apart() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let of = |n: &str| rides_its_bones(&format!("particles/econ/items/razor/razor_arcana/{n}.vpcf"), &read);
+        assert!(of("razor_arcana_weapon_ambient_control_points"), "its points are the sword's");
+        assert!(of("razor_arcana_shield_ambient"), "its point is the shield's");
+        assert!(!of("razor_arcana_base_ambient_game"), "the cloud hangs on the hero");
+    }
+
+    /// On the game's own files (MM_TEST_PAK01): the fire of Spectre's arcana blade burnt beside it.
+    #[test]
+    fn a_snapshot_goes_along_with_a_body_that_stands_higher() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let of = |p: &str| read(&format!("models/items/spectre/spectre_arcana/{p}.vmdl_c")).unwrap();
+        let (body, blade) = (of("spectre_arcana_base"), of("spectre_arcana_weapon"));
+        let by = moved_bind(&body, &blade).unwrap();
+        assert!(by[0].abs() < 0.1 && by[1].abs() < 0.1 && (by[2] - 35.0).abs() < 0.1, "{by:?}");
+        assert_eq!(moved_bind(&blade, &blade), None, "a body of the same height moves nothing");
+        let system = "particles/econ/items/spectre/spectre_arcana/spectre_arcana_weapon_ambient.vpcf".to_string();
+        let sewn = sewn_anyway(&body, &blade, 0.0, &[system], &HashSet::new(), "ab12", &read).unwrap().unwrap();
+        let core = "models/items/spectre/spectre_arcana/spectre_arcana_weapon/spectre_arcana_weapon_trace_core_fx.vsnap";
+        let copy = &sewn.files.iter().find(|(p, _)| *p == format!("particles/mm_fx/ab12/{core}_c")).unwrap().1;
+        let height = |file: &[u8]| {
+            let data = serde_json::Value::Object(crate::particle_spec::data_tree(Some(file)).unwrap());
+            let points = crate::particle_snapshot::snapshot_points(file, &data).unwrap();
+            points[0]["position"][2].as_f64().unwrap()
+        };
+        let was = height(&read(&format!("particles/{core}_c")).unwrap());
+        assert!((height(copy) - was - 35.0).abs() < 0.1);
+        let trace = sewn.files.iter().find(|(p, _)| p.ends_with("/spectre_arcana_weapon_ambient_blade_trace_core.vpcf_c"));
+        let names = crate::resource::references(&trace.unwrap().1).unwrap();
+        assert!(names.contains(&format!("particles/mm_fx/ab12/{core}")), "{names:?}");
+    }
 
     /// Whether the game let an item roll an unusual (`"can roll unusual"` in its static attributes).
     fn rolls(block: &[u8]) -> bool {

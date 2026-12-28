@@ -384,6 +384,38 @@ impl Mesh {
     }
 }
 
+/// Where each bone of a compiled model stands in its bind pose, in the model's own space.
+pub fn bind_places(file: &[u8]) -> Vec<(String, [f32; 3])> {
+    let Some(data) = crate::resource::data(file, "DATA", 0).ok().and_then(|d| crate::kv3::read(d).ok()) else {
+        return Vec::new();
+    };
+    let cross = |a: [f32; 3], b: [f32; 3]| {
+        [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    };
+    let turned = |q: [f32; 4], v: [f32; 3]| {
+        let axis = [q[0], q[1], q[2]];
+        let t = cross(axis, v).map(|c| c * 2.0);
+        let u = cross(axis, t);
+        [0, 1, 2].map(|k| v[k] + q[3] * t[k] + u[k])
+    };
+    let mut out: Vec<(String, [f32; 3])> = Vec::new();
+    let mut turns: Vec<[f32; 4]> = Vec::new();
+    for bone in bones(&data) {
+        let (mut place, mut turn) = (bone.position, bone.rotation);
+        if let Some(p) = bone.parent.filter(|p| *p < out.len()) {
+            let (a, b) = (turns[p], turn);
+            let at = turned(a, place);
+            place = [0, 1, 2].map(|k| out[p].1[k] + at[k]);
+            let v = cross([a[0], a[1], a[2]], [b[0], b[1], b[2]]);
+            let w = a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2];
+            turn = [a[3] * b[0] + b[3] * a[0] + v[0], a[3] * b[1] + b[3] * a[1] + v[1], a[3] * b[2] + b[3] * a[2] + v[2], w];
+        }
+        out.push((bone.name, place));
+        turns.push(turn);
+    }
+    out
+}
+
 fn bones(data: &Block) -> Vec<Bone> {
     let skeleton = data.root.get("m_modelSkeleton");
     let list = |name: &str| items(skeleton.and_then(|s| s.get(name)));

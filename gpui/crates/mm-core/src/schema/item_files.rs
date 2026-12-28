@@ -328,8 +328,12 @@ fn fx_host(read: &dyn Fn(&str) -> Option<Vec<u8>>, hero: &str) -> Result<String,
     }
 }
 
-/// In an item's visuals: the game does not sew it into the hero in a match (model_combine.rs).
-const KEPT_APART: &[u8] = b"\"skip_model_combine\"";
+/// Whether an item's visuals say the game does not sew it into the hero in a match (model_combine.rs).
+/// A third of the marks say 0: those are sewn in (Monkey King's stock armour).
+fn kept_apart(block: &[u8]) -> bool {
+    static RE: std::sync::OnceLock<regex::bytes::Regex> = std::sync::OnceLock::new();
+    RE.get_or_init(|| regex::bytes::Regex::new(r#"(?i-u)"skip_model_combine"\s+"1""#).unwrap()).is_match(block)
+}
 
 /// A pick with an effect the person added, sewn into its hero's body (item_in_body.rs): the body's
 /// path and what sewing made, or None where the pick is not one hero's or its models do not join
@@ -362,7 +366,12 @@ fn sew_in(
         .or_else(|| read(&body_at));
     let Some(body) = body else { return Ok(None) };
     let token = crate::item_in_body::pick_token(id, at);
-    let sewn = crate::item_in_body::sewn_into_body(&body, &item.data, skin, systems, added, &token, read)?;
+    // an effect of another style is in the build already, under the first one's path
+    let made = |p: &str| {
+        let at = p.to_lowercase();
+        entries.get(&at).map(|en| en.data.to_vec()).or_else(|| under.get(&at).cloned()).or_else(|| read(p))
+    };
+    let sewn = crate::item_in_body::sewn_into_body(&body, &item.data, skin, systems, added, &token, &made)?;
     Ok(sewn.map(|s| (body_at, s)))
 }
 
@@ -383,6 +392,21 @@ struct Unplaced {
 /// What putting an unplaced pick into a model the hero wears made: that model's path, the model,
 /// the effects' copies, whether the pick's effects went in with it, and whether its second models did.
 type Hosted = (String, Vec<u8>, Vec<(String, Vec<u8>)>, bool, bool);
+
+/// The compiled paths of the stock models a hero's own slots wear, a persona's left out, each with
+/// whether the table keeps the stock item apart too (Pudge's hook).
+fn plain_models(table: &[u8], hero: &str) -> Result<HashMap<String, bool>, KvError> {
+    let items = crate::schema::items_of(table)?;
+    let plain = items.iter().filter(|i| !i.model.is_empty() && !crate::item_builder_slots::is_persona_item(i));
+    let mut out = HashMap::new();
+    for item in plain.filter(|i| i.baseitem || i.prefab.eq_ignore_ascii_case("default_item")) {
+        if crate::item_builder_slots::item_heroes(table, item.start)?.iter().any(|h| h == hero) {
+            let apart = kept_apart(&table[item.start..item.end]);
+            *out.entry(compiled(&normalize_asset_path(&item.model)).to_lowercase()).or_default() |= apart;
+        }
+    }
+    Ok(out)
+}
 
 /// The compiled paths of the stock models a hero wears (not a rider's mount), lowercased: an
 /// unplaced pick can ride in one of them where the body will not take it.
@@ -451,10 +475,12 @@ fn unplaced_into(
     } else {
         item.clone()
     };
+    // an effect of another style is in the build already, under the first one's path
+    let by_path = |p: &str| made(&p.to_lowercase()).or_else(|| read(p));
     for host_at in hosts {
         let Some(host) = current(&host_at) else { continue };
         let sewn =
-            crate::item_in_body::sewn_anyway(&host, &item, pick.skin, &pick.systems, &pick.added, &token, read)?;
+            crate::item_in_body::sewn_anyway(&host, &item, pick.skin, &pick.systems, &pick.added, &token, &by_path)?;
         let (mut body, mut files, with_fx) = match sewn {
             Some(s) => (s.body, s.files, true),
             None => match crate::model_merge::merged_model(&host, &worn).ok().flatten() {
@@ -695,6 +721,14 @@ pub fn item_files(
                     } else {
                         sew_in(&patch.block, &patch.id, &at, en, skin, &systems, &added, &entries, &under, read)?
                     }
+                }
+                Some(en)
+                    if patch.based && systems.iter().any(|s| crate::item_in_body::rides_its_bones(s, read)) =>
+                {
+                    // the choice of the level goes in with it: in the body no level is set on it
+                    let leveled = crate::model_bodygroups::with_arcana_level(&en.data, level.max(1.0))?;
+                    let item = leveled.map_or_else(|| en.clone(), |m| entry_at(own, m.into()));
+                    sew_in(&patch.block, &patch.id, &at, &item, skin, &systems, &added, &entries, &under, read)?
                 }
                 _ => None,
             };
@@ -956,7 +990,7 @@ pub fn item_files(
     // item's path it is sewn in: the body then says that every piece keeps a material of its own
     let mut sewn = std::collections::BTreeSet::new();
     for patch in list.iter().filter(|p| p.item == Some(true)) {
-        if patch.block.windows(KEPT_APART.len()).any(|w| w == KEPT_APART) {
+        if kept_apart(&patch.block) {
             sewn.extend(crate::item_builder_slots::item_heroes(&patch.block, 0).map_err(e)?);
         }
     }
@@ -965,6 +999,35 @@ pub fn item_files(
         let Some(body) = current(&entries, &at) else { continue };
         if let Ok(Some(m)) = crate::model_combine::with_own_materials(&body) {
             entries.insert(at.clone(), entry_at(&at, m.into()));
+        } else {
+            continue;
+        }
+        // the pieces the game does sew in go by the body's material still; one looks different only
+        // where an arcana has changed the body's
+        if !levels.contains_key(hero) {
+            continue;
+        }
+        let first = |model: &[u8]| crate::model_parts::materials_drawn(model).unwrap_or_default();
+        let Some(of_body) = first(&body).first().and_then(|m| read(&compiled(m))) else { continue };
+        let Some(t) = &table else { continue };
+        let plain = plain_models(t, hero).map_err(e)?;
+        for piece in stock_models(t, hero).map_err(e)? {
+            let Some(stock_apart) = plain.get(&piece) else { continue };
+            let pick = list.iter().find(|p| p.own.as_deref().is_some_and(|o| o.eq_ignore_ascii_case(&piece)));
+            let apart = pick.map_or(*stock_apart, |p| kept_apart(&p.block));
+            if apart || under.contains_key(&piece) || emptied.contains(&piece) {
+                continue;
+            }
+            let Some(model) = current(&entries, &piece) else { continue };
+            for material in first(&model) {
+                let to = compiled(&material).to_lowercase();
+                if entries.contains_key(&to) {
+                    continue;
+                }
+                if let Some(made) = read(&to).and_then(|own| crate::model_combine::drawn_as(&of_body, &own)) {
+                    entries.insert(to.clone(), entry_at(&to, made.into()));
+                }
+            }
         }
     }
     Ok(ItemFiles { entries: entries.into_values().collect(), left })
@@ -973,6 +1036,13 @@ pub fn item_files(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mark_of_nought_does_not_keep_an_item_apart() {
+        assert!(kept_apart(b"\"visuals\" { \"skip_model_combine\"\t\t\"1\" }"));
+        assert!(!kept_apart(b"\"visuals\" { \"skip_model_combine\"\t\t\"0\" }"));
+        assert!(!kept_apart(b"\"visuals\" { }"));
+    }
 
     #[test]
     fn an_item_with_no_visuals_sets_no_points() {
