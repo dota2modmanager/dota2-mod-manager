@@ -213,6 +213,22 @@ fn first_match<'a>(p: &'a str, patterns: &[&Regex]) -> Option<(&'a str, &'a str)
         .map(|c| (c.get(1).map_or("", |m| m.as_str()), c.get(2).map_or("", |m| m.as_str())))
 }
 
+/// The hero a file belongs to by where it lies: his models, their materials, his particles and
+/// those of his items. None for everything heroes share.
+pub fn hero_of_path(path: &str) -> Option<&str> {
+    const PLACES: [&str; 6] = [
+        "models/heroes/",
+        "models/items/",
+        "materials/models/heroes/",
+        "materials/models/items/",
+        "particles/units/heroes/hero_",
+        "particles/econ/items/",
+    ];
+    let rest = PLACES.iter().find_map(|p| path.strip_prefix(p))?;
+    let (hero, _) = rest.split_once('/')?;
+    is_hero_folder(hero).then_some(hero)
+}
+
 /// Classify what a mod's inner path list actually changes. `paths`: lowercased inner VPK paths.
 pub fn analyze_vpk_paths(paths: &[String]) -> Analysis {
     static HERO_MODEL: OnceLock<Regex> = OnceLock::new();

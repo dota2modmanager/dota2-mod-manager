@@ -1018,7 +1018,7 @@ impl Shell {
                                 .bg(alpha(primary(), 0.12))
                                 .border_1()
                                 .border_color(alpha(primary(), 0.28))
-                                .font_family(MONO)
+                                .font_family(mono())
                                 .text_size(px(11.))
                                 .line_height(px(14.))
                                 .font_weight(FontWeight::SEMIBOLD)

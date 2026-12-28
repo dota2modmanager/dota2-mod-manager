@@ -235,7 +235,7 @@ pub fn mono_box(v: impl Into<SharedString>) -> Div {
         .px(px(10.))
         .py(px(6.))
         .rounded(px(RADIUS_XS))
-        .font_family(MONO)
+        .font_family(mono())
         .text_size(px(12.))
         .text_color(text())
         .truncate()

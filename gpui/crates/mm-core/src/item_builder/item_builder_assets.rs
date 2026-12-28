@@ -16,6 +16,7 @@ use crate::model_attachments::attached_as;
 use crate::model_cloth::{without_cloth, ClothDragger};
 use crate::model_sequences::numbered_as;
 use crate::model_skin::with_skin;
+use crate::schema::items_of;
 
 /// A file of the game's archive staged under another path in the built VPK.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -95,11 +96,72 @@ pub fn normalize_asset_path(p: &str) -> String {
 
 pub fn compiled_asset_path(p: &str) -> String {
     let clean = normalize_asset_path(p);
-    if clean.ends_with("_c") {
+    // the old HUD skins are plain pictures
+    if clean.ends_with("_c") || clean.ends_with(".png") {
         clean
     } else {
         format!("{clean}_c")
     }
+}
+
+/// The pictures of a HUD skin that its other styles have of their own, in a folder per style. The
+/// game picks that folder by the style of the owner's item, and the stock item has none.
+const HUD_PICTURES: [(&str, &[&str]); 3] = [
+    (
+        "actionpanel",
+        &[
+            "center_left",
+            "center_left_wide",
+            "center_right",
+            "light_16_10",
+            "light_16_9",
+            "light_4_3",
+            "minimapborder",
+            "portrait",
+            "portrait_wide",
+            "spacer_16_10",
+            "spacer_16_9",
+        ],
+    ),
+    (
+        "inventory",
+        &[
+            "background_4_3",
+            "background_wide",
+            "light_right_16_10",
+            "light_right_16_9",
+            "light_right_4_3",
+            "rocks_16_10",
+            "rocks_16_9",
+            "rocks_4_3",
+            "spacer",
+            "spacer_flipped",
+            "stash_active_lower",
+            "stash_lower",
+            "stash_upper",
+        ],
+    ),
+    ("scoreboard", &["daynight", "topbar"]),
+];
+
+/// The pictures of a HUD skin's style laid over those of its first one; none for another item.
+pub fn hud_style_copies(visuals: &[u8], style: u64) -> Vec<AssetCopy> {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    let re = RE.get_or_init(|| Regex::new(r#"(?is-u)"type"\s+"hud_skin"[^{}]*?"modifier"\s+"([^"]+)""#).unwrap());
+    let Some(skin) = re.captures(visuals).filter(|_| style > 0).map(|c| kv::latin1(&c[1]).to_lowercase()) else {
+        return vec![];
+    };
+    let of = |(part, names): &(&str, &'static [&'static str])| {
+        let folder = format!("resource/flash3/images/hud_skins/{skin}/{part}");
+        names.iter().map(move |name| AssetCopy::Path {
+            from: format!("{folder}/style{style}/{name}.png"),
+            to: format!("{folder}/{name}.png"),
+            optional: Some(true),
+            skin: None,
+            form: None,
+        })
+    };
+    HUD_PICTURES.iter().flat_map(of).collect()
 }
 
 fn picture(folder: &str, name: &str) -> String {
@@ -129,6 +191,31 @@ fn is_modifier_key(key: &[u8]) -> bool {
 
 fn js_number(s: &str) -> f64 {
     crate::js::to_number(&serde_json::Value::String(s.to_string()))
+}
+
+/// Whether a file is another hero's, by the hero's folder it lies in. An item may swap those for its
+/// wearer alone (Rubick's arcana has its own look for the spells he steals and what they summon), and
+/// a file under the plain path is everyone's: with the arcana on, every Chronosphere of the match was
+/// green. A folder no hero is named after (Zeus's is "zeus", and he is "zuus") is nobody else's.
+pub(crate) fn of_another_hero(text: &[u8], heroes: &[String], path: &str) -> Result<bool, KvError> {
+    let path = normalize_asset_path(path);
+    let folder = path
+        .strip_prefix("particles/units/heroes/hero_")
+        .or_else(|| path.strip_prefix("models/heroes/"))
+        .and_then(|rest| rest.split_once('/'));
+    let Some((folder, file)) = folder else { return Ok(false) };
+    let bare = |s: &str| s.trim_start_matches("npc_dota_hero_").replace('_', "").to_lowercase();
+    let folder = bare(folder);
+    let file = bare(file);
+    if heroes.is_empty() || heroes.iter().any(|h| bare(h) == folder || file.contains(&bare(h))) {
+        return Ok(false);
+    }
+    for item in items_of(text)?.iter().filter(|i| i.prefab == "default_item") {
+        if crate::item_builder_slots::item_heroes(text, item.start)?.iter().any(|h| bare(h) == folder) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// The files, sounds, voice, portraits and sprites an item's visuals swap, its first style's.
@@ -243,13 +330,17 @@ pub fn item_assets(
             .filter(|f| stock.contains(&normalize_asset_path(&get(f, "asset"))))
             .map(|f| path(f, false)),
     );
-    copies.extend(
-        typed("hero_model_change", &["asset", "modifier"])
-            .iter()
-            .filter(|f| normalize_asset_path(&get(f, "asset")).starts_with("models/heroes/"))
-            .map(|f| path(f, true)),
-    );
-    copies.extend(typed("particle", &["asset", "modifier"]).iter().map(|f| path(f, false)));
+    for f in typed("hero_model_change", &["asset", "modifier"]) {
+        let asset = get(f, "asset");
+        if normalize_asset_path(&asset).starts_with("models/heroes/") && !of_another_hero(text, heroes, &asset)? {
+            copies.push(path(&f, true));
+        }
+    }
+    for f in typed("particle", &["asset", "modifier"]) {
+        if !of_another_hero(text, heroes, &get(f, "asset"))? {
+            copies.push(path(&f, false));
+        }
+    }
     copies.extend(pictures);
     Ok(ItemAssets {
         asset_copies: copies,
@@ -319,7 +410,7 @@ pub fn hero_model_path(read: &dyn Fn(&str) -> Option<Vec<u8>>, hero: &str) -> Re
 }
 
 /// The hero and the form a unit name says: "npc_dota_hero_tiny_variant_2" is Tiny's third body.
-fn form_of_unit(unit: &str) -> Option<(&str, u64)> {
+pub(crate) fn form_of_unit(unit: &str) -> Option<(&str, u64)> {
     let (hero, form) = unit.rsplit_once("_variant_")?;
     Some((hero, form.parse().ok()?))
 }
@@ -443,6 +534,28 @@ pub(crate) fn hero_model_bytes(data: Vec<u8>, activities: &[String]) -> Vec<u8> 
     model
 }
 
+/// A body, and the plain model it plays the clips of: that one's new path and its bytes.
+type BodyAndClips = (Vec<u8>, (String, Vec<u8>));
+
+/// A model that has no clips of its own and names the plain one for them, as each of Tiny's bodies
+/// does: over that very model it named itself and stood frozen. The plain model goes beside it
+/// under another name, and the body names that one. The body and the plain model, or None for a body
+/// with its own clips.
+fn clips_beside(
+    body: &[u8],
+    to: &str,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> Option<BodyAndClips> {
+    let plain = to.strip_suffix(".vmdl_c")?;
+    let (from, beside) = (format!("{plain}.vmdl"), format!("{plain}_mm_clips.vmdl"));
+    if !crate::model_loadout::included_models(body).iter().any(|m| normalize_asset_path(m) == from) {
+        return None;
+    }
+    let clips = read(to)?;
+    let own = crate::resource::renamed(body, &|p| (normalize_asset_path(p) == from).then(|| beside.clone()));
+    Some((own, (format!("{beside}_c"), clips)))
+}
+
 /// The compiled files of `copies` read out of pak01 and staged under their plain paths, as
 /// (path, bytes). `skip`: the paths, lowercased, something else fills.
 pub fn game_asset_entries(
@@ -505,7 +618,15 @@ pub fn game_asset_entries(
                 worn.map(|w| if drags { without_cloth(&w) } else { w })
             }
         };
-        let Some(bytes) = bytes else { continue };
+        let Some(mut bytes) = bytes else { continue };
+        if to.ends_with(".vmdl_c") {
+            if let Some((own, clips)) = clips_beside(&bytes, &to, read) {
+                bytes = own;
+                if seen.insert(clips.0.clone()) {
+                    out.push(clips);
+                }
+            }
+        }
         out.push((to.clone(), bytes));
         seen.insert(to);
     }
@@ -515,6 +636,28 @@ pub fn game_asset_entries(
 #[cfg(test)]
 mod missing_file_tests {
     use super::*;
+
+    /// F83DJD, 2026-12-27: Tiny stood still in every set, whose bodies play the plain model's clips.
+    #[test]
+    fn a_body_that_plays_the_plain_models_clips_keeps_them_when_it_takes_its_place() {
+        let Some(game) = std::env::var_os("MM_TEST_GAME") else { return };
+        let pak = std::path::Path::new(&game).join("dota/pak01_dir.vpk");
+        let index = crate::vpk::Index::open(&pak).unwrap();
+        let read = |p: &str| index.read(p).ok().flatten();
+        let copy = AssetCopy::Hero {
+            hero: "npc_dota_hero_tiny_variant_0".into(),
+            from: "models/items/tiny/scarlet_quarry/scarlet_quarry01.vmdl".into(),
+            skin: None,
+            activities: vec![],
+        };
+        let made = game_asset_entries(&read, &[copy], &|_| false).unwrap();
+        let file = |p: &str| &made.iter().find(|(to, _)| to == p).unwrap_or_else(|| panic!("no {p}")).1;
+        let plain = "models/heroes/tiny/tiny_01/tiny_01.vmdl_c";
+        let clips = "models/heroes/tiny/tiny_01/tiny_01_mm_clips.vmdl";
+        assert_eq!(crate::model_loadout::included_models(file(plain)), [clips]);
+        assert!(crate::resource::references(file(plain)).unwrap().iter().any(|r| r == clips));
+        assert_eq!(*file(&format!("{clips}_c")), read(plain).unwrap(), "the game's own model, untouched");
+    }
 
     /// Stoneback Sovereign, 2026-12-25: the table names Tiny's bodies by form, and without the table
     /// on he stood in his plain stone with the set's tree in hand.
@@ -573,5 +716,25 @@ mod picture_tests {
         };
         assert_eq!(to(""), (false, true));
         assert_eq!(to("\"asset_modifier1\"\n{\n\"type\" \"persona\"\n\"persona\" \"1\"\n}\n"), (true, true));
+    }
+
+    /// Rubick's arcana gives the spells he steals its own look, and under the plain path that look was on
+    /// the heroes he steals from: every Void in the match cast a green Chronosphere.
+    #[test]
+    fn a_look_for_stolen_spells_stays_off_the_heroes_they_are_from() {
+        let stock = |id: u32, hero: &str| {
+            format!("\"{id}\" {{ \"prefab\" \"default_item\" \"used_by_heroes\" {{ \"npc_dota_hero_{hero}\" \"1\" }} }}\n")
+        };
+        let heroes = [stock(1, "rubick"), stock(2, "faceless_void"), stock(3, "zuus")].concat();
+        let text = format!("\"items_game\" {{ \"items\" {{ {heroes} }} }}");
+        let theirs = |hero: &str, path: &str| {
+            super::of_another_hero(text.as_bytes(), &[format!("npc_dota_hero_{hero}")], path).unwrap()
+        };
+        let sphere = "particles/units/heroes/hero_faceless_void/faceless_void_chronosphere.vpcf";
+        assert!(theirs("rubick", sphere) && !theirs("faceless_void", sphere));
+        assert!(theirs("rubick", "models/heroes/facelessvoid/clone.vmdl"), "a folder may drop the underscore");
+        assert!(!theirs("rubick", "particles/units/heroes/hero_faceless_void/sphere_rubick.vpcf"), "his by its name");
+        assert!(!theirs("rubick", "particles/units/heroes/hero_zeus/zeus_eyes.vpcf"), "no hero is called zeus");
+        assert!(!theirs("rubick", "particles/items_fx/blink_dagger_end.vpcf"));
     }
 }

@@ -94,6 +94,7 @@ fn slots_in(lib: &Library, game: &Path, text: &[u8], lang: &str) -> Result<Value
         o.insert("slot".into(), json!(slot));
         o.insert("base".into(), json!(base));
         picked_of(rec.as_ref(), &mut o);
+        o.insert("pickedEffect".into(), json!(key_of(rec.as_ref().and_then(|r| r.get("effectId")))));
         o.insert("recordId".into(), rec.as_ref().map_or(Value::Null, |r| r.get("id").cloned().unwrap_or(Value::Null)));
         o.insert("options".into(), Value::Array(options));
         Value::Object(o)
@@ -143,6 +144,15 @@ fn slots_in(lib: &Library, game: &Path, text: &[u8], lang: &str) -> Result<Value
         let mine = game_tokens(game, lang);
         let en = game_tokens(game, "en");
         let style_named = |token: &str, i: usize| style_name(&mine, token, || t("Стиль {0}", &[json!(i + 1)]));
+        for slot in slots.iter_mut() {
+            for o in slot["options"].as_array_mut().into_iter().flatten() {
+                let tokens = world_styles(text, &items, o["id"].as_str().unwrap_or("")).map_err(kv)?;
+                if !tokens.is_empty() {
+                    let names = tokens.iter().enumerate().map(|(i, s)| style_named(&crate::kv::latin1(s), i));
+                    o["styles"] = json!(names.collect::<Vec<_>>());
+                }
+            }
+        }
         let game_name = |token: &str| style_name(&mine, token, String::new);
         // effects by their English names in every language: players look them up as "Ethereal Flame"
         let english = |token: &str| style_name(&en, token, String::new);
@@ -226,6 +236,12 @@ fn slots_in(lib: &Library, game: &Path, text: &[u8], lang: &str) -> Result<Value
     Ok(out)
 }
 
+/// The name tokens of a world item's styles; none for an item with one look.
+fn world_styles(text: &[u8], items: &[crate::schema::SchemaItem], id: &str) -> Result<Vec<Vec<u8>>, crate::kv::KvError> {
+    let Some(item) = items.iter().find(|i| i.id == id && i.has_visuals) else { return Ok(vec![]) };
+    crate::item_builder_styles::style_tokens(crate::item_builder::item_visuals(text, item.start)?.as_deref())
+}
+
 /// What the window shows of a set: its title, rarity, event and description in the game's words,
 /// and the style names of its piece with the most looks.
 pub fn set_details(
@@ -290,7 +306,13 @@ pub fn pick_cosmetic(
 ) -> Result<Option<Value>, String> {
     let name = item_name.filter(|n| !n.is_empty()).unwrap_or(item_id);
     let is_item = slot == "items" || slot.starts_with("item:");
-    let effect = if is_item { key_of(effect_id) } else { String::new() };
+    let effect = key_of(effect_id);
+    // of an effect's key only the style is for a look of the world: a HUD's, a courier's
+    let effect = match crate::item_builder_styles::style_of(&effect) {
+        _ if is_item => effect,
+        0 => String::new(),
+        style => format!("style-{style}"),
+    };
     let live = cosmetic_record_for(lib, slot);
     let same_item = |r: &Value| r.get("itemId").map(crate::js::string).as_deref() == Some(item_id);
     if let Some(l) = &live {
@@ -314,13 +336,11 @@ pub fn pick_cosmetic(
         }
         Ok(())
     };
-    if is_item {
-        if let Some(l) = live.as_ref().filter(|l| same_item(l)) {
-            let mut f = Map::new();
-            f.insert("name".into(), json!(name));
-            set_effect(lib, &l["id"], f)?;
-            return Ok(lib.find(&l["id"]).cloned());
-        }
+    if let Some(l) = live.as_ref().filter(|l| same_item(l)) {
+        let mut f = Map::new();
+        f.insert("name".into(), json!(name));
+        set_effect(lib, &l["id"], f)?;
+        return Ok(lib.find(&l["id"]).cloned());
     }
     if let Some(l) = &live {
         // a set's piece the player swapped out was never theirs to keep: it goes, so My mods does
@@ -339,7 +359,6 @@ pub fn pick_cosmetic(
             str_of(r, "categoryId") == Some("cosmetic")
                 && str_of(r, "slot") == Some(slot)
                 && same_item(r)
-                && (is_item || key_of(r.get("effectId")) == effect)
         })
         .cloned();
     let id = match dormant {

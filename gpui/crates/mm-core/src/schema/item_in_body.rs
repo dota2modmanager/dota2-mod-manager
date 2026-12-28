@@ -5,10 +5,14 @@
 //! own particles. The item's points (attachments) go into the body under names of its own
 //! (`mm_<token>_<name>`) and its particles are copied to look for them there: by the old names they
 //! found the body's point of that name, and an arm's effect sat in the head. The item's stock path
-//! is left with nothing to draw, so the item is not worn twice. Only a pick with an added effect goes this way: the others stay under their stock path.
+//! is left with nothing to draw, so the item is not worn twice. A pick
+//! the game would sew into the hero itself goes this way too where its own effects sit on its skeleton
+//! or it moves by itself: the game leaves that skeleton behind. The others stay under their stock path.
 
+use crate::kv3::Node;
 use std::collections::HashSet;
 
+use crate::particle_snapshot::Moved;
 use crate::particle_surface::{item_scope, scoped_system, Rework};
 
 /// What a sewn item's points are renamed with: `mm_<token>_`.
@@ -61,15 +65,119 @@ pub fn stays_apart(block: &[u8]) -> bool {
     re.is_match(block)
 }
 
+/// Whether an effect sits on the skeleton of the item it is worn with: it looks for a point among the
+/// wearables, or bends a picture of the model by its bones. A match sews the item into the hero and
+/// leaves the item's own skeleton standing where it was made, so Razor's sword shone at his feet. The
+/// table keeps such an item out of the sewing; under a stock path nothing does.
+pub fn rides_its_bones(system: &str, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> bool {
+    let bent = |root: &Node| {
+        list(root, "m_Operators").iter().any(|o| {
+            ["C_OP_SnapshotSkinToBones", "C_OP_SnapshotRigidSkinToBones"].contains(&text(o.get("_class")).as_str())
+        })
+    };
+    in_tree(system, read, &|root| hangs_on(root, "self_with_wearables") || bent(root))
+}
+
+/// Whether an effect hangs on a point of the hero who wears the item. Listed in the item's model it
+/// loses the hero once a match sews the item into him: he is no parent any more but the model itself,
+/// and the sparks of Phantom Assassin's Hell's Guide flew at her feet. One that names no point but the
+/// hero himself shows until he is hidden, and never again: Zeus lost his arcana's cloud to a banish.
+pub fn hangs_on_wearer(system: &str, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> bool {
+    let on_him = |root: &Node| {
+        let mut drivers = list(root, "m_controlPointConfigurations").into_iter().flat_map(|c| list(&c, "m_drivers"));
+        drivers.any(|d| text(d.get("m_entityName")) == "parent")
+    };
+    let root = read(&format!("{}_c", system.to_lowercase()))
+        .and_then(|f| crate::kv3::read(crate::resource::data(&f, "DATA", 0).ok()?).ok());
+    root.is_some_and(|kv| on_him(&kv.root)) || in_tree(system, read, &|root| hangs_on(root, "parent"))
+}
+
+/// Whether an effect hangs on a point of the item itself, or looks for one among the wearables.
+pub fn hangs_on_item(system: &str, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> bool {
+    in_tree(system, read, &|root| hangs_on(root, "self") || hangs_on(root, "self_with_wearables"))
+}
+
+fn text(n: Option<&Node>) -> String {
+    n.and_then(Node::as_str).unwrap_or("").to_string()
+}
+
+fn list(n: &Node, key: &str) -> Vec<Node> {
+    n.get(key).map(|l| l.items().to_vec()).unwrap_or_default()
+}
+
+/// Whether a system takes a control point from a named point of `entity`.
+fn hangs_on(root: &Node, entity: &str) -> bool {
+    let on = |d: &Node| text(d.get("m_entityName")) == entity && !text(d.get("m_attachmentName")).is_empty();
+    list(root, "m_controlPointConfigurations").iter().any(|c| list(c, "m_drivers").iter().any(on))
+}
+
+/// Whether `of` holds for a system or one of its children.
+fn in_tree(system: &str, read: &dyn Fn(&str) -> Option<Vec<u8>>, of: &dyn Fn(&Node) -> bool) -> bool {
+    let mut left = vec![system.to_lowercase()];
+    let mut seen: HashSet<String> = HashSet::new();
+    while let Some(at) = left.pop() {
+        let at = at.strip_suffix("_c").unwrap_or(&at).to_string();
+        if seen.len() > 60 || !seen.insert(at.clone()) {
+            continue;
+        }
+        let Some(file) = read(&format!("{at}_c")) else { continue };
+        let Some(kv) = crate::resource::data(&file, "DATA", 0).ok().and_then(|d| crate::kv3::read(d).ok()) else { continue };
+        if of(&kv.root) {
+            return true;
+        }
+        left.extend(list(&kv.root, "m_Children").iter().map(|c| text(c.get("m_ChildRef")).to_lowercase()).filter(|r| !r.is_empty()));
+    }
+    false
+}
+
 /// Whether a model has morphs of its own (MRPH): their controllers are the model's, and the body's
 /// would not drive them. A model this cannot read counts as one that has.
 fn has_morphs(model: &[u8]) -> bool {
     crate::resource::blocks(model).map_or(true, |b| b.iter().any(|b| b.name == "MRPH"))
 }
 
+/// Whether a model has no mesh at all: Pangolier's parrot is drawn by the item's effect alone.
+/// A model this cannot read counts as one that has.
+fn no_meshes(model: &[u8]) -> bool {
+    let list = |block: &str, key: &str| {
+        let part = crate::kv3::read(crate::resource::data(model, block, 0).ok()?).ok()?;
+        Some(part.root.get(key).map_or(0, |m| m.items().len()))
+    };
+    list("CTRL", "embedded_meshes") == Some(0) && list("DATA", "m_refMeshes") == Some(0)
+}
+
 /// The token a pick's scope goes by: its stock item and the path it is worn under, as 8 hex digits.
 pub fn pick_token(id: &str, own: &str) -> String {
     format!("{:08x}", crc32fast::hash(format!("{id}\0{}", own.to_lowercase()).as_bytes()))
+}
+
+/// The bones the item and the body share, with the place of each in the item's bind pose and in the
+/// body's.
+fn shared_bones(body: &[u8], item: &[u8]) -> Vec<(String, [f32; 3], [f32; 3])> {
+    let on_body: std::collections::HashMap<_, _> = crate::source2::model::bind_places(body).into_iter().collect();
+    let its = crate::source2::model::bind_places(item).into_iter();
+    its.filter_map(|(name, at)| on_body.get(&name).map(|to| (name, at, *to))).collect()
+}
+
+/// How the item's bones stand to the same bones of the body in their bind poses, where one turn and
+/// one shift fit them all: Spectre's arcana body is 35 units above her items, and Mirana's faces
+/// another way than her mounts. The game bends a snapshot by the bones of the model that plays the
+/// effect, so in the body its points have to go along.
+fn moved_bind(shared: &[(String, [f32; 3], [f32; 3])]) -> Option<Moved> {
+    let fits = |turns: u8| {
+        let mut by: Option<[f32; 3]> = None;
+        for (_, at, to) in shared {
+            let from = Moved::turned(turns, *at);
+            let here = [0, 1, 2].map(|k| to[k] - from[k]);
+            match by {
+                Some(b) if (0..3).any(|k| (b[k] - here[k]).abs() > 0.5) => return None,
+                Some(_) => {}
+                None => by = Some(here),
+            }
+        }
+        by.map(|by| Moved { turns, by })
+    };
+    (0..4).find_map(fits).filter(|m| m.turns != 0 || m.by.iter().any(|v| v.abs() > 0.5))
 }
 
 /// `item` (worn in material set `skin`) sewn into `body`, with `systems` its effects, of which the
@@ -86,14 +194,15 @@ pub fn sewn_into_body(
     token: &str,
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
 ) -> Result<Option<Sewn>, String> {
-    if moves_by_itself(item) || has_morphs(item) {
+    if moves_by_itself(item) || has_morphs(item) || no_meshes(item) {
         return Ok(None);
     }
     sewn_anyway(body, item, skin, systems, added, token, read)
 }
 
 /// `sewn_into_body` for an item with no model of its own to stay on: one that moves by itself stands
-/// still in the body, which is better than going without its effects.
+/// still in the body, which is better than going without its effects. One with no mesh brings the
+/// body its effects alone.
 pub fn sewn_anyway(
     body: &[u8],
     item: &[u8],
@@ -118,7 +227,11 @@ pub fn sewn_anyway(
     let scope = item_scope(token);
     // the item's points under names of its own: the body's point of the same name would win
     let prefix = point_prefix(token);
-    let (worn, renamed) = crate::model_attachments::namespaced(&worn, &prefix).unwrap_or((worn, HashSet::new()));
+    let bare = no_meshes(item);
+    let own_points = if bare { None } else { crate::model_attachments::namespaced(&worn, &prefix) };
+    let (worn, renamed) = own_points.unwrap_or((worn, HashSet::new()));
+    let places = shared_bones(body, item);
+    let moved = moved_bind(&places);
     let mut files = Vec::new();
     // the item's own ambients go with it: its key values do not come along into the body
     let mut all: Vec<String> =
@@ -130,8 +243,12 @@ pub fn sewn_anyway(
     }
     let mut roots: Vec<String> = Vec::new();
     for s in &all {
-        let rework =
-            Rework { spread: added.contains(&s.to_lowercase()), body: Some((renamed.clone(), prefix.clone())) };
+        let rework = Rework {
+            spread: added.contains(&s.to_lowercase()),
+            body: Some((renamed.clone(), prefix.clone())),
+            moved,
+            places: places.clone(),
+        };
         let mut r = |p: &str| read(p);
         let copy = scoped_system(&mut r, s, &scope, &rework)?;
         let root = match copy {
@@ -145,7 +262,9 @@ pub fn sewn_anyway(
             roots.push(root);
         }
     }
-    let Some(joined) = crate::model_merge::merged_model(body, &worn).ok().flatten() else { return Ok(None) };
+    let joined =
+        if bare { Some(body.to_vec()) } else { crate::model_merge::merged_model(body, &worn).ok().flatten() };
+    let Some(joined) = joined else { return Ok(None) };
     let boxed = match boxes {
         Some(boxes) => crate::model_hitboxes::with_hitbox_set(&joined, &scope.set, &boxes),
         None => Some(joined),
@@ -153,13 +272,134 @@ pub fn sewn_anyway(
     let Some(boxed) = boxed else { return Ok(None) };
     let refs: Vec<&str> = roots.iter().map(String::as_str).collect();
     let Some(body) = crate::model_particles::with_more_particles(&boxed, &refs) else { return Ok(None) };
-    let Some(empty_item) = crate::model_bodygroups::without_meshes(item)? else { return Ok(None) };
+    let empty_item = if bare { Some(item.to_vec()) } else { crate::model_bodygroups::without_meshes(item)? };
+    let Some(empty_item) = empty_item else { return Ok(None) };
     Ok(Some(Sewn { body, empty_item, files }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// On the game's own files (MM_TEST_PAK01): the sparks of Hell's Guide hang on a point of Phantom
+    /// Assassin's, the flames of Winterblight on points of the blade.
+    #[test]
+    fn an_effect_on_the_wearer_is_told_from_one_on_the_item() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let guide = "particles/econ/items/phantom_assassin/phantom_assassin_weapon_hells_guide/phantom_assassin_hells_guide_ambient.vpcf";
+        assert!(hangs_on_wearer(guide, &read) && !rides_its_bones(guide, &read));
+        // Zeus's cloud names the hero and no point of his
+        let cloud = "particles/econ/items/zeus/arcana_chariot/zeus_arcana_chariot.vpcf";
+        assert!(hangs_on_wearer(cloud, &read) && !rides_its_bones(cloud, &read));
+        let table = read(crate::schema::SCHEMA_REL).unwrap();
+        let (start, end) = crate::schema::find_item(&table, "7211", None).unwrap().unwrap();
+        let blade = crate::particle_spec::showcase_particles(&table[start..end], 0.0);
+        assert!(blade.iter().any(|s| rides_its_bones(s, &read)), "{blade:?}");
+    }
+
+    /// On the game's own files (MM_TEST_PAK01): Pangolier's parrot has no mesh, its effect draws the
+    /// bird, and the pick went without both.
+    #[test]
+    fn an_item_with_no_mesh_brings_its_effect() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let body = read("models/heroes/pangolier/pangolier.vmdl_c").unwrap();
+        let off_hand = "ti9_cache_pango_navigator_off_hand";
+        let parrot = read(&format!("models/items/pangolier/{off_hand}/{off_hand}.vmdl_c")).unwrap();
+        assert!(no_meshes(&parrot) && !no_meshes(&body));
+        let effect = "particles/econ/items/pangolier/pangolier_ti9_cache/pangolier_ti9_cache_offhand_ambient.vpcf";
+        let sewn = sewn_anyway(&body, &parrot, 0.0, &[effect.into()], &HashSet::new(), "ab12", &read).unwrap().unwrap();
+        assert_eq!(meshes(&sewn.body), meshes(&body));
+        let listed = crate::model_particles::model_particle_entries(Some(&sewn.body));
+        assert!(listed.iter().any(|l| l.path.ends_with("/pangolier_ti9_cache_offhand_ambient.vpcf")), "{listed:?}");
+    }
+
+    /// On the game's own files (MM_TEST_PAK01). Reported 2026-12-28: Razor's arcana sword shone at his feet.
+    #[test]
+    fn an_effect_on_its_items_skeleton_is_told_apart() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let of = |n: &str| rides_its_bones(&format!("particles/econ/items/razor/razor_arcana/{n}.vpcf"), &read);
+        assert!(of("razor_arcana_weapon_ambient_control_points"), "its points are the sword's");
+        assert!(of("razor_arcana_shield_ambient"), "its point is the shield's");
+        assert!(!of("razor_arcana_base_ambient_game"), "the cloud hangs on the hero");
+    }
+
+    /// On the game's own files (MM_TEST_PAK01): Mirana's body faces another way than her mounts, and
+    /// the glow of the horns of the Sacred Grove's Guardian sat on the rider.
+    #[test]
+    fn a_snapshot_turns_with_a_body_that_faces_another_way() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let grove = "mirana_spirit_of_the_sacred_grove_mount";
+        let body = read("models/heroes/mirana/mirana.vmdl_c").unwrap();
+        let mount = read(&format!("models/items/mirana/{grove}/{grove}.vmdl_c")).unwrap();
+        let to = moved_bind(&shared_bones(&body, &mount)).unwrap();
+        assert!(to.turns == 1 && to.by.iter().all(|v| v.abs() < 0.5), "{to:?}");
+        let horn = read(&format!("particles/models/items/mirana/{grove}/{grove}_horn_l_fx.vsnap_c")).unwrap();
+        let points = |file: &[u8]| {
+            let data = serde_json::Value::Object(crate::particle_spec::data_tree(Some(file)).unwrap());
+            let list = crate::particle_snapshot::snapshot_points(file, &data).unwrap();
+            list.iter().map(|p| [0, 1].map(|k| p["position"][k].as_f64().unwrap())).collect::<Vec<_>>()
+        };
+        let moved = crate::particle_snapshot::moved(&horn, to).unwrap();
+        for (was, now) in points(&horn).into_iter().zip(points(&moved)) {
+            assert!((now[0] + was[1]).abs() < 0.5 && (now[1] - was[0]).abs() < 0.5, "{was:?} {now:?}");
+        }
+    }
+
+    /// On the game's own files (MM_TEST_PAK01): the glow of this hat hung high over Pugna's head.
+    #[test]
+    fn a_snapshot_made_on_the_body_stays_where_it_is() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten().unwrap();
+        let hat = "items/pugna/nether_lords_hat/nether_lords_hat";
+        let places = shared_bones(&read("models/heroes/pugna/pugna.vmdl_c"), &read(&format!("models/{hat}.vmdl_c")));
+        let glow = read(&format!("particles/models/{hat}/nether_lord_hat_particlemesh.vsnap_c"));
+        assert!(moved_bind(&places).is_some());
+        assert!(crate::particle_snapshot::stands_by_second(&glow, &places));
+        let of = |p: &str| read(&format!("models/items/spectre/spectre_arcana/{p}.vmdl_c"));
+        let places = shared_bones(&of("spectre_arcana_base"), &of("spectre_arcana_weapon"));
+        let blade = "spectre_arcana_weapon/spectre_arcana_weapon_trace_core_fx.vsnap_c";
+        let core = read(&format!("particles/models/items/spectre/spectre_arcana/{blade}"));
+        assert!(!crate::particle_snapshot::stands_by_second(&core, &places), "made on the blade itself");
+        let at = |x: f32| [("horn".to_string(), [0.0; 3], [x, 0.0, 0.0])];
+        assert!(!crate::particle_snapshot::stands_by_second(&glow, &at(20.0)), "no point has that bone");
+    }
+
+    /// On the game's own files (MM_TEST_PAK01): the fire of Spectre's arcana blade burnt beside it.
+    #[test]
+    fn a_snapshot_goes_along_with_a_body_that_stands_higher() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let of = |p: &str| read(&format!("models/items/spectre/spectre_arcana/{p}.vmdl_c")).unwrap();
+        let (body, blade) = (of("spectre_arcana_base"), of("spectre_arcana_weapon"));
+        let Moved { turns, by } = moved_bind(&shared_bones(&body, &blade)).unwrap();
+        assert_eq!(turns, 0);
+        assert!(by[0].abs() < 0.1 && by[1].abs() < 0.1 && (by[2] - 35.0).abs() < 0.1, "{by:?}");
+        assert_eq!(moved_bind(&shared_bones(&blade, &blade)), None, "a body of the same height moves nothing");
+        let system = "particles/econ/items/spectre/spectre_arcana/spectre_arcana_weapon_ambient.vpcf".to_string();
+        let sewn = sewn_anyway(&body, &blade, 0.0, &[system], &HashSet::new(), "ab12", &read).unwrap().unwrap();
+        let core = "models/items/spectre/spectre_arcana/spectre_arcana_weapon/spectre_arcana_weapon_trace_core_fx.vsnap";
+        let copy = &sewn.files.iter().find(|(p, _)| *p == format!("particles/mm_fx/ab12/{core}_c")).unwrap().1;
+        let height = |file: &[u8]| {
+            let data = serde_json::Value::Object(crate::particle_spec::data_tree(Some(file)).unwrap());
+            let points = crate::particle_snapshot::snapshot_points(file, &data).unwrap();
+            points[0]["position"][2].as_f64().unwrap()
+        };
+        let was = height(&read(&format!("particles/{core}_c")).unwrap());
+        assert!((height(copy) - was - 35.0).abs() < 0.1);
+        let trace = sewn.files.iter().find(|(p, _)| p.ends_with("/spectre_arcana_weapon_ambient_blade_trace_core.vpcf_c"));
+        let names = crate::resource::references(&trace.unwrap().1).unwrap();
+        assert!(names.contains(&format!("particles/mm_fx/ab12/{core}")), "{names:?}");
+    }
 
     /// Whether the game let an item roll an unusual (`"can roll unusual"` in its static attributes).
     fn rolls(block: &[u8]) -> bool {

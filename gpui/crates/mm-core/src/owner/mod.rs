@@ -29,6 +29,7 @@ pub mod owner_event;
 pub mod owner_foreign;
 pub mod owner_game;
 pub mod owner_item_icons;
+pub mod hero_builds;
 pub mod owner_library;
 pub mod owner_links;
 pub mod owner_match;
@@ -233,6 +234,7 @@ const BACKGROUND_CHANGES: [&str; 14] = [
 const GROUPS: &[Group] = &[
     (crate::owner_settings::CHANNELS, crate::owner_settings::handle),
     (crate::owner_library::CHANNELS, crate::owner_library::handle),
+    (crate::owner::hero_builds::CHANNELS, crate::owner::hero_builds::handle),
     (crate::owner::owner_mod_parts::CHANNELS, crate::owner::owner_mod_parts::handle),
     (crate::owner_mods::CHANNELS, crate::owner_mods::handle),
     (crate::owner_foreign::CHANNELS, crate::owner_foreign::handle),

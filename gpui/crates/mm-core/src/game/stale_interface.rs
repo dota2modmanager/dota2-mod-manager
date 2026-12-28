@@ -8,6 +8,9 @@
 //! them only when the build changed as many as the mod has: then every one of them is old. A mod with
 //! more of them than that is left as it is. Menu backgrounds are fitted instead of cut
 //! (looks/background_fit.rs). A second pass finds nothing to take out.
+//!
+//! A pack keeps a copy of each mod in it and is built from those again with every switch in it, so
+//! there the copies lose their old files, switched off ones too: the next switch would bring them back.
 
 use std::path::Path;
 
@@ -72,10 +75,63 @@ pub fn carry_stale(ctx: &mut Ctx, game: &Path, marks: &Value, diag: &mut dyn FnM
             Err(e) => diag(format!("old interface files: {}: {e}", crate::js::string(&name))),
         }
     }
+    let packs: Vec<Value> = ctx.lib.list().iter().filter(|r| text(r, "kind") == "pack").cloned().collect();
+    for pack in packs {
+        if let Err(e) = carry_pack(ctx, game, pack, marks, &mut out) {
+            diag(format!("old interface files: a pack: {e}"));
+        }
+    }
     if !out.carried.is_empty() || !out.off.is_empty() {
         diag(format!("old interface files: taken out of {} mod(s), {} switched off", out.carried.len(), out.off.len()));
     }
     out
+}
+
+/// What is left of a pak without its old interface files. None: it has none, or more than the build
+/// changed.
+fn without_old(buf: &[u8], at: &Path, game: &Path, changed: usize) -> Result<Option<Vec<crate::vpk::Entry>>, String> {
+    let entries = crate::vpk::read_entries(buf, at, None).map_err(|e| e.to_string())?;
+    let pak01 = crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).map_err(|e| e.to_string())?;
+    let read = |p: &str| pak01.read(p).ok().flatten();
+    let old: Vec<String> = entries
+        .iter()
+        .map(|e| e.path().to_ascii_lowercase())
+        .filter(|p| interface_code(p) && read(p).is_some())
+        .collect();
+    if old.is_empty() || old.len() > changed {
+        return Ok(None);
+    }
+    Ok(Some(crate::hud_repatch::repatch_entries(entries, &old, &read).0))
+}
+
+/// The marked mods of a pack, in the copies it keeps, and the pack built again when one changed.
+/// A mod with nothing else in it is switched off; its copy stays as it was.
+fn carry_pack(ctx: &mut Ctx, game: &Path, mut pack: Value, marks: &Value, out: &mut Stale) -> Result<(), String> {
+    let pack_id = crate::js::string(&pack["id"]);
+    let mut done = Stale::default();
+    for m in pack.get_mut("members").and_then(Value::as_array_mut).into_iter().flatten() {
+        let Some(changed) = marked(marks, m) else { continue };
+        let file = ctx.inst.pack_member_file(&pack_id, &crate::js::string(&m["id"]));
+        // a copy that cannot be read or written is passed by: the pack is built again for the others
+        let Ok(buf) = std::fs::read(&file) else { continue };
+        let Ok(Some(kept)) = without_old(&buf, &file, game, changed) else { continue };
+        let on = m.get("enabled").is_some_and(crate::js::truthy);
+        if !kept.is_empty() {
+            if crate::file_tx::write_into(&crate::vpk::build(&kept), &file, None).is_err() {
+                continue;
+            }
+            done.carried.push(m["name"].clone());
+        } else if on {
+            m["enabled"] = json!(false);
+            done.off.push(m["name"].clone());
+        }
+    }
+    if !done.carried.is_empty() || !done.off.is_empty() {
+        crate::owner_packs::deploy_into(ctx.inst, ctx.lib, &pack)?;
+        out.carried.append(&mut done.carried);
+        out.off.append(&mut done.off);
+    }
+    Ok(())
 }
 
 /// None: the mod has no such file, or more than the build changed. Some(true): they are out and the mod stays on. Some(false):
@@ -87,19 +143,8 @@ fn carry(ctx: &mut Ctx, game: &Path, rec: &Value, changed: usize) -> Result<Opti
     let (Some(pak), None) = (dirs.next(), dirs.next()) else { return Ok(None) };
     let dir = ctx.inst.lang_file_on_disk(&pak.rel_path)?;
     let buf = std::fs::read(&dir).map_err(|e| e.to_string())?;
-    let entries = crate::vpk::read_entries(&buf, &dir, None).map_err(|e| e.to_string())?;
-    let pak01 = crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).map_err(|e| e.to_string())?;
-    let read = |p: &str| pak01.read(p).ok().flatten();
-    let old: Vec<String> = entries
-        .iter()
-        .map(|e| e.path().to_ascii_lowercase())
-        .filter(|p| interface_code(p) && read(p).is_some())
-        .collect();
-    if old.is_empty() || old.len() > changed {
-        return Ok(None);
-    }
+    let Some(kept) = without_old(&buf, &dir, game, changed)? else { return Ok(None) };
     let id = rec.get("id").cloned().unwrap_or(Value::Null);
-    let (kept, _) = crate::hud_repatch::repatch_entries(entries, &old, &read);
     if kept.is_empty() {
         let id_text = crate::js::string(&id);
         FileTx::run(ctx.inst.journal_dir.as_deref(), ctx.inst.tx_log(), |tx| {

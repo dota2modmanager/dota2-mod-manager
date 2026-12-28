@@ -178,7 +178,9 @@ fn with_worn(
         }));
     }
     let gone = over(&picks)?;
-    worn.retain(|w| !gone.contains(w["itemId"].as_str().unwrap_or("")));
+    // a look tried on over a chosen item is no replacement of the worn one to `over`, and is seen all the same
+    let in_place_of = |w: &Value| tried(w).is_some_and(|t| crate::js::truthy(&t["itemId"]) && crate::js::truthy(&t["targetItemId"]));
+    worn.retain(|w| !gone.contains(w["itemId"].as_str().unwrap_or("")) && !in_place_of(w));
     Ok(library.into_iter().chain(worn).collect())
 }
 
@@ -204,7 +206,6 @@ pub fn staged_for(o: &Owner, hero: &str, slots: &[Value], repainted: bool) -> Re
         read: &|p| files.read(p),
         has: &|p| files.mods.has(p) || files.pak.has(p),
         paths: &|| files.mods.paths().chain(files.pak.paths()).map(String::from).collect(),
-        table: table_on,
     };
     let short = hero.strip_prefix("npc_dota_hero_").unwrap_or(hero);
     let mut worn = crate::worn_in_dota::records(&text.0, &worn).map_err(|e| e.to_string())?;
@@ -294,5 +295,30 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
             }
         }
         _ => json!({ "error": format!("no handler for {channel}") }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Discord, 2026-12-27: with the arcana worn in Dota chosen as the item to replace, the preview
+    /// went on showing the arcana.
+    #[test]
+    fn a_look_tried_on_over_the_worn_item_is_the_one_seen() {
+        let worn = || vec![json!({ "slot": "item:drow_ranger:head", "itemId": "13", "inDota": true })];
+        let seen = |try_on: Value| {
+            let slots = [json!({ "slot": "item:drow_ranger:head", "stock": "13", "tryOn": try_on })];
+            // worn_in_dota::replaced leaves the picks with a chosen target out
+            let over = |picks: &[Value]| -> Result<HashSet<String>, crate::kv::KvError> {
+                let plain = picks.iter().any(|p| !p["targetItemId"].as_str().is_some_and(|t| !t.is_empty()));
+                Ok(if plain { HashSet::from(["13".to_string()]) } else { HashSet::new() })
+            };
+            with_worn(vec![], &slots, worn(), Some(&over)).unwrap().len()
+        };
+        assert_eq!(seen(json!({ "itemId": "7", "targetItemId": "13" })), 0);
+        assert_eq!(seen(json!({ "itemId": "7" })), 0);
+        // nothing is tried on: what is worn stays
+        assert_eq!(with_worn(vec![], &[], worn(), Some(&|_: &[Value]| Ok(HashSet::new()))).unwrap().len(), 1);
     }
 }

@@ -678,6 +678,11 @@ unsafe fn decode_one(o: &mut Open, ix: c_int, tb: f64, frame_len: f64, target: f
     }
 }
 
+/// Bytes kept free after a picture's last row. swscale writes a row in blocks of up to 16 pixels and
+/// does not stop at the row's end: a clip 300 wide shown at its own size wrote 16 bytes past the
+/// picture, into whatever of the app's stood next in memory.
+const ROW_ROOM: usize = 256;
+
 /// The frame in `o.frame` as a BGRA picture at most `max_w` wide.
 unsafe fn scale(o: &mut Open, max_w: u32) -> Option<Picture> {
     let lib = o.lib;
@@ -704,11 +709,13 @@ unsafe fn scale(o: &mut Open, max_w: u32) -> Option<Picture> {
             return None;
         }
     }
-    let mut bgra = vec![0u8; dw as usize * dh as usize * 4];
+    let len = dw as usize * dh as usize * 4;
+    let mut bgra = vec![0u8; len + ROW_ROOM];
     let dst = [bgra.as_mut_ptr(), null_mut(), null_mut(), null_mut()];
     let stride = [dw as c_int * 4, 0, 0, 0];
     let src: [*const u8; 8] = f.data.map(|p| p as *const u8);
     let rows = unsafe { (lib.sws_scale)(o.sws, src.as_ptr(), f.linesize.as_ptr(), 0, f.height, dst.as_ptr(), stride.as_ptr()) };
+    bgra.truncate(len);
     (rows > 0).then_some(Picture { w: dw, h: dh, bgra })
 }
 
@@ -779,5 +786,40 @@ mod layout_tests {
         let lib = libav(Some(&game)).ok();
         let pic = grab_frame(lib, Path::new(&clip), 1.0, 854).expect("poster frame");
         assert!(pic.w >= 2 && pic.w <= 854 && pic.bgra.len() == (pic.w * pic.h * 4) as usize);
+    }
+
+    /// With MM_GPUI_LIBAV_GAME set: what the game's swscale writes past a picture's last row stays in
+    /// the room left for it, at every width a clip can have (300 and 350 wide did write there).
+    #[test]
+    fn swscale_stays_in_the_room_after_the_last_row() {
+        let Ok(game) = std::env::var("MM_GPUI_LIBAV_GAME") else { return };
+        let lib = libav(Some(&game)).unwrap();
+        const H: usize = 64;
+        let mut most = 0;
+        // yuv420p and the same with transparency, as the game's clips are
+        for format in [0, 33] {
+            for w in (64..=MAX_WIDTH as usize).step_by(2) {
+                let row = w.next_multiple_of(64) + 64;
+                let plane = vec![0x40u8; row * (H + 2)];
+                let src = [plane.as_ptr(); 4];
+                let rows = [row as c_int; 4];
+                let len = w * H * 4;
+                let mut out = vec![0xA5u8; len + ROW_ROOM * 4];
+                let to = [out.as_mut_ptr(), null_mut(), null_mut(), null_mut()];
+                let stride = [w as c_int * 4, 0, 0, 0];
+                let (cw, ch) = (w as c_int, H as c_int);
+                // SAFETY: every plane has room for the rows read of it, and `out` for more than is written
+                let done = unsafe {
+                    let sws = (lib.sws_get_context)(cw, ch, format, cw, ch, AV_PIX_FMT_BGRA, SWS_BILINEAR, null_mut(), null_mut(), std::ptr::null());
+                    assert!(!sws.is_null());
+                    let done = (lib.sws_scale)(sws, src.as_ptr(), rows.as_ptr(), 0, ch, to.as_ptr(), stride.as_ptr());
+                    (lib.sws_free_context)(sws);
+                    done
+                };
+                assert_eq!(done, ch);
+                most = most.max(out[len..].iter().rposition(|&x| x != 0xA5).map_or(0, |i| i + 1));
+            }
+        }
+        assert!(most > 0 && most <= ROW_ROOM / 2, "{most} bytes past the end");
     }
 }
