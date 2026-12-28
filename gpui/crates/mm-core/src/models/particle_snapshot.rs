@@ -87,6 +87,35 @@ fn unpack(block: &[u8]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// The snapshot with every point moved by `by`, or None where it cannot be read or has no points.
+pub fn moved(file: &[u8], by: [f32; 3]) -> Option<Vec<u8>> {
+    use crate::kv3::Node;
+    let kv = crate::kv3::read(resource::data(file, "DATA", 0).ok()?).ok()?;
+    let count = kv.number_of(kv.root.get("num_particles")?).filter(|n| (1.0..=32768.0).contains(n))? as usize;
+    let mut bytes = unpack(resource::data(file, "SNAP", 0).ok()?).ok()?;
+    let mut offset = 0;
+    for attribute in kv.root.get("attributes")?.items() {
+        let width = match attribute.get("type").and_then(Node::as_str)? {
+            "skinning" => 24,
+            "float3" | "vector" => 12,
+            "float" | "int" | "string" | "bone" => 4,
+            _ => return None,
+        };
+        if width == 12 && attribute.get("name").and_then(Node::as_str) == Some("position") {
+            for point in bytes.get_mut(offset..offset + count * 12)?.as_chunks_mut::<12>().0 {
+                for (value, by) in point.as_chunks_mut::<4>().0.iter_mut().zip(by) {
+                    *value = (f32::from_le_bytes(*value) + by).to_le_bytes();
+                }
+            }
+            let mut block = (0x8000_0000 | bytes.len() as u32).to_le_bytes().to_vec();
+            block.extend(bytes);
+            return resource::replace(file, "SNAP", 0, &block).ok();
+        }
+        offset += count * width;
+    }
+    None
+}
+
 /// The field number the preview knows an attribute by.
 fn field_id(name: &str) -> Option<u32> {
     Some(match name {

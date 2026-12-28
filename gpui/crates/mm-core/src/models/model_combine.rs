@@ -47,6 +47,55 @@ pub fn with_own_materials(body: &[u8]) -> Result<Option<Vec<u8>>, String> {
     Ok(Some(resource::replace(body, "DATA", 0, &next).map_err(|x| e(&x))?))
 }
 
+/// The four pictures of its own a sewn piece keeps.
+const KEPT: [&str; 4] = ["g_tColor", "g_tNormal", "g_tMasks1", "g_tMasks2"];
+
+/// The material a match would draw a sewn piece with: the body's, with the piece's own pictures. For
+/// the pieces the game does sew in, once the body leaves every piece its own (with_own_materials):
+/// Monkey King's stock armour is teal under the second style of his arcana, and stayed gold. None
+/// where the two are not of the hero shader, or a picture has no place in the body's.
+pub fn drawn_as(body: &[u8], piece: &[u8]) -> Option<Vec<u8>> {
+    let (b, p) = (crate::loadout_material::read_loadout_material(Some(body))?, crate::loadout_material::read_loadout_material(Some(piece))?);
+    if ![&b, &p].iter().all(|m| m.shader.eq_ignore_ascii_case("hero.vfx")) {
+        return None;
+    }
+    let mut to = std::collections::HashMap::new();
+    for name in KEPT {
+        match (b.textures.get(name), p.textures.get(name)) {
+            // one picture in two places of the body's cannot become two
+            (Some(from), Some(own)) => {
+                if to.insert(from.to_lowercase(), own.clone()).is_some_and(|o| o != *own) {
+                    return None;
+                }
+            }
+            (None, None) => {}
+            _ => return None,
+        }
+    }
+    let kept = |n: &str| b.textures.iter().any(|(k, v)| !KEPT.contains(&k.as_str()) && v.eq_ignore_ascii_case(n));
+    if to.keys().any(|n| kept(n)) {
+        return None;
+    }
+    let mut out = resource::renamed(body, &|n| to.get(&n.to_lowercase()).cloned());
+    // an older material is a C struct: it names a picture by its id alone
+    if resource::blocks(&out).ok()?.iter().any(|b| b.name == "NTRO") {
+        let ids: Vec<([u8; 8], [u8; 8])> = resource::references(body)
+            .ok()?
+            .iter()
+            .filter_map(|n| Some((resource::resource_id(n).to_le_bytes(), resource::resource_id(to.get(&n.to_lowercase())?).to_le_bytes())))
+            .collect();
+        let mut data = resource::data(&out, "DATA", 0).ok()?.to_vec();
+        for word in data.as_chunks_mut::<8>().0 {
+            if let Some((_, new)) = ids.iter().find(|(old, _)| *old == *word) {
+                word.copy_from_slice(new);
+            }
+        }
+        out = resource::replace(&out, "DATA", 0, &data).ok()?;
+    }
+    let now = crate::loadout_material::read_loadout_material(Some(&out))?;
+    KEPT.iter().all(|k| now.textures.get(*k) == p.textures.get(*k)).then_some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use indexmap::IndexMap;
@@ -69,6 +118,24 @@ mod tests {
         let of = |g: &Node| g.get("m_materials").unwrap().items().iter().map(|m| m.as_str().unwrap().to_string()).collect();
         let list = kv.root.get("m_materialGroups").unwrap().items();
         list.iter().map(|g| (named(g).unwrap().to_string(), of(g))).collect()
+    }
+
+    /// On the game's own files (MM_TEST_PAK01): Monkey King's stock armour goes by the material of his
+    /// arcana's second style, with its own pictures.
+    #[test]
+    fn a_sewn_piece_goes_by_the_bodys_material() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let file = |n: &str| ix.read(&format!("materials/models/heroes/monkey_king/{n}.vmat_c")).ok().flatten().unwrap();
+        let read = |f: &[u8]| crate::loadout_material::read_loadout_material(Some(f)).unwrap();
+        let (body, armour) = (file("monkey_king_arcana_style1"), file("monkey_king_armor"));
+        let made = read(&drawn_as(&body, &armour).unwrap());
+        let (body, armour) = (read(&body), read(&armour));
+        for k in KEPT {
+            assert_eq!(made.textures.get(k), armour.textures.get(k), "{k}");
+        }
+        assert_eq!((&made.floats, &made.vectors), (&body.floats, &body.vectors));
+        assert_eq!(made.textures.get("g_tFresnelWarp"), body.textures.get("g_tFresnelWarp"));
     }
 
     /// Reported 2026-12-25: a blue Spectre arcana was red in a match, and only there.

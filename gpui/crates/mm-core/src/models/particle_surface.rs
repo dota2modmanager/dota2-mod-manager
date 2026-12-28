@@ -191,6 +191,9 @@ pub struct Rework {
     pub spread: bool,
     /// launched by the hero's body (on_body): the item's points by the names they had, lowercased
     pub body: Option<(HashSet<String>, String)>,
+    /// how far the points it takes from a snapshot go: the body can stand higher in its bind pose
+    /// than the item the snapshot was made on
+    pub moved: Option<[f32; 3]>,
 }
 
 /// A surface copy's root path, and its files as (path, bytes).
@@ -205,7 +208,7 @@ pub fn surface_system_in(
     system: &str,
     scope: &Scope,
 ) -> Result<Option<Surface>, String> {
-    scoped_system(read, system, scope, &Rework { spread: true, body: None })
+    scoped_system(read, system, scope, &Rework { spread: true, ..Rework::default() })
 }
 
 /// The copies of `system` and its children reworked as `rework` says, in `scope`'s folder, or None
@@ -241,7 +244,21 @@ pub fn scoped_system(
         if let Some((renamed, prefix)) = &w.rework.body {
             w.any |= on_body(&mut root, renamed, prefix);
         }
+        // the files a copy names in place of the game's
         let mut children: Vec<String> = Vec::new();
+        if let (Some(by), Some(Node { value: Value::Str(at), .. })) = (w.rework.moved, root.get_mut("m_hSnapshot")) {
+            let from = at.to_lowercase();
+            let made = (w.read)(&format!("{from}_c")).and_then(|s| crate::particle_snapshot::moved(&s, by));
+            if let Some(made) = made {
+                let to = copy_of(&from, &w.scope.folder);
+                if !w.entries.iter().any(|(p, _)| *p == format!("{to}_c")) {
+                    w.entries.push((format!("{to}_c"), made));
+                }
+                children.push(to.clone());
+                *at = to;
+                w.any = true;
+            }
+        }
         if let Some(Node { value: Value::Array { items, .. }, .. }) = root.get_mut("m_Children") {
             for c in items.iter_mut() {
                 let Some(r) = c.get("m_ChildRef").and_then(Node::as_str).filter(|r| !r.is_empty()).map(str::to_string)
