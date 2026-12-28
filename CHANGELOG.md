@@ -2,6 +2,44 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 6.12.0
+
+### Highlights
+
+- **Items keep their effects in a match with the item table off.** Flames, sparks and glows of many weapons and sets vanished or played
+  away from the hero, and the plain item's glow shone through the new one. Now they are where they belong: on Wraith King's
+  Winterblight, Warlock's staff, Kunkka's swords and hundreds more. The app rebuilds your items after the update.
+- **Arcana effects are back on the weapon.** Razor's sword and shield glow again, and so do the weapons of Skywrath Mage, Legion
+  Commander and Spectre. Razor still strikes from afar at any distance: only a real arcana knows how close the enemy is.
+- **Tiny and Night Stalker keep their sets.** Tiny lost his with each growth and slid around frozen, and Night Stalker went back to his
+  plain wings every night.
+- **One hero no longer wears two looks at once.** An old build of many heroes could dress him under the new one. The hero's window now
+  names such builds, and "Take off this hero" removes him from them.
+- **Rubick's arcana changes Rubick alone.** It repainted the spells of 35 other heroes and swapped the Spirit Bear, Warlock's Golem and
+  Lycan's wolves for Rubick's. Spells he steals now look plain on him too.
+
+### New
+
+- **Styles of HUDs, couriers and wards.** Pick any style of the item, as you do with heroes' items.
+- **3D on a press after driver crashes.** If your video card driver crashes the app in 3D twice, the app offers to open 3D only when you ask.
+
+### Fixed
+
+- **A clip of an unusual width** could damage the app's memory while it played and close the app a moment later.
+- **A kinetic gem** on any item no longer turns the hero's arcana back into his plain body.
+- **Juggernaut's arcana mask** keeps its fire and smoke on him with the item table off. They stayed where he appeared.
+- **Mounts** keep their glow and fire with the item table off: Mirana's, Luna's, Batrider's, Chen's, Chaos Knight's and Abaddon's.
+- **Pangolier's parrot** flies beside him with the item table off.
+- **Monkey King's arcana** colours his plain armour and staff in the second style too.
+- **Zeus's arcana** keeps its cloud after he is banished.
+- **Effects made for two items together**, such as an arcana's Omnislash with Serrakura, show with the item table off.
+- **Ember Spirit's Sindur Sensei** has its beard back. The left nunchaku still hangs in the air for now.
+- **A damaged mod file** that keeps Dota from starting is named at once, without switching your mods off one by one.
+- **Failed downloads** show the real reason instead of "HTTP 404".
+- **"Replace item"** shows the new item on the hero.
+- **"My look over what I wear in Dota"** no longer writes over a mod's own model.
+- **Linux** without fixed-width fonts starts the app.
+
 ## 6.11.3
 
 ### Highlights
