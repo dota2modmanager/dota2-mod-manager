@@ -166,6 +166,7 @@ impl Installer {
     /// `deployed`: false says the files are not the ones on disk right now (it was switched off).
     pub fn remove(&self, files: &[LibFile], rec_id: Option<&str>, deployed: bool) -> Result<(), String> {
         self.drop_cursor_store(rec_id);
+        self.drop_held_fonts(files);
         let files: Vec<LibFile> =
             if deployed { files.to_vec() } else { files.iter().filter(|f| f.root != "cursor").cloned().collect() };
         FileTx::run(self.journal_dir.as_deref(), self.tx_log(), |tx| {

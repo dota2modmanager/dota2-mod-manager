@@ -931,7 +931,13 @@ fn model_glb(
 fn other_step(name: &str, ctx: &mut crate::schema_service::Ctx) -> Result<(), String> {
     let game = game_of(ctx.settings);
     match name {
-        "cursor reconcile" => crate::cursors::reconcile_cursors(ctx.inst, ctx.lib, game.is_some()),
+        "cursor reconcile" => {
+            crate::cursors::reconcile_cursors(ctx.inst, ctx.lib, game.is_some());
+            // a switch turned off by a version that left the fonts in, or cut short
+            if game.is_some() {
+                if ctx.inst.master_is_off()? { ctx.inst.hold_fonts()? } else { ctx.inst.release_fonts()? };
+            }
+        }
         "schema migrate" => {
             let Some(game) = game.filter(|_| crate::schema_harvest::wants_migrate(ctx.lib)) else { return Ok(()) };
             let (text, _) = crate::schema::read_game_schema(&game)?;
