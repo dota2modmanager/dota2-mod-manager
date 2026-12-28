@@ -6,6 +6,8 @@ What changed in each release. The app updates itself, so you get all of this wit
 
 ### Fixed
 
+- **Dota that did not start with a mod in the shared pack.** Mods like Grey Play Button brought an old menu page with them. The app now takes
+  such pages out of packs too, as it does with mods on their own.
 - **A crash as the app opens** while Windows wakes from sleep.
 - **A cursor mod that does not show.** If you wear a bought cursor pack in Dota, the app names it after the install: Dota keeps that pack
   in a folder of its own, and it may hide the mod.
