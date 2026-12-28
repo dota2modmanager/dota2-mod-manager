@@ -123,11 +123,13 @@ pub fn run(args: &[String], out: Out) -> Result<u8, String> {
         }
     }
     let mut said = Vec::new();
-    let built = TableBuild::new().build(&text, Path::new(&game), &records, &mut |_, _| {}, &mut |l| said.push(l))?;
+    let mut built = TableBuild::new().build(&text, Path::new(&game), &records, &mut |_, _| {}, &mut |l| said.push(l))?;
     for l in &said {
         tell!(out, "{l}");
     }
     let entries = if opts.has("table") {
+        let index = index_of(&game)?;
+        schema::unplaced_in_table::put_in_bodies(&mut built, &text, &|p| index.read(p).ok().flatten())?;
         let patches: Vec<Patch> =
             built.list.iter().map(|p| Patch { id: p.id.clone(), block: p.block.clone(), source: p.source.clone() }).collect();
         let table = merge(&text, &patches).map_err(|e| e.to_string())?.text;

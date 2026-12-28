@@ -226,7 +226,7 @@ fn extras_of_mods(mods: &[Fields]) -> Vec<String> {
 }
 
 /// The arcana level a block's visuals give the hero; 0 without one.
-fn arcana_level(block: &[u8]) -> Result<f64, KvError> {
+pub(crate) fn arcana_level(block: &[u8]) -> Result<f64, KvError> {
     Ok(of_type(&modifiers(block)?, "arcana_level")
         .filter_map(|f| f.get("level")?.trim().parse::<f64>().ok())
         .filter(|l| l.is_finite())
@@ -420,22 +420,22 @@ fn sew_in(
 }
 
 /// A pick whose slot's stock item has no model, kept for after the other picks (`item_files`).
-struct Unplaced {
-    block: Vec<u8>,
-    id: String,
-    source: String,
-    skin: f64,
-    systems: Vec<String>,
-    added: HashSet<String>,
+pub(crate) struct Unplaced {
+    pub block: Vec<u8>,
+    pub id: String,
+    pub source: String,
+    pub skin: f64,
+    pub systems: Vec<String>,
+    pub added: HashSet<String>,
     /// its second models (Fluid Frenzy's shoulders wear their water as one): they go in beside it
-    extras: Vec<String>,
+    pub extras: Vec<String>,
     /// the model an arcana worn with it makes of its own, for the arcana's body
-    refit: Option<String>,
+    pub refit: Option<String>,
 }
 
 /// What putting an unplaced pick into a model the hero wears made: that model's path, the model,
 /// the effects' copies, whether the pick's effects went in with it, and whether its second models did.
-type Hosted = (String, Vec<u8>, Vec<(String, Vec<u8>)>, bool, bool);
+pub(crate) type Hosted = (String, Vec<u8>, Vec<(String, Vec<u8>)>, bool, bool);
 
 /// The compiled paths of the stock models a hero's own slots wear, a persona's left out, each with
 /// whether the table keeps the stock item apart too (Pudge's hook).
@@ -477,7 +477,7 @@ fn stock_models(table: &[u8], hero: &str) -> Result<Vec<String>, KvError> {
 /// it can be (item_in_body.rs), else joined bare with its effects left out (a model that moves by
 /// itself stands still in there). None where the pick is not one hero's, has to stay a wearable of
 /// its own (`stays_apart`: an arcana, an item that changes the motions) or no model takes it.
-fn unplaced_into(
+pub(crate) fn unplaced_into(
     pick: &Unplaced,
     levels: &IndexMap<String, f64>,
     table: Option<&[u8]>,
