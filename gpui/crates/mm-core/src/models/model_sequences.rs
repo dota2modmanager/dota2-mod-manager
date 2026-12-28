@@ -33,6 +33,8 @@ struct Described {
     mods: Vec<String>,
     /// its place in m_localS1SeqDescArray
     at: usize,
+    /// how often the game picks it among those of its activity
+    weight: f64,
 }
 
 impl Described {
@@ -42,20 +44,31 @@ impl Described {
         let missing = |a: &[String], b: &[String]| a.iter().filter(|m| !b.contains(m)).count();
         (missing(&self.mods, plain), missing(plain, &self.mods))
     }
+
+    /// Less is the better one to stand for a plain sequence. Of several as near, the one the game plays
+    /// most: the server has one number for them all, and Skywrath Mage's arcana stood under it with its
+    /// wings still, in the rare glide.
+    fn closer(&self, other: &Self, plain: &[String]) -> std::cmp::Ordering {
+        let of = |s: &Self| (s.name.starts_with('@'), s.distance(plain));
+        of(self).cmp(&of(other)).then(other.weight.total_cmp(&self.weight))
+    }
 }
 
 /// Each sequence's name and the activity it plays (the first ACT_ of its list), or None.
-fn described(root: &Node) -> Vec<Described> {
-    items(root.get("m_localS1SeqDescArray"))
+fn described(kv: &Block) -> Vec<Described> {
+    items(kv.root.get("m_localS1SeqDescArray"))
         .iter()
         .enumerate()
         .map(|(at, d)| {
-            let acts: Vec<String> = items(d.get("m_activityArray")).iter().map(|a| text(a.get("m_name"))).collect();
+            let of = items(d.get("m_activityArray"));
+            let acts: Vec<String> = of.iter().map(|a| text(a.get("m_name"))).collect();
+            let played = of.iter().find(|a| text(a.get("m_name")).starts_with("ACT_"));
             Described {
                 name: text(d.get("m_sName")),
                 act: acts.iter().find(|n| n.starts_with("ACT_")).cloned(),
                 mods: acts.iter().filter(|n| !n.starts_with("ACT_")).map(|n| n.to_lowercase()).collect(),
                 at,
+                weight: played.and_then(|a| a.get("m_nWeight")).and_then(|w| kv.number_of(w)).unwrap_or(1.0),
             }
         })
         .collect()
@@ -201,11 +214,7 @@ fn stand_in<'a>(seqs: &'a [Described], act: Option<&str>, mods: &[String]) -> Op
         // nothing asks for it by itself, so with no bind pose (Lifestealer's persona) any does
         return seqs.iter().find(|s| s.act.is_none() && is_bind_pose(&s.name)).or(seqs.first());
     };
-    let by = |a: &str| {
-        seqs.iter()
-            .filter(|s| s.act.as_deref() == Some(a))
-            .min_by_key(|s| (s.name.starts_with('@'), s.distance(mods)))
-    };
+    let by = |a: &str| seqs.iter().filter(|s| s.act.as_deref() == Some(a)).min_by(|a, b| a.closer(b, mods));
     let common = act.strip_suffix("_RARE").unwrap_or(act);
     by(act).or_else(|| by(common)).or_else(|| {
         if common == "ACT_DOTA_RUN" || common == "ACT_DOTA_IDLE" {
@@ -261,7 +270,7 @@ fn free_name<'a>(name: &str, taken: impl Iterator<Item = &'a String>) -> String 
 /// Whether a model has a run of its own: a unit the server animates, not a piece one wears.
 pub fn walks(model: &[u8]) -> bool {
     let kv = resource::data(model, "ASEQ", 0).ok().and_then(|d| kv3::read(d).ok());
-    kv.is_some_and(|kv| described(&kv.root).iter().any(|s| s.act.as_deref() == Some("ACT_DOTA_RUN")))
+    kv.is_some_and(|kv| described(&kv).iter().any(|s| s.act.as_deref() == Some("ACT_DOTA_RUN")))
 }
 
 /// `model` with its sequences numbered as `plain` numbers its own, or None where that cannot be
@@ -287,9 +296,9 @@ pub fn numbered_as(model: &[u8], plain: &[u8]) -> Option<Vec<u8>> {
     let names: Vec<String> = items(kv.root.get("m_localSequenceNameArray")).iter().map(|n| text(Some(n))).collect();
     let wanted: Vec<String> =
         items(theirs.root.get("m_localSequenceNameArray")).iter().map(|n| text(Some(n))).collect();
-    let order_of = |root: &Node| -> Vec<String> { described(root).into_iter().map(|s| s.name).collect() };
-    let plain_descs = order_of(&theirs.root);
-    if names == wanted && order_of(&kv.root) == plain_descs {
+    let order_of = |kv: &Block| -> Vec<String> { described(kv).into_iter().map(|s| s.name).collect() };
+    let plain_descs = order_of(&theirs);
+    if names == wanted && order_of(&kv) == plain_descs {
         return Some(model.to_vec());
     }
 
@@ -297,7 +306,7 @@ pub fn numbered_as(model: &[u8], plain: &[u8]) -> Option<Vec<u8>> {
     // writes "bindpose" and "lookframe" where the description has "bindPose" and "lookFrame"
     let mut plain_acts: HashMap<String, (Option<String>, Vec<String>)> = HashMap::new();
     let mut plain_order: Vec<String> = Vec::new();
-    for s in described(&theirs.root) {
+    for s in described(&theirs) {
         let key = s.name.to_lowercase();
         if !plain_acts.contains_key(&key) {
             plain_order.push(s.name);
@@ -305,7 +314,7 @@ pub fn numbered_as(model: &[u8], plain: &[u8]) -> Option<Vec<u8>> {
         plain_acts.insert(key, (s.act, s.mods));
     }
     let act_of = |name: &str| plain_acts.get(&name.to_lowercase()).and_then(|p| p.0.clone());
-    let seqs = described(&kv.root);
+    let seqs = described(&kv);
     let mut used: HashSet<usize> = HashSet::new();
     let mut stand_ins: Vec<StandIn> = Vec::new();
     let mut order: Vec<Option<usize>> = Vec::new();
@@ -331,10 +340,7 @@ pub fn numbered_as(model: &[u8], plain: &[u8]) -> Option<Vec<u8>> {
             // a sequence of its own name before one played through another ("@forge_spirit_runx")
             let free = |s: &&Described| index_of(&s.name).is_none_or(|i| !used.contains(&i));
             let pick = act.as_ref().and_then(|a| {
-                seqs.iter()
-                    .filter(|s| s.act.as_ref() == Some(a))
-                    .filter(free)
-                    .min_by_key(|s| (s.name.starts_with('@'), s.distance(mods)))
+                seqs.iter().filter(|s| s.act.as_ref() == Some(a)).filter(free).min_by(|a, b| a.closer(b, mods))
             });
             // the plain hero has three swings and the arcana one: a copy of that one, not the swing it
             // keeps for the enemy next to it
@@ -550,6 +556,24 @@ mod tests {
         assert_eq!(out[4], of("ACT_DOTA_ATTACK", "@far"));
         assert_eq!(out[5], of("ACT_DOTA_ATTACK", "@far"));
         assert!(out[6..].contains(&of("ACT_DOTA_ATTACK arcana_melee", "arc_melee")), "{out:?}");
+    }
+
+    /// On the game's own files (MM_TEST_PAK01). Reported 2026-12-28: Skywrath Mage in his arcana stood
+    /// with still wings. Of his three idles the slow flap is the one the game plays most.
+    #[test]
+    fn skywraths_arcana_flaps_where_he_stands() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).unwrap().unwrap();
+        let plain = read("models/heroes/skywrath_mage/skywrath_mage.vmdl_c");
+        let arcana = read("models/items/skywrath_mage/skywrath_arcana/skywrath_arcana.vmdl_c");
+        let of = |file: &[u8]| described(&kv3::read(resource::data(file, "ASEQ", 0).unwrap()).unwrap());
+        let ours = of(&numbered_as(&arcana, &plain).unwrap());
+        let most = [("ACT_DOTA_IDLE", "skywrath_arcana_idle_slow_flap"), ("ACT_DOTA_RUN", "skywrath_arcana_run")];
+        for (act, clip) in most {
+            let at = of(&plain).iter().position(|s| s.act.as_deref() == Some(act) && s.mods.is_empty()).unwrap();
+            assert_eq!(ours[at].name, clip);
+        }
     }
 
     #[test]

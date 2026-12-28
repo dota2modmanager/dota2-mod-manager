@@ -172,6 +172,42 @@ pub fn voice_swaps(rules: &Node, key: &str, value: &str, whole: bool) -> Vec<Sou
     out.into_iter().map(|(sound, as_)| SoundSwap { sound, as_ }).collect()
 }
 
+/// A sound the game plays where the hero has no line to say, and the lines an item's voice says there:
+/// the voice, the sound, and the situation those lines are for. Echo Slam has lines for no hero hit, for
+/// two and for more, and a sound of its own for one.
+const UNSAID: [(&str, &str, &str); 1] = [("eartharc_cosmos", "Hero_EarthShaker.EchoSlam.Single", "IsMegaEchoSlam")];
+
+/// The lines a voice has for a situation, asked for with nothing more.
+fn lines_for(rules: &Node, value: &str, situation: &str) -> Vec<String> {
+    let voice: Vec<&str> = list(Some(rules), "m_Requirements")
+        .iter()
+        .filter(|c| s(c, "m_matchExpr") == value)
+        .map(|c| s(c, "m_name"))
+        .collect();
+    let mut of: Vec<(usize, Vec<String>)> = list(Some(rules), "m_ResponseGroups")
+        .iter()
+        .filter_map(|g| {
+            let asks: Vec<&str> =
+                list(g.get("m_pEmbeddedRule"), "m_Requirements").iter().filter_map(Node::as_str).collect();
+            let fits = asks.contains(&situation) && asks.iter().any(|a| voice.contains(a));
+            let said = list(Some(g), "m_responses").iter().filter(|r| s(r, "m_type") == "SPEAK");
+            fits.then(|| (asks.len(), said.map(|r| s(r, "m_value").to_string()).collect()))
+        })
+        .collect();
+    of.sort_by_key(|(asks, _)| *asks);
+    of.into_iter().next().map(|(_, lines)| lines).unwrap_or_default()
+}
+
+/// `lines` as one event that plays any of them.
+fn any_of(lines: &[String], events: &HashMap<String, Node>) -> Option<Node> {
+    let of: Vec<&Node> = lines.iter().filter_map(|l| events.get(l)).collect();
+    let files: Vec<Node> = of.iter().filter_map(|e| e.get("vsnd_files")).cloned().collect();
+    let mut one = (*of.first()?).clone();
+    let Value::Object(m) = &mut one.value else { return None };
+    m.insert("vsnd_files".into(), Node::new(Value::Array { ty: 8, element: None, items: files }));
+    Some(one)
+}
+
 /// The soundevents files that make these swaps and voices, each rewritten once with all of them,
 /// as (path, bytes). An event the game no longer has is passed over: items_game names a few dozen.
 pub fn sound_entries(ix: &Index, swaps: &[SoundSwap], cues: &[VoiceCue]) -> Vec<(String, Vec<u8>)> {
@@ -179,8 +215,12 @@ pub fn sound_entries(ix: &Index, swaps: &[SoundSwap], cues: &[VoiceCue]) -> Vec<
         return vec![];
     }
     let mut all = swaps.to_vec();
+    let mut unsaid: Vec<(&str, Vec<String>)> = Vec::new();
     for cue in cues {
         if let Some(rules) = rules_of(ix, &cue.hero) {
+            for (voice, sound, situation) in UNSAID.iter().filter(|(voice, ..)| *voice == cue.value) {
+                unsaid.push((sound, lines_for(&rules, voice, situation)));
+            }
             all.extend(voice_swaps(&rules, &cue.key, &cue.value, cue.whole));
         }
     }
@@ -209,7 +249,7 @@ pub fn sound_entries(ix: &Index, swaps: &[SoundSwap], cues: &[VoiceCue]) -> Vec<
     }
     // the item's events as the game has them, before any swap here writes over one of them
     let mut original: HashMap<String, Node> = HashMap::new();
-    for SoundSwap { as_, .. } in &all {
+    for as_ in all.iter().map(|swap| &swap.as_).chain(unsaid.iter().flat_map(|(_, lines)| lines)) {
         if original.contains_key(as_) {
             continue;
         }
@@ -233,6 +273,23 @@ pub fn sound_entries(ix: &Index, swaps: &[SoundSwap], cues: &[VoiceCue]) -> Vec<
                 }
                 changed.insert(at.clone());
             }
+        }
+    }
+    for (sound, lines) in &unsaid {
+        let Some(said) = any_of(lines, &original) else { continue };
+        let name = format!("ModManager.{sound}");
+        for at in homes.get(*sound).into_iter().flatten() {
+            let Some((_, kv)) = files.get_mut(at) else { continue };
+            let Some(event) = kv.root.get(sound) else { continue };
+            // 1.0, as the switch of a layer is written
+            let Some(on) = event.get("volume").map(|n| detached(kv, n)) else { continue };
+            let Value::Object(m) = &mut kv.root.value else { continue };
+            m.insert(name.clone(), said.clone());
+            if let Some(Value::Object(e)) = m.get_mut(*sound).map(|e| &mut e.value) {
+                e.insert("soundevent_layer2".into(), Node::new(Value::Str(name.clone())));
+                e.insert("soundevent_layer2_on".into(), on);
+            }
+            changed.insert(at.clone());
         }
     }
     changed
@@ -273,5 +330,26 @@ mod tests {
             let n: usize = lines(name);
             assert!(n >= at_least, "{name}: {n}");
         }
+    }
+
+    /// On the game's own files (MM_TEST_PAK01). Reported 2026-12-28: Earthshaker in Planetfall says nothing
+    /// when Echo Slam hits a hero. The game has no line for one hero hit, but a sound of its own.
+    #[test]
+    fn planetfall_speaks_when_echo_slam_hits_one_hero() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = Index::open(std::path::Path::new(&pak)).unwrap();
+        let cue = VoiceCue {
+            hero: "npc_dota_hero_earthshaker".into(),
+            key: "customresponse".into(),
+            value: "eartharc_cosmos".into(),
+            whole: false,
+        };
+        let out = sound_entries(&ix, &[], &[cue]);
+        let (_, file) = out.iter().find(|(p, _)| p.ends_with("/game_sounds_earthshaker.vsndevts_c")).unwrap();
+        let kv = kv3::read(resource::data_block(file).unwrap()).unwrap();
+        let layer = s(kv.root.get("Hero_EarthShaker.EchoSlam.Single").unwrap(), "soundevent_layer2");
+        let files = list(kv.root.get(layer), "vsnd_files");
+        assert!(files.len() >= 20, "{}", files.len());
+        assert!(files.iter().all(|f| f.as_str().unwrap().contains("/earth_arcana_")));
     }
 }
