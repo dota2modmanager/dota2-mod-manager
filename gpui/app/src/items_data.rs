@@ -16,6 +16,8 @@ pub struct ItemOption {
     pub styles: Vec<String>,
     /// it has an effect of its own, which another item of the slot can wear
     pub fx: bool,
+    /// it changes the hero's portrait or icon, which can be taken without its model
+    pub pictures: bool,
     /// how the pick plays through the item table (arcana_notes.rs): "issues", "broken" or
     /// "untested", and the words
     pub note: Option<(String, String)>,
@@ -251,6 +253,7 @@ fn option(o: &Value) -> Option<ItemOption> {
         year: o["date"].as_str().and_then(|d| d.get(..4)).unwrap_or("").to_string(),
         styles: Some(names(&o["styles"])).filter(|s| s.len() > 1).unwrap_or_default(),
         fx: o["fx"] == true,
+        pictures: o["pictures"] == true,
         note: text(&o["note"]["status"]).zip(text(&o["note"]["text"])),
     })
 }

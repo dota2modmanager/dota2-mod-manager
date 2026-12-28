@@ -16,6 +16,8 @@ pub struct Choice {
     pub style: usize,
     /// the item it is drawn instead of, "" for the hero's default
     pub target: String,
+    /// the hero's portrait and icons of the item alone, without its model
+    pub pictures: bool,
 }
 
 fn number_after(token: &str, prefix: &str) -> Option<String> {
@@ -39,6 +41,8 @@ impl Choice {
                 c.style = n.parse().unwrap_or(0);
             } else if let Some(n) = number_after(token, "from-") {
                 c.donor = n;
+            } else if token == mm_core::PICTURES_ONLY {
+                c.pictures = true;
             } else {
                 c.effects.push(token.to_string());
             }
@@ -53,6 +57,9 @@ impl Choice {
             Some(offered) => offered.iter().filter(|(id, _)| self.effects.contains(id)).map(|(id, _)| id.clone()).collect(),
             None => self.effects.clone(),
         };
+        if self.pictures {
+            out.push(mm_core::PICTURES_ONLY.into());
+        }
         if !self.donor.is_empty() {
             out.push(format!("from-{}", self.donor));
         }
@@ -67,6 +74,7 @@ impl Choice {
     pub fn choose(&mut self, slot: &ItemSlot, id: &str) {
         let plain = id.is_empty() || slot.empty_id() == Some(id);
         self.item = id.to_string();
+        self.pictures = false;
         if id.is_empty() || self.target == id {
             self.target.clear();
         }
@@ -188,6 +196,16 @@ pub mod tests {
         assert_eq!((c.donor.as_str(), c.style, c.effects.len()), ("7365", 2, 2));
         assert_eq!(c.effect_key(&s), "fire,snow,from-7365,style-2");
         assert!(c.is_on(&s));
+    }
+
+    #[test]
+    fn an_arcanas_pictures_alone_are_in_the_key_and_go_with_the_item() {
+        let s = slot("head", Some("1"), "pictures,style-1");
+        let mut c = Choice::live(&s);
+        assert!(c.pictures && c.effects.is_empty());
+        assert_eq!(c.effect_key(&s), "pictures,style-1");
+        c.choose(&s, "2");
+        assert!(!c.pictures);
     }
 
     #[test]

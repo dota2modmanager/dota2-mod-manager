@@ -203,6 +203,7 @@ pub fn replaced(
                 && r["enabled"] != Value::Bool(false)
                 && !text_of(r, "itemId").is_empty()
                 && text_of(r, "targetItemId").is_empty()
+                && !crate::schema_build::is_pictures_pick(r)
         })
         .map(|r| text_of(r, "slot"))
         .collect();

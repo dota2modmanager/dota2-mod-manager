@@ -8,7 +8,7 @@ use std::sync::Arc;
 use gpui::{AnyElement, Context, FontWeight, Image, SharedString, div, hsla, prelude::*, px};
 
 use super::items::{GRID_GAP, ITEM_MIN, LitRoom, Worn, count_pill, item_card, pane_title, ward_foot};
-use super::widgets::{Btn, Size, btn};
+use super::widgets::{Btn, Size, btn, toggle_sw};
 use crate::feel::Lit;
 use crate::motion::Enters;
 use crate::data::matches;
@@ -158,6 +158,7 @@ impl Shell {
         let mut extras: Vec<String> =
             effects.iter().filter(|(id, _)| choice.effects.contains(id)).map(|(_, n)| n.clone()).collect();
         extras.extend(donor_name.map(|n| L!("эффект: {0}", n)));
+        extras.extend(choice.pictures.then(|| L!("портрет и иконки")));
         extras.extend(styles.get(choice.style).filter(|_| choice.style > 0).cloned());
         let name = chosen.as_ref().map_or(L!("Стандартный"), |o| o.name.to_string());
         let summary = if extras.is_empty() { name.clone() } else { format!("{name} · {}", extras.join(", ")) };
@@ -170,6 +171,28 @@ impl Shell {
         } else {
             (alone.0, crate::i18n::tr(alone.1))
         };
+        // an arcana's portrait and icons without its model, for a hero in a model of a mod
+        let pictures = chosen.as_ref().filter(|o| o.pictures && !on_own).map(|_| {
+            let on = choice.pictures;
+            div()
+                .id("itemPicturesToggle")
+                .flex()
+                .items_center()
+                .gap_3()
+                .text_size(px(TEXT_XS))
+                .cursor_pointer()
+                .child(toggle_sw(on, true))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(div().font_weight(FontWeight::MEDIUM).child(L!("Только портрет и иконки")))
+                        .child(div().text_color(faint()).child(L!(
+                            "Без модели, эффектов и анимаций предмета. Для героя, у которого своя модель из мода."
+                        ))),
+                )
+                .on_click(cx.listener(move |this, _, _, cx| this.change_choice(slot_ix, |c| c.pictures = !on, cx)))
+        });
         // built as files alone, not through the item table, a pick is another look: unnoted
         let note = chosen.and_then(|o| o.note).filter(|_| self.settings.schema_patch);
         let hero = hero.to_string();
@@ -233,6 +256,7 @@ impl Shell {
                         .child(div().flex_1().min_w_0().child(words)),
                 )
             })
+            .children(pictures)
             .child(foot)
             .into_any_element()
     }

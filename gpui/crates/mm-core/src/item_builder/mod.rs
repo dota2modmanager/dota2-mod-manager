@@ -134,6 +134,15 @@ fn is_donor_token(id: &str) -> bool {
     id.strip_prefix("from-").is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))
 }
 
+/// In a pick's effects: only the hero's pictures of the item (the portrait and the icons), for a
+/// player whose hero has another model, a mod's, that should be framed and named as the arcana.
+pub const PICTURES_ONLY: &str = "pictures";
+
+/// Whether these effects leave the item's model out.
+pub fn pictures_only(effect_ids: &[String]) -> bool {
+    effect_ids.iter().any(|id| id.trim().eq_ignore_ascii_case(PICTURES_ONLY))
+}
+
 /// The effects of one pick as one string: the builder's own in the order the picker lists them,
 /// the game's by number, unknown ones sorted, then the donor and the style; each once.
 pub fn effect_key(effect_ids: &[String]) -> String {
