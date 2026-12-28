@@ -5,8 +5,11 @@
 //! own particles. The item's points (attachments) go into the body under names of its own
 //! (`mm_<token>_<name>`) and its particles are copied to look for them there: by the old names they
 //! found the body's point of that name, and an arm's effect sat in the head. The item's stock path
-//! is left with nothing to draw, so the item is not worn twice. Only a pick with an added effect goes this way: the others stay under their stock path.
+//! is left with nothing to draw, so the item is not worn twice. A pick
+//! the game would sew into the hero itself goes this way too where its own effects sit on its skeleton
+//! or it moves by itself: the game leaves that skeleton behind. The others stay under their stock path.
 
+use crate::kv3::Node;
 use std::collections::HashSet;
 
 use crate::particle_surface::{item_scope, scoped_system, Rework};
@@ -66,8 +69,37 @@ pub fn stays_apart(block: &[u8]) -> bool {
 /// leaves the item's own skeleton standing where it was made, so Razor's sword shone at his feet. The
 /// table keeps such an item out of the sewing; under a stock path nothing does.
 pub fn rides_its_bones(system: &str, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> bool {
-    use crate::kv3::Node;
-    let text = |n: Option<&Node>| n.and_then(Node::as_str).unwrap_or("").to_string();
+    let bent = |root: &Node| {
+        list(root, "m_Operators").iter().any(|o| {
+            ["C_OP_SnapshotSkinToBones", "C_OP_SnapshotRigidSkinToBones"].contains(&text(o.get("_class")).as_str())
+        })
+    };
+    in_tree(system, read, &|root| hangs_on(root, "self_with_wearables") || bent(root))
+}
+
+/// Whether an effect hangs on a point of the hero who wears the item. Listed in the item's model it
+/// loses the hero once a match sews the item into him: he is no parent any more but the model itself,
+/// and the sparks of Phantom Assassin's Hell's Guide flew at her feet.
+pub fn hangs_on_wearer(system: &str, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> bool {
+    in_tree(system, read, &|root| hangs_on(root, "parent"))
+}
+
+fn text(n: Option<&Node>) -> String {
+    n.and_then(Node::as_str).unwrap_or("").to_string()
+}
+
+fn list(n: &Node, key: &str) -> Vec<Node> {
+    n.get(key).map(|l| l.items().to_vec()).unwrap_or_default()
+}
+
+/// Whether a system takes a control point from a named point of `entity`.
+fn hangs_on(root: &Node, entity: &str) -> bool {
+    let on = |d: &Node| text(d.get("m_entityName")) == entity && !text(d.get("m_attachmentName")).is_empty();
+    list(root, "m_controlPointConfigurations").iter().any(|c| list(c, "m_drivers").iter().any(on))
+}
+
+/// Whether `of` holds for a system or one of its children.
+fn in_tree(system: &str, read: &dyn Fn(&str) -> Option<Vec<u8>>, of: &dyn Fn(&Node) -> bool) -> bool {
     let mut left = vec![system.to_lowercase()];
     let mut seen: HashSet<String> = HashSet::new();
     while let Some(at) = left.pop() {
@@ -77,14 +109,7 @@ pub fn rides_its_bones(system: &str, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> 
         }
         let Some(file) = read(&format!("{at}_c")) else { continue };
         let Some(kv) = crate::resource::data(&file, "DATA", 0).ok().and_then(|d| crate::kv3::read(d).ok()) else { continue };
-        let list = |n: &Node, key: &str| n.get(key).map(|l| l.items().to_vec()).unwrap_or_default();
-        let on_wearables = |d: &Node| {
-            text(d.get("m_entityName")) == "self_with_wearables" && !text(d.get("m_attachmentName")).is_empty()
-        };
-        let bent = |o: &Node| ["C_OP_SnapshotSkinToBones", "C_OP_SnapshotRigidSkinToBones"].contains(&text(o.get("_class")).as_str());
-        if list(&kv.root, "m_controlPointConfigurations").iter().any(|c| list(c, "m_drivers").iter().any(on_wearables))
-            || list(&kv.root, "m_Operators").iter().any(bent)
-        {
+        if of(&kv.root) {
             return true;
         }
         left.extend(list(&kv.root, "m_Children").iter().map(|c| text(c.get("m_ChildRef")).to_lowercase()).filter(|r| !r.is_empty()));
@@ -210,6 +235,21 @@ pub fn sewn_anyway(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// On the game's own files (MM_TEST_PAK01): the sparks of Hell's Guide hang on a point of Phantom
+    /// Assassin's, the flames of Winterblight on points of the blade.
+    #[test]
+    fn an_effect_on_the_wearer_is_told_from_one_on_the_item() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let guide = "particles/econ/items/phantom_assassin/phantom_assassin_weapon_hells_guide/phantom_assassin_hells_guide_ambient.vpcf";
+        assert!(hangs_on_wearer(guide, &read) && !rides_its_bones(guide, &read));
+        let table = read(crate::schema::SCHEMA_REL).unwrap();
+        let (start, end) = crate::schema::find_item(&table, "7211", None).unwrap().unwrap();
+        let blade = crate::particle_spec::showcase_particles(&table[start..end], 0.0);
+        assert!(blade.iter().any(|s| rides_its_bones(s, &read)), "{blade:?}");
+    }
 
     /// On the game's own files (MM_TEST_PAK01). Reported 2026-12-28: Razor's arcana sword shone at his feet.
     #[test]
