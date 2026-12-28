@@ -258,6 +258,12 @@ fn free_name<'a>(name: &str, taken: impl Iterator<Item = &'a String>) -> String 
     out
 }
 
+/// Whether a model has a run of its own: a unit the server animates, not a piece one wears.
+pub fn walks(model: &[u8]) -> bool {
+    let kv = resource::data(model, "ASEQ", 0).ok().and_then(|d| kv3::read(d).ok());
+    kv.is_some_and(|kv| described(&kv.root).iter().any(|s| s.act.as_deref() == Some("ACT_DOTA_RUN")))
+}
+
 /// `model` with its sequences numbered as `plain` numbers its own, or None where that cannot be
 /// done: a plain run or idle with nothing to play it, a list either has not got, or sequences of
 /// kinds whose references this does not move (multi, synth, command).

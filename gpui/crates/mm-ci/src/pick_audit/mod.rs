@@ -49,7 +49,7 @@ mod report;
 #[cfg(test)]
 mod tests;
 
-use checks::{judge_arcana_group, judge_own_path, judge_skin, unresolved, OwnPath};
+use checks::{judge_animations, judge_arcana_group, judge_own_path, judge_skin, unresolved, OwnPath};
 use facts::{model_facts, ModelFacts};
 use picks::{audit_picks, AuditPick, Offer, Pick};
 use report::{Failed, Finding};
@@ -285,6 +285,12 @@ fn audit_build(ctx: &Context, pick: &AuditPick, built: &Built, logs: &[String], 
         let original = ctx.facts(ctx.of_game(&format!("{}_c", f.name))).or_else(|| ctx.facts(ctx.of_game(p)));
         for (kind, r) in unresolved(&f, &has, &|q| pak.has(q), &refs_of, original.as_deref()) {
             fail(kind, p, r);
+        }
+        // Tiny's bodies have no clips and name the stock model for them
+        let borrows = of_pak(p).is_some_and(|m| !mm_core::model_loadout::included_models(&m).is_empty());
+        let stock = if borrows { None } else { ctx.facts(ctx.of_game(p)) };
+        if let Some(Err((kind, detail))) = stock.map(|stock| judge_animations(&f, &stock)) {
+            fail(kind, p, detail);
         }
     }
 
