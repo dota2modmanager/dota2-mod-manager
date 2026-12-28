@@ -7,7 +7,7 @@
 //! name. A base compiled at the stock path carries the stock path as its name, like the game's own
 //! file, so for those the materials and the parts' names have to say what it is.
 
-use mm_core::kv3::{self, Node, Value};
+use mm_core::kv3::{self, Block, Node, Value};
 use mm_core::{js, resource};
 
 /// A body group's choice, and the part it draws.
@@ -29,6 +29,8 @@ pub struct ModelFacts {
     pub groups: Vec<Vec<String>>,
     pub drawn: Vec<String>,
     pub parts: Vec<String>,
+    /// each described sequence by its number: the activity it plays ("" for none), and what it shows
+    pub plays: Vec<(String, String)>,
     /// why the file could not be read; it keeps the files it names
     pub error: Option<String>,
 }
@@ -78,11 +80,52 @@ fn draw_materials(n: &Node, out: &mut Vec<String>) {
     }
 }
 
+/// A value as text, by what it holds and not by where the file keeps it.
+fn write_value(kv: &Block, n: &Node, out: &mut String) {
+    match &n.value {
+        Value::Object(m) => {
+            out.push('{');
+            for (k, v) in m.iter() {
+                out.push_str(k);
+                write_value(kv, v, out);
+            }
+            out.push('}');
+        }
+        Value::Array { items, .. } => {
+            out.push('[');
+            items.iter().for_each(|v| write_value(kv, v, out));
+            out.push(']');
+        }
+        Value::Str(s) => out.push_str(&format!("{s:?}")),
+        _ => out.push_str(&format!("{:?} ", kv.number_of(n))),
+    }
+}
+
+/// The sequences, in the order Valve's server counts them. What one shows is all of it but its name
+/// and its activities.
+fn sequences(buf: &[u8]) -> Vec<(String, String)> {
+    let Some(kv) = resource::data(buf, "ASEQ", 0).ok().and_then(|d| kv3::read(d).ok()) else { return vec![] };
+    let act = |d: &Node| {
+        let all = items(d.get("m_activityArray")).iter().map(|a| text(a.get("m_name")));
+        all.into_iter().find(|n| n.starts_with("act_")).unwrap_or_default()
+    };
+    let shows = |d: &Node| {
+        let Value::Object(m) = &d.value else { return String::new() };
+        let mut said = String::new();
+        for (k, v) in m.iter().filter(|(k, _)| !matches!(k.as_str(), "m_sName" | "m_activityArray")) {
+            said.push_str(k);
+            write_value(&kv, v, &mut said);
+        }
+        said
+    };
+    items(kv.root.get("m_localS1SeqDescArray")).iter().map(|d| (act(d), shows(d))).collect()
+}
+
 pub fn model_facts(buf: &[u8]) -> ModelFacts {
     // a file without a readable RERL names nothing
     let refs: Vec<String> = resource::references(buf).unwrap_or_default().iter().map(|r| r.to_lowercase()).collect();
     let materials = refs.iter().filter(|r| r.ends_with(".vmat")).cloned().collect();
-    let mut facts = ModelFacts { refs, materials, ..Default::default() };
+    let mut facts = ModelFacts { refs, materials, plays: sequences(buf), ..Default::default() };
     let kv = resource::data(buf, "DATA", 0).map_err(|e| e.to_string()).and_then(|d| kv3::read(d).map_err(|e| e.to_string()));
     let kv = match kv {
         Ok(kv) => kv,

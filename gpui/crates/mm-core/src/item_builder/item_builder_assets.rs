@@ -14,7 +14,7 @@ use crate::item_sounds::{SoundSwap, VoiceCue};
 use crate::kv::{self, KvError};
 use crate::model_attachments::attached_as;
 use crate::model_cloth::{without_cloth, ClothDragger};
-use crate::model_sequences::numbered_as;
+use crate::model_sequences::{numbered_as, walks};
 use crate::model_skin::with_skin;
 use crate::schema::items_of;
 
@@ -615,7 +615,10 @@ pub fn game_asset_entries(
             }
             AssetCopy::Path { form, .. } => {
                 let drags = to.ends_with(".vmdl_c") && form != &Some(true) && dragger.drags(&to);
-                worn.map(|w| if drags { without_cloth(&w) } else { w })
+                let worn = worn.map(|w| if drags { without_cloth(&w) } else { w });
+                // Terrorblade's demon form is an item's model, and the hero himself while it lasts
+                let plain = if to.ends_with(".vmdl_c") { read(&to).filter(|p| walks(p)) } else { None };
+                worn.map(|w| plain.and_then(|p| numbered_as(&w, &p)).unwrap_or(w))
             }
         };
         let Some(mut bytes) = bytes else { continue };

@@ -116,6 +116,24 @@ fn an_arcana_group_shows_the_level_or_its_last_choice() {
 }
 
 #[test]
+fn a_model_plays_the_stock_activity_under_each_number() {
+    let plays = |all: &[(&str, &str)]| ModelFacts {
+        plays: all.iter().map(|(act, shows)| (act.to_string(), shows.to_string())).collect(),
+        ..Default::default()
+    };
+    let (idle, run) = (("act_dota_idle", "stand"), ("act_dota_run", "walk"));
+    let plain = plays(&[("", "bind"), idle, run]);
+    assert!(judge_animations(&plays(&[("act_other", "x"), idle, run, ("act_more", "y")]), &plain).is_ok());
+    assert_eq!(kind_at(judge_animations(&plays(&[idle, run]), &plain)), "animation");
+    assert_eq!(kind_at(judge_animations(&plays(&[]), &plain)), "animation", "no sequences of its own");
+    // the item's run took the activity, and the plain one shows it under its number
+    let own = ("act_dota_run", "glide");
+    assert!(judge_animations(&plays(&[("", "bind"), idle, ("", "glide"), own]), &plain).is_ok());
+    assert_eq!(kind_at(judge_animations(&plays(&[("", "bind"), idle, ("", "walk"), own]), &plain)), "animation");
+    assert!(judge_animations(&plays(&[]), &plays(&[idle])).is_ok(), "a wearable");
+}
+
+#[test]
 fn the_arcana_level_is_the_worn_styles() {
     let visuals = b"\"visuals\"\n{\n\"asset_modifier0\"\n{\n\"type\" \"arcana_level\"\n\"level\" \"1\"\n\"style\" \"0\"\n}\n\"asset_modifier1\"\n{\n\"type\" \"arcana_level\"\n\"level\" \"2\"\n\"style\" \"1\"\n}\n}";
     assert_eq!((arcana_level(visuals, 0).unwrap(), arcana_level(visuals, 1).unwrap()), (1, 2));

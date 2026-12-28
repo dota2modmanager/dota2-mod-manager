@@ -5,7 +5,7 @@
 use super::facts::{last_choice, shown_choice, ModelFacts};
 
 /// Each kind of failure: how much it weighs in the ranking (3 the worst), and what it means in the game.
-pub const KINDS: [(&str, u32, &str); 15] = [
+pub const KINDS: [(&str, u32, &str); 16] = [
     ("build-error", 3, "the build refused the pick: nothing of it reaches the game"),
     ("missing", 3, "nothing at the pick's stock path: the game draws its own stock item"),
     ("stock", 3, "the game's own stock model at the pick's stock path: the pick does not show"),
@@ -16,6 +16,7 @@ pub const KINDS: [(&str, u32, &str); 15] = [
     ("unresolved-material", 2, "a model names a material no pak has: drawn with the error material"),
     ("unresolved-texture", 2, "a material names a texture no pak has: drawn black or checkered"),
     ("unresolved-other", 1, "a model names another file no pak has (animations, physics, effects)"),
+    ("animation", 3, "a model plays another activity than the stock one under the same number: on Valve's servers the hero plays the wrong animation"),
     ("arcana-group", 2, "a model's \"arcana\" body group shows another choice than the worn arcana's level: the piece is invisible or in the other style"),
     ("style-skin", 2, "the model does not wear the material set its style asks for: the pick shows in another colour"),
     ("base-unsure", 1, "an arcana base's file at the pick's stock path names neither the pick's materials nor the stock ones: needs a look in game"),
@@ -180,6 +181,30 @@ pub fn judge_skin(x: &ModelFacts, want: &ModelFacts, skin: u64) -> Verdict {
         return Ok("skin");
     }
     Err(("style-skin", format!("set {skin} asks for {}; set 0 has {}", asked.join(", "), listed(first, "-"))))
+}
+
+/// Whether a model plays, under each number the stock one gives an activity, that same activity:
+/// Valve's server knows only the stock model and sends the number. A sequence an item's own motion
+/// took the activity from is right when it shows that motion. Only for what walks: the server does
+/// not animate a wearable.
+pub fn judge_animations(x: &ModelFacts, stock: &ModelFacts) -> Verdict {
+    if !stock.plays.iter().any(|(act, _)| act == "act_dota_run") {
+        return Ok("not a unit");
+    }
+    let mut off: Vec<String> = Vec::new();
+    let all = stock.plays.iter().enumerate().filter(|(_, (act, _))| !act.is_empty());
+    for (at, (act, _)) in all.clone() {
+        match x.plays.get(at) {
+            Some((own, _)) if own == act => {}
+            Some((own, shows)) if own.is_empty() && x.plays.iter().any(|(a, s)| a == act && s == shows) => {}
+            Some((own, _)) => off.push(format!("{at} {act} is {}", if own.is_empty() { "no activity" } else { own })),
+            None => off.push(format!("{at} {act} is missing")),
+        }
+    }
+    if off.is_empty() {
+        return Ok("numbered");
+    }
+    Err(("animation", format!("{} of {}: {}", off.len(), all.count(), off[..off.len().min(3)].join(", "))))
 }
 
 /// Whether a model with an "arcana" body group shows the choice the worn arcana's level makes: a

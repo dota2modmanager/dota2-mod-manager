@@ -158,3 +158,40 @@ fn a_motion_the_item_has_for_the_injured_only_leaves_the_plain_one_alone() {
     assert_eq!(acts[2], ["ACT_DOTA_IDLE", "injured"]);
     assert_eq!(acts[3], ["ACT_DOTA_RUN"]);
 }
+
+/// MM_TEST_PAK01. Terrorblade's demon form is an item, and the hero himself while it lasts: with the
+/// item's own numbers he stood in an attack and died casting on Valve's servers (2026-12-28).
+#[test]
+fn terrorblades_demon_forms_play_the_stock_ones_activity_under_each_number() {
+    let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+    let pak = std::path::PathBuf::from(pak);
+    let ix = Index::open(&pak).unwrap();
+    let text = ix.read(crate::schema::SCHEMA_REL).unwrap().unwrap();
+    let at = "models/heroes/terrorblade/demon.vmdl_c";
+    let acts = |file: &[u8]| -> Vec<Option<Played>> {
+        let kv = kv3::read(resource::data(file, "ASEQ", 0).unwrap()).unwrap();
+        kv.root.get("m_localS1SeqDescArray").unwrap().items().iter().map(plays).collect()
+    };
+    let stock = acts(&ix.read(at).unwrap().unwrap());
+    let slots = crate::item_builder_slots::item_slots(&text).unwrap();
+    let slot = slots.iter().find(|s| s.options.iter().any(|o| o.id == "26446")).unwrap();
+    let mut seen = 0;
+    for id in ["14339", "26446", "31410", "7033", "7404", "8276", "9501"] {
+        let rec = serde_json::json!({
+            "categoryId": "cosmetic", "slot": slot.slot, "itemId": id, "name": id, "enabled": true
+        });
+        let mut log = Vec::new();
+        let built = crate::schema_build::TableBuild::new()
+            .build(&text, pak.parent().unwrap().parent().unwrap(), &[rec], &mut |_, _| {}, &mut |l| log.push(l))
+            .unwrap();
+        let files = built.list.iter().flat_map(|p| p.assets.iter().flatten());
+        let own = files.into_iter().find(|e| e.path() == at).unwrap_or_else(|| panic!("{id}: {log:?}"));
+        let own = acts(&own.data);
+        for (n, want) in stock.iter().enumerate() {
+            let Some((act, _)) = want else { continue };
+            assert_eq!(own[n].as_ref().map(|p| &p.0), Some(act), "{id}, number {n}");
+        }
+        seen += 1;
+    }
+    assert_eq!(seen, 7);
+}
