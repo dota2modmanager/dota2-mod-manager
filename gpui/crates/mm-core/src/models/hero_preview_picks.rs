@@ -427,6 +427,11 @@ pub fn preview_equipment(text: &[u8], installed: &[Value], slots: &[Value]) -> R
         row.insert("name".into(), json!(field_of(text, start, "name")?.unwrap_or_default()));
         out.push(Value::Object(row));
     }
+    // an item picked for its pictures alone is not on the hero
+    out.retain(|r| {
+        let key = r["effectId"].as_str().unwrap_or("");
+        !crate::item_builder::pictures_only(&key.split(',').map(String::from).collect::<Vec<_>>())
+    });
     Ok(out)
 }
 

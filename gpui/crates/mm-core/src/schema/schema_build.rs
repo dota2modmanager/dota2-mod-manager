@@ -232,6 +232,11 @@ fn replaced_of(rec: &Value) -> Option<&str> {
 }
 
 /// A record's effect ids as the builder takes them: a list, or a comma list.
+/// Whether a pick gives its hero the item's pictures alone.
+pub fn is_pictures_pick(rec: &Value) -> bool {
+    is_item_pick(rec) && crate::item_builder::pictures_only(&effect_ids(rec))
+}
+
 fn effect_ids(rec: &Value) -> Vec<String> {
     match rec.get("effectId") {
         Some(Value::Array(a)) => a.iter().map(crate::js::string).collect(),
@@ -356,7 +361,8 @@ fn make_pick(
         summons.as_mut()?.resolve(u, h, m)
     };
     let item_id = text_of(rec, "itemId");
-    let ids = effect_ids(rec);
+    let mut ids = effect_ids(rec);
+    ids.retain(|id| !crate::item_builder::pictures_only(std::slice::from_ref(id)));
     // in an ability effects slot the item gives its effects for that ability and no model
     let fx = fx_slot_of(&slot_of(rec));
     let mut pick = if fx != 0 {
@@ -446,7 +452,7 @@ impl TableBuild {
         let on: Vec<Value> = records.iter().filter(|r| enabled(r) && is_item_pick(r)).cloned().collect();
         let personas = personas_on(&on);
         on.iter()
-            .filter(|r| left_out(r, &personas).is_none())
+            .filter(|r| left_out(r, &personas).is_none() && !is_pictures_pick(r))
             .map(|r| BasePick { item_id: text_of(r, "itemId"), style: style_of(&effect_key(&effect_ids(r))) })
             .collect()
     }
@@ -637,6 +643,8 @@ impl TableBuild {
         let mut voices: Asked<VoiceCue> = Vec::new();
         let mut portraits: Asked<PortraitSwap> = Vec::new();
         let mut sprites: Asked<SpriteSwap> = Vec::new();
+        // the pictures of the picks that give nothing else
+        let mut pictures: Vec<Entry> = Vec::new();
         // a persona whose base is here is on without the table too: the base is its body
         let worn = |rec: &Value| {
             persona_of(rec).is_none()
@@ -660,7 +668,7 @@ impl TableBuild {
         }
         let mut models = IndexMap::new();
         for (k, rec) in recs.iter().enumerate() {
-            if is_item_pick(rec) && !is_fx(rec) {
+            if is_item_pick(rec) && !is_fx(rec) && !is_pictures_pick(rec) {
                 if let Some(m) =
                     pick_models(vanilla, &text_of(rec, "itemId"), &effect_ids(rec)).map_err(|e| e.to_string())?
                 {
@@ -722,6 +730,32 @@ impl TableBuild {
                             self.built_pick(vanilla, &mut pak, key, rec, own_base(rec, &ready), refit, scale, log)?;
                         used.insert(key.clone());
                         let item_id = text_of(rec, "itemId");
+                        if is_pictures_pick(rec) {
+                            pictures.extend(pick.assets.iter().filter(|e| e.path().starts_with("panorama/images/")).cloned());
+                            portraits.extend(pick.swaps.portraits.iter().map(|p| (p.clone(), false)));
+                            sprites.extend(pick.swaps.sprites.iter().map(|s| (s.clone(), false)));
+                            // the slot's stock item as it is, for the pictures to have a patch to go with
+                            if let Some((start, end)) =
+                                crate::schema::find_item(vanilla, &pick.id, None).map_err(|e| e.to_string())?
+                            {
+                                out.push(TablePatch {
+                                    id: pick.id.clone(),
+                                    block: vanilla[start..end].to_vec(),
+                                    assets: Some(vec![]),
+                                    source: name.clone(),
+                                    own: None,
+                                    added: None,
+                                    unplaced: None,
+                                    item: None,
+                                    item_id: None,
+                                    based: false,
+                                    refit: None,
+                                    look: None,
+                                    fx: false,
+                                });
+                            }
+                            return Ok(());
+                        }
                         let assets = if persona_of(rec).is_some() && !is_selector_slot(&slot_of(rec)) {
                             persona_assets(rec, pick.assets.clone(), &ready)
                         } else {
@@ -883,10 +917,11 @@ impl TableBuild {
             .or_else(|| list.iter().position(|p| p.assets.is_some()))
             // an announcer alone brings no files of its own
             .or_else(|| (!sounds.is_empty() && !list.is_empty()).then_some(0));
-        let made = match first {
+        let mut made = match first {
             Some(_) => self.shared_files(&mut pak, "", all(&sounds), all(&voices), all(&portraits), all(&sprites), log),
             None => Vec::new(),
         };
+        made.extend(pictures.iter().cloned());
         if let Some(at) = first {
             let mut assets = made.clone();
             assets.extend(list[at].assets.take().unwrap_or_default());
@@ -899,7 +934,10 @@ impl TableBuild {
             || sprites.iter().any(|x| x.1);
         let paths = made.iter().map(|e| e.path().to_lowercase()).collect();
         let entries = if from_persona {
-            self.shared_files(&mut pak, "-items", mine(&sounds), mine(&voices), mine(&portraits), mine(&sprites), log)
+            let (sounds, voices) = (mine(&sounds), mine(&voices));
+            let mut own = self.shared_files(&mut pak, "-items", sounds, voices, mine(&portraits), mine(&sprites), log);
+            own.extend(pictures);
+            own
         } else {
             made
         };
@@ -955,6 +993,40 @@ impl TableBuild {
         let mut beneath: Vec<Entry> = ready.into_iter().flat_map(|r| r.entries).collect();
         beneath.extend(moves);
         Ok(Built { list, beneath, files_shared: FilesShared { paths, entries } })
+    }
+}
+
+#[cfg(test)]
+mod pictures_tests {
+    use super::*;
+
+    /// An arcana taken for its pictures alone: the portrait and the icons, and nothing of the hero's
+    /// models, which a mod may have made.
+    #[test]
+    fn an_arcanas_pictures_go_in_without_its_model() {
+        let Some(pak) = std::env::var_os("MM_TEST_PAK01").map(PathBuf::from) else { return };
+        let game = pak.parent().unwrap().parent().unwrap();
+        let ix = crate::vpk_shared::shared_index(&pak).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let text = read(crate::schema::SCHEMA_REL).unwrap();
+        // Planetfall, which changes the body and so the portrait
+        let build = |effect: &str| {
+            let rec = json!({ "id": "a", "name": "a", "categoryId": "cosmetic", "slot": "item:earthshaker:hero_base",
+                "itemId": "12692", "effectId": effect, "enabled": true });
+            let built = TableBuild::new().build(&text, game, &[rec], &mut |_, _| {}, &mut |l| panic!("{l}")).unwrap();
+            let files = crate::item_files::item_files(&built.list, &built.beneath, &read, Some(&built.files_shared));
+            let files: Vec<String> = files.unwrap().entries.iter().map(|e| e.path().to_lowercase()).collect();
+            let table = built.list.iter().flat_map(|p| p.assets.iter().flatten()).chain(&built.beneath);
+            (files, table.map(|e| e.path().to_lowercase()).collect::<Vec<_>>())
+        };
+        let (files, table) = build("pictures");
+        for paths in [&files, &table] {
+            let has = |p: &str| paths.iter().any(|x| x.contains(p));
+            assert!(has("scripts/npc/portraits.txt"), "{paths:?}");
+            assert!(has("panorama/images/heroes/npc_dota_hero_earthshaker"), "{paths:?}");
+            assert!(!has(".vmdl_c") && !has(".vpcf_c") && !has("soundevents"), "{paths:?}");
+        }
+        assert!(build("").0.iter().any(|p| p.ends_with("earthshaker.vmdl_c")), "worn whole it brings the body");
     }
 }
 

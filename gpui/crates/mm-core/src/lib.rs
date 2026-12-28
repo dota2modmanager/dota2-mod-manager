@@ -79,7 +79,7 @@ pub(crate) use install::{
 };
 pub use install::{file_tx, installer, installer_repack, mod_parts, uninstall};
 pub use item_builder::ability_sounds::{events_file as sound_events_file, GAME_SOUNDS};
-pub use item_builder::item_effect_patch;
+pub use item_builder::{item_effect_patch, PICTURES_ONLY};
 pub(crate) use item_builder::{
     ability_icons, ability_icons_service, ability_sounds, ability_sounds_service, announcer_voice, cosmetic_names, empty_slot,
     item_builder_ability_fx, item_builder_donor, item_builder_effects, item_builder_everyone,

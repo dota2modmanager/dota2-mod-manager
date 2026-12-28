@@ -45,6 +45,9 @@ pub struct SlotOption {
     pub note: Option<ItemNote>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fx: Option<bool>,
+    /// it changes the hero's portrait or icon (an arcana), which can be taken without its model
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pictures: Option<bool>,
 }
 
 /// A persona's slot: `part` false where the persona is picked.
@@ -367,6 +370,7 @@ fn option_of(text: &[u8], item: &SchemaItem) -> SlotOption {
         styles: None,
         note: None,
         fx: None,
+        pictures: None,
     }
 }
 
@@ -797,6 +801,8 @@ fn slots_of(text: &[u8], bare_too: bool) -> Result<Vec<ItemSlot>, KvError> {
         o.styles = (!styles.is_empty()).then_some(styles);
         o.note = note;
         o.fx = fx.then_some(true);
+        let swaps = b"\"icon_replacement_hero";
+        o.pictures = block.windows(swaps.len()).any(|w| w.eq_ignore_ascii_case(swaps)).then_some(true);
         if let Some(target) = slots.get_mut(&key) {
             target.options.push(o);
             target.form = target.form.or_else(|| form_of(block));
