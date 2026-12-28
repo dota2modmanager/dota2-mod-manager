@@ -87,6 +87,76 @@ fn unpack(block: &[u8]) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
+/// How a snapshot's points go into another bind pose: quarter turns to the left, then a shift.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Moved {
+    pub turns: u8,
+    pub by: [f32; 3],
+}
+
+impl Moved {
+    pub fn turned(turns: u8, v: [f32; 3]) -> [f32; 3] {
+        (0..turns).fold(v, |v, _| [-v[1], v[0], v[2]])
+    }
+}
+
+/// The snapshot with every point moved, or None where it cannot be read or has no points.
+pub fn moved(file: &[u8], to: Moved) -> Option<Vec<u8>> {
+    use crate::kv3::Node;
+    let kv = crate::kv3::read(resource::data(file, "DATA", 0).ok()?).ok()?;
+    let count = kv.number_of(kv.root.get("num_particles")?).filter(|n| (1.0..=32768.0).contains(n))? as usize;
+    let mut bytes = unpack(resource::data(file, "SNAP", 0).ok()?).ok()?;
+    let mut offset = 0;
+    let mut any = false;
+    for attribute in kv.root.get("attributes")?.items() {
+        let width = match attribute.get("type").and_then(Node::as_str)? {
+            "skinning" => 24,
+            "float3" | "vector" => 12,
+            "float" | "int" | "string" | "bone" => 4,
+            _ => return None,
+        };
+        let name = attribute.get("name").and_then(Node::as_str);
+        if width == 12 && matches!(name, Some("position" | "normal")) {
+            let by = if name == Some("position") { to.by } else { [0.0; 3] };
+            for point in bytes.get_mut(offset..offset + count * 12)?.as_chunks_mut::<12>().0 {
+                let values = point.as_chunks_mut::<4>().0;
+                let at = Moved::turned(to.turns, [0, 1, 2].map(|k| f32::from_le_bytes(values[k])));
+                for k in 0..3 {
+                    values[k] = (at[k] + by[k]).to_le_bytes();
+                }
+            }
+            any |= name == Some("position");
+        }
+        offset += count * width;
+    }
+    if !any {
+        return None;
+    }
+    let mut block = (0x8000_0000 | bytes.len() as u32).to_le_bytes().to_vec();
+    block.extend(bytes);
+    resource::replace(file, "SNAP", 0, &block).ok()
+}
+
+/// Whether the points of a snapshot plainly stand by the second places of their bones and not the first
+/// (bone, one place, the other): the glow of Pugna's Golden Nether Lord's Hat was made on the hero,
+/// though the hat's own model lies on its side.
+pub fn stands_by_second(file: &[u8], places: &[(String, [f32; 3], [f32; 3])]) -> bool {
+    let Some(data) = crate::particle_spec::data_tree(Some(file)) else { return false };
+    let Ok(points) = snapshot_points(file, &Value::Object(data)) else { return false };
+    let (mut first, mut second) = (0.0, 0.0);
+    for p in &points {
+        let bone = p["weights"][0][0].as_str().unwrap_or("");
+        let Some((_, a, b)) = places.iter().find(|(n, ..)| n.eq_ignore_ascii_case(bone)) else { continue };
+        let far = |to: &[f32; 3]| {
+            (0..3).map(|k| (p["position"][k].as_f64().unwrap_or(0.0) - f64::from(to[k])).powi(2)).sum::<f64>().sqrt()
+        };
+        first += far(a);
+        second += far(b);
+    }
+    // a point is off its bone by itself: Grimstroke's horns glow a little nearer to the wrong place
+    second * 2.0 < first
+}
+
 /// The field number the preview knows an attribute by.
 fn field_id(name: &str) -> Option<u32> {
     Some(match name {

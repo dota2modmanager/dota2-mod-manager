@@ -793,7 +793,8 @@ impl TableBuild {
                             Some(ix) => Box::new(reader(ix.clone())),
                             None => Box::new(none),
                         };
-                        let look = LookPick { name: &name, slot: &slot_of(rec), item_id: &text_of(rec, "itemId") };
+                        let style = style_of(&effect_key(&effect_ids(rec)));
+                        let look = LookPick { name: &name, slot: &slot_of(rec), item_id: &text_of(rec, "itemId"), style };
                         if let Some(p) = look_patch(vanilla, &read, &look, log)? {
                             if let Some(ix) = &ix {
                                 let lines = crate::announcer_voice::announcer_swaps(ix, vanilla, look.slot, look.item_id);
@@ -897,6 +898,10 @@ impl TableBuild {
             .map(|r| format!("{}|", text_of(r, "itemId")))
             .collect();
         self.built.retain(|k, _| used.contains(k) || held.iter().any(|h| k.starts_with(h.as_str())));
+        // a gem's go the same way: beside an arcana, the plain body with them took its body's place
+        for (hero, on) in std::mem::take(&mut gems) {
+            motions.entry(hero).or_default().extend(on);
+        }
         if !motions.is_empty() {
             let read = reader(pak.index()?);
             for (hero, on) in motions {

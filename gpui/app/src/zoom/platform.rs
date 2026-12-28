@@ -22,6 +22,17 @@ pub struct ZoomedPlatform {
     pub inner: Rc<dyn Platform>,
 }
 
+/// The callback run once GPUI has let go of the app. Windows tells of sleep, waking and its power mode
+/// by a message it sends at any moment, also while a call out of the app waits (a new window signs up
+/// with the screen readers so), and GPUI takes the app at once: held already, that closed the program.
+fn later(executor: ForegroundExecutor, callback: Box<dyn FnMut()>) -> Box<dyn FnMut()> {
+    let callback = Rc::new(std::cell::RefCell::new(callback));
+    Box::new(move || {
+        let callback = callback.clone();
+        executor.spawn(async move { (callback.borrow_mut())() }).detach();
+    })
+}
+
 struct ZoomedWindow {
     inner: Box<dyn PlatformWindow>,
 }
@@ -486,10 +497,10 @@ impl Platform for ZoomedPlatform {
         self.inner.on_reopen(callback)
     }
     fn on_system_sleep(&self, callback: Box<dyn FnMut()>) {
-        self.inner.on_system_sleep(callback)
+        self.inner.on_system_sleep(later(self.inner.foreground_executor(), callback))
     }
     fn on_system_wake(&self, callback: Box<dyn FnMut()>) {
-        self.inner.on_system_wake(callback)
+        self.inner.on_system_wake(later(self.inner.foreground_executor(), callback))
     }
     fn on_app_lifecycle(&self, callback: Box<dyn FnMut(AppLifecyclePhase)>) {
         self.inner.on_app_lifecycle(callback)
@@ -543,7 +554,7 @@ impl Platform for ZoomedPlatform {
         self.inner.power_mode()
     }
     fn on_power_mode_change(&self, callback: Box<dyn FnMut()>) {
-        self.inner.on_power_mode_change(callback)
+        self.inner.on_power_mode_change(later(self.inner.foreground_executor(), callback))
     }
     fn set_app_identity(&self, identifier: &str, name: &str) {
         self.inner.set_app_identity(identifier, name)

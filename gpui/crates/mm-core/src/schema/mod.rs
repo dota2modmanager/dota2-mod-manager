@@ -375,6 +375,30 @@ mod tests {
 	}
 }"#;
 
+    /// HDCP92, 2026-12-27: the Alliance HUD came in its first look alone.
+    #[test]
+    fn a_look_is_built_in_the_style_picked() {
+        let table = br#""items_game" { "items" {
+            "597" { "name" "Default HUD" "prefab" "hud_skin" "baseitem" "1" }
+            "10522" { "name" "Alliance HUD" "prefab" "hud_skin" "visuals" {
+                "asset_modifier0" { "type" "hud_skin" "asset" "alliance" "modifier" "alliance" }
+                "asset_modifier1" { "type" "particle" "asset" "a" "modifier" "of_the_second" "style" "1" }
+                "styles" { "0" { "skin" "0" } "1" { "skin" "1" } } } }
+        } }"#;
+        let read = |p: &str| p.contains("/style1/portrait.png").then(|| b"SECOND".to_vec());
+        let built = |style| {
+            let look = crate::courier_models::LookPick { name: "HUD", slot: "hud_skin", item_id: "10522", style };
+            crate::courier_models::look_patch(table, &read, &look, &mut |m| panic!("{m}")).unwrap().unwrap()
+        };
+        let (first, second) = (built(0), built(1));
+        assert!(first.assets.is_empty() && latin1(&first.block).contains("\"style\" \"1\""));
+        assert_eq!(second.id, "597");
+        assert!(latin1(&second.block).contains("of_the_second") && !latin1(&second.block).contains("\"style\" \"1\""));
+        let paths: Vec<String> = second.assets.iter().map(|e| e.path()).collect();
+        assert_eq!(paths, ["resource/flash3/images/hud_skins/alliance/actionpanel/portrait.png"]);
+        assert_eq!(latin1(&built(7).block), latin1(&first.block), "a style it has not got is its first");
+    }
+
     #[test]
     fn a_look_in_a_slot_with_no_free_item_is_flagged_as_the_free_one() {
         let items = list_items(WORLD).unwrap();
@@ -386,7 +410,7 @@ mod tests {
         for (slot, id, name) in looks {
             assert!(base_item_for(&items, slot).is_none(), "{slot}");
             assert_eq!(cosmetic_options(&items, slot), [(id.to_string(), name.to_string())]);
-            let look = crate::courier_models::LookPick { name, slot, item_id: id };
+            let look = crate::courier_models::LookPick { name, slot, item_id: id, style: 0 };
             let patch = crate::courier_models::look_patch(WORLD, &|_| None, &look, &mut |_| {}).unwrap().unwrap();
             // the look's own block, so Default Roshan is left as it is
             assert_eq!(patch.id, id);

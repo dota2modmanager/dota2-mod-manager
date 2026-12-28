@@ -81,6 +81,27 @@ fn an_arcana_in_the_base_slot_leaves_the_stock_items_in_their_own_set() {
     assert!(!copies.iter().any(|c| matches!(c, AssetCopy::Path { skin: Some(1), .. })), "{copies:?}");
 }
 
+/// HDCP92, 2026-12-27: the second look of the Alliance HUD could not be had. The game takes it from a
+/// folder it names by the style of an item in the inventory.
+#[test]
+fn a_hud_in_another_style_brings_the_pictures_of_that_style() {
+    let table = br#""items_game" { "items" {
+        "1" { "name" "Default HUD" "prefab" "default_item" "item_slot" "hud_skin" }
+        "2" { "name" "Alliance HUD" "prefab" "hud_skin" "item_slot" "hud_skin" "visuals" {
+            "asset_modifier0" { "type" "hud_skin" "asset" "alliance" "modifier" "Alliance" }
+            "styles" { "0" { "skin" "0" } "1" { "skin" "1" } } } }
+    } }"#;
+    let copies = |effects: &[String]| item_effect_patch(table, "2", effects, Some("1"), None, None).unwrap().assets.asset_copies;
+    assert!(copies(&[]).is_empty());
+    let made = copies(&["style-1".to_string()]);
+    let folder = "resource/flash3/images/hud_skins/alliance/actionpanel";
+    let (one, other) = (format!("{folder}/style1/portrait.png"), format!("{folder}/portrait.png"));
+    assert!(made.iter().any(|c| matches!(c, AssetCopy::Path { from, to, .. } if *from == one && *to == other)), "{made:?}");
+    let read = |p: &str| (p == one).then(|| b"SECOND".to_vec());
+    let files = crate::item_builder_assets::game_asset_entries(&read, &made, &|_| false).unwrap();
+    assert_eq!(files, [(other, b"SECOND".to_vec())], "a picture the style has not got stays the first one's");
+}
+
 /// King of Vipers wears set 2 in its first style and names 1 beside the styles; Griffin Knight's
 /// first style is set 0 with a model_skin of 1 for the body. The model goes in, and the built block
 /// says, the set of the style.

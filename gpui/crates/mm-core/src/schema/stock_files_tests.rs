@@ -118,6 +118,26 @@ fn the_kept_answer_is_the_same_as_one_made_anew_and_only_for_its_own_question() 
     assert!(asked.get() > reads, "another build of the game is read anew");
 }
 
+/// F83DJD, 2026-12-27: a Tiny set worn in Dota stayed over the player's own look at every size,
+/// since its items name his forms ("npc_dota_hero_tiny_variant_1") and not him.
+#[test]
+fn a_body_worn_at_one_size_gets_the_players_own_of_that_size() {
+    let Some(game) = std::env::var_os("MM_TEST_GAME").map(std::path::PathBuf::from) else { return };
+    let (text, _) = crate::schema::read_game_schema(&game).unwrap();
+    let ix = crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).unwrap();
+    let mine = |p: &str| match p {
+        "models/heroes/tiny/tiny_01/tiny_01.vmdl_c" => Some(b"MINE 1".to_vec()),
+        "models/heroes/tiny/tiny_02/tiny_02.vmdl_c" => Some(b"MINE 2".to_vec()),
+        _ => ix.read(p).ok().flatten(),
+    };
+    // Scarlet Quarry, the first two sizes
+    let ids = HashSet::from(["13553".to_string(), "13554".to_string()]);
+    let made = worn_files(&text, &mine, &ids, &HashSet::new(), &HashSet::new()).unwrap();
+    let file = |p: &str| made.iter().find(|e| e.path() == p).unwrap_or_else(|| panic!("no {p}")).data.to_vec();
+    assert_eq!(file("models/items/tiny/scarlet_quarry/scarlet_quarry01.vmdl_c"), b"MINE 1");
+    assert_eq!(file("models/items/tiny/scarlet_quarry/scarlet_quarry_02.vmdl_c"), b"MINE 2");
+}
+
 /// MM_GAME=<game folder> cargo test --release -p mm-core --lib stock_time_on_the_real_game -- --ignored --nocapture
 #[test]
 #[ignore]

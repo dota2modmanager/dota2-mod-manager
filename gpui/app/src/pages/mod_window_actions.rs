@@ -322,6 +322,9 @@ impl Shell {
                     } else {
                         this.toast(L!("{0} установлен", name), ToastKind::Ok, cx);
                     }
+                    if let Some(set) = v["wornCursor"].as_str() {
+                        this.toast(L!("В Доте надет купленный набор курсоров «{0}». Если мода не видно, сними набор в арсенале Доты.", set), ToastKind::Info, cx);
+                    }
                     this.refresh_download_counts(cx);
                     // and on the event's road, while it runs
                     this.event_download(&cat_id, group_id.as_deref(), &name, cx);

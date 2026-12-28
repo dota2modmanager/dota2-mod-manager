@@ -76,7 +76,7 @@ impl FontUi {
 /// Whether a line may be drawn with the user's family. Registered under a name the window draws
 /// itself with, his file would take that font's place all over the app.
 fn can_sample(family: &str) -> bool {
-    ![FONT, HEAD, MONO, ICON_FONT, ICON_FONT_FILLED].iter().any(|own| own.eq_ignore_ascii_case(family.trim()))
+    ![FONT, HEAD, mono(), ICON_FONT, ICON_FONT_FILLED].iter().any(|own| own.eq_ignore_ascii_case(family.trim()))
 }
 
 fn too_big(len: u64) -> bool {

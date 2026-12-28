@@ -529,6 +529,17 @@ fn a_mod_goes_over_the_item_worn_in_dota_with_the_table_and_without_and_comes_of
     assert_eq!(in_pak(&at, theirs).as_deref(), Some(&b"MOD"[..]));
     assert_eq!(in_pak(&at, "particles/econ/items/axe/paid_flame.vpcf_c").as_deref(), Some(&b"EMPTY"[..]));
 
+    // 4d4mf, 2026-12-27: a mod that has the worn item's model too keeps it, whatever its plain one is
+    let both = crate::vpk::build(&[entry_at(own, b"MOD".to_vec().into()), entry_at(theirs, b"ITS OWN".to_vec().into())]);
+    std::fs::write(lang.join("pak30_dir.vpk"), both).unwrap();
+    refresh(&mut s);
+    assert_eq!(in_pak(&pak(&s).expect("its effects are still off"), theirs), None);
+    s.settings.set("schemaPatch", json!(true)).unwrap();
+    refresh(&mut s);
+    assert_eq!(in_pak(&table_pak, theirs), None);
+    s.settings.set("schemaPatch", json!(false)).unwrap();
+    refresh(&mut s);
+
     s.settings.set("replaceWorn", json!(false)).unwrap();
     assert!(refresh(&mut s));
     assert!(pak(&s).is_none(), "nothing is written over the worn item any more");

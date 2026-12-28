@@ -218,3 +218,16 @@ fn a_set_piece_an_immortal_covers_is_not_left_in_my_mods() {
     assert_eq!(undress_all(&mut lib).unwrap(), 1);
     assert!(lib.list().is_empty(), "the undo leaves nothing behind");
 }
+
+#[test]
+fn a_look_of_the_world_keeps_one_row_whatever_style_it_is_in() {
+    let (_dir, mut lib) = library("world");
+    let mut pick = |effect: &str| {
+        let r = pick_cosmetic(&mut lib, "hud_skin", "10522", Some("Alliance HUD"), Some(&json!(effect)), "").unwrap().unwrap();
+        (r["id"].clone(), r["effectId"].clone(), lib.list().len())
+    };
+    let (id, style, _) = pick("style-1");
+    assert_eq!(style, "style-1");
+    // back in its first style, and an effect of a hero's item is none of a HUD's
+    assert_eq!(pick("fire"), (id, Value::Null, 1));
+}

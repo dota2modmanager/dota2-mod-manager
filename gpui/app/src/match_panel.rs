@@ -439,7 +439,7 @@ impl Shell {
             .flex_col()
             .gap(px(10.))
             .child(note(L!("Добавь Доте в Steam этот параметр и перезапусти её:")))
-            .child(div().flex().child(div().px(px(10.)).py(px(4.)).rounded(px(RADIUS_XS)).bg(surface_hover()).font_family(MONO).child(LAUNCH_FLAG)))
+            .child(div().flex().child(div().px(px(10.)).py(px(4.)).rounded(px(RADIUS_XS)).bg(surface_hover()).font_family(mono()).child(LAUNCH_FLAG)))
             .child(div().flex().child(copy))
     }
 }

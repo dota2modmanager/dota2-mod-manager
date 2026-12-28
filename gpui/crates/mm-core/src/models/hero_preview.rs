@@ -132,8 +132,6 @@ struct Row {
     slot: String,
     rec: Option<Value>,
     stock: Option<Fields>,
-    /// The effects of the stock item under a picked one.
-    stock_fx: Vec<String>,
     picked: Option<Value>,
     block: Option<Found>,
     worn: Option<Found>,
@@ -166,9 +164,6 @@ pub struct Game<'a> {
     pub read: &'a dyn Fn(&str) -> Option<Vec<u8>>,
     pub has: &'a dyn Fn(&str) -> bool,
     pub paths: &'a dyn Fn() -> Vec<String>,
-    /// The picks go in by the item table, which puts them in place of the stock items. Without it
-    /// the hero goes on wearing the stock item, with its effects, and only its model is the pick's.
-    pub table: bool,
 }
 
 /// The arcana level the items worn in `slots` give the hero; some effects are for one of them alone.
@@ -249,13 +244,6 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
         };
         let stock = stock_item.as_ref().map(|f| fields(text, f)).transpose()?;
         let rec_id = rec.as_ref().map(|r| js_str(r.get("itemId")));
-        // a pick is put on as the model of the stock item, which the game goes on wearing with its effects
-        let stock_fx = match &stock_item {
-            Some(f) if !game.table && rec_id.as_ref().is_some_and(|id| *id != f.id) => {
-                crate::particle_spec::showcase_particles(&text[f.start..f.end], level)
-            }
-            _ => vec![],
-        };
         let effect = rec.as_ref().and_then(|r| r.get("effectId")).filter(|v| !v.is_null()).map(crate::js::string);
         let (own, over) =
             (stock.as_ref().and_then(|f| f.some("model_player")), rec.as_ref().map(|r| &r["targetItemId"]));
@@ -292,7 +280,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
         let chosen_style = crate::item_builder_styles::style_of(&key);
         let explicit_base_style =
             picks::explicit_base(&truthy_str(rec.as_ref().and_then(|r| r.get("effectId"))).unwrap_or_default());
-        rows.push(Row { slot, rec, stock, stock_fx, picked, block, worn, visuals, raw_model, chosen_style, explicit_base_style });
+        rows.push(Row { slot, rec, stock, picked, block, worn, visuals, raw_model, chosen_style, explicit_base_style });
     }
     let mut family_styles: IndexMap<String, u64> = IndexMap::new();
     for row in &rows {
@@ -302,7 +290,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
         }
     }
     for row in &rows {
-        let Row { slot, rec, stock, stock_fx, picked, block, worn, visuals, raw_model, explicit_base_style, .. } = row;
+        let Row { slot, rec, stock, picked, block, worn, visuals, raw_model, explicit_base_style, .. } = row;
         let family = crate::model_style_meshes::style_family(raw_model);
         let chosen_style = if *explicit_base_style {
             0
@@ -368,14 +356,6 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
             .map(String::from)
             .collect();
         for system in &added {
-            if !roots.iter().any(|r| r.eq_ignore_ascii_case(system)) {
-                roots.push(system.clone());
-            }
-        }
-        // the built item is the pick's block under the stock item's id (src/item-builder.ts), so the stock
-        // item's own particle_create goes with its visuals; it stays only under a pick with none of its own
-        let stock_fx: &[String] = if roots.is_empty() { stock_fx } else { &[] };
-        for system in stock_fx {
             if !roots.iter().any(|r| r.eq_ignore_ascii_case(system)) {
                 roots.push(system.clone());
             }

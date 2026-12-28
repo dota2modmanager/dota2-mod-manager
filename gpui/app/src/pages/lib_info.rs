@@ -38,7 +38,7 @@ fn paths_view(scroll_id: gpui::SharedString, paths: &[String], total: u64, open:
             d.child(
                 div().id(scroll_id).mt(px(8.)).pl(px(16.)).max_h(px(180.)).overflow_y_scroll().flex().flex_col()
                     .children(paths.iter().take(SHOWN).map(|p| {
-                        div().font_family(MONO).line_height(gpui::relative(1.6)).child(p.clone())
+                        div().font_family(mono()).line_height(gpui::relative(1.6)).child(p.clone())
                     })),
             )
             .when(more > 0, |d| d.child(div().mt(px(4.)).text_color(muted()).child(L!("и ещё {0}", more))))
