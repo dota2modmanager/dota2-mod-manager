@@ -137,6 +137,26 @@ pub fn moved(file: &[u8], to: Moved) -> Option<Vec<u8>> {
     resource::replace(file, "SNAP", 0, &block).ok()
 }
 
+/// Whether the points of a snapshot plainly stand by the second places of their bones and not the first
+/// (bone, one place, the other): the glow of Pugna's Golden Nether Lord's Hat was made on the hero,
+/// though the hat's own model lies on its side.
+pub fn stands_by_second(file: &[u8], places: &[(String, [f32; 3], [f32; 3])]) -> bool {
+    let Some(data) = crate::particle_spec::data_tree(Some(file)) else { return false };
+    let Ok(points) = snapshot_points(file, &Value::Object(data)) else { return false };
+    let (mut first, mut second) = (0.0, 0.0);
+    for p in &points {
+        let bone = p["weights"][0][0].as_str().unwrap_or("");
+        let Some((_, a, b)) = places.iter().find(|(n, ..)| n.eq_ignore_ascii_case(bone)) else { continue };
+        let far = |to: &[f32; 3]| {
+            (0..3).map(|k| (p["position"][k].as_f64().unwrap_or(0.0) - f64::from(to[k])).powi(2)).sum::<f64>().sqrt()
+        };
+        first += far(a);
+        second += far(b);
+    }
+    // a point is off its bone by itself: Grimstroke's horns glow a little nearer to the wrong place
+    second * 2.0 < first
+}
+
 /// The field number the preview knows an attribute by.
 fn field_id(name: &str) -> Option<u32> {
     Some(match name {
