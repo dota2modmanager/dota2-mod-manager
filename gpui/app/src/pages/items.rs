@@ -17,14 +17,15 @@ use serde_json::json;
 use super::pref3d::Place;
 use super::catalog::HeroTile;
 use super::item_slot::SlotTab;
-use super::lib_banners::Kind;
+use super::lib_banners::{Kind, Say};
 use super::widgets::{btn, fchip, nothing_found, toolbar, view_title, Btn, Size};
+use crate::chrome::ToastKind;
 use crate::feel::Lit;
 use crate::motion::{CardIn, Enters};
 use crate::data::matches;
 use crate::dialog::Dialog;
 use crate::icons::icon;
-use crate::item_choice::option_of;
+use crate::item_choice::{option_of, Choice};
 use crate::item_drafts::{hero_prefix, Drafts};
 use crate::items_data::{rarity_color, ItemOption, ItemSet, ATTRIBUTES};
 use crate::shuffle::{can_shuffle, group_of};
@@ -97,6 +98,8 @@ pub struct ItemsUi {
     pub dressed: bool,
     /// the saved looks of every hero, as the settings keep them
     pub looks: Vec<serde_json::Value>,
+    /// the hero asked about, and the imported builds that dress him (`mods:heroBuilds`)
+    pub builds: (String, Vec<String>),
     /// the random look's menu is open
     pub random_open: bool,
     /// the pad the mouse is held on (pad.rs)
@@ -116,6 +119,7 @@ impl Default for ItemsUi {
     fn default() -> Self {
         ItemsUi {
             world: None,
+            builds: Default::default(),
             worn_only: false, typing: Default::default(), preset_wanted: None, looks_on: vec![], looks_new: false,
             shuffled_in: None,
             read_gen: 0,
@@ -366,6 +370,7 @@ impl Shell {
         self.items_ui.typing.clear();
         self.load_effects(&hero, cx);
         self.load_gems(&hero, cx);
+        self.load_builds(&hero, cx);
         let data = self.items.as_ref();
         let has_sets = data.is_some_and(|d| d.sets_of(&hero).next().is_some());
         let first = data.and_then(|d| d.hero(&hero)).and_then(|h| h.slots.first().copied());
@@ -379,6 +384,47 @@ impl Shell {
         self.items_ui.drafts.clear();
         self.ward_input.update(cx, |input, cx| input.set_text("", cx));
         cx.notify();
+    }
+
+    /// The builds imported once that still dress the hero.
+    fn load_builds(&mut self, hero: &str, cx: &mut Context<Self>) {
+        self.items_ui.builds = (hero.to_string(), vec![]);
+        let asked = hero.to_string();
+        self.call("mods:heroBuilds", vec![json!(hero)], cx, move |this, r, cx| {
+            let Ok(v) = r else { return };
+            if this.items_ui.builds.0 == asked {
+                this.items_ui.builds.1 = v["builds"].as_array().into_iter().flatten().filter_map(|n| Some(n.as_str()?.to_string())).collect();
+                cx.notify();
+            }
+        });
+    }
+
+    /// The old build's items on this hero, and the way to take them off him alone.
+    fn builds_banner(&self, hero_id: &str, label: &str, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (of, names) = &self.items_ui.builds;
+        if of != hero_id || names.is_empty() {
+            return None;
+        }
+        let names = names.join("», «");
+        let (hero, label) = (hero_id.to_string(), label.to_string());
+        let body = vec![Say::Bold(L!("На герое ещё и вещи из «{0}»", names).into()), Say::Plain(L!(": они видны в слотах, которые ты здесь не менял.").into())];
+        let go = btn("heroBuildsBtn", Btn::Ghost, Size::Sm, None, L!("Убрать с героя")).on_click(cx.listener(move |this, _, window, cx| {
+            let hero = hero.clone();
+            let ask = L!("Убрать вещи героя {0} из «{1}»? Остальные герои там не изменятся. Вернуть их можно, только поставив мод заново.", label, names);
+            let d = Dialog::confirm(ask, L!("Убрать"), true, move |this, cx| {
+                let hero = hero.clone();
+                this.call("mods:dropHero", vec![json!(hero)], cx, move |this, r, cx| {
+                    match r {
+                        Err(e) => this.toast(e, ToastKind::Error, cx),
+                        Ok(_) => this.toast(L!("Старые вещи с героя убраны"), ToastKind::Ok, cx),
+                    }
+                    this.load_builds(&hero, cx);
+                    this.load_library(cx);
+                });
+            });
+            this.open_dialog(d, window, cx);
+        }));
+        Some(self.banner_box(Kind::Info, "layers", body, Some(go.into_any_element())))
     }
 
     pub fn close_hero(&mut self, cx: &mut Context<Self>) {
@@ -502,6 +548,11 @@ impl Shell {
 
     /// The chosen card on its slot: an item put on, or the game's own back ("").
     fn wear(&mut self, slot_ix: usize, id: String, cx: &mut Context<Self>) {
+        self.wear_in(slot_ix, id, 0, cx);
+    }
+
+    /// The same, in one of the item's styles.
+    fn wear_in(&mut self, slot_ix: usize, id: String, style: usize, cx: &mut Context<Self>) {
         let Some(slot) = self.items.as_ref().and_then(|d| d.slots.get(slot_ix)) else { return };
         if self.busy_item.is_some() {
             return;
@@ -533,13 +584,14 @@ impl Shell {
         if !self.settings.schema_patch && !mm_core::schema::goes_as_files(&slot.slot) {
             self.allow_item_table(cx, move |this, yes, cx| {
                 if yes {
-                    this.wear(slot_ix, id, cx);
+                    this.wear_in(slot_ix, id, style, cx);
                 }
             });
             return;
         }
         self.busy_item = Some(option.id.clone());
-        let args = vec![json!(slot.slot), json!(option.id), json!(option.name.as_ref()), json!("")];
+        let key = Choice { style, ..Default::default() }.effect_key(slot);
+        let args = vec![json!(slot.slot), json!(option.id), json!(option.name.as_ref()), json!(key)];
         self.call("cosmetics:pick", args, cx, move |this, r, cx| {
             this.busy_item = None;
             match r {
@@ -550,7 +602,7 @@ impl Shell {
                     if let Some(s) = this.items.as_mut().and_then(|d| d.slots.get_mut(slot_ix)) {
                         s.picked = Some(option.id.clone());
                         s.record_id = v["record"]["id"].as_str().map(str::to_string);
-                        (s.picked_effect, s.picked_target) = Default::default();
+                        (s.picked_effect, s.picked_target) = (key, String::new());
                     }
                     this.settle_drafts();
                     this.toast(L!("Надето: {0}", option.name), crate::chrome::ToastKind::Info, cx);
@@ -1002,6 +1054,7 @@ impl Shell {
                 cx.notify();
             }))
         });
+        let styles = self.style_row(slot_ix, cx);
         let hint = L!("После каждого закрытия Dota здесь будет другой образ из списка");
         let bar = div()
             .flex()
@@ -1034,9 +1087,33 @@ impl Shell {
             .px(px(26.))
             .child(div().mb_4().child(view_title(title)))
             .children(unseen)
-            .child(toolbar().child(bar))
+            .child(toolbar().child(bar).children(styles))
             .child(rows)
             .into_any_element()
+    }
+
+    /// The styles of the item on a world slot, the worn one lit; a press puts on another.
+    fn style_row(&self, slot_ix: usize, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let slot = self.items.as_ref()?.slots.get(slot_ix)?;
+        let worn = option_of(slot, slot.picked.as_deref().filter(|p| !p.is_empty())?)?;
+        if worn.styles.len() < 2 {
+            return None;
+        }
+        let now = Choice::live(slot).style;
+        let chips = worn.styles.iter().enumerate().map(|(n, name)| {
+            let id = worn.id.clone();
+            let name = if name.is_empty() { format!("{} {}", L!("Стиль"), n + 1) } else { name.clone() };
+            fchip(SharedString::from(format!("worldStyle-{n}")), None, name, n == now).flex_none().whitespace_nowrap().on_click(cx.listener(
+                move |this, _, _, cx| {
+                    if n != now {
+                        this.wear_in(slot_ix, id.clone(), n, cx);
+                    }
+                },
+            ))
+        });
+        let label = div().flex().flex_none().items_center().gap_1().text_size(px(TEXT_SM)).text_color(faint());
+        let row = div().flex().flex_wrap().items_center().gap_2().mt(px(11.)).pt(px(11.)).border_t_1().border_color(border());
+        Some(row.child(label.child(icon("palette", 15.)).child(L!("Стиль"))).children(chips).into_any_element())
     }
 
     /// Something of the player's is on the slot, the game's own look aside.
@@ -1276,6 +1353,7 @@ impl Shell {
             .child(close_button("modalCloseBtn").on_click(cx.listener(|this, _, _, cx| this.close_hero(cx))));
 
         let stage = (!narrow).then(|| self.ward_stage(hero_id, &attr, self.builder_changed(hero_id), stage_w, window, cx));
+        let builds = self.builds_banner(hero_id, &label, cx);
         let rail = self.ward_rail(hero_id, &slot_ixs, sets, cx);
         let pane = match self.items_view {
             ItemView::Slot(i) => self.ward_slot(hero_id, i, pane_w, cx),
@@ -1319,6 +1397,7 @@ impl Shell {
                     .shadow(win_light())
                     .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .child(head)
+                    .children(builds)
                     .child(body),
             )
             .into_any_element()

@@ -177,6 +177,11 @@ pub fn describe_paths(inst: &Installer, paths: &[String], a: &Analysis) -> (Stri
     (info, carried, Some(named.items))
 }
 
+/// Whether the master switch is off in this mod folder, for a caller that does not hold the core.
+pub fn master_off_in(lang: &Path) -> bool {
+    names_in(lang).iter().any(|f| f.to_lowercase().ends_with(MASTER_OFF))
+}
+
 impl Installer {
     /// What the master switch is allowed to rename: not the game's files, not Minify's, not our note.
     pub fn is_togglable_mod_file(&self, base_lower: &str) -> bool {
@@ -185,8 +190,7 @@ impl Installer {
 
     /// Whether the master switch is off: any .moff file in the folder.
     pub fn master_is_off(&self) -> Result<bool, String> {
-        let lang = self.lang_folder()?;
-        Ok(names_in(&lang).iter().any(|f| f.to_lowercase().ends_with(MASTER_OFF)))
+        Ok(master_off_in(&self.lang_folder()?))
     }
 
     /// Every mod pak on or off at once without losing per-mod state; maps/ too.
@@ -485,7 +489,9 @@ impl Installer {
 
     /// Deletes the paks of nobody's with nothing in them, and names them. A write a failing disk cut
     /// short leaves one, and Dota stops on it: "VPK directory for pak05.vpk corrupt" (report SN9X9A).
-    /// One less than a minute old stays: another program can be about to fill it.
+    /// One less than a minute old stays: another program can be about to fill it. The app's own
+    /// notice pak is not in the list of foreign files, and an empty one is not known by its marker
+    /// either, so nothing ever wrote it again (report JVS9K8).
     pub fn drop_empty_paks(&self, known_files: &[Value]) -> Vec<String> {
         let (Ok(lang), Ok(foreign)) = (self.lang_folder(), self.external_files(known_files, false)) else { return vec![] };
         let empty = |p: &Path| {
@@ -496,6 +502,7 @@ impl Installer {
         };
         let names = foreign.into_iter().filter(|f| f.enabled).filter_map(|f| f.file_name);
         names
+            .chain([crate::notice_text::notice_pak()])
             .filter(|n| n.to_lowercase().ends_with("_dir.vpk"))
             .filter(|n| {
                 let at = lang.join(n);

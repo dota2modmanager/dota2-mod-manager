@@ -1415,6 +1415,7 @@ fn load_fonts(cx: &mut App) {
     if let Err(e) = cx.text_system().add_fonts(fonts) {
         log::warn!("fonts: {e}");
     }
+    theme::find_mono(&cx.text_system().all_font_names());
 }
 
 /// The theme and the language before the first frame, straight from settings.json, so the window

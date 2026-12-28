@@ -45,7 +45,7 @@ impl Shell {
                             .bg(bg_elev())
                             .border_1()
                             .border_color(border())
-                            .font_family(MONO)
+                            .font_family(mono())
                             .text_size(px(12.))
                             .text_color(muted())
                             .child(self.set_ui.ping_text.clone()),

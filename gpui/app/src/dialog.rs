@@ -321,7 +321,7 @@ impl Shell {
                     .text_size(px(TEXT_XS))
                     .text_color(faint())
                     .child(L!("Текст ошибки, он приложится к отчёту"))
-                    .child(div().id("crashError").max_h(px(72.)).overflow_y_scroll().font_family(MONO).line_height(gpui::relative(1.5)).child(error.clone()));
+                    .child(div().id("crashError").max_h(px(72.)).overflow_y_scroll().font_family(mono()).line_height(gpui::relative(1.5)).child(error.clone()));
                 let mut body = vec![ask.into_any_element(), small.into_any_element()];
                 body.extend(self.dialog_tick(d, cx));
                 headed("dialogBox", 700., "heart_broken", title.clone(), sub.clone(), body, vec![actions.into_any_element()]).into_any_element()

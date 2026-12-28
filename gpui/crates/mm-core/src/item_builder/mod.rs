@@ -52,7 +52,7 @@ use std::sync::OnceLock;
 
 use crate::data;
 use crate::i18n::t;
-use crate::item_builder_assets::{item_assets, normalize_asset_path, AssetCopy, ItemAssets, SummonModels};
+use crate::item_builder_assets::{hud_style_copies, item_assets, normalize_asset_path, AssetCopy, ItemAssets, SummonModels};
 use crate::item_builder_donor::{donor_additions, donor_of, with_modifiers};
 use crate::item_builder_effects::{append_item_effect, ItemEffect};
 use crate::item_builder_kinetic::{kinetic_name, picks_gems, with_kinetics};
@@ -425,6 +425,7 @@ pub fn worn_item_patch(
     if whole_voice(&source_fields) {
         assets.voices = all_lines(assets.voices);
     }
+    assets.asset_copies.extend(hud_style_copies(&own_visuals, style_of(&key)));
     let source_model =
         styled_model.clone().or_else(|| field(&source_fields, "model_player").map(String::from)).unwrap_or_default();
     let target_model = field(&target_fields, "model_player").unwrap_or("").to_string();

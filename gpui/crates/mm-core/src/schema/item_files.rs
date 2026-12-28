@@ -5,6 +5,7 @@
 //! the default of the model that has them, and a second model it wears goes inside its first. What
 //! is left needs the table, and a pick with such a part says what it lost (`left`).
 
+use crate::particle_surface::Rework;
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
@@ -17,11 +18,10 @@ use crate::schema_build::{FilesShared, TablePatch};
 use crate::vpk::{entry_at, Entry};
 
 /// What of an item a file cannot say, by the type of its asset_modifier, with the word the log uses.
-const TABLE_ONLY: [(&str, &str); 9] = [
+const TABLE_ONLY: [(&str, &str); 8] = [
     ("entity_scale", "its size"),
     ("hero_scale", "its size"),
     ("custom_kill_effect", "its kill effect"),
-    ("particle_combined", "its paired effects"),
     ("particle_control_point", "its effect points"),
     ("hex_model", "its hex model"),
     ("buff_modifier", "its buff effect"),
@@ -121,6 +121,46 @@ pub struct Parts {
     pub left: Vec<String>,
 }
 
+/// The hero's form an effect is for (`required_model_variant`), 0 for the first one and for any.
+fn form_of_effect(f: &Fields) -> usize {
+    f.get("required_model_variant").and_then(|v| v.trim().parse().ok()).unwrap_or(0)
+}
+
+/// The models an item has for the hero's other forms, by the form: Night Stalker at night
+/// (`model_player1`), Tiny as he grows (up to `model_player3`).
+fn form_models(block: &[u8]) -> Result<Vec<(usize, String)>, KvError> {
+    let fields = crate::schema::item_fields(block, 0)?;
+    let model = |n: usize| {
+        let key = format!("model_player{n}");
+        fields.iter().find(|(k, v)| *k == key && !v.is_empty()).map(|(_, v)| (n, compiled(&normalize_asset_path(v))))
+    };
+    Ok((1..4).filter_map(model).collect())
+}
+
+/// A pick's models for the hero's other forms, under the paths of the stock item's: without them
+/// Night Stalker took his wings off every night and Tiny his set at the first growth.
+fn other_forms(
+    pick: &[u8],
+    stock: &[u8],
+    skin: f64,
+    set: &str,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> Result<Vec<(String, Vec<u8>)>, KvError> {
+    let (own, mods) = (form_models(pick)?, modifiers(pick)?);
+    let mut out = Vec::new();
+    for (n, at) in form_models(stock)? {
+        let Some(model) = own.iter().find(|(m, _)| *m == n).and_then(|(_, p)| read(&p.to_lowercase())) else { continue };
+        let systems = unique(
+            of_type(&mods, "particle_create")
+                .filter(|f| form_of_effect(f) == n || !f.contains_key("required_model_variant"))
+                .filter_map(|f| truthy(f.get("modifier")).cloned()),
+        );
+        let systems: Vec<&str> = systems.iter().map(String::as_str).collect();
+        out.push((at, worn_model(&model, skin, &systems, set).unwrap_or(model)));
+    }
+    Ok(out)
+}
+
 fn unique(it: impl Iterator<Item = String>) -> Vec<String> {
     it.collect::<IndexSet<String>>().into_iter().collect()
 }
@@ -134,6 +174,7 @@ pub fn pick_parts(block: &[u8], own: Option<&str>, unplaced: bool, level: f64) -
     let systems = unique(
         of_type(&mods, "particle_create")
             .filter(|f| f.get("spawn_in_loadout_only").map(String::as_str) != Some("1"))
+            .filter(|f| form_of_effect(f) == 0)
             .filter(|f| crate::particle_spec::of_arcana_level(f.get("required_arcana_level").map(String::as_str), level))
             .filter_map(|f| truthy(f.get("modifier")).cloned()),
     );
@@ -328,13 +369,18 @@ fn fx_host(read: &dyn Fn(&str) -> Option<Vec<u8>>, hero: &str) -> Result<String,
     }
 }
 
-/// In an item's visuals: the game does not sew it into the hero in a match (model_combine.rs).
-const KEPT_APART: &[u8] = b"\"skip_model_combine\"";
+/// Whether an item's visuals say the game does not sew it into the hero in a match (model_combine.rs).
+/// A third of the marks say 0: those are sewn in (Monkey King's stock armour).
+fn kept_apart(block: &[u8]) -> bool {
+    static RE: std::sync::OnceLock<regex::bytes::Regex> = std::sync::OnceLock::new();
+    RE.get_or_init(|| regex::bytes::Regex::new(r#"(?i-u)"skip_model_combine"\s+"1""#).unwrap()).is_match(block)
+}
 
 /// A pick with an effect the person added, sewn into its hero's body (item_in_body.rs): the body's
 /// path and what sewing made, or None where the pick is not one hero's or its models do not join
 /// (it keeps the effect on itself then). The caller asks first whether the item has to stay a
-/// wearable of its own (`stays_apart`). The body is the one the picks before made, if any.
+/// wearable of its own (`stays_apart`). The body is the one the picks before made, if any. `anyway`:
+/// an item that moves by itself goes in too, since the game would sew it in and stop it.
 #[allow(clippy::too_many_arguments)]
 fn sew_in(
     block: &[u8],
@@ -347,6 +393,7 @@ fn sew_in(
     entries: &IndexMap<String, Entry>,
     under: &HashMap<String, Vec<u8>>,
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    anyway: bool,
 ) -> Result<Option<(String, crate::item_in_body::Sewn)>, String> {
     let heroes = crate::item_builder_slots::item_heroes(block, 0).map_err(|e| e.to_string())?;
     let [hero] = heroes.as_slice() else { return Ok(None) };
@@ -362,7 +409,13 @@ fn sew_in(
         .or_else(|| read(&body_at));
     let Some(body) = body else { return Ok(None) };
     let token = crate::item_in_body::pick_token(id, at);
-    let sewn = crate::item_in_body::sewn_into_body(&body, &item.data, skin, systems, added, &token, read)?;
+    // an effect of another style is in the build already, under the first one's path
+    let made = |p: &str| {
+        let at = p.to_lowercase();
+        entries.get(&at).map(|en| en.data.to_vec()).or_else(|| under.get(&at).cloned()).or_else(|| read(p))
+    };
+    let sew = if anyway { crate::item_in_body::sewn_anyway } else { crate::item_in_body::sewn_into_body };
+    let sewn = sew(&body, &item.data, skin, systems, added, &token, &made)?;
     Ok(sewn.map(|s| (body_at, s)))
 }
 
@@ -383,6 +436,21 @@ struct Unplaced {
 /// What putting an unplaced pick into a model the hero wears made: that model's path, the model,
 /// the effects' copies, whether the pick's effects went in with it, and whether its second models did.
 type Hosted = (String, Vec<u8>, Vec<(String, Vec<u8>)>, bool, bool);
+
+/// The compiled paths of the stock models a hero's own slots wear, a persona's left out, each with
+/// whether the table keeps the stock item apart too (Pudge's hook).
+fn plain_models(table: &[u8], hero: &str) -> Result<HashMap<String, bool>, KvError> {
+    let items = crate::schema::items_of(table)?;
+    let plain = items.iter().filter(|i| !i.model.is_empty() && !crate::item_builder_slots::is_persona_item(i));
+    let mut out = HashMap::new();
+    for item in plain.filter(|i| i.baseitem || i.prefab.eq_ignore_ascii_case("default_item")) {
+        if crate::item_builder_slots::item_heroes(table, item.start)?.iter().any(|h| h == hero) {
+            let apart = kept_apart(&table[item.start..item.end]);
+            *out.entry(compiled(&normalize_asset_path(&item.model)).to_lowercase()).or_default() |= apart;
+        }
+    }
+    Ok(out)
+}
 
 /// The compiled paths of the stock models a hero wears (not a rider's mount), lowercased: an
 /// unplaced pick can ride in one of them where the body will not take it.
@@ -451,10 +519,12 @@ fn unplaced_into(
     } else {
         item.clone()
     };
+    // an effect of another style is in the build already, under the first one's path
+    let by_path = |p: &str| made(&p.to_lowercase()).or_else(|| read(p));
     for host_at in hosts {
         let Some(host) = current(&host_at) else { continue };
         let sewn =
-            crate::item_in_body::sewn_anyway(&host, &item, pick.skin, &pick.systems, &pick.added, &token, read)?;
+            crate::item_in_body::sewn_anyway(&host, &item, pick.skin, &pick.systems, &pick.added, &token, &by_path)?;
         let (mut body, mut files, with_fx) = match sewn {
             Some(s) => (s.body, s.files, true),
             None => match crate::model_merge::merged_model(&host, &worn).ok().flatten() {
@@ -490,6 +560,121 @@ fn compiled(p: &str) -> String {
     format!("{}_c", p.strip_suffix("_c").unwrap_or(p))
 }
 
+/// The snapshots an item puts in place of the stock item's, as compiled paths: (the stock one, its own).
+fn shapes_of(block: &[u8]) -> Result<Vec<(String, String)>, KvError> {
+    let mods = modifiers(block)?;
+    let path = |f: &Fields, key: &str| truthy(f.get(key)).map(|v| compiled(&normalize_asset_path(v)).to_lowercase());
+    Ok(of_type(&mods, "particle_snapshot").filter_map(|f| Some((path(f, "asset")?, path(f, "modifier")?))).collect())
+}
+
+/// The effects a stock item plays on the hero who wears it.
+fn stock_systems(table: &[u8], id: &str) -> Result<Vec<String>, String> {
+    let e = |x: KvError| x.to_string();
+    let Some((start, end)) = crate::schema_merge::items_by_id(table).map_err(e)?.find(table, id).map_err(e)? else {
+        return Ok(Vec::new());
+    };
+    Ok(pick_parts(&table[start..end], None, false, 0.0).map_err(e)?.systems)
+}
+
+/// The effects a system plays, itself with them, by their compiled paths.
+fn played(systems: impl Iterator<Item = String>, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> HashSet<String> {
+    let mut left: Vec<String> = systems.collect();
+    let mut out = HashSet::new();
+    while let Some(system) = left.pop() {
+        let at = compiled(&normalize_asset_path(&system)).to_lowercase();
+        if !out.insert(at.clone()) {
+            continue;
+        }
+        let named = read(&at).and_then(|f| crate::resource::references(&f).ok()).unwrap_or_default();
+        left.extend(named.into_iter().filter(|n| n.to_lowercase().ends_with(".vpcf")));
+    }
+    out
+}
+
+/// The effects of the stock items the picks stand in for, silent. The hero goes on wearing the stock
+/// item, with the pick's model under its path, and the item played its effects there: the blue glow
+/// of Skywrath Mage's staff on every other staff, Shadow Shaman's lamp at his feet. One the pick
+/// plays too stays, and so does one that another stock item plays or that `made` has a file for.
+fn quieted(
+    list: &[TablePatch],
+    table: Option<&[u8]>,
+    made: &dyn Fn(&str) -> bool,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let e = |x: KvError| x.to_string();
+    let Some(table) = table else { return Ok(Vec::new()) };
+    let picks: Vec<&TablePatch> = list.iter().filter(|p| p.item == Some(true)).collect();
+    let in_place: HashSet<&str> = picks
+        .iter()
+        .filter(|p| p.own.as_deref().is_some_and(|o| !o.is_empty()) && p.item_id.as_deref().is_some_and(|id| id != p.id))
+        .map(|p| p.id.as_str())
+        .collect();
+    let systems = |block: &[u8]| -> Result<Vec<String>, String> {
+        let made = modifiers(block).map_err(e)?;
+        Ok(of_type(&made, "particle_create").filter_map(|f| truthy(f.get("modifier")).cloned()).collect())
+    };
+    let (mut gone, mut kept) = (Vec::new(), Vec::new());
+    for item in crate::schema::items_of(table).map_err(e)?.iter() {
+        if !(item.baseitem || item.prefab.eq_ignore_ascii_case("default_item")) || !item.has_visuals {
+            continue;
+        }
+        let own = systems(&table[item.start..item.end])?;
+        if in_place.contains(item.id.as_str()) { &mut gone } else { &mut kept }.extend(own);
+    }
+    for pick in picks {
+        kept.extend(systems(&pick.block)?);
+        kept.extend(pick.added.iter().flatten().cloned());
+    }
+    let kept = played(kept.into_iter(), read);
+    let mut out: Vec<(String, Vec<u8>)> = Vec::new();
+    for at in unique(gone.iter().map(|s| compiled(&normalize_asset_path(s)).to_lowercase())) {
+        if kept.contains(&at) || made(&at) {
+            continue;
+        }
+        if let Some(silent) = read(&at).and_then(|f| crate::map_optimize::silent_particle(&f).ok()) {
+            out.push((at, silent));
+        }
+    }
+    Ok(out)
+}
+
+/// Puts the effects an item has for wearing it with another one of the hero's (particle_combined:
+/// the arcana's Chronosphere over the one Mace of Aeons brings) in the place of that one's own: under
+/// its path, for a hero who wears it in Dota, and wherever a pick here put it. Says which picks have
+/// one the game has no file for.
+fn pair_effects(
+    list: &[TablePatch],
+    entries: &mut IndexMap<String, Entry>,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> Result<Vec<LeftBehind>, String> {
+    let picks = || list.iter().filter(|p| p.item == Some(true));
+    let mut left = Vec::new();
+    for patch in picks() {
+        let mut lost = false;
+        for f in of_type(&modifiers(&patch.block).map_err(|e| e.to_string())?, "particle_combined") {
+            let (Some(of), Some(both)) = (truthy(f.get("asset")), truthy(f.get("modifier"))) else { continue };
+            let [of, both] = [of, both].map(|p| compiled(&normalize_asset_path(p).to_lowercase()));
+            let Some(file) = read(&both) else {
+                lost = true;
+                continue;
+            };
+            let mut places = vec![of.clone()];
+            if let Some(one) = read(&of) {
+                let brought = picks().flat_map(|p| p.assets.as_deref().unwrap_or(&[]));
+                places.extend(brought.filter(|en| *en.data == *one).map(|en| en.path().to_lowercase()));
+            }
+            for at in places {
+                entries.insert(at.clone(), entry_at(&at, file.clone().into()));
+            }
+        }
+        if lost && !patch.based {
+            let source = if patch.source.is_empty() { patch.id.clone() } else { patch.source.clone() };
+            left.push(LeftBehind { source, what: vec!["its paired effects".into()] });
+        }
+    }
+    Ok(left)
+}
+
 /// The list a table build made, as one pak's files. `read`: a file of the game's pak01, for the
 /// models the picks did not already copy; `beneath`: files that go in after the picks' (the bases).
 pub fn item_files(
@@ -513,6 +698,8 @@ pub fn item_files(
     let mut form_fx: IndexMap<String, Vec<String>> = IndexMap::new();
     // the stock paths an item sewn into its body left with nothing to draw
     let mut emptied: HashSet<String> = HashSet::new();
+    // the picks sewn into a body here that the game would sew in itself: the body's path and the model
+    let mut in_its_place: Vec<(String, Vec<u8>)> = Vec::new();
     let mut table: Option<Vec<u8>> = None;
     let mut unplaced: Vec<Unplaced> = Vec::new();
     // the sprite sheet, portraits and soundevents of the item picks alone, in place of the table's copy
@@ -585,6 +772,15 @@ pub fn item_files(
             let p = en.path().to_lowercase();
             if !own.contains(&p) && !entries.contains_key(&p) {
                 entries.insert(p, en.clone());
+            }
+        }
+        // the item's own shape for an effect made over the stock item (particle_snapshot): the glow of
+        // Juggernaut's Juljae Sword is at its hilt, and along the blade in the stock shape
+        for (stock, own) in shapes_of(&patch.block).map_err(e)? {
+            if !entries.contains_key(&stock) && !under.contains_key(&stock) {
+                if let Some(file) = read(&own) {
+                    entries.insert(stock.clone(), entry_at(&stock, file.into()));
+                }
             }
         }
         // a courier's effect the person added goes on the hero's whole body, not on the item
@@ -675,6 +871,17 @@ pub fn item_files(
                 own_model.then(|| under.get(&at).cloned().or_else(|| read(&at))).flatten().map(|d| entry_at(own, d.into()))
             };
             let entry = entries.get(&at).cloned().or_else(of_base).or_else(itself);
+            if table.is_none() {
+                table = read(crate::schema::SCHEMA_REL);
+            }
+            // what a rider sits on is sewn in as well: Mirana rode off without the glow of her mount
+            let (sewn_by_game, apart_by_game) = match &table {
+                Some(t) => match crate::schema_merge::items_by_id(t).map_err(e)?.find(t, &patch.id).map_err(e)? {
+                    Some((s, end)) => (!kept_apart(&t[s..end]), kept_apart(&t[s..end])),
+                    None => (false, false),
+                },
+                None => (false, false),
+            };
             let sewn = match &entry {
                 Some(en) if systems.iter().any(|s| added.contains(&s.to_lowercase())) => {
                     // what the item does is in its own entry: the pick's block went without the file swaps
@@ -693,23 +900,94 @@ pub fn item_files(
                     if apart {
                         None
                     } else {
-                        sew_in(&patch.block, &patch.id, &at, en, skin, &systems, &added, &entries, &under, read)?
+                        sew_in(&patch.block, &patch.id, &at, en, skin, &systems, &added, &entries, &under, read, false)?
                     }
+                }
+                Some(en)
+                    if patch.based && systems.iter().any(|s| crate::item_in_body::rides_its_bones(s, read)) =>
+                {
+                    // the choice of the level goes in with it: in the body no level is set on it
+                    let leveled = crate::model_bodygroups::with_arcana_level(&en.data, level.max(1.0))?;
+                    let item = leveled.map_or_else(|| en.clone(), |m| entry_at(own, m.into()));
+                    // one that moves by itself as well, where the game would sew it in (Juggernaut's mask)
+                    let anyway = sewn_by_game;
+                    sew_in(&patch.block, &patch.id, &at, &item, skin, &systems, &added, &entries, &under, read, anyway)?
+                }
+                // the game sews in what goes under this stock path, and the item's points stay behind
+                // (and what it moves by itself: Ember Spirit's nunchaku hung in the air)
+                Some(en)
+                    if sewn_by_game
+                        && (crate::item_in_body::moves_by_itself(&en.data)
+                            || systems.iter().any(|s| crate::item_in_body::rides_its_bones(s, read))) =>
+                {
+                    // the choice of the level goes in with it, as above
+                    let leveled = crate::model_bodygroups::with_arcana_level(&en.data, level.max(1.0))?;
+                    let item = leveled.map_or_else(|| en.clone(), |m| entry_at(own, m.into()));
+                    sew_in(&patch.block, &patch.id, &at, &item, skin, &systems, &added, &entries, &under, read, true)?
                 }
                 _ => None,
             };
+            // one that hangs on the hero goes on his own list: he is no parent of what is sewn into him,
+            // and an item kept apart plays it twice, on him and where the item was made (the flame of
+            // Pudge's hook burned beside him as well)
+            if sewn.is_none() && (sewn_by_game || apart_by_game) {
+                let scope = crate::particle_surface::item_scope(&crate::item_in_body::pick_token(&patch.id, &at));
+                let heroes = crate::item_builder_slots::item_heroes(&patch.block, 0).map_err(e)?;
+                let mut on_him = Vec::new();
+                for s in systems.iter().filter(|s| !added.contains(&s.to_lowercase())) {
+                    // the points of an item kept apart are its own; a picture bent by bones goes by the
+                    // hero's already, he is what the effect hangs on
+                    let on_item = match apart_by_game {
+                        true => crate::item_in_body::hangs_on_item(s, read),
+                        false => crate::item_in_body::rides_its_bones(s, read),
+                    };
+                    if on_item || !crate::item_in_body::hangs_on_wearer(s, read) {
+                        continue;
+                    }
+                    let mut r = |p: &str| {
+                        let at = p.to_lowercase();
+                        entries.get(&at).map(|en| en.data.to_vec()).or_else(|| under.get(&at).cloned()).or_else(|| read(p))
+                    };
+                    let rework = Rework { body: Some(Default::default()), ..Rework::default() };
+                    let Some((root, files)) = crate::particle_surface::scoped_system(&mut r, s, &scope, &rework)? else {
+                        continue;
+                    };
+                    for (p, d) in files {
+                        entries.insert(p.to_lowercase(), entry_at(&p, d.into()));
+                    }
+                    for hero in &heroes {
+                        hero_fx.entry(hero.clone()).or_default().push(root.clone());
+                    }
+                    on_him.push(s.clone());
+                }
+                systems.retain(|s| !on_him.contains(s));
+            }
             if let Some((body_at, sewn)) = sewn {
                 for (p, d) in sewn.files {
                     entries.insert(p.to_lowercase(), entry_at(&p, d.into()));
                 }
                 entries.insert(body_at.clone(), entry_at(&body_at, sewn.body.into()));
                 emptied.insert(at.clone());
+                if let Some(en) = entry.as_ref().filter(|_| sewn_by_game && !patch.based && !kept_apart(&patch.block)) {
+                    let worn = (skin != 0.0).then(|| crate::model_skin::with_skin(&en.data, skin as usize)).flatten();
+                    in_its_place.push((body_at.clone(), worn.unwrap_or_else(|| en.data.to_vec())));
+                }
                 entries.insert(at, entry_at(own, sewn.empty_item.into()));
             } else if let Some(entry) = entry {
                 let mut roots = Vec::new();
                 // a set of this pick alone, as one sewn into the body has: a moving item keeps its own model
                 let scope = crate::particle_surface::item_scope(&crate::item_in_body::pick_token(&patch.id, &at));
-                for s in &systems {
+                // the stock item the game goes on wearing plays it itself: in the model as well, it
+                // shows nowhere (the glow of Kunkka's swords)
+                if table.is_none() {
+                    table = read(crate::schema::SCHEMA_REL);
+                }
+                let stock = match &table {
+                    Some(t) if patch.item_id.as_deref() != Some(patch.id.as_str()) => stock_systems(t, &patch.id)?,
+                    _ => Vec::new(),
+                };
+                let twice = |s: &String| stock.iter().any(|o| o.eq_ignore_ascii_case(s)) && !added.contains(&s.to_lowercase());
+                for s in systems.iter().filter(|s| !twice(s)) {
                     let copy = if added.contains(&s.to_lowercase()) {
                         let mut r = |p: &str| read(p);
                         crate::particle_surface::surface_system_in(&mut r, s, &scope)?
@@ -743,9 +1021,20 @@ pub fn item_files(
             table = Some(t);
         }
         let stock = match (pick_own, &table) {
-            (Some(_), Some(t)) => {
+            (Some(own), Some(t)) => {
                 match crate::schema_merge::items_by_id(t).map_err(e)?.find(t, &patch.id).map_err(e)? {
-                    Some((s, end)) => extras_of(&t[s..end]).map_err(e)?,
+                    Some((s, end)) => {
+                        let set = crate::particle_surface::item_scope(&crate::item_in_body::pick_token(&patch.id, own)).set;
+                        if patch.item_id.as_deref() != Some(patch.id.as_str()) && !patch.based {
+                            for (at, file) in other_forms(&patch.block, &t[s..end], skin, &set, read).map_err(e)? {
+                                let at = at.to_lowercase();
+                                if !entries.contains_key(&at) {
+                                    entries.insert(at.clone(), entry_at(&at, file.into()));
+                                }
+                            }
+                        }
+                        extras_of(&t[s..end]).map_err(e)?
+                    }
                     None => Vec::new(),
                 }
             }
@@ -941,10 +1230,14 @@ pub fn item_files(
             None => left.push(LeftBehind { source: hero.clone(), what: vec!["its effect".into()] }),
         }
     }
+    left.extend(pair_effects(list, &mut entries, read)?);
     for (at, set) in &points {
         if let Some(made) = current(&entries, at).and_then(|file| with_points(&file, set).ok()) {
             entries.insert(at.to_string(), entry_at(at, made.into()));
         }
+    }
+    for (at, file) in quieted(list, table.as_deref(), &|p| entries.contains_key(p) || under.contains_key(p), read)? {
+        entries.insert(at.clone(), entry_at(&at, file.into()));
     }
     for en in beneath {
         let p = en.path().to_lowercase();
@@ -952,11 +1245,28 @@ pub fn item_files(
             entries.insert(p, en.clone());
         }
     }
+    // the game draws what it sews in with the body's material and the piece's own pictures; in the body
+    // from the start a piece keeps a material of its own, and Spectre's Soul Diffuser turned red
+    let mut drawn: HashSet<String> = HashSet::new();
+    for (body_at, model) in &in_its_place {
+        let first = |model: &[u8]| crate::model_parts::materials_drawn(model).unwrap_or_default();
+        let Some(body) = current(&entries, body_at) else { continue };
+        let Some(of_body) = first(&body).first().and_then(|m| current(&entries, &compiled(m).to_lowercase())) else { continue };
+        for material in first(model) {
+            let to = compiled(&material).to_lowercase();
+            if !drawn.insert(to.clone()) {
+                continue;
+            }
+            if let Some(made) = current(&entries, &to).and_then(|own| crate::model_combine::drawn_as(&of_body, &own)) {
+                entries.insert(to.clone(), entry_at(&to, made.into()));
+            }
+        }
+    }
     // the table keeps such an item out of the one model a match sews a hero into, and under a stock
     // item's path it is sewn in: the body then says that every piece keeps a material of its own
     let mut sewn = std::collections::BTreeSet::new();
     for patch in list.iter().filter(|p| p.item == Some(true)) {
-        if patch.block.windows(KEPT_APART.len()).any(|w| w == KEPT_APART) {
+        if kept_apart(&patch.block) {
             sewn.extend(crate::item_builder_slots::item_heroes(&patch.block, 0).map_err(e)?);
         }
     }
@@ -965,6 +1275,35 @@ pub fn item_files(
         let Some(body) = current(&entries, &at) else { continue };
         if let Ok(Some(m)) = crate::model_combine::with_own_materials(&body) {
             entries.insert(at.clone(), entry_at(&at, m.into()));
+        } else {
+            continue;
+        }
+        // the pieces the game does sew in go by the body's material still; one looks different only
+        // where an arcana has changed the body's
+        if !levels.contains_key(hero) {
+            continue;
+        }
+        let first = |model: &[u8]| crate::model_parts::materials_drawn(model).unwrap_or_default();
+        let Some(of_body) = first(&body).first().and_then(|m| read(&compiled(m))) else { continue };
+        let Some(t) = &table else { continue };
+        let plain = plain_models(t, hero).map_err(e)?;
+        for piece in stock_models(t, hero).map_err(e)? {
+            let Some(stock_apart) = plain.get(&piece) else { continue };
+            let pick = list.iter().find(|p| p.own.as_deref().is_some_and(|o| o.eq_ignore_ascii_case(&piece)));
+            let apart = pick.map_or(*stock_apart, |p| kept_apart(&p.block));
+            if apart || under.contains_key(&piece) || emptied.contains(&piece) {
+                continue;
+            }
+            let Some(model) = current(&entries, &piece) else { continue };
+            for material in first(&model) {
+                let to = compiled(&material).to_lowercase();
+                if entries.contains_key(&to) {
+                    continue;
+                }
+                if let Some(made) = read(&to).and_then(|own| crate::model_combine::drawn_as(&of_body, &own)) {
+                    entries.insert(to.clone(), entry_at(&to, made.into()));
+                }
+            }
         }
     }
     Ok(ItemFiles { entries: entries.into_values().collect(), left })
@@ -973,6 +1312,13 @@ pub fn item_files(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mark_of_nought_does_not_keep_an_item_apart() {
+        assert!(kept_apart(b"\"visuals\" { \"skip_model_combine\"\t\t\"1\" }"));
+        assert!(!kept_apart(b"\"visuals\" { \"skip_model_combine\"\t\t\"0\" }"));
+        assert!(!kept_apart(b"\"visuals\" { }"));
+    }
 
     #[test]
     fn an_item_with_no_visuals_sets_no_points() {
@@ -1052,15 +1398,131 @@ mod tests {
         let beneath = vec![entry_at(body, b"the base's body".to_vec().into())];
         let read = |_: &str| None;
         let plain = item_files(&[TablePatch::worn_pick("9059", block, false)], &beneath, &read, None).unwrap();
-        assert_eq!(plain.left.len(), 1);
-        assert!(plain.left[0].what.contains(&"its arcana levels".to_string()), "{:?}", plain.left);
-        assert!(plain.left[0].what.contains(&"its paired effects".to_string()), "{:?}", plain.left);
+        let lost: Vec<&String> = plain.left.iter().flat_map(|l| &l.what).collect();
+        assert!(lost.contains(&&"its arcana levels".to_string()), "{lost:?}");
+        assert!(lost.contains(&&"its paired effects".to_string()), "{lost:?}");
         let based = item_files(&[TablePatch::worn_pick("9059", block, true)], &beneath, &read, None).unwrap();
         // the aura the arcana hangs on the hero goes on too: nothing is left behind
         assert!(based.left.is_empty(), "{:?}", based.left);
         let paths: Vec<String> = based.entries.iter().map(|e| e.path()).collect();
         assert_eq!(paths, vec![body.to_string()]);
         assert_eq!(&*based.entries[0].data, b"the base's body");
+    }
+
+    /// Mace of Aeons has a Chronosphere of its own and the arcana one for the two together. Without the
+    /// table the mace's was drawn, whether the mace was picked here or worn in Dota.
+    #[test]
+    fn an_arcanas_effect_for_a_pair_goes_over_the_other_items() {
+        let swap = |ty: &str, asset: &str, modifier: &str| {
+            format!("\"1\"\n{{\n\"visuals\"\n{{\n\"asset_modifier0\"\n{{\n\"type\" \"{ty}\"\n\"asset\" \"{asset}\"\n\"modifier\" \"{modifier}\"\n}}\n}}\n}}")
+        };
+        let read = |p: &str| {
+            let known = ["particles/mace.vpcf_c", "particles/both.vpcf_c"].contains(&p);
+            known.then(|| p.as_bytes().to_vec())
+        };
+        let mut mace = TablePatch::worn_pick("1", swap("particle", "particles/plain.vpcf", "particles/mace.vpcf").as_bytes(), false);
+        mace.assets = Some(vec![entry_at("particles/plain.vpcf_c", b"particles/mace.vpcf_c".to_vec().into())]);
+        let arcana = swap("particle_combined", "particles/mace.vpcf", "particles/both.vpcf");
+        let arcana = TablePatch::worn_pick("2", arcana.as_bytes(), false);
+        let files = |list: &[TablePatch]| -> Vec<(String, Vec<u8>)> {
+            let made = item_files(list, &[], &read, None).unwrap();
+            assert!(made.left.is_empty(), "{:?}", made.left);
+            made.entries.iter().map(|e| (e.path(), e.data.to_vec())).collect()
+        };
+        let both = b"particles/both.vpcf_c".to_vec();
+        let worn = ("particles/mace.vpcf_c".to_string(), both.clone());
+        assert_eq!(files(std::slice::from_ref(&arcana)), std::slice::from_ref(&worn));
+        assert_eq!(files(&[mace, arcana]), [("particles/plain.vpcf_c".to_string(), both), worn]);
+    }
+
+    /// The files of one item of the game's put over its hero's stock one, on the game's own files.
+    fn worn_over_stock(item: &str, slot_model: &str) -> Option<HashMap<String, Vec<u8>>> {
+        let pak = std::env::var("MM_TEST_PAK01").ok()?;
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let table = read(crate::schema::SCHEMA_REL).unwrap();
+        let items = crate::schema::items_of(&table).unwrap();
+        let stock = items.iter().find(|i| i.prefab == "default_item" && i.model == slot_model).unwrap();
+        let own = items.iter().find(|i| i.id == item).unwrap();
+        let at = compiled(&stock.model);
+        let model = read(&compiled(&own.model)).unwrap();
+        let mut pick = TablePatch::of(&table[own.start..own.end], vec![entry_at(&at, model.into())]);
+        pick.id = stock.id.clone();
+        pick.item_id = Some(item.to_string());
+        pick.own = Some(at);
+        pick.item = Some(true);
+        let made = item_files(&[pick], &[], &read, None).unwrap().entries;
+        Some(made.iter().map(|e| (e.path(), e.data.to_vec())).collect())
+    }
+
+    /// Winterblight's flames were not drawn without the table: the game sews Wraith King's blade into
+    /// him and leaves its points behind. Drow Ranger's bow is kept apart, so it stays where it is.
+    #[test]
+    fn an_item_the_game_sews_in_goes_into_the_body_with_its_effects() {
+        let Some(blade) = worn_over_stock("7211", "models/heroes/wraith_king/wraith_king_weapon.vmdl") else { return };
+        let body = blade.iter().find(|(p, _)| p.ends_with("/wraith_king.vmdl_c")).expect("a body");
+        let listed = crate::resource::references(body.1).unwrap();
+        assert!(listed.iter().any(|r| r.starts_with("particles/mm_fx/") && r.contains("winterblight")), "{listed:?}");
+        let bow = worn_over_stock("4272", "models/heroes/drow/drow_weapon.vmdl").unwrap();
+        assert!(!bow.keys().any(|p| p.ends_with("/drow_base.vmdl_c") || p.ends_with("/drow.vmdl_c")), "{:?}", bow.keys());
+    }
+
+    /// The flame of Pudge's Scorching Talon hangs on Pudge: listed in the hook, which the game keeps
+    /// apart, it burned on him and once more beside him.
+    #[test]
+    fn an_effect_on_the_hero_leaves_an_item_kept_apart() {
+        let Some(hook) = worn_over_stock("6458", "models/heroes/pudge/righthook.vmdl") else { return };
+        let flame = |at: &str| {
+            let listed = crate::model_particles::model_particle_entries(hook.get(at).map(|d| &d[..]));
+            listed.iter().any(|l| l.path.contains("scorching_talon_ambient"))
+        };
+        assert!(flame("models/heroes/pudge/pudge.vmdl_c") && !flame("models/heroes/pudge/righthook.vmdl_c"));
+    }
+
+    /// Night Stalker went back to his stock wings every night.
+    #[test]
+    fn an_item_has_its_models_for_the_heros_other_forms() {
+        let Some(made) = worn_over_stock("14047", "models/heroes/nightstalker/nightstalker_wings.vmdl") else { return };
+        let night = made.get("models/heroes/nightstalker/nightstalker_wings_night.vmdl_c").expect("wings for the night");
+        let listed = crate::resource::references(night).unwrap();
+        assert!(listed.iter().any(|r| r.ends_with("_back_night.vpcf")), "{listed:?}");
+        assert!(!listed.iter().any(|r| r.ends_with("dusk_reaper_back.vpcf")), "{listed:?}");
+    }
+
+    /// On the game's own files (MM_TEST_PAK01): a staff over Skywrath Mage's silences the glow of the
+    /// stock one; a staff that asks for that glow keeps it, in its own shape and played once.
+    #[test]
+    fn a_stock_items_effects_go_unless_the_pick_plays_them() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let table = read(crate::schema::SCHEMA_REL).unwrap();
+        let glow = "particles/units/heroes/hero_skywrath_mage/skywrath_mage_staff_ambient.vpcf";
+        let dressed = |item: &str| {
+            let (start, end) = crate::schema::find_item(&table, item, None).unwrap().unwrap();
+            let stock = crate::schema::items_of(&table).unwrap();
+            let stock = stock
+                .iter()
+                .find(|i| i.prefab == "default_item" && i.has_visuals && stock_systems(&table, &i.id).unwrap().iter().any(|s| s == glow))
+                .unwrap();
+            let own = compiled(&stock.model);
+            let model = crate::schema::items_of(&table).unwrap().iter().find(|i| i.id == item).unwrap().model.clone();
+            let mut pick = TablePatch::of(&table[start..end], vec![entry_at(&own, read(&compiled(&model)).unwrap().into())]);
+            pick.id = stock.id.clone();
+            pick.item_id = Some(item.to_string());
+            pick.own = Some(own.clone());
+            pick.item = Some(true);
+            let made = item_files(&[pick], &[], &read, None).unwrap().entries;
+            let file = |p: &str| made.iter().find(|e| e.path() == p).map(|e| e.data.to_vec());
+            (file(&compiled(glow)), file(&own).unwrap(), made.iter().any(|e| e.path().ends_with(".vsnap_c")))
+        };
+        let (silent, _, _) = dressed("4447");
+        let silent = silent.expect("the stock glow is silent");
+        assert_eq!(crate::particle_check::classes_in(&silent), Some(vec![]));
+        let (kept, model, shaped) = dressed("12524");
+        assert_eq!(kept, None);
+        assert!(!crate::resource::references(&model).unwrap().iter().any(|r| r == glow), "listed twice");
+        assert!(shaped);
     }
 
     /// On the game's own files (MM_TEST_PAK01): a rider's free mount is found for the courier's

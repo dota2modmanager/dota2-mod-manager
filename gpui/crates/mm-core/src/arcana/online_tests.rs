@@ -75,6 +75,31 @@ fn techies_body_comes_with_the_arcanas_motions_when_the_table_is_built() {
     assert_eq!(idle(&own.data, "idle_anim"), idle(&stock, "arcana_idle_anim"));
 }
 
+/// MM_TEST_PAK01. Report 2WDW3N: a kinetic gem on Juggernaut's belt brought his plain body with its
+/// motions, over the one his arcana wears.
+#[test]
+fn a_kinetic_gem_leaves_the_arcanas_body_on() {
+    let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+    let pak = std::path::PathBuf::from(pak);
+    let text = Index::open(&pak).unwrap().read(crate::schema::SCHEMA_REL).unwrap().unwrap();
+    let rec = |slot: &str, id: &str, effect: &str| {
+        serde_json::json!({
+            "categoryId": "cosmetic", "slot": format!("item:juggernaut:{slot}"), "itemId": id, "name": id, "enabled": true,
+            "effectId": effect
+        })
+    };
+    let picks = [rec("hero_base", "9059", ""), rec("legs", "8985", "kinetic-odachi")];
+    let mut log = Vec::new();
+    let built = crate::schema_build::TableBuild::new()
+        .build(&text, pak.parent().unwrap().parent().unwrap(), &picks, &mut |_, _| {}, &mut |l| log.push(l))
+        .unwrap();
+    let files = built.list.iter().flat_map(|p| p.assets.iter().flatten()).chain(&built.beneath);
+    let bodies: Vec<_> = files.filter(|e| e.path().eq_ignore_ascii_case("models/heroes/juggernaut/juggernaut.vmdl_c")).collect();
+    assert_eq!(bodies.len(), 1, "{log:?}");
+    let drawn = crate::model_parts::materials_drawn(&bodies[0].data).unwrap();
+    assert!(drawn[0].ends_with("juggernaut_arcana_torso.vmat"), "{drawn:?}");
+}
+
 /// MM_TEST_PAK01. Every modifier an item switches on, over every hero model: what the plain hero does
 /// by itself he still does with the item on.
 #[test]

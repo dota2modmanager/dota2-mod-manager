@@ -243,7 +243,9 @@ impl Installer {
             let _ = fs::remove_file(&dest);
         }
         let sources = source_urls(category_id, file_ref);
-        let mut last: Option<crate::net_fetch::NetError> = None;
+        // the first address is the one the file is at; the last, the old files tree, never had the
+        // newer mods, and its 404 hid what had really gone wrong
+        let mut first: Option<crate::net_fetch::NetError> = None;
         let mut any_checksum = false;
         for url in sources {
             let mut on_progress = |loaded: u64, total: u64| {
@@ -262,7 +264,7 @@ impl Installer {
                 }
                 Err(e) => {
                     any_checksum |= e.checksum;
-                    last = Some(e);
+                    first.get_or_insert(e);
                 }
             }
         }
@@ -272,7 +274,7 @@ impl Installer {
                 &[json!(safe_name)],
             ));
         }
-        let message = last.map(|e| e.message).unwrap_or_else(|| "no source answered".into());
+        let message = first.map(|e| e.message).unwrap_or_else(|| "no source answered".into());
         Err(crate::i18n::t("Не удалось скачать {0}: {1}", &[json!(safe_name), json!(message)]))
     }
 

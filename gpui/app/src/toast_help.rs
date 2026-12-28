@@ -23,6 +23,8 @@ pub enum Act {
     CrashMore(String),
     /// an author's page in the catalog
     Author(String),
+    /// 3D opens on a press from now on, wherever it opened by itself
+    ButtonFor3d,
 }
 
 fn label(act: &Act) -> String {
@@ -34,6 +36,7 @@ fn label(act: &Act) -> String {
         Act::Discord => "Discord".into(),
         Act::CrashMore(_) => L!("Рассказать подробнее"),
         Act::Author(_) => L!("Открыть"),
+        Act::ButtonFor3d => L!("Открывать 3D по кнопке"),
     }
 }
 
@@ -105,6 +108,7 @@ impl Shell {
                 self.open_report(&note, window, cx);
             }
             Act::Author(name) => self.open_author_page(name, cx),
+            Act::ButtonFor3d => self.open_3d_on_a_press(cx),
         }
     }
 

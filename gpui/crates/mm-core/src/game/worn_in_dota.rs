@@ -166,6 +166,17 @@ pub fn records(text: &[u8], worn: &[Worn]) -> Result<Vec<Value>, KvError> {
     Ok(out)
 }
 
+/// The name of the bought cursor set the player has on. Dota draws it out of a folder of its own
+/// (resource/cursor/workshop/...), so a set put over the game's plain one is likely not seen.
+pub fn cursor_set(text: &[u8], worn: &[Worn]) -> Result<Option<String>, KvError> {
+    let items = items_of(text)?;
+    let set = |w: &Worn| {
+        let id = w.item.to_string();
+        items.iter().find(|i| i.id == id && i.prefab == "cursor_pack" && !i.baseitem)
+    };
+    Ok(worn.iter().find_map(set).map(|i| crate::schema::to_utf8(&i.name)))
+}
+
 fn text_of<'a>(r: &'a Value, key: &str) -> &'a str {
     r[key].as_str().unwrap_or("")
 }
@@ -272,6 +283,17 @@ pub(crate) mod tests {
         let file = soc(&[item(200, 2, &[(2, 0)]), item(201, 0, &[]), item(27078, 0, &[(9, 10)]), item(202, 0, &[(2, NO_SLOT)])]);
         assert_eq!(worn_in(&file).unwrap(), [Worn { item: 200, style: 2 }, Worn { item: 27078, style: 0 }]);
         assert!(worn_in(b"\xff\xff\xff not a cache").is_none());
+    }
+
+    #[test]
+    fn a_bought_cursor_set_is_named_and_the_games_own_is_not() {
+        let one = |id: u32, base: &str| {
+            format!("\"{id}\"\n{{\n\"name\" \"Set {id}\"\n\"prefab\" \"cursor_pack\"\n{base}}}\n")
+        };
+        let table = format!("\"items_game\"\n{{\n\"items\"\n{{\n{}{}}}\n}}\n", one(202, "\"baseitem\" \"1\"\n"), one(10540, ""));
+        let on = |item| Worn { item, style: 0 };
+        assert_eq!(cursor_set(table.as_bytes(), &[on(5), on(202), on(10540)]).unwrap().as_deref(), Some("Set 10540"));
+        assert_eq!(cursor_set(table.as_bytes(), &[on(5), on(202)]).unwrap(), None);
     }
 
     #[test]

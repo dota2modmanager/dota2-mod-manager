@@ -117,6 +117,20 @@ pub fn native_text(code: u32, module: &str, offset: usize) -> String {
     }
 }
 
+/// What an access violation was after, as a second line of the crash's text (the first one groups the
+/// reports): an address near nought is an empty pointer, any other a pointer to memory given back or
+/// written over. Empty for other exceptions.
+pub fn access_line(code: u32, params: &[usize]) -> String {
+    let (0xC000_0005, [kind, address, ..]) = (code, params) else { return String::new() };
+    let kind = match kind {
+        0 => "reading",
+        1 => "writing",
+        8 => "running",
+        _ => "touching",
+    };
+    format!("\n  {kind} {address:#x}")
+}
+
 /// Registers a Windows unhandled exception filter so native crashes (access violations, stack
 /// overflows, faults in WebView2 or injected DLLs) leave a record in `crashes.json` before
 /// handing control back to Windows Error Reporting. Once per process.
@@ -161,7 +175,12 @@ unsafe extern "system" fn unhandled_exception_filter(
     }
     let (code, addr) = unsafe { ((*rec).ExceptionCode as u32, (*rec).ExceptionAddress) };
     let (module, offset) = module_of(addr);
-    let text = native_text(code, &module, offset);
+    // SAFETY: the record is not null, and Windows says how many of its parameters are set
+    let asked = unsafe {
+        let n = ((*rec).NumberParameters as usize).min((*rec).ExceptionInformation.len());
+        access_line(code, &(&(*rec).ExceptionInformation)[..n])
+    };
+    let text = native_text(code, &module, offset) + &asked;
     let fault_frame = format!("{module}+{offset:#x}");
     // On stack overflow the remaining guard stack is tiny: avoid walking frames.
     let stack = if code == EXCEPTION_STACK_OVERFLOW { fault_frame } else { native_frames(&fault_frame) };
@@ -485,11 +504,24 @@ pub fn count_new(dir: &Path) -> usize {
     n
 }
 
-/// The crashes the window has not offered a report about yet: only what the user reads.
+/// Whether a crash is inside the video card's Vulkan driver, by the module its first line names. On
+/// Windows only the 3D view uses Vulkan (the window draws by Direct3D), so the view brought it on.
+fn in_vulkan_driver(crash: &Value) -> bool {
+    const DRIVERS: [&str; 4] = ["nvoglv64.dll", "amdvlk64.dll", "igvk64.dll", "vulkan-1.dll"];
+    let first = crash["text"].as_str().and_then(|t| t.lines().next()).unwrap_or("").to_lowercase();
+    DRIVERS.iter().any(|d| first.contains(&format!(" {d}+")))
+}
+
+/// The crashes the window has not offered a report about yet: only what the user reads. `again3d` is
+/// on one in the video driver that is not the first of the kept ones.
 pub fn unseen(dir: &Path) -> Vec<Value> {
+    let again = read(dir).iter().filter(|c| in_vulkan_driver(c)).count() > 1;
     unseen_full(dir)
         .into_iter()
-        .map(|c| json!({ "at": c["at"], "version": c["version"], "thread": c["thread"], "text": c["text"] }))
+        .map(|c| {
+            let again3d = again && in_vulkan_driver(&c);
+            json!({ "at": c["at"], "version": c["version"], "thread": c["thread"], "text": c["text"], "again3d": again3d })
+        })
         .collect()
 }
 
@@ -514,6 +546,22 @@ pub fn mark_seen(dir: &Path) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_second_crash_in_the_video_driver_is_marked() {
+        let dir = std::env::temp_dir().join(format!("mm-crash-again-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let marks = || unseen(&dir).iter().map(|c| c["again3d"] == true).collect::<Vec<_>>();
+        record(&dir, "6.12.0", "main", "native exception 0x80000003 (breakpoint) at nvoglv64.dll+0xf63dfd", "a");
+        assert_eq!(marks(), [false], "one crash is no habit");
+        mark_seen(&dir);
+        record(&dir, "6.12.0", "main", "native exception 0xC0000005 (access violation) at nvwgf2umx.dll+0x97014", "b");
+        assert_eq!(marks(), [false], "the window's own driver");
+        record(&dir, "6.12.0", "main", "native exception 0x80000003 (breakpoint) at nvoglv64.dll+0x18fde8d", "c");
+        assert_eq!(marks(), [false, true]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[cfg(windows)]
     #[test]
     fn the_stack_is_kept_as_module_offsets() {
@@ -522,6 +570,16 @@ mod tests {
         assert!(first.contains(".exe+0x") || first.contains(".dll+0x"), "{f}");
         assert!(f.split(' ').any(|x| x.contains(".exe+0x")), "this test's own exe is on the stack: {f}");
         assert!(!f.contains('\\') && !f.contains(':'), "file names only: {f}");
+    }
+
+    #[test]
+    fn an_access_violation_says_what_it_was_after() {
+        assert_eq!(access_line(0xC000_0005, &[0, 0x10]), "\n  reading 0x10");
+        assert_eq!(access_line(0xC000_0005, &[8, 0x7ff0_0000]), "\n  running 0x7ff00000");
+        assert_eq!(access_line(0xC000_0005, &[1]), "");
+        assert_eq!(access_line(0x8000_0003, &[0, 0x10]), "");
+        let text = native_text(0xC000_0005, "app.exe", 0x20) + &access_line(0xC000_0005, &[1, 0x10]);
+        assert!(!text.lines().nth(1).is_some_and(is_code_line), "the reports are grouped by the first line");
     }
 
     #[test]

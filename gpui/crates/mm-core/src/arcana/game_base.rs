@@ -18,6 +18,7 @@
 use crate::arcana_notes::ArcanaBase;
 use crate::i18n::t;
 use crate::item_builder_assets::{
+    of_another_hero,
     compiled_asset_path, hero_model_bytes, hero_model_path, normalize_asset_path, unit_models,
 };
 use crate::item_builder_slots::is_persona_slot;
@@ -308,11 +309,13 @@ pub fn game_base_entries(
             given.extend(v.modifiers.into_iter().filter(|m| in_style(&m.style, style)));
         }
     }
+    let wearer = std::slice::from_ref(&hero);
+    let others = |path: &str| of_another_hero(text, wearer, path).map_err(|e| e.to_string());
     for m in mods.iter().copied().chain(given.iter()) {
         // a form the hero turns into (Davion's dragon) where the plain form's model is
         if m.ty == "hero_model_change" && !m.asset.is_empty() && !m.modifier.is_empty() {
             let (from, to) = (normalize_asset_path(&m.modifier), normalize_asset_path(&m.asset));
-            if !from.eq_ignore_ascii_case(&to) && read(&compiled_asset_path(&from)).is_some() {
+            if !from.eq_ignore_ascii_case(&to) && !others(&to)? && read(&compiled_asset_path(&from)).is_some() {
                 moved_model(read, &from, &to, &[], 0, 1.0, true, &mut put)?;
             }
             continue;
@@ -323,7 +326,7 @@ pub fn game_base_entries(
         }
         let Some(unit) = unit_model(read, &m.asset) else { continue };
         let from = normalize_asset_path(&m.modifier);
-        if !unit.eq_ignore_ascii_case(&from) && read(&compiled_asset_path(&from)).is_some() {
+        if !unit.eq_ignore_ascii_case(&from) && !others(&unit)? && read(&compiled_asset_path(&from)).is_some() {
             moved_model(read, &from, &unit, &[], 0, 1.0, true, &mut put)?;
         }
     }
@@ -346,7 +349,7 @@ pub fn game_base_entries(
 
     // the persona's particles under the plain ones they replace; their children keep their paths
     for m in mods.iter().filter(|m| m.ty == "particle") {
-        if m.asset.is_empty() || m.modifier.is_empty() {
+        if m.asset.is_empty() || m.modifier.is_empty() || others(&m.asset)? {
             continue;
         }
         if let Some(data) = read(&compiled_asset_path(&m.modifier)) {
