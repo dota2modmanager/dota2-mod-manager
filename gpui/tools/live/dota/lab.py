@@ -515,6 +515,9 @@ class Lab:
             raise RuntimeError("no sound without --sound")
         if sound:
             self.d.say("volume 1")
+        if self.s is not self.d:
+            self.s.say(*commands)  # orders to the hero are for the one that holds the match
+            commands = ()
         self.d.say(*commands, f"startmovie {tag} jpg {'wav ' if sound else ''}jpeg_quality 90 framerate {fps} no_unique_dir")
         want, end = round(seconds * fps), time.time() + 60
         while len(files := sorted(folder.glob(tag + "*.jpg"))) < want + 1 and time.time() < end:

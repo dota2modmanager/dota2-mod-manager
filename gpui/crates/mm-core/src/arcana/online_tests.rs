@@ -34,7 +34,8 @@ fn a_plain_sequence_shows_what_the_arcanas_does_under_its_own_number() {
         node(&["ACT_DOTA_CAST_ABILITY_2", "arcana"], "arcana_cast_reactive_tazer", "boar cast"),
     ];
     let before: Vec<_> = list.iter().map(said).collect();
-    assert!(show_with(&mut list, "arcana"));
+    let made = show_with(&mut list, "arcana");
+    assert_eq!(made.len(), 3);
     let after: Vec<_> = list.iter().map(said).collect();
     let shown: Vec<&str> = after.iter().map(|x| x.1.as_str()).collect();
     assert_eq!(shown[..4], ["boar", "boar limp", "boar cast", "left"]);
@@ -43,7 +44,10 @@ fn a_plain_sequence_shows_what_the_arcanas_does_under_its_own_number() {
         assert_eq!((&a.0, &a.2), (&b.0, &b.2));
     }
     assert_eq!(before[4..], after[4..]);
-    assert!(!show_with(&mut list, "other"));
+    assert!(show_with(&mut list, "other").is_empty());
+    // the server's number and the client's activity stay on the same sequence (Earthshaker's totem, 2026-12-28)
+    play_without(&mut list, "arcana", &made);
+    assert_eq!(after, list.iter().map(said).collect::<Vec<_>>());
 }
 
 /// MM_TEST_PAK01: the game's pak01_dir.vpk. The table alone switches the arcana's motions on for the
@@ -131,7 +135,8 @@ fn no_item_leaves_a_hero_without_a_plain_motion() {
         words.dedup();
         for w in words.iter().filter(|w| switched.contains(&w.to_lowercase())) {
             let mut worn = items.clone();
-            play_without(&mut worn, w);
+            let shown = show_with(&mut worn, w);
+            play_without(&mut worn, w, &shown);
             let (before, after) = (plain(items), plain(&worn));
             looked += 1;
             lost.extend(before.difference(&after).map(|a| format!("{file} {w} {a}")));
@@ -151,7 +156,7 @@ fn a_motion_the_item_has_for_the_injured_only_leaves_the_plain_one_alone() {
         node(&["ACT_DOTA_IDLE", "injured", "blood_chaser"], "idle_injured_blood_chaser", "limp"),
         node(&["ACT_DOTA_RUN", "blood_chaser"], "runN_blood_chaser_anim", "drag"),
     ];
-    assert!(play_without(&mut list, "blood_chaser"));
+    assert!(play_without(&mut list, "blood_chaser", &HashSet::new()));
     let acts: Vec<Vec<String>> = list.iter().map(|x| said(x).2).collect();
     assert_eq!(acts[0], ["ACT_DOTA_IDLE"]);
     assert!(acts[1].is_empty());
