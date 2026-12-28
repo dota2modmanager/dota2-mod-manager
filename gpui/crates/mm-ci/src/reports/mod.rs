@@ -104,6 +104,10 @@ pub fn run_with(
         let res = http
             .request("reports list", "GET", &url, &auth, None)
             .map_err(|e| scrub(e, token))?;
+        // a refused token used to read as an empty list
+        if !res.ok() {
+            return Err(format!("HTTP {}", res.status));
+        }
         let data = res.json().map_err(|e| scrub(e, token))?;
         let reports = data
             .get("reports")

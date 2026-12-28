@@ -433,13 +433,32 @@ pub const RADIUS_LG: f32 = 18.;
 /// assets/fonts (gpui/tools/fonts.py cut them from gpui/tools/fonts).
 pub const FONT: &str = "Inter";
 pub const HEAD: &str = "Exo 2";
-pub const MONO: &str = if cfg!(windows) {
-    "Consolas"
+/// The fixed-width fonts to look for, the first one there is taken.
+const MONOS: &[&str] = if cfg!(windows) {
+    &["Consolas"]
 } else if cfg!(target_os = "macos") {
-    "Menlo"
+    &["Menlo"]
 } else {
-    "DejaVu Sans Mono"
+    &["DejaVu Sans Mono", "Noto Sans Mono", "Liberation Mono", "Ubuntu Mono", "Adwaita Mono", "Hack"]
 };
+
+static MONO: std::sync::OnceLock<&str> = std::sync::OnceLock::new();
+
+/// The first of `MONOS` among the computer's fonts, else the app's own: a Linux without any of them
+/// has none of GPUI's fallbacks either, and GPUI ends the app on a font it cannot find (report X67EAS).
+fn mono_of(there: &[String]) -> &'static str {
+    MONOS.iter().copied().find(|m| there.iter().any(|t| t == m)).unwrap_or(FONT)
+}
+
+/// Settles the fixed-width font, once the app's own fonts are in.
+pub fn find_mono(there: &[String]) {
+    let _ = MONO.set(mono_of(there));
+}
+
+/// File names, paths and addresses are set in it.
+pub fn mono() -> &'static str {
+    MONO.get().copied().unwrap_or(FONT)
+}
 
 /// `.mods-switch-track`: the on/off pill of the status bar and the library rows (green on, red off).
 pub fn switch(on: bool) -> Div {
@@ -497,6 +516,12 @@ pub fn win_light() -> Vec<BoxShadow> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_computer_without_a_fixed_width_font_gets_the_apps_own() {
+        assert_eq!(mono_of(&["Papyrus".into()]), FONT);
+        assert_eq!(mono_of(&["Papyrus".into(), MONOS[0].into()]), MONOS[0]);
+    }
 
     #[test]
     fn the_rainbow_has_a_palette_for_each_hero() {

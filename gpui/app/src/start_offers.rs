@@ -469,7 +469,7 @@ impl Shell {
                         .p(px(10.))
                         .rounded(px(RADIUS_SM))
                         .bg(bg_elev())
-                        .font_family(MONO)
+                        .font_family(mono())
                         .text_size(px(TEXT_XS))
                         .child(p.to_string()),
                 )
