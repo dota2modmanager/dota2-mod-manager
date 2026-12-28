@@ -78,3 +78,32 @@ fn a_hero_with_several_forms_stands_in_the_one_on_show() {
     assert_eq!(worn(None, true), "models/items/tiny/set_0.vmdl");
     assert_eq!(worn(Some(1), true), "models/items/tiny/set_1.vmdl");
 }
+
+/// Lina's Calavera head paints her face, and the head itself stays in its first set. Under an arcana
+/// the body's sets are the arcana's styles, so the head leaves them alone.
+#[test]
+fn a_head_that_names_no_model_paints_the_heros_body() {
+    let skin = r#""asset_modifier" { "type" "model_skin" "skin" "2" }"#;
+    let body = r#""asset_modifier" { "type" "entity_model" "asset" "npc_dota_hero_lina" "modifier" "models/arcana.vmdl" }"#;
+    let item = |id: &str, prefab: &str, slot: &str, model: &str, visuals: &str| {
+        format!(
+            r#""{id}" {{ "name" "{id}" "prefab" "{prefab}" "item_slot" "{slot}" "model_player" "{model}" "visuals" {{ {visuals} }} "used_by_heroes" {{ "npc_dota_hero_lina" "1" }} }}"#
+        )
+    };
+    let table = [
+        item("1", "default_item", "head", "models/head.vmdl", ""),
+        item("2", "default_item", "belt", "models/belt.vmdl", ""),
+        item("11", "wearable", "head", "models/skull.vmdl", &format!(r#""skin" "0" {skin}"#)),
+        item("12", "wearable", "belt", "models/arcana_belt.vmdl", body),
+    ];
+    let table = format!("\"items_game\"\n{{\n\"items\"\n{{\n{}\n}}\n}}", table.join("\n"));
+    let script = b"\"npc_dota_hero_lina\"\n{\n\t\"Model\"\t\"models/lina.vmdl\"\n}\n";
+    let read = |p: &str| (p == "scripts/npc/heroes/npc_dota_hero_lina.txt").then(|| script.to_vec());
+    let game = Game { read: &read, has: &|_| false, paths: &Vec::new };
+    let worn = |slot: &str, stock: &str, id: &str| {
+        json!({ "slot": format!("item:lina:{slot}"), "stock": stock, "tryOn": { "itemId": id, "effectId": "" } })
+    };
+    let body_skin = |slots: &[Value]| plan(table.as_bytes(), &game, &[], "lina", slots, &|_| {}).unwrap().body_skin;
+    assert_eq!(body_skin(&[worn("head", "1", "11")]), 2.0);
+    assert_eq!(body_skin(&[worn("head", "1", "11"), worn("belt", "2", "12")]), 0.0);
+}

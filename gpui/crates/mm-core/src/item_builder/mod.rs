@@ -58,7 +58,7 @@ use crate::item_builder_effects::{append_item_effect, ItemEffect};
 use crate::item_builder_kinetic::{kinetic_name, picks_gems, with_kinetics};
 use crate::item_builder_slots::{canonical_item_slot, is_persona_item, item_heroes, match_item_slot};
 use crate::item_builder_styles::{style_of, with_style};
-use crate::item_skin::worn_skin;
+use crate::item_skin::{own_skin, worn_skin};
 use crate::kv::{self, latin1, to_latin1, KvError};
 use crate::schema::{inferred_item_slot, item_fields, items_of, SchemaItem};
 use crate::schema_merge::strip_key_blocks;
@@ -441,7 +441,8 @@ pub fn worn_item_patch(
     let under_stock = !source_model.is_empty()
         && !target_model.is_empty()
         && normalize_asset_path(&source_model) != normalize_asset_path(&target_model);
-    let skin = Some(worn_skin(&visuals, 0, None).map_err(err)?).filter(|&s| s != 0);
+    let own = if source_model.is_empty() { worn_skin(&visuals, 0, None) } else { own_skin(&visuals) };
+    let skin = Some(own.map_err(err)?).filter(|&s| s != 0);
     if under_stock {
         let mut first = Vec::new();
         if let Some(r) = refit.filter(|r| !r.is_empty()) {

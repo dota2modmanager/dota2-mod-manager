@@ -195,7 +195,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
     let mut replacements: IndexMap<String, String> = IndexMap::new();
     let mut cp_values: Vec<(String, i64, [f64; 3])> = Vec::new();
     let (mut authored_body_skin, mut arcana_level, mut worn_scale) = (None::<f64>, 0.0_f64, None::<Value>);
-    let mut body_skin_visuals: Vec<(Vec<u8>, String)> = vec![];
+    let mut body_skin_visuals: Vec<Vec<u8>> = vec![];
     let mut swaps: IndexMap<String, IndexMap<String, String>> = IndexMap::new();
     let layouts = crate::item_builder_slots::persona_layouts(text).map_err(err)?;
     let places = crate::schema::places_of(text).map_err(err)?;
@@ -326,7 +326,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
             body = norm(sw);
         }
         if let (Some(_), Some(v)) = (rec, styled.as_ref().map(|s| &s.0).filter(|v| !v.is_empty())) {
-            body_skin_visuals.push((v.clone(), id.clone()));
+            body_skin_visuals.push(v.clone());
         }
         if let Some(b) = block {
             let source =
@@ -511,8 +511,11 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
     }
     let body_family = crate::model_style_meshes::style_family(&body);
     let mut targeted: Option<f64> = None;
-    for (visuals, item) in &body_skin_visuals {
-        let implicit = hero == "npc_dota_hero_primal_beast" && item == "24736";
+    // an item that names no model paints the hero's body with its set (Lina's Calavera head, the
+    // Snowbeast's), unless another body is on: an arcana's sets are its own styles
+    let own_body = |v: &Vec<u8>| picks::entity_model(&crate::kv::latin1(v), &hero, form).is_none();
+    let implicit = body_skin_visuals.iter().all(own_body);
+    for visuals in &body_skin_visuals {
         if let Some(s) = picks::body_skin_for(visuals, &hero, &body, implicit)? {
             targeted = Some(s);
         }
