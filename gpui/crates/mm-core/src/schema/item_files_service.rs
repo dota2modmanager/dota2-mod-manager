@@ -30,6 +30,32 @@ fn mine(lib: &Library) -> Option<Value> {
     lib.list().iter().find(|r| is_item_files_record(r)).cloned()
 }
 
+/// Earlier builds of this pak that lost their record (generated_pak.rs `swap_pak`, before 6.12.2),
+/// switched off: one in a lower slot is read before the build that has a record, and the player saw
+/// the old models whatever the app fixed since. Told by their files, most of them this build's; a
+/// `.off` file is there to switch on again, should it be somebody's mod after all.
+fn former_builds_off(inst: &Installer, lib: &Library, entries: &[Entry]) -> Result<Vec<String>, String> {
+    let known: Vec<Value> = lib.list().iter().filter_map(|r| r["files"].as_array()).flatten().cloned().collect();
+    let ours: HashSet<String> = entries.iter().map(|e| e.path().to_lowercase()).collect();
+    let lang = inst.lang_folder()?;
+    let mut off = Vec::new();
+    for name in inst.external_files(&known, false)?.into_iter().filter_map(|f| f.file_name) {
+        let at = lang.join(&name);
+        if !name.to_lowercase().ends_with("_dir.vpk") {
+            continue;
+        }
+        let Ok(pak) = crate::vpk_shared::shared_index(&at) else { continue };
+        let all = pak.paths().count();
+        let same = pak.paths().filter(|p| ours.contains(&p.to_lowercase())).count();
+        drop(pak);
+        // a running Dota holds it: the next build tries again
+        if all >= 50 && same * 5 >= all * 4 && std::fs::rename(&at, lang.join(format!("{name}.off"))).is_ok() {
+            off.push(name);
+        }
+    }
+    Ok(off)
+}
+
 /// A hero's paint moved ahead of the picks' pak when that has files of the paint: both may carry an
 /// effect the item sets a colour for, and the painted one is the player's word.
 pub fn paint_first(inst: &Installer, lib: &mut Library, rec: Value, log: &mut dyn FnMut(String)) -> Result<Value, String> {
@@ -152,6 +178,9 @@ impl ItemFilesPak {
         for paint in paints {
             paint_first(inst, lib, paint, log)?;
         }
+        for name in former_builds_off(inst, lib, entries)? {
+            log(format!("item files: {name} is an earlier build nobody took away, switched off"));
+        }
         for l in left {
             log(format!("item files: {} without the table has not got {}", l.source, l.what.join(", ")));
         }
@@ -192,6 +221,31 @@ impl ItemFilesPak {
 mod tests {
     use super::*;
     use crate::vpk::entry_at;
+
+    #[test]
+    fn an_earlier_build_without_a_record_is_switched_off_and_a_mod_is_not() {
+        let root = std::env::temp_dir().join(format!("mm-former-{}", uuid::Uuid::new_v4().simple()));
+        let lang = root.join("game/dota_russian");
+        std::fs::create_dir_all(&lang).unwrap();
+        std::fs::create_dir_all(root.join("game/dota")).unwrap();
+        std::fs::write(root.join("game/dota/pak01_dir.vpk"), crate::vpk::build(&[])).unwrap();
+        let inst = Installer::new(Some(root.join("game")), "russian");
+        let mut lib = Library::new(&root);
+        let pak = |from: usize, to: usize| -> Vec<Entry> {
+            (from..to).map(|i| entry_at(&format!("models/{i}.vmdl_c"), vec![1u8].into())).collect()
+        };
+        std::fs::write(lang.join("pak05_dir.vpk"), crate::vpk::build(&pak(10, 100))).unwrap();
+        // shares half its files with the picks, and a small one shares all of them
+        std::fs::write(lang.join("pak06_dir.vpk"), crate::vpk::build(&pak(50, 150))).unwrap();
+        std::fs::write(lang.join("pak07_dir.vpk"), crate::vpk::build(&pak(0, 5))).unwrap();
+        ItemFilesPak::write(&inst, &mut lib, &pak(0, 100), 1, &[], &mut |_| {}).unwrap();
+        let is = |n: &str| lang.join(n).exists();
+        assert!(!is("pak05_dir.vpk") && is("pak05_dir.vpk.off"));
+        assert!(is("pak06_dir.vpk") && is("pak07_dir.vpk"));
+        let own = inst.slot_number(lib.list().iter().find(|r| is_item_files_record(r)).unwrap()).unwrap();
+        assert!(is(&format!("pak{own:02}_dir.vpk")));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn a_paint_lies_over_the_picks_whichever_came_first() {
