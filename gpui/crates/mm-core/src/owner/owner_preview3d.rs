@@ -206,7 +206,6 @@ pub fn staged_for(o: &Owner, hero: &str, slots: &[Value], repainted: bool) -> Re
         read: &|p| files.read(p),
         has: &|p| files.mods.has(p) || files.pak.has(p),
         paths: &|| files.mods.paths().chain(files.pak.paths()).map(String::from).collect(),
-        table: table_on,
     };
     let short = hero.strip_prefix("npc_dota_hero_").unwrap_or(hero);
     let mut worn = crate::worn_in_dota::records(&text.0, &worn).map_err(|e| e.to_string())?;
