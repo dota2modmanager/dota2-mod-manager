@@ -153,7 +153,9 @@ pub fn turn(o: &Owner, open: bool) -> u64 {
         if channel == "game:running" && value == Value::Bool(false) {
             o.keep_mod_folder();
             // and the inventory, with what was put on in it
-            o.follow_worn();
+            if !o.build_owed() {
+                o.follow_worn();
+            }
         }
         // match mode builds what it waited for once Dota has closed (owner_match.rs)
         if channel == "game:running" {
@@ -506,8 +508,17 @@ mod tests {
             Arc::new(Told::default()),
         );
         o.settled();
-        let pending = o.core().settings.get("schemaPending").cloned();
-        assert_eq!(pending, Some(json!(false)), "{:?}", o.take_log());
+        let pending = || o.core().settings.get("schemaPending").cloned();
+        assert_eq!(pending(), Some(json!(false)), "{:?}", o.take_log());
+        // Dota held the files during a build (report 4YRTN2): it is made once it lets go of them
+        turn(&o, true);
+        o.core().settings.set("schemaPending", json!(true)).unwrap();
+        turn(&o, true);
+        o.settled();
+        assert_eq!(pending(), Some(json!(true)), "not while Dota is open");
+        turn(&o, false);
+        o.settled();
+        assert_eq!(pending(), Some(json!(false)), "{:?}", o.take_log());
         drop(o);
         let _ = std::fs::remove_dir_all(ud);
     }
