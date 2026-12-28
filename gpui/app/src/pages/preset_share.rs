@@ -78,6 +78,8 @@ pub struct PresetUi {
     pub community_input: Option<Entity<TextInput>>,
     /// the item table question (preset_table.rs)
     pub table_ask: Option<TableAsk>,
+    /// how a weather is to go on (weather_ask.rs)
+    pub weather_ask: Option<super::weather_ask::WeatherAsk>,
 }
 
 impl PresetUi {
@@ -116,6 +118,10 @@ impl Shell {
         if self.preset_ui.share.is_some() {
             self.preset_ui.share = None;
             cx.notify();
+            return true;
+        }
+        if self.preset_ui.weather_ask.is_some() {
+            self.close_weather_ask(cx);
             return true;
         }
         if self.preset_ui.table_ask.is_some() {

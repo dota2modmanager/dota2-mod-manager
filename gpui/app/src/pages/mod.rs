@@ -76,6 +76,7 @@ mod preset_menu;
 mod preset_picture;
 mod preset_share;
 mod preset_table;
+mod weather_ask;
 pub use preset_share::PresetUi;
 mod profile;
 pub mod removal;

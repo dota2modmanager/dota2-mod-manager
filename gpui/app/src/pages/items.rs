@@ -18,6 +18,7 @@ use super::pref3d::Place;
 use super::catalog::HeroTile;
 use super::item_slot::SlotTab;
 use super::lib_banners::{Kind, Say};
+use super::weather_ask::WeatherAsk;
 use super::widgets::{btn, fchip, nothing_found, toolbar, view_title, Btn, Size};
 use crate::chrome::ToastKind;
 use crate::feel::Lit;
@@ -552,7 +553,7 @@ impl Shell {
     }
 
     /// The same, in one of the item's styles.
-    fn wear_in(&mut self, slot_ix: usize, id: String, style: usize, cx: &mut Context<Self>) {
+    pub(super) fn wear_in(&mut self, slot_ix: usize, id: String, style: usize, cx: &mut Context<Self>) {
         let Some(slot) = self.items.as_ref().and_then(|d| d.slots.get(slot_ix)) else { return };
         if self.busy_item.is_some() {
             return;
@@ -579,7 +580,11 @@ impl Shell {
             return;
         }
         let Some(option) = slot.options.iter().find(|o| o.id == id).cloned() else { return };
-        // weather and the like are read from the item table: with it off, "equipped" on
+        // no file stands for the weather: a map built with it does, or the item table, as the player likes
+        if !self.settings.schema_patch && slot.slot == "weather" {
+            return self.ask_weather(WeatherAsk { slot_ix, id, style }, cx);
+        }
+        // terrain and the like are read from the item table: with it off, "equipped" on
         // the card would be all there is, so the question comes first and a refusal puts on nothing
         if !self.settings.schema_patch && !mm_core::schema::goes_as_files(&slot.slot) {
             self.allow_item_table(cx, move |this, yes, cx| {

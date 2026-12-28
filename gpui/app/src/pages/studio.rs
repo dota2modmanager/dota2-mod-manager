@@ -96,7 +96,7 @@ impl StudioTool {
 #[derive(Default)]
 pub struct StudioState {
     pub tool: Option<StudioTool>,
-    loaded: bool,
+    pub(super) loaded: bool,
     /// settings:get whole, as the match windows read and write it (studio-options.ts save)
     pub settings: Value,
     pub match_ui: MatchUi,
@@ -180,7 +180,7 @@ impl Shell {
     }
 
     /// views/studio.ts groups(): read what the tiles say is on now.
-    fn studio_load(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn studio_load(&mut self, cx: &mut Context<Self>) {
         self.studio.loaded = true;
         self.call("settings:get", vec![], cx, |this, r, cx| match r {
             Ok(v) => this.studio.settings = v,

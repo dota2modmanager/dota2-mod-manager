@@ -324,6 +324,8 @@ impl Shell {
             self.close_toast_log(cx);
         } else if self.report_close(cx) {
             // both stand over any window (main.rs), so they close before it
+        } else if self.preset_ui.weather_ask.is_some() {
+            self.close_weather_ask(cx);
         } else if self.preset_ui.table_ask.is_some() {
             self.answer_table(false, cx);
         } else if self.event_escape() {
