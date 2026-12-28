@@ -39,6 +39,7 @@ pub enum BuiltBy {
     Paint(String),
     Sounds(String),
     Icons(String),
+    ItemIcons,
     /// a window with one thing to set
     Tool(StudioTool),
 }
@@ -59,6 +60,9 @@ pub fn built_by(g: &Value) -> Option<BuiltBy> {
     if let Some(hero) = word("abilityIcons") {
         return Some(BuiltBy::Icons(hero));
     }
+    if g["itemIcons"].is_object() {
+        return Some(BuiltBy::ItemIcons);
+    }
     let tool = if word("background").is_some() {
         StudioTool::Background
     } else if g["hud"].is_number() {
@@ -67,6 +71,8 @@ pub fn built_by(g: &Value) -> Option<BuiltBy> {
         StudioTool::Cursor
     } else if g["rank"].is_object() {
         StudioTool::Rank
+    } else if g["abilityTexts"].is_object() {
+        StudioTool::AbilityTexts
     } else if g["ownFont"].is_object() {
         StudioTool::Font
     } else {

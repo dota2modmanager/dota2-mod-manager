@@ -1,9 +1,11 @@
 mod card;
+mod ed_ability_texts;
 mod ed_cursor;
 mod ed_effects;
 mod ed_font;
 mod ed_hud;
 mod ed_icons;
+mod ed_item_icons;
 mod ed_portraits;
 mod ed_sounds;
 mod catalog;

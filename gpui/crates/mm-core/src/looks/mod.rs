@@ -1,5 +1,6 @@
 //! Looks beyond items: the menu, the map, the HUD, cursors, recolours, effect edits.
 
+pub mod ability_texts;
 pub mod background_fit;
 pub mod chat_wheel_fit;
 pub mod cursor_maker;
@@ -20,6 +21,7 @@ pub mod hud_repatch;
 pub mod hud_scale;
 pub mod hud_scale_service;
 pub mod icon_paint;
+pub mod item_icons;
 pub mod map_base;
 pub mod map_build;
 pub mod map_decor;

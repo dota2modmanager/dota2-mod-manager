@@ -575,6 +575,126 @@ fn sounds_editor_add_and_remove() {
 }
 
 #[test]
+fn item_icons_take_a_picture_or_another_items_icon_and_give_the_games_back() {
+    use crate::item_icons::icon_file;
+    let script = "\"DOTAAbilities\"\n{\n\t\"item_blink\"\n\t{\n\t}\n\t\"item_desolator\"\n\t{\n\t}\n}\n";
+    let words = "\"lang\"\n{\n\"Tokens\"\n{\n\"DOTA_Tooltip_Ability_item_blink\" \"Blink Dagger\"\n\"DOTA_Tooltip_Ability_item_desolator\" \"Desolator\"\n}\n}\n";
+    let deso = fake_png_vtex(88, 64);
+    let f = FakeGame::new(
+        "item-icons",
+        &[
+            entry_at("scripts/npc/items.txt", script.as_bytes().to_vec().into()),
+            entry_at("resource/localization/abilities_english.txt", words.as_bytes().to_vec().into()),
+            entry_at(&icon_file("blink"), b"compressed".to_vec().into()),
+            entry_at(&icon_file("desolator"), deso.clone().into()),
+        ],
+    );
+    let state = f.call("itemicons:state", vec![]);
+    assert_eq!(state["size"], json!([88, 64]));
+    assert_eq!(state["items"][0], json!({ "item": "blink", "name": "Blink Dagger" }));
+
+    // another item's icon, as ed_item_icons.rs sends it
+    let r = f.call("itemicons:set", vec![json!("blink"), json!("item:desolator")]);
+    let pak = f.pak_path(&r["record"]);
+    assert_eq!(Index::open(&pak).unwrap().read(&icon_file("blink")).unwrap().unwrap(), deso);
+
+    // a picture of the wrong size is refused, one of the right size goes in
+    let png = |w: u32, h: u32| b64(&crate::png_strip::encode_png(w, h, &vec![90u8; (w * h * 4) as usize]));
+    let bad = f.o.invoke("itemicons:set", &[json!("blink"), json!("own"), png(10, 10)]).unwrap().unwrap();
+    assert!(bad["error"].is_string(), "{bad}");
+    let r = f.call("itemicons:set", vec![json!("blink"), json!("own"), png(88, 64)]);
+    let file = Index::open(&f.pak_path(&r["record"])).unwrap().read(&icon_file("blink")).unwrap().unwrap();
+    assert_eq!(crate::png_strip::decode_png(crate::vtex::png_from_vtex(&file).unwrap()).unwrap().width, 88);
+    let state = f.call("itemicons:state", vec![]);
+    assert_eq!(state["own"].as_object().unwrap().len(), 1);
+
+    // built again after an update of the game, switched off as the player left it
+    let id = crate::js::string(&r["record"]["id"]);
+    f.call("mods:setEnabled", vec![json!(id), json!(false)]);
+    let mut c = f.o.core();
+    assert_eq!(crate::item_icons::ItemIcons::due(&c.library, std::slice::from_ref(&id)), Some(id.clone()));
+    let svc = crate::item_icons::ItemIcons::new(&c.user_data, c.game());
+    let crate::owner::Core { installer, library, .. } = &mut *c;
+    assert!(svc.rebuild(installer, library, &mut |_| {}));
+    assert_eq!(library.list().iter().find(|r| r["id"] == json!(id)).unwrap()["enabled"], json!(false));
+    drop(c);
+
+    let r = f.call("itemicons:set", vec![json!("blink"), Value::Null]);
+    assert!(r["record"].is_null());
+    assert!(f.call("itemicons:state", vec![])["picks"].as_object().unwrap().is_empty());
+}
+
+#[test]
+fn ability_texts_go_in_and_the_games_come_back() {
+    let table = "\"lang\"\n{\n\"Language\" \"english\"\n\"Tokens\"\n{\n\
+        \"DOTA_Tooltip_ability_axe_call\" \"Berserker's Call\"\n\
+        \"DOTA_Tooltip_ability_axe_call_Description\" \"Taunts for %duration% seconds.\"\n\
+        \"DOTA_Tooltip_ability_axe_call_duration\" \"DURATION:\"\n}\n}\n";
+    let file = crate::ability_texts::table_file("english");
+    let game_with = |table: &str| {
+        [
+            entry_at("panorama/images/heroes/selection/npc_dota_hero_axe_png.vtex_c", b"x".to_vec().into()),
+            entry_at("scripts/npc/heroes/npc_dota_hero_axe.txt", b"\"Ability1\"\t\"axe_call\"\n".to_vec().into()),
+            entry_at(&file, table.as_bytes().to_vec().into()),
+        ]
+    };
+    let f = FakeGame::new("ability-texts", &game_with(table));
+    assert_eq!(f.call("abilitytexts:heroes", vec![])["heroes"][0]["changed"], json!(false));
+    let state = f.call("abilitytexts:hero", vec![json!("axe")]);
+    let texts = state["abilities"][0]["texts"].as_array().unwrap();
+    assert_eq!(texts.len(), 2, "the label of a number is not offered: {state}");
+    assert_eq!(texts[1]["numbers"], json!(["%duration%"]));
+
+    // the fields that changed, as ed_ability_texts.rs sends them
+    let token = texts[1]["token"].clone();
+    let typed = "He shouts \"come here\"\nfor %duration% s.";
+    let r = f.call("abilitytexts:set", vec![json!("axe"), json!([{ "token": token, "text": typed }])]);
+    let pak = f.pak_path(&r["record"]);
+    let out = Index::open(&pak).unwrap().read(&file).unwrap().unwrap();
+    let out = String::from_utf8(out).unwrap();
+    assert!(out.contains(r#"He shouts \"come here\"\nfor %duration% s."#) && out.contains("DURATION:"), "{out}");
+    let state = f.call("abilitytexts:hero", vec![json!("axe")]);
+    assert_eq!(state["abilities"][0]["texts"][1]["own"], json!(typed));
+    assert_eq!(state["abilities"][0]["texts"][1]["game"], json!("Taunts for %duration% seconds."));
+    assert_eq!(f.call("abilitytexts:heroes", vec![])["heroes"][0]["changed"], json!(true));
+
+    // a patch rewords the ability and brings another: the repair the patch watch starts builds the
+    // pak again by itself, with the game's new lines and the player's own still in place
+    let patched = table
+        .replace("Taunts for", "Now taunts and slows for")
+        .replace("\"DURATION:\"", "\"LASTS:\"\n\"DOTA_Tooltip_ability_axe_new\" \"New one\"");
+    std::fs::write(f.game.join("dota").join("pak01_dir.vpk"), crate::vpk::build(&game_with(&patched))).unwrap();
+    crate::owner_game::repair_after_patch(&f.o, json!("patch"));
+    f.o.settled();
+    let rec = f.o.core().library.list()[0].clone();
+    let out = Index::open(&f.pak_path(&rec)).unwrap().read(&file).unwrap().unwrap();
+    let out = String::from_utf8(out).unwrap();
+    assert!(
+        out.contains("LASTS:") && out.contains("New one") && !out.contains("DURATION:"),
+        "the old table stayed: {out}"
+    );
+    assert!(out.contains(r#"He shouts \"come here\"\nfor %duration% s."#), "the player's text went: {out}");
+    let state = f.call("abilitytexts:hero", vec![json!("axe")]);
+    assert_eq!(state["abilities"][0]["texts"][1]["game"], json!("Now taunts and slows for %duration% seconds."));
+
+    // built again after an update of the game, switched off as the player left it
+    let id = crate::js::string(&r["record"]["id"]);
+    f.call("mods:setEnabled", vec![json!(id), json!(false)]);
+    {
+        let mut c = f.o.core();
+        assert!(crate::ability_texts::AbilityTexts::due(&c.library, std::slice::from_ref(&id)).is_some());
+        let svc = crate::ability_texts::AbilityTexts::new(c.game());
+        let crate::owner::Core { installer, library, .. } = &mut *c;
+        assert!(svc.rebuild(installer, library, &mut |_| {}));
+        assert_eq!(library.list()[0]["enabled"], json!(false));
+    }
+
+    let r = f.call("abilitytexts:set", vec![json!("axe"), json!([{ "token": token, "text": null }])]);
+    assert!(r["record"].is_null());
+    assert!(!pak.exists(), "the pak was not removed");
+}
+
+#[test]
 fn own_font_goes_over_the_games_and_comes_off() {
     use crate::font_file::{FontFile, tests::made};
     let f = FakeGame::new("own-font", &[]);

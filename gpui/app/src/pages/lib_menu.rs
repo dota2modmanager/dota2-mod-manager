@@ -142,11 +142,12 @@ pub fn menu_entries(r: &MenuRec) -> Vec<MenuEntry> {
                 BuiltBy::Arcana(..) => (L!("Перекрасить"), "palette"),
                 BuiltBy::Paint(_) => (L!("Перекрасить"), "format_paint"),
                 BuiltBy::Sounds(_) => (L!("Изменить звуки"), "graphic_eq"),
-                BuiltBy::Icons(_) => (L!("Изменить иконки"), "imagesmode"),
+                BuiltBy::Icons(_) | BuiltBy::ItemIcons => (L!("Изменить иконки"), "imagesmode"),
                 BuiltBy::Tool(StudioTool::Background) => (L!("Изменить фон"), "wallpaper"),
                 BuiltBy::Tool(StudioTool::Hud) => (L!("Изменить размер"), "aspect_ratio"),
                 BuiltBy::Tool(StudioTool::Cursor) => (L!("Изменить курсор"), "arrow_selector_tool"),
                 BuiltBy::Tool(StudioTool::Rank) => (L!("Изменить ранг и уровни"), "military_tech"),
+                BuiltBy::Tool(StudioTool::AbilityTexts) => (L!("Изменить тексты"), "text_fields"),
                 BuiltBy::Tool(StudioTool::Font) => (L!("Изменить шрифт"), "font_download"),
                 BuiltBy::Tool(_) => (L!("Изменить вид"), "tune"),
             };
@@ -787,6 +788,7 @@ mod tests {
         let gem = json!({ "set": "techies-arcana", "color": [1, 2, 3] });
         assert_eq!(built_by(&gem), Some(BuiltBy::Arcana("techies-arcana", Some([1, 2, 3]))));
         assert_eq!(built_by(&json!({ "hud": 0.9 })), Some(BuiltBy::Tool(StudioTool::Hud)));
+        assert_eq!(built_by(&json!({ "abilityTexts": {} })), Some(BuiltBy::Tool(StudioTool::AbilityTexts)));
         assert_eq!(built_by(&json!({ "map": "trees" })), None);
         // no pak of its own, only files over the game's fonts
         let font = MenuRec { built_by: built_by(&json!({ "ownFont": {} })), ..rec() };

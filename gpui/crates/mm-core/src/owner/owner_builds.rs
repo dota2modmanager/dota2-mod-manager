@@ -111,6 +111,22 @@ impl Owner {
         self.run_build(asked)
     }
 
+    /// Dota has closed: a build it held the files of is made now, not at the next start of the app.
+    /// False when none is owed, one is on its way, or match mode is on, which builds what it is owed
+    /// itself.
+    pub fn build_owed(&self) -> bool {
+        let owed = {
+            let c = self.core();
+            let on = |k: &str| c.settings.get(k).is_some_and(crate::js::truthy);
+            on("schemaPending") && !on("matchMode")
+        };
+        let owed = owed && self.builds().table == 0;
+        if owed {
+            drop(self.refresh_schema_in_background());
+        }
+        owed
+    }
+
     /// The build asked for and waited for: its answer, or that of the newer one it gave way to.
     pub(super) fn refresh_schema_and_wait(&self) -> Value {
         let asked = {

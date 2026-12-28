@@ -554,6 +554,9 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             "music:state",
             "cursor:state",
             "icons:heroes",
+            "itemicons:state",
+            "itemicons:clear",
+            "abilitytexts:heroes",
             "portraits:state",
             "font:state",
             "map:state",
@@ -841,6 +844,11 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
                 ],
             ),
             ("icons:hero", vec![str_(40, 2)]),
+            ("abilitytexts:hero", vec![str_(40, 2)]),
+            (
+                "abilitytexts:set",
+                vec![str_(40, 2), list(shape(vec![("token", str_(200, 1)), ("text", optional(str_(20_000, 0)))]), 200)],
+            ),
             (
                 "font:set",
                 vec![
@@ -863,6 +871,7 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             ("icons:pictures", vec![list(str_(160, 1), 200)]),
             ("icons:set", vec![str_(40, 2), str_(100, 1), optional(str_(160, 1))]),
             ("icons:clear", vec![str_(40, 2)]),
+            ("itemicons:set", vec![str_(80, 1), optional(str_(100, 3)), optional(bytes(512.0 * 1024.0))]),
             ("paint:state", vec![str_(40, 2), optional(list(str_(12, 0), 24))]),
             ("paint:icons", vec![list(str_(100, 0), 60)]),
             ("paint:parts", vec![list(str_(200, 1), 32), optional(str_(40, 0)), optional(str_(120, 0))]),
