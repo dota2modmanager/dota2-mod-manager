@@ -48,12 +48,19 @@ fn activities(x: &Node) -> Option<&[Node]> {
 
 /// In a list of sequences or animation clips, the ones that need `modifier` made the ones their
 /// activities play: the modifier taken off them, and the activity of each that is plain now off the
-/// plain ones beside them.
-fn play_without(list: &mut [Node], modifier: &str) -> bool {
+/// plain ones beside them. Those whose plain one shows the same already (`shown`, show_with) stay as
+/// they are: the client looks its animation up by activity too, and with the activity moved to
+/// another number than the server's Earthshaker sank into the ground through his totem.
+fn play_without(list: &mut [Node], modifier: &str, shown: &HashSet<Played>) -> bool {
     let is_act = |a: &Node| name_of(a).starts_with("ACT_");
     let mut needed = HashSet::new();
     let mut taken: HashSet<String> = HashSet::new();
     for (i, x) in list.iter_mut().enumerate() {
+        let twin =
+            plays(x).map(|(act, mods)| (act, mods.into_iter().filter(|m| *m != modifier.to_lowercase()).collect()));
+        if twin.is_some_and(|t| shown.contains(&t)) {
+            continue;
+        }
         let Some(acts) = activities_mut(x) else { continue };
         if !acts.iter().any(|a| name_of(a) == modifier) {
             continue;
@@ -102,7 +109,8 @@ fn shared_words(name: &str, other: &str) -> usize {
 /// servers the item is not worn, so the server picks the plain sequence and sends its number: the
 /// client draws whatever stands under that number, and no change of activities reaches it. The
 /// plain sequence keeps its name, its place and its activities, and takes the rest of its twin's.
-fn show_with(list: &mut [Node], modifier: &str) -> bool {
+/// Answers what those play.
+fn show_with(list: &mut [Node], modifier: &str) -> HashSet<Played> {
     let modifier = modifier.to_lowercase();
     let name = |x: &Node| x.get("m_sName").and_then(Node::as_str).unwrap_or("").to_string();
     let all: Vec<(String, Option<Played>)> = list.iter().map(|x| (name(x), plays(x))).collect();
@@ -126,7 +134,7 @@ fn show_with(list: &mut [Node], modifier: &str) -> bool {
             twins.push((i, j));
         }
     }
-    let mut changed = false;
+    let mut changed = HashSet::new();
     for (i, j) in twins {
         let mut shown = list[j].clone();
         let (Value::Object(from), Value::Object(to)) = (&mut shown.value, &list[i].value) else { continue };
@@ -136,7 +144,7 @@ fn show_with(list: &mut [Node], modifier: &str) -> bool {
             }
         }
         list[i] = shown;
-        changed = true;
+        changed.extend(all[i].1.clone());
     }
     changed
 }
@@ -145,6 +153,7 @@ fn show_with(list: &mut [Node], modifier: &str) -> bool {
 pub fn as_model(file: &[u8], modifier: Option<&str>) -> Result<Vec<u8>, String> {
     let Some(modifier) = modifier.filter(|m| !m.is_empty()) else { return Ok(file.to_vec()) };
     let mut out = file.to_vec();
+    let mut shown = HashSet::new();
     for (name, key) in [("ASEQ", "m_localS1SeqDescArray"), ("ANIM", "m_animArray")] {
         if !resource::blocks(&out).map_err(|e| e.to_string())?.iter().any(|b| b.name == name) {
             continue;
@@ -152,8 +161,10 @@ pub fn as_model(file: &[u8], modifier: Option<&str>) -> Result<Vec<u8>, String> 
         let mut kv = kv3::read(resource::data(&out, name, 0).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
         let changed = match kv.root.get_mut(key).map(|l| &mut l.value) {
             Some(Value::Array { items, .. }) => {
-                let shown = name == "ASEQ" && show_with(items, modifier);
-                play_without(items, modifier) || shown
+                if name == "ASEQ" {
+                    shown = show_with(items, modifier);
+                }
+                play_without(items, modifier, &shown) || (name == "ASEQ" && !shown.is_empty())
             }
             _ => false,
         };
