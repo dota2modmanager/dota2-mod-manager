@@ -29,7 +29,7 @@ const TABLE_ONLY: [(&str, &str); 8] = [
     ("pet", "its pet"),
 ];
 
-type Fields = IndexMap<String, String>;
+pub(crate) type Fields = IndexMap<String, String>;
 
 fn is_modifier_key(key: &[u8]) -> bool {
     static RE: OnceLock<regex::bytes::Regex> = OnceLock::new();
@@ -37,7 +37,7 @@ fn is_modifier_key(key: &[u8]) -> bool {
 }
 
 /// The fields of each asset_modifier of the first style in an item block's visuals.
-fn modifiers(block: &[u8]) -> Result<Vec<Fields>, KvError> {
+pub(crate) fn modifiers(block: &[u8]) -> Result<Vec<Fields>, KvError> {
     let mut out = Vec::new();
     for c in kv::children(block, kv::block_bounds(block, 0)?)? {
         let Some(body) = c.body.filter(|_| c.key.eq_ignore_ascii_case(b"visuals")) else { continue };
@@ -62,7 +62,7 @@ fn of_type<'a>(mods: &'a [Fields], ty: &str) -> impl Iterator<Item = &'a Fields>
     mods.iter().filter(move |f| f.get("type").map(|t| t.to_lowercase()).unwrap_or_default() == ty)
 }
 
-fn truthy(v: Option<&String>) -> Option<&String> {
+pub(crate) fn truthy(v: Option<&String>) -> Option<&String> {
     v.filter(|s| !s.is_empty())
 }
 
@@ -89,7 +89,7 @@ fn visuals_of(block: &[u8]) -> Result<Vec<u8>, KvError> {
 /// The set a pick wears its model in, 0 for the first. Its style says it before a model_skin
 /// modifier does: that one can be the hero's body's (Razor's arcana wears the body in set 3 and
 /// the whip in set 2).
-fn skin_of(block: &[u8]) -> Result<f64, KvError> {
+pub(crate) fn skin_of(block: &[u8]) -> Result<f64, KvError> {
     let visuals = visuals_of(block)?;
     Ok(if visuals.is_empty() { 0.0 } else { crate::item_skin::worn_skin(&visuals, 0, None)? as f64 })
 }
@@ -749,6 +749,20 @@ pub fn item_files(
         if patch.item != Some(true) {
             if patch.added.is_some() {
                 left.push(LeftBehind { source, what: vec!["its persona".into()] });
+            } else if let Some(look) = &patch.look {
+                if table.is_none() {
+                    table = read(crate::schema::SCHEMA_REL);
+                }
+                let made = match &table {
+                    Some(t) => crate::courier_models::unit_look(t, read, look)?,
+                    None => Default::default(),
+                };
+                for en in made.entries {
+                    entries.entry(en.path().to_lowercase()).or_insert(en);
+                }
+                if !made.left.is_empty() {
+                    left.push(LeftBehind { source, what: made.left });
+                }
             }
             continue;
         }

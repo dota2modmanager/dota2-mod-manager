@@ -17,7 +17,7 @@ use sha1::{Digest, Sha1};
 
 use crate::arcana_bases::{bases_attached, game_bases, wants_game_base, window_color, without_base_files, BasePick, TERRORBLADE_BASE};
 use crate::game_base::pick_in_gem_color;
-use crate::courier_models::{look_patch, LookPick};
+use crate::courier_models::{look_patch, LookPick, UnitLook};
 use crate::i18n::t;
 use crate::item_builder::{effect_key, item_effect_patch, item_voices, worn_item_patch};
 use crate::item_builder_ability_fx::{fx_slot_of, merge_fx_patches, FxJoin};
@@ -54,6 +54,8 @@ pub struct TablePatch {
     pub based: bool,
     /// the model another pick makes of this one's (an arcana's body has heads made again for it)
     pub refit: Option<String>,
+    /// a courier or a ward, for its files without the table
+    pub look: Option<UnitLook>,
     fx: bool,
 }
 
@@ -73,6 +75,7 @@ impl TablePatch {
             item_id: None,
             based: false,
             refit: None,
+            look: None,
             fx: false,
         }
     }
@@ -91,6 +94,7 @@ impl TablePatch {
             item_id: Some(id.into()),
             based,
             refit: None,
+            look: None,
             fx: false,
         }
     }
@@ -201,6 +205,7 @@ fn fx_over_worn(vanilla: &[u8], out: &mut Vec<TablePatch>) -> Result<(), crate::
             item_id: None,
             based: false,
             refit: None,
+            look: None,
             fx: false,
         });
     }
@@ -759,6 +764,7 @@ impl TableBuild {
                             item_id: Some(item_id.clone()),
                             based,
                             refit: refit.map(String::from),
+                            look: None,
                             fx: is_fx(rec),
                         });
                         let persona = !is_worn;
@@ -800,6 +806,11 @@ impl TableBuild {
                                 let lines = crate::announcer_voice::announcer_swaps(ix, vanilla, look.slot, look.item_id);
                                 sounds.extend(lines.into_iter().map(|s| (s, false)));
                             }
+                            let unit = crate::unit_look_files::is_unit_slot(look.slot).then(|| UnitLook {
+                                slot: look.slot.to_string(),
+                                item_id: look.item_id.to_string(),
+                                style,
+                            });
                             out.push(TablePatch {
                                 id: p.id,
                                 block: p.block,
@@ -812,6 +823,7 @@ impl TableBuild {
                                 item_id: None,
                                 based: false,
                                 refit: None,
+                                look: unit,
                                 fx: false,
                             });
                         }
@@ -842,6 +854,7 @@ impl TableBuild {
                     item_id: None,
                     based: false,
                     refit: None,
+                    look: None,
                     fx: false,
                 });
             }

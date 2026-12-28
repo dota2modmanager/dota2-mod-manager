@@ -12,6 +12,7 @@ use crate::item_builder_assets::AssetCopy;
 use crate::item_builder_everyone::SchemaPatch;
 use crate::kv::{block_bounds, each_child, latin1, KvError};
 use crate::schema::{list_items, SchemaItem, OWNERLESS_SLOTS};
+use crate::unit_look_files::{look_files, LookFiles};
 use crate::vpk::Entry;
 
 const MODEL_TYPES: [&str; 2] = ["courier", "courier_flying"];
@@ -175,6 +176,26 @@ fn in_style(text: &[u8], id: &str, style: u64) -> Result<Option<Dressed>, KvErro
     }
     let copies = crate::item_builder_assets::hud_style_copies(own, style);
     Ok(Some(([&text[..at.start], &styled[..], &text[at.end..]].concat(), copies)))
+}
+
+/// The look of a unit (a courier, a ward) in the game's table, by its slot, its item and its style.
+#[derive(Debug, Clone)]
+pub struct UnitLook {
+    pub slot: String,
+    pub item_id: String,
+    pub style: u64,
+}
+
+/// A unit's look as files alone (unit_look_files.rs): the picked item over its slot's base item.
+pub fn unit_look(text: &[u8], read: &dyn Fn(&str) -> Option<Vec<u8>>, look: &UnitLook) -> Result<LookFiles, String> {
+    let styled = in_style(text, &look.item_id, look.style).map_err(|e| e.to_string())?;
+    let text = styled.as_ref().map_or(text, |(t, _)| &t[..]);
+    let items = list_items(text).map_err(|e| e.to_string())?;
+    let plain = items.iter().find(|i| i.baseitem && slot_of(i) == look.slot);
+    let (Some(plain), Some(item)) = (plain, items.iter().find(|i| i.id == look.item_id)) else {
+        return Ok(LookFiles::default());
+    };
+    look_files(&look.slot, &text[plain.start..plain.end], &text[item.start..item.end], read)
 }
 
 /// A look's patch: its slot's base item dressed in the picked item's visuals, and for a courier

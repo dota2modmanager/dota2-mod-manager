@@ -501,13 +501,16 @@ fn a_close_rolls_nothing_with_the_mods_off_the_looks_blocked_or_no_game_folder()
 #[test]
 fn looks_from_the_game_wait_for_the_item_table_and_a_heros_items_do_not() {
     let s = stand_with(json!({ "schemaPatch": false }));
+    s.pick("weather", "20");
     s.pick("courier", "10");
     s.wear("red");
+    s.list(WEATHER, &["20", "21"]);
     s.list(COURIER, &["10", "11"]);
     s.list(HERO, &["red", "blue"]);
     assert!(s.session());
-    assert!(s.logged("slot:courier skipped, the item table is off"));
-    assert_eq!((s.on("courier"), s.worn(AXE)), ("10".into(), "head:201 weapon:202".into()));
+    assert!(s.logged("slot:weather skipped, the item table is off"));
+    assert_eq!((s.on("weather"), s.worn(AXE)), ("20".into(), "head:201 weapon:202".into()));
+    assert_eq!(s.on("courier"), "11", "a courier goes in as files");
 }
 
 /// Report K38SRV: the line of the picks was off in My mods, and items put on a hero after that never
@@ -759,9 +762,9 @@ fn a_list_given_whole_is_kept_as_given_and_starts_nothing() {
 #[test]
 fn a_flag_starts_no_shuffle_of_looks_from_the_game_while_the_item_table_is_off() {
     let s = stand_with(json!({ "schemaPatch": false }));
-    s.pick("courier", "10");
-    s.member(COURIER, json!("11"), true);
-    assert_eq!(s.group(COURIER), listed(&["11"], false));
+    s.pick("weather", "20");
+    s.member(WEATHER, json!("21"), true);
+    assert_eq!(s.group(WEATHER), listed(&["21"], false));
 }
 
 // ---------- a hero's saved looks ----------

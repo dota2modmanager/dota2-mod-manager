@@ -579,7 +579,7 @@ impl Shell {
             return;
         }
         let Some(option) = slot.options.iter().find(|o| o.id == id).cloned() else { return };
-        // weather, couriers and the like are read from the item table: with it off, "equipped" on
+        // weather and the like are read from the item table: with it off, "equipped" on
         // the card would be all there is, so the question comes first and a refusal puts on nothing
         if !self.settings.schema_patch && !mm_core::schema::goes_as_files(&slot.slot) {
             self.allow_item_table(cx, move |this, yes, cx| {

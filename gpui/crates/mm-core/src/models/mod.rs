@@ -38,6 +38,7 @@ pub mod model_style_meshes;
 pub mod particle_points;
 pub mod particle_snapshot;
 pub mod particle_spec;
+pub mod unit_look_files;
 pub mod particle_surface;
 pub mod razor_crest_preview;
 pub mod worn_mods;
