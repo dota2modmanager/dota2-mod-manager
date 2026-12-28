@@ -117,6 +117,20 @@ pub fn native_text(code: u32, module: &str, offset: usize) -> String {
     }
 }
 
+/// What an access violation was after, as a second line of the crash's text (the first one groups the
+/// reports): an address near nought is an empty pointer, any other a pointer to memory given back or
+/// written over. Empty for other exceptions.
+pub fn access_line(code: u32, params: &[usize]) -> String {
+    let (0xC000_0005, [kind, address, ..]) = (code, params) else { return String::new() };
+    let kind = match kind {
+        0 => "reading",
+        1 => "writing",
+        8 => "running",
+        _ => "touching",
+    };
+    format!("\n  {kind} {address:#x}")
+}
+
 /// Registers a Windows unhandled exception filter so native crashes (access violations, stack
 /// overflows, faults in WebView2 or injected DLLs) leave a record in `crashes.json` before
 /// handing control back to Windows Error Reporting. Once per process.
@@ -161,7 +175,12 @@ unsafe extern "system" fn unhandled_exception_filter(
     }
     let (code, addr) = unsafe { ((*rec).ExceptionCode as u32, (*rec).ExceptionAddress) };
     let (module, offset) = module_of(addr);
-    let text = native_text(code, &module, offset);
+    // SAFETY: the record is not null, and Windows says how many of its parameters are set
+    let asked = unsafe {
+        let n = ((*rec).NumberParameters as usize).min((*rec).ExceptionInformation.len());
+        access_line(code, &(&(*rec).ExceptionInformation)[..n])
+    };
+    let text = native_text(code, &module, offset) + &asked;
     let fault_frame = format!("{module}+{offset:#x}");
     // On stack overflow the remaining guard stack is tiny: avoid walking frames.
     let stack = if code == EXCEPTION_STACK_OVERFLOW { fault_frame } else { native_frames(&fault_frame) };
@@ -522,6 +541,16 @@ mod tests {
         assert!(first.contains(".exe+0x") || first.contains(".dll+0x"), "{f}");
         assert!(f.split(' ').any(|x| x.contains(".exe+0x")), "this test's own exe is on the stack: {f}");
         assert!(!f.contains('\\') && !f.contains(':'), "file names only: {f}");
+    }
+
+    #[test]
+    fn an_access_violation_says_what_it_was_after() {
+        assert_eq!(access_line(0xC000_0005, &[0, 0x10]), "\n  reading 0x10");
+        assert_eq!(access_line(0xC000_0005, &[8, 0x7ff0_0000]), "\n  running 0x7ff00000");
+        assert_eq!(access_line(0xC000_0005, &[1]), "");
+        assert_eq!(access_line(0x8000_0003, &[0, 0x10]), "");
+        let text = native_text(0xC000_0005, "app.exe", 0x20) + &access_line(0xC000_0005, &[1, 0x10]);
+        assert!(!text.lines().nth(1).is_some_and(is_code_line), "the reports are grouped by the first line");
     }
 
     #[test]
