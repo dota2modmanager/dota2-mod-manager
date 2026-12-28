@@ -382,8 +382,9 @@ fn install(o: &Owner, payload: &Value) -> Value {
         crate::owner_game::carry_stale_mods(o, patch_marks(o, false));
         o.progress(json!({ "type": "done", "label": name }));
         count_install(o, &cat, &name, payload.get("styleLabel"));
+        let worn = if cat == "cursors" { crate::owner_game::worn_cursor(o) } else { Value::Null };
         Ok(
-            json!({ "ok": true, "record": rec, "replaced": replaced, "replacedBackgrounds": bg_off, "folded": folded, "staleOff": stale_off }),
+            json!({ "ok": true, "record": rec, "replaced": replaced, "replacedBackgrounds": bg_off, "folded": folded, "staleOff": stale_off, "wornCursor": worn }),
         )
     };
     match run() {
