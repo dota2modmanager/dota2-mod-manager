@@ -23,6 +23,8 @@ those a game without mods does not have: run the scene once without --mod first.
   --without word the mods and items without the files that have the word in their path (an effect, a texture, a model)
   --mods         the game with the mods the app installed
   --sound        films get the sound (film(3, sound="name") in steps), the speakers do not
+  --apart        the match on a second Dota that has no mods, as on Valve's servers; the mods are in the one
+                 that joins it. `rejoin()` in steps leaves the match and comes back
   --account      signed in to Steam as you, for Valve's servers; your settings are put back
 
 Other options start another Dota (9 s), the same ones use the one that is up. MM_TEST_GAME names the game
@@ -65,18 +67,22 @@ class Dota:
 
     def __init__(self, mode):
         self.mode, self.text, self.began, self.guest, self.said = mode, "", time.time(), None, set()
-        self.closed = False
+        self.closed, self.host, self.port = False, None, mode.get("port", 29000)
+        if mode.get("apart"):
+            self.host = Dota({**mode, "apart": False, "port": 29100, "sound": False, "mod": [], "item": [], "mods": False, "table": False})
         exe, flags = GAME / "bin/win64/dota2.exe", FLAGS + (["+volume", "0"] if mode["sound"] else ["-nosound"])
         self.kept = Kept() if mode["account"] else None
         if mode["account"]:
             os.environ.update(SteamAppId="570", SteamGameId="570")
         else:
-            exe = self.guest = GAME / "bin/win64/mm_lab.exe"  # the engine finds its files from where the program lies
+            exe = self.guest = GAME / f"bin/win64/mm_lab{'_host' if self.port != 29000 else ''}.exe"  # the engine finds its files from where the program lies
             shutil.copyfile(build(), exe)
         paks = [Path(f).read_bytes() for f in mode["mod"]] + ([dress(mode["item"], mode["table"])] if mode["item"] else [])
         os.environ.pop("MM_LAB_GAME", None)
+        os.environ["MM_LAB_PORT"] = str(self.port)
         language = ["-language", "russian" if mode["mods"] else "english"]
-        shutil.rmtree(OWN, ignore_errors=True)
+        if self.port == 29000:
+            shutil.rmtree(OWN, ignore_errors=True)
         if paks:
             OWN.mkdir()
             (OWN / "mmlab").touch()
@@ -91,19 +97,24 @@ class Dota:
                 language[1] = OWN.name[5:]
             for n, pak in enumerate(paks, 1 if mode["table"] else 2):
                 (OWN / f"pak{n:02}_dir.vpk").write_bytes(without(pak, mode["without"]))
-        self.game = Hidden([exe, *flags, *language], GAME / "bin/win64")
-        self.con = self.connect()
-        threading.Thread(target=self.read, daemon=True).start()
-        self.until("-> DOTA_GAME_UI_STATE_DASHBOARD", 60, 0)
-        if self.guest:
+        self.line = [exe, *flags, *language]
+        self.start()
+        if self.guest and not self.host:  # one that joins a match needs nothing of Steam
             k = ctypes.WinDLL("kernel32")
             k.OpenEventA.restype = ctypes.c_void_p
-            done = ctypes.c_void_p(k.OpenEventA(0x100000, 0, b"mm_lab_done"))
-            k.SetEvent(ctypes.c_void_p(k.OpenEventA(2, 0, b"mm_lab_menu")))
+            done = ctypes.c_void_p(k.OpenEventA(0x100000, 0, b"mm_lab_done_%d" % self.game.p.pid))
+            k.SetEvent(ctypes.c_void_p(k.OpenEventA(2, 0, b"mm_lab_menu_%d" % self.game.p.pid)))
             if k.WaitForSingleObject(done, 3000):
                 raise RuntimeError("lab.c does not answer")
         if mode["sound"] and not mute(self.game.p.pid, True):
             raise RuntimeError("Dota is not in the volume mixer, so it cannot be muted")
+
+    def start(self):
+        since = len(self.text)
+        self.game = Hidden(self.line, GAME / "bin/win64")
+        self.con = self.connect()
+        threading.Thread(target=self.read, daemon=True).start()
+        self.until("-> DOTA_GAME_UI_STATE_DASHBOARD", 60, since)
 
     def alive(self):
         return self.game.wait(0) is None
@@ -112,7 +123,7 @@ class Dota:
         end = time.time() + 40
         while time.time() < end and self.alive():
             try:
-                con = socket.create_connection(("127.0.0.1", 29000), 1)
+                con = socket.create_connection(("127.0.0.1", self.port), 1)
                 con.settimeout(None)
                 return con
             except OSError:
@@ -186,7 +197,9 @@ class Dota:
             self.kept.put_back()
         if self.guest:
             self.guest.unlink(missing_ok=True)
-        if (OWN / "mmlab").exists():
+        if self.host:
+            self.host.close()
+        if self.port == 29000 and (OWN / "mmlab").exists():
             shutil.rmtree(OWN, ignore_errors=True)
 
 
@@ -302,22 +315,23 @@ def build():
 
 class Lab:
     def __init__(self, dota):
+        self.s = dota.host or dota  # the one that holds the match: Lua runs there
         self.d, self.me, self.map, self.watching, self.told, self.menu = dota, None, None, False, 0, False
 
     def lua(self, code, wait=5):
         """Lua on the hero, `thisEntity` (single quotes only); what it printed."""
-        mark, since = f"mm_{time.time_ns()}", len(self.d.text)
-        self.d.say(f"ent_fire {self.me} RunScriptCode \"local ok,e=pcall(function() {code} end) print('{mark}',ok,e)\"")
+        mark, since = f"mm_{time.time_ns()}", len(self.s.text)
+        self.s.say(f"ent_fire {self.me} RunScriptCode \"local ok,e=pcall(function() {code} end) print('{mark}',ok,e)\"")
         end = time.time() + wait
-        while not re.search(mark + r".*\n", self.d.text[since:]):
-            if "Script load error" in self.d.text[since:]:
+        while not re.search(mark + r".*\n", self.s.text[since:]):
+            if "Script load error" in self.s.text[since:]:
                 time.sleep(0.05)
-                raise RuntimeError("Lua: " + self.d.text[since:].split("Script load error")[1][:300])
-            self.d.check()
+                raise RuntimeError("Lua: " + self.s.text[since:].split("Script load error")[1][:300])
+            self.s.check()
             if time.time() > end:
                 raise TimeoutError(f"no answer from Lua: {code[:80]}")
             time.sleep(0.005)
-        said = self.d.text[since:]
+        said = self.s.text[since:]
         before, _, after = said.partition(mark)
         if not after.split("\n")[0].split("\t")[1:2] == ["true"]:
             raise RuntimeError("Lua: " + after.split("\n")[0].strip())
@@ -340,10 +354,10 @@ class Lab:
         if self.map == where and short(self.me) != "monkey_king":  # out of sight: the old hero falls dead there and leaves his stones, ice or cart
             home = re.search(r"\[(\S+) (\S+) (\S+)\]", self.value("thisEntity:GetAbsOrigin()")).groups()
             self.lua(HIDE.replace("FX", "AddEffects") + " thisEntity:SetAbsOrigin(thisEntity:GetAbsOrigin()+Vector(5000,0,0))")
-            since = len(self.d.text)
-            self.d.say(f"ent_fire {self.me} RunScriptCode \"PrecacheUnitByNameAsync('{name}',function() "
-                       f"print('mm_swap',PlayerResource:ReplaceHeroWith(0,'{name}',0,0)~=nil) end,0)\"")
-            if "true" not in self.d.until("\n", 20, self.d.until("mm_swap", 20, since) and self.d.text.index("mm_swap", since)):
+            since = len(self.s.text)
+            self.s.say(f"ent_fire {self.me} RunScriptCode \"PrecacheUnitByNameAsync('{name}',function() "
+                       f"print('mm_swap',PlayerResource:ReplaceHeroWith(thisEntity:GetPlayerID(),'{name}',0,0)~=nil) end,0)\"")
+            if "true" not in self.s.until("\n", 20, self.s.until("mm_swap", 20, since) and self.s.text.index("mm_swap", since)):
                 raise RuntimeError(f"no hero {name}")
         else:
             self.match(name, where)
@@ -365,23 +379,50 @@ class Lab:
                      "for _,c in pairs({'npc_dota_tower','trigger_shop'}) do for _,e in pairs(Entities:FindAllByClassname(c)) do UTIL_Remove(e) end end")
 
     def match(self, name, where):
-        d, state = self.d, "C:Gamerules: entering state 'DOTA_GAMERULES_STATE_"
+        d, host, state = self.d, self.s, "Gamerules: entering state 'DOTA_GAMERULES_STATE_"
         d.ask("disconnect", wait=10)
-        since, self.map = len(d.text), None
-        d.say("sv_cheats 1", "dota_creeps_no_spawning 1")
+        if host is not d:
+            host.ask("disconnect", "sv_lan 1", wait=10)
+        since, self.map = len(host.text), None
+        host.say("sv_cheats 1", "dota_creeps_no_spawning 1")
         for _ in range(20):  # a game still busy with the last map forgets the command
-            d.say(f"map {where}")
+            host.say(f"map {where}")
             try:
-                d.until(f"Loading ({where})", 1.5, since)
+                host.until(f"Loading ({where})", 1.5, since)
                 break
             except TimeoutError:
                 pass
-        d.until(state + "HERO_SELECTION'", 40, since)
-        since = len(d.text)
-        d.say("jointeam good", f"dota_select_hero {name}", "host_timescale 12")
-        d.until(state + "PRE_GAME'", 30, since)
-        d.ask("host_timescale 1", *LOOK, *(EMPTY if where == "blackmap" else WORLD))
+        host.until("C:" + state + "HERO_SELECTION'", 40, since)
+        since = len(host.text)
+        if host is not d:
+            host.say("jointeam spec")
+            self.join()
+        d.say("jointeam good", f"dota_select_hero {name}")
+        host.say("host_timescale 12")
+        host.until("C:" + state + "PRE_GAME'", 30, since)
+        host.ask("host_timescale 1", *LOOK)
+        d.ask(*LOOK, *(EMPTY if where == "blackmap" else WORLD))
         self.map = where
+
+    def join(self):
+        since = len(self.s.text)
+        self.d.say("connect 127.0.0.1:27015")
+        self.s.until("-> SIGNONSTATE_FULL", 60, since)
+        time.sleep(1)  # the first frames of the match are still black
+
+    def rejoin(self, anew=False):
+        """Leaves the match and comes back to it (--apart); `anew` closes that Dota in between."""
+        self.watch(False)
+        since = len(self.d.text)
+        if anew:
+            self.d.game.kill()
+            self.d.game.wait(5)
+            self.d.start()
+        else:
+            self.d.ask("disconnect", wait=10)
+            self.d.until("-> DOTA_GAME_UI_STATE_DASHBOARD", 20, since)
+        self.join()
+        self.d.ask(*LOOK, *(EMPTY if self.map == "blackmap" else WORLD))
 
     def watch(self, on=True, distance=400):
         """The camera beside the hero, held on him wherever he goes; False goes back to the player's."""
@@ -846,7 +887,7 @@ def compare(mode, steps):
 def main(args):
     if args[:1] == ["serve"]:
         return serve(json.loads(args[1]))
-    mode, rest = dict(account=False, sound=False, mods=False, table=False, mod=[], item=[], without=[]), []
+    mode, rest = dict(account=False, apart=False, sound=False, mods=False, table=False, mod=[], item=[], without=[]), []
     while args:
         a = args.pop(0)
         if a == "--mod":
@@ -855,7 +896,7 @@ def main(args):
             mode["mod"].append(str(Path(args.pop(0)).resolve()))
         elif a in ("--item", "--without") and args:
             mode[a[2:]].append(args.pop(0))
-        elif a in ("--mods", "--sound", "--account", "--table"):
+        elif a in ("--mods", "--apart", "--sound", "--account", "--table"):
             mode[a[2:]] = True
         else:
             rest.append(a)
@@ -865,6 +906,8 @@ def main(args):
     against = what == "compare" and rest and rest.pop(0).split(",")
     if against:
         what = against[0]
+    if mode["apart"] and mode["account"]:
+        sys.exit("--apart is a match of this machine alone, without an account")
     if what == "down":
         return running() and request(None) and None
     scenes = dict(stand="for h in {0}: stand(h)", walk="for h in {0}: walk(h)", attack="for h in {0}: attack(h)", loadout="loadout(*{0})",
