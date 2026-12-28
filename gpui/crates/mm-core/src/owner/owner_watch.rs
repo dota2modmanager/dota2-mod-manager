@@ -25,6 +25,18 @@ pub struct Watches {
 pub fn turn(o: &Owner, open: bool) -> u64 {
     let now = (o.opts.now)();
     let mut lines = Vec::new();
+    // The master switch is a look at the mods folder: asked only while Dota is or was just open, and
+    // before the core is taken. A disk the game keeps busy can take long to answer, and every
+    // channel of the window would wait with it.
+    let folder = {
+        let c = o.core();
+        if open || c.watches.play.running() {
+            c.installer.lang_folder().ok()
+        } else {
+            None
+        }
+    };
+    let master_on = folder.is_some_and(|f| !crate::installer_folder::master_off_in(&f));
     let (told, wait, played, hunt) = {
         let mut c = o.core();
         let c = &mut *c;
@@ -93,10 +105,7 @@ pub fn turn(o: &Owner, open: bool) -> u64 {
                 lines.push(format!("foreign files loaded beside the mods: {}", foreign.join(", ")));
             }
         }
-        // the master switch is a look at the mods folder: asked only while Dota is or was just open
-        let with_mods = (open || c.watches.play.running())
-            && !crate::usage_stats::enabled_mods(&mods).is_empty()
-            && !c.installer.master_is_off().unwrap_or(false);
+        let with_mods = master_on && !crate::usage_stats::enabled_mods(&mods).is_empty();
         let played = c.watches.play.tick(open, with_mods, now);
         if last_good != before {
             let _ = c.settings.set("lastGoodGameAt", last_good.map_or(Value::Null, crate::js::json_number));

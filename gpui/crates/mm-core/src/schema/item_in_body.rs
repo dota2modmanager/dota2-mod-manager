@@ -243,8 +243,12 @@ pub fn sewn_anyway(
     }
     let mut roots: Vec<String> = Vec::new();
     for s in &all {
-        let rework =
-            Rework { spread: added.contains(&s.to_lowercase()), body: Some((renamed.clone(), prefix.clone())), moved, places: places.clone() };
+        let rework = Rework {
+            spread: added.contains(&s.to_lowercase()),
+            body: Some((renamed.clone(), prefix.clone())),
+            moved,
+            places: places.clone(),
+        };
         let mut r = |p: &str| read(p);
         let copy = scoped_system(&mut r, s, &scope, &rework)?;
         let root = match copy {
