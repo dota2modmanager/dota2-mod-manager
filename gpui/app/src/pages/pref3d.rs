@@ -175,6 +175,19 @@ impl Prefs3d {
         Value::Object(o)
     }
 
+    /// Whether 3D opens somewhere without a press.
+    pub fn by_itself(&self) -> bool {
+        Place::ALL.into_iter().any(|p| self.open(p) == Open::Auto)
+    }
+
+    /// Every place that opened by itself opens on a press; one turned off stays off.
+    fn on_a_press(mut self) -> Prefs3d {
+        for o in self.open.iter_mut().filter(|o| **o == Open::Auto) {
+            *o = Open::Button;
+        }
+        self
+    }
+
     /// How the place opens as set, whatever the main switch says.
     pub fn chosen(&self, place: Place) -> Open {
         self.open[place.index()]
@@ -318,6 +331,11 @@ impl Shell {
         Some(self.dropdown(MENU, "view_in_ar", now.key(), None, Some(String::new()), choices, pick, cx))
     }
 
+    /// The answer to a video driver that crashes on 3D: no view opens until it is asked for.
+    pub fn open_3d_on_a_press(&mut self, cx: &mut Context<Self>) {
+        self.set_prefs3d(self.settings.preview3d.clone().on_a_press(), cx);
+    }
+
     /// Keep the new way 3D opens, and `modPreview3d` beside it for the Electron app.
     pub(super) fn set_prefs3d(&mut self, prefs: Prefs3d, cx: &mut Context<Self>) {
         let before = std::mem::replace(&mut self.settings.preview3d, prefs.clone());
@@ -413,6 +431,17 @@ mod tests {
         let p = Prefs3d::from_settings(&json!({ "modPreview3d": false, "preview3d": { "catalog": "button" } }));
         assert_eq!(p.open(Place::Catalog), Open::Button);
         assert_eq!(p.quality, Quality::Full);
+    }
+
+    #[test]
+    fn a_press_opens_every_place_but_the_ones_turned_off() {
+        let mut p = Prefs3d::default();
+        p.set(Place::Map, Open::Off);
+        assert!(p.by_itself());
+        let p = p.on_a_press();
+        assert!(!p.by_itself());
+        assert_eq!((p.open(Place::Hero), p.open(Place::Map)), (Open::Button, Open::Off));
+        assert!(!Prefs3d { on: false, ..Prefs3d::default() }.by_itself(), "3D is off everywhere");
     }
 
     #[test]

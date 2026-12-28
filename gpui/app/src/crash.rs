@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 
 use crate::chrome::ToastKind;
 use crate::dialog::{Body, Dialog};
+use crate::pages::pref3d::Prefs3d;
 use crate::text_input::TextInput;
 use crate::toast_help::Act;
 use crate::{L, Shell};
@@ -18,11 +19,17 @@ impl Shell {
     /// At start: unseen crashes and `crashAutoSend` not off send their report, off the window's thread.
     pub fn offer_crash_report(&mut self, cx: &mut Context<Self>) {
         self.call("settings:get", vec![], cx, |this, r, cx| {
-            let auto = auto_send(&r.unwrap_or(Value::Null));
+            let settings = r.unwrap_or(Value::Null);
+            let auto = auto_send(&settings);
+            let opens = Prefs3d::from_settings(&settings).by_itself();
             this.call("crash:unseen", vec![], cx, move |this, r, cx| {
                 let crashes = r.ok().and_then(|v| v.as_array().cloned()).unwrap_or_default();
                 if crashes.is_empty() {
                     return;
+                }
+                if opens && crashes.iter().any(|c| c["again3d"] == true) {
+                    let text = L!("Драйвер видеокарты снова уронил приложение на 3D. Обнови драйвер, а пока можно открывать 3D только по кнопке.");
+                    this.toast_with(text, ToastKind::Info, 30_000, vec![Act::ButtonFor3d], cx);
                 }
                 if !auto {
                     return this.ask_crash_report(crashes, cx);

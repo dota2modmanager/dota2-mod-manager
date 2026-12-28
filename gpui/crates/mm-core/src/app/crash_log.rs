@@ -504,11 +504,24 @@ pub fn count_new(dir: &Path) -> usize {
     n
 }
 
-/// The crashes the window has not offered a report about yet: only what the user reads.
+/// Whether a crash is inside the video card's Vulkan driver, by the module its first line names. On
+/// Windows only the 3D view uses Vulkan (the window draws by Direct3D), so the view brought it on.
+fn in_vulkan_driver(crash: &Value) -> bool {
+    const DRIVERS: [&str; 4] = ["nvoglv64.dll", "amdvlk64.dll", "igvk64.dll", "vulkan-1.dll"];
+    let first = crash["text"].as_str().and_then(|t| t.lines().next()).unwrap_or("").to_lowercase();
+    DRIVERS.iter().any(|d| first.contains(&format!(" {d}+")))
+}
+
+/// The crashes the window has not offered a report about yet: only what the user reads. `again3d` is
+/// on one in the video driver that is not the first of the kept ones.
 pub fn unseen(dir: &Path) -> Vec<Value> {
+    let again = read(dir).iter().filter(|c| in_vulkan_driver(c)).count() > 1;
     unseen_full(dir)
         .into_iter()
-        .map(|c| json!({ "at": c["at"], "version": c["version"], "thread": c["thread"], "text": c["text"] }))
+        .map(|c| {
+            let again3d = again && in_vulkan_driver(&c);
+            json!({ "at": c["at"], "version": c["version"], "thread": c["thread"], "text": c["text"], "again3d": again3d })
+        })
         .collect()
 }
 
@@ -532,6 +545,22 @@ pub fn mark_seen(dir: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_second_crash_in_the_video_driver_is_marked() {
+        let dir = std::env::temp_dir().join(format!("mm-crash-again-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let marks = || unseen(&dir).iter().map(|c| c["again3d"] == true).collect::<Vec<_>>();
+        record(&dir, "6.12.0", "main", "native exception 0x80000003 (breakpoint) at nvoglv64.dll+0xf63dfd", "a");
+        assert_eq!(marks(), [false], "one crash is no habit");
+        mark_seen(&dir);
+        record(&dir, "6.12.0", "main", "native exception 0xC0000005 (access violation) at nvwgf2umx.dll+0x97014", "b");
+        assert_eq!(marks(), [false], "the window's own driver");
+        record(&dir, "6.12.0", "main", "native exception 0x80000003 (breakpoint) at nvoglv64.dll+0x18fde8d", "c");
+        assert_eq!(marks(), [false, true]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[cfg(windows)]
     #[test]
