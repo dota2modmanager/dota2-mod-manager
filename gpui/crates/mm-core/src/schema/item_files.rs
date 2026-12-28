@@ -91,7 +91,12 @@ fn visuals_of(block: &[u8]) -> Result<Vec<u8>, KvError> {
 /// the whip in set 2).
 pub(crate) fn skin_of(block: &[u8]) -> Result<f64, KvError> {
     let visuals = visuals_of(block)?;
-    Ok(if visuals.is_empty() { 0.0 } else { crate::item_skin::worn_skin(&visuals, 0, None)? as f64 })
+    if visuals.is_empty() {
+        return Ok(0.0);
+    }
+    let model = crate::schema::item_fields(block, 0)?.iter().any(|(k, v)| k == "model_player" && !v.is_empty());
+    let set = if model { crate::item_skin::own_skin(&visuals) } else { crate::item_skin::worn_skin(&visuals, 0, None) };
+    Ok(set? as f64)
 }
 
 /// The set the hero's own body wears with this block, 0 for the first: the model_skin of the style worn
@@ -100,6 +105,12 @@ fn body_skin(block: &[u8]) -> Result<usize, KvError> {
     let mods = modifiers(block)?;
     let worn = of_type(&mods, "model_skin").find(|f| f.get("style").is_none_or(|s| s.trim() == "0"));
     Ok(worn.and_then(|f| f.get("skin")?.trim().parse().ok()).unwrap_or(0))
+}
+
+/// Whether an item goes in a slot of the hero's persona ("head_persona_1").
+fn of_persona(block: &[u8]) -> Result<bool, KvError> {
+    let fields = crate::schema::item_fields(block, 0)?;
+    Ok(fields.iter().any(|(k, v)| k == "item_slot" && v.to_lowercase().contains("_persona")))
 }
 
 /// A choice of a body group an item makes, on the model that has the group.
@@ -1131,16 +1142,22 @@ pub fn item_files(
                 }
             }
         }
-        // a pick with no model of its own colours the hero himself. One whose base is here has it in
-        // the base's files, and one that brings another body has no use for the plain one
-        let alone = pick_own.is_none() && !patch.based && patch.unplaced != Some(true);
-        let look = if alone && of_type(&modifiers(&patch.block).map_err(e)?, "entity_model").next().is_none() {
+        // a pick colours the hero himself, one with a model of its own as well: the paint on the face
+        // under Lina's Calavera head, the blue beast under the Snowbeast's. One whose base is here has
+        // it in the base's files, one that brings another body has no use for the plain one, and a
+        // persona's item colours the persona
+        let plain = !patch.based && !of_persona(&patch.block).map_err(e)?;
+        let look = if plain && of_type(&modifiers(&patch.block).map_err(e)?, "entity_model").next().is_none() {
             body_skin(&patch.block).map_err(e)?
         } else {
             0
         };
         if look > 0 {
             for hero in crate::item_builder_slots::item_heroes(&patch.block, 0).map_err(e)? {
+                // the sets of an arcana's body are its own styles
+                if (pick_own.is_some() || patch.unplaced == Some(true)) && levels.contains_key(&hero) {
+                    continue;
+                }
                 bodies.entry(hero.clone()).or_default();
                 looks.insert(hero, look);
             }
@@ -1532,6 +1549,32 @@ mod tests {
             listed.iter().any(|l| l.path.contains("scorching_talon_ambient"))
         };
         assert!(flame("models/heroes/pudge/pudge.vmdl_c") && !flame("models/heroes/pudge/righthook.vmdl_c"));
+    }
+
+    /// ZNACW2, 2026-12-28: the Abominable Snowbeast's head on a purple beast. The table has the item
+    /// put its hero's body in a set of its own, a head and a belt no less than a costume.
+    #[test]
+    fn an_item_with_a_model_paints_the_hero_too() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let painted = |made: &HashMap<String, Vec<u8>>, at: &str, to: &str| {
+            let refs = crate::model_skin::model_skin_materials(read(at).as_deref(), 1);
+            let plain = refs.iter().find(|(_, set)| set.contains(to)).map(|(plain, _)| plain.clone());
+            let plain = plain.unwrap_or_else(|| panic!("no {to} in set 1 of {at}"));
+            // the plain material is set 0's no more: it has nothing left to swap in the made body
+            !crate::model_skin::model_skin_materials(made.get(at).map(|d| &d[..]), 1).contains_key(&plain)
+        };
+        let belt = worn_over_stock("34232", "models/heroes/beastmaster/beastmaster_belt.vmdl").unwrap();
+        assert!(painted(&belt, "models/heroes/beastmaster/beastmaster.vmdl_c", "beastmaster_mh"));
+        // a head whose stock item has no model goes into the body
+        let table = read(crate::schema::SCHEMA_REL).unwrap();
+        let (start, end) = crate::schema_merge::items_by_id(&table).unwrap().find(&table, "24736").unwrap().unwrap();
+        let mut pick = TablePatch::worn_pick("24736", &table[start..end], false);
+        pick.unplaced = Some(true);
+        let made = item_files(&[pick], &[], &read, None).unwrap().entries;
+        let made: HashMap<_, _> = made.iter().map(|e| (e.path().to_lowercase(), e.data.to_vec())).collect();
+        assert!(painted(&made, "models/heroes/primal_beast/primal_beast_base.vmdl_c", "primal_beast_body_frostivus"));
     }
 
     /// Night Stalker went back to his stock wings every night.
