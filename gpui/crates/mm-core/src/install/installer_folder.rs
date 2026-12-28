@@ -193,7 +193,7 @@ impl Installer {
         Ok(master_off_in(&self.lang_folder()?))
     }
 
-    /// Every mod pak on or off at once without losing per-mod state; maps/ too.
+    /// Every mod pak on or off at once without losing per-mod state; maps/ and the fonts too.
     pub fn set_master_enabled(&self, enabled: bool) -> Result<usize, String> {
         let lang = self.lang_folder()?;
         if !lang.exists() {
@@ -233,8 +233,11 @@ impl Installer {
         if maps.exists() {
             sweep(&maps)?;
         }
-        if !enabled {
+        if enabled {
+            changed += self.release_fonts()?;
+        } else {
             fs::write(lang.join(MASTER_MARK), "").map_err(e)?;
+            changed += self.hold_fonts()?;
         }
         Ok(changed)
     }

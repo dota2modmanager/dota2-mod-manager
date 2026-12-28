@@ -61,6 +61,28 @@ fn rel_join(dir: &Path, rel: &str) -> PathBuf {
     rel.split(['/', '\\']).filter(|p| !p.is_empty()).fold(dir.to_path_buf(), |p, s| p.join(s))
 }
 
+/// Every file under a folder, by its path from there with forward slashes; none where it is missing.
+fn files_under(dir: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut left = vec![dir.to_path_buf()];
+    while let Some(d) = left.pop() {
+        for e in fs::read_dir(&d).into_iter().flatten().flatten() {
+            let path = e.path();
+            match e.file_type() {
+                Ok(k) if k.is_dir() => left.push(path),
+                Ok(k) if k.is_file() => {
+                    if let Ok(rel) = path.strip_prefix(dir) {
+                        out.push(rel.to_string_lossy().replace('\\', "/"));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
 fn io(e: std::io::Error) -> String {
     e.to_string()
 }
@@ -232,6 +254,64 @@ impl Installer {
             return Err(t("{0}: в архиве не найдено assets/custom", &[json!(mod_name)]));
         }
         Ok(records)
+    }
+
+    // ---------- fonts and the master switch ----------
+
+    /// Where the fonts wait while the master switch is off.
+    fn fonts_off_dir(&self) -> PathBuf {
+        self.user_data.join("fonts-off")
+    }
+
+    /// Every font of ours out of the game and Valve's own back, for the master switch. Only files
+    /// that still hold what the app wrote: each is kept first, then taken out.
+    pub fn hold_fonts(&self) -> Result<usize, String> {
+        let written = self.written();
+        let live = self.live_dir("fonts")?;
+        let mut held = Vec::new();
+        for rel in files_under(&live) {
+            let Some(mine) = written.get(&written_key("fonts", &rel)).and_then(Value::as_str) else { continue };
+            let dest = rel_join(&live, &rel);
+            if sha1_hex(&fs::read(&dest).map_err(io)?) != mine {
+                continue;
+            }
+            copy_into(&dest, &rel_join(&self.fonts_off_dir(), &rel), None).map_err(io)?;
+            let backup = rel_join(&self.backups_dir().join("fonts"), &rel);
+            if backup.exists() {
+                copy_into(&backup, &dest, None).map_err(io)?;
+            } else {
+                fs::remove_file(&dest).map_err(io)?;
+            }
+            held.push((rel, None));
+        }
+        self.note_written("fonts", &held);
+        Ok(held.len())
+    }
+
+    /// The fonts the master switch took out, put back over the game's.
+    pub fn release_fonts(&self) -> Result<usize, String> {
+        let store = self.fonts_off_dir();
+        let waiting = files_under(&store);
+        if waiting.is_empty() {
+            return Ok(0);
+        }
+        let live = self.live_dir("fonts")?;
+        for rel in &waiting {
+            let (from, dest) = (rel_join(&store, rel), rel_join(&live, rel));
+            self.keep_original(&dest, &rel_join(&self.backups_dir().join("fonts"), rel), None)?;
+            let hash = sha1_hex(&fs::read(&from).map_err(io)?);
+            copy_into(&from, &dest, None).map_err(io)?;
+            self.note_written("fonts", &[(rel.clone(), Some(hash))]);
+            fs::remove_file(&from).map_err(io)?;
+        }
+        Ok(waiting.len())
+    }
+
+    /// A removed font does not come back with the switch.
+    pub fn drop_held_fonts(&self, files: &[LibFile]) {
+        for f in files.iter().filter(|f| f.root == "fonts") {
+            let _ = fs::remove_file(rel_join(&self.fonts_off_dir(), &f.rel_path));
+        }
     }
 
     /// A cursor archive's <Name>/cursor/* goes to game\dota\resource\cursor.
@@ -423,6 +503,10 @@ impl Installer {
     /// Installed records (enabled ones) whose files the game has taken back: their indexes.
     pub fn lost_to_verify(&self, records: &[Value]) -> Vec<usize> {
         if self.game.as_ref().filter(|g| !g.as_os_str().is_empty()).is_none() {
+            return Vec::new();
+        }
+        // with the master switch off the game's own files are there because the app put them there
+        if self.master_is_off().unwrap_or(false) {
             return Vec::new();
         }
         let written = self.written();
