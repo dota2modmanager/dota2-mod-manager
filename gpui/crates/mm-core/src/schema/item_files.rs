@@ -880,14 +880,13 @@ pub fn item_files(
             if table.is_none() {
                 table = read(crate::schema::SCHEMA_REL);
             }
-            let sewn_by_game = match &table {
-                Some(t) => crate::schema_merge::items_by_id(t)
-                    .map_err(e)?
-                    .find(t, &patch.id)
-                    .map_err(e)?
-                    // what a rider sits on is a model of its own in a match, moving by itself
-                    .is_some_and(|(s, end)| !kept_apart(&t[s..end]) && !is_mount(&t[s..end])),
-                None => false,
+            // what a rider sits on is a model of its own in a match, moving by itself
+            let (sewn_by_game, apart_by_game) = match &table {
+                Some(t) => match crate::schema_merge::items_by_id(t).map_err(e)?.find(t, &patch.id).map_err(e)? {
+                    Some((s, end)) if !is_mount(&t[s..end]) => (!kept_apart(&t[s..end]), kept_apart(&t[s..end])),
+                    _ => (false, false),
+                },
+                None => (false, false),
             };
             let sewn = match &entry {
                 Some(en) if systems.iter().any(|s| added.contains(&s.to_lowercase())) => {
@@ -932,13 +931,21 @@ pub fn item_files(
                 }
                 _ => None,
             };
-            // one that hangs on the hero goes on his own list: he is no parent of what is sewn into him
-            if sewn.is_none() && sewn_by_game {
+            // one that hangs on the hero goes on his own list: he is no parent of what is sewn into him,
+            // and an item kept apart plays it twice, on him and where the item was made (the flame of
+            // Pudge's hook burned beside him as well)
+            if sewn.is_none() && (sewn_by_game || apart_by_game) {
                 let scope = crate::particle_surface::item_scope(&crate::item_in_body::pick_token(&patch.id, &at));
                 let heroes = crate::item_builder_slots::item_heroes(&patch.block, 0).map_err(e)?;
                 let mut on_him = Vec::new();
                 for s in systems.iter().filter(|s| !added.contains(&s.to_lowercase())) {
-                    if crate::item_in_body::rides_its_bones(s, read) || !crate::item_in_body::hangs_on_wearer(s, read) {
+                    // the points of an item kept apart are its own; a picture bent by bones goes by the
+                    // hero's already, he is what the effect hangs on
+                    let on_item = match apart_by_game {
+                        true => crate::item_in_body::hangs_on_item(s, read),
+                        false => crate::item_in_body::rides_its_bones(s, read),
+                    };
+                    if on_item || !crate::item_in_body::hangs_on_wearer(s, read) {
                         continue;
                     }
                     let mut r = |p: &str| {
@@ -1462,6 +1469,18 @@ mod tests {
         assert!(listed.iter().any(|r| r.starts_with("particles/mm_fx/") && r.contains("winterblight")), "{listed:?}");
         let bow = worn_over_stock("4272", "models/heroes/drow/drow_weapon.vmdl").unwrap();
         assert!(!bow.keys().any(|p| p.ends_with("/drow_base.vmdl_c") || p.ends_with("/drow.vmdl_c")), "{:?}", bow.keys());
+    }
+
+    /// The flame of Pudge's Scorching Talon hangs on Pudge: listed in the hook, which the game keeps
+    /// apart, it burned on him and once more beside him.
+    #[test]
+    fn an_effect_on_the_hero_leaves_an_item_kept_apart() {
+        let Some(hook) = worn_over_stock("6458", "models/heroes/pudge/righthook.vmdl") else { return };
+        let flame = |at: &str| {
+            let listed = crate::model_particles::model_particle_entries(hook.get(at).map(|d| &d[..]));
+            listed.iter().any(|l| l.path.contains("scorching_talon_ambient"))
+        };
+        assert!(flame("models/heroes/pudge/pudge.vmdl_c") && !flame("models/heroes/pudge/righthook.vmdl_c"));
     }
 
     /// Night Stalker went back to his stock wings every night.
