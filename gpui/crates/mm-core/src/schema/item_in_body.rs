@@ -12,6 +12,7 @@
 use crate::kv3::Node;
 use std::collections::HashSet;
 
+use crate::particle_snapshot::Moved;
 use crate::particle_surface::{item_scope, scoped_system, Rework};
 
 /// What a sewn item's points are renamed with: `mm_<token>_`.
@@ -150,22 +151,30 @@ pub fn pick_token(id: &str, own: &str) -> String {
     format!("{:08x}", crc32fast::hash(format!("{id}\0{}", own.to_lowercase()).as_bytes()))
 }
 
-/// How far the item's bones stand from the same bones of the body in their bind poses, where all of
-/// them stand as far: Spectre's arcana body is 35 units above her items. The game bends a snapshot
-/// by the bones of the model that plays the effect, so in the body its points have to go along.
-fn moved_bind(body: &[u8], item: &[u8]) -> Option<[f32; 3]> {
+/// How the item's bones stand to the same bones of the body in their bind poses, where one turn and
+/// one shift fit them all: Spectre's arcana body is 35 units above her items, and Mirana's faces
+/// another way than her mounts. The game bends a snapshot by the bones of the model that plays the
+/// effect, so in the body its points have to go along.
+fn moved_bind(body: &[u8], item: &[u8]) -> Option<Moved> {
     let on_body: std::collections::HashMap<_, _> = crate::source2::model::bind_places(body).into_iter().collect();
-    let mut by: Option<[f32; 3]> = None;
-    for (name, at) in crate::source2::model::bind_places(item) {
-        let Some(to) = on_body.get(&name) else { continue };
-        let here = [0, 1, 2].map(|k| to[k] - at[k]);
-        match by {
-            Some(b) if (0..3).any(|k| (b[k] - here[k]).abs() > 0.5) => return None,
-            Some(_) => {}
-            None => by = Some(here),
+    let shared: Vec<_> = crate::source2::model::bind_places(item)
+        .into_iter()
+        .filter_map(|(name, at)| Some((at, *on_body.get(&name)?)))
+        .collect();
+    let fits = |turns: u8| {
+        let mut by: Option<[f32; 3]> = None;
+        for (at, to) in &shared {
+            let from = Moved::turned(turns, *at);
+            let here = [0, 1, 2].map(|k| to[k] - from[k]);
+            match by {
+                Some(b) if (0..3).any(|k| (b[k] - here[k]).abs() > 0.5) => return None,
+                Some(_) => {}
+                None => by = Some(here),
+            }
         }
-    }
-    by.filter(|b| b.iter().any(|v| v.abs() > 0.5))
+        by.map(|by| Moved { turns, by })
+    };
+    (0..4).find_map(fits).filter(|m| m.turns != 0 || m.by.iter().any(|v| v.abs() > 0.5))
 }
 
 /// `item` (worn in material set `skin`) sewn into `body`, with `systems` its effects, of which the
@@ -312,6 +321,30 @@ mod tests {
         assert!(!of("razor_arcana_base_ambient_game"), "the cloud hangs on the hero");
     }
 
+    /// On the game's own files (MM_TEST_PAK01): Mirana's body faces another way than her mounts, and
+    /// the glow of the horns of the Sacred Grove's Guardian sat on the rider.
+    #[test]
+    fn a_snapshot_turns_with_a_body_that_faces_another_way() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let grove = "mirana_spirit_of_the_sacred_grove_mount";
+        let body = read("models/heroes/mirana/mirana.vmdl_c").unwrap();
+        let mount = read(&format!("models/items/mirana/{grove}/{grove}.vmdl_c")).unwrap();
+        let to = moved_bind(&body, &mount).unwrap();
+        assert!(to.turns == 1 && to.by.iter().all(|v| v.abs() < 0.5), "{to:?}");
+        let horn = read(&format!("particles/models/items/mirana/{grove}/{grove}_horn_l_fx.vsnap_c")).unwrap();
+        let points = |file: &[u8]| {
+            let data = serde_json::Value::Object(crate::particle_spec::data_tree(Some(file)).unwrap());
+            let list = crate::particle_snapshot::snapshot_points(file, &data).unwrap();
+            list.iter().map(|p| [0, 1].map(|k| p["position"][k].as_f64().unwrap())).collect::<Vec<_>>()
+        };
+        let moved = crate::particle_snapshot::moved(&horn, to).unwrap();
+        for (was, now) in points(&horn).into_iter().zip(points(&moved)) {
+            assert!((now[0] + was[1]).abs() < 0.5 && (now[1] - was[0]).abs() < 0.5, "{was:?} {now:?}");
+        }
+    }
+
     /// On the game's own files (MM_TEST_PAK01): the fire of Spectre's arcana blade burnt beside it.
     #[test]
     fn a_snapshot_goes_along_with_a_body_that_stands_higher() {
@@ -320,7 +353,8 @@ mod tests {
         let read = |p: &str| ix.read(p).ok().flatten();
         let of = |p: &str| read(&format!("models/items/spectre/spectre_arcana/{p}.vmdl_c")).unwrap();
         let (body, blade) = (of("spectre_arcana_base"), of("spectre_arcana_weapon"));
-        let by = moved_bind(&body, &blade).unwrap();
+        let Moved { turns, by } = moved_bind(&body, &blade).unwrap();
+        assert_eq!(turns, 0);
         assert!(by[0].abs() < 0.1 && by[1].abs() < 0.1 && (by[2] - 35.0).abs() < 0.1, "{by:?}");
         assert_eq!(moved_bind(&blade, &blade), None, "a body of the same height moves nothing");
         let system = "particles/econ/items/spectre/spectre_arcana/spectre_arcana_weapon_ambient.vpcf".to_string();
