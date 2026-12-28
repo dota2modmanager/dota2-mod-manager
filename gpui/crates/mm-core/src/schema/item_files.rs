@@ -376,12 +376,6 @@ fn kept_apart(block: &[u8]) -> bool {
     RE.get_or_init(|| regex::bytes::Regex::new(r#"(?i-u)"skip_model_combine"\s+"1""#).unwrap()).is_match(block)
 }
 
-/// Whether an item is what its hero rides.
-fn is_mount(block: &[u8]) -> bool {
-    crate::schema::item_fields(block, 0)
-        .is_ok_and(|f| f.iter().any(|(k, v)| k == "item_slot" && v.eq_ignore_ascii_case("mount")))
-}
-
 /// A pick with an effect the person added, sewn into its hero's body (item_in_body.rs): the body's
 /// path and what sewing made, or None where the pick is not one hero's or its models do not join
 /// (it keeps the effect on itself then). The caller asks first whether the item has to stay a
@@ -880,11 +874,11 @@ pub fn item_files(
             if table.is_none() {
                 table = read(crate::schema::SCHEMA_REL);
             }
-            // what a rider sits on is a model of its own in a match, moving by itself
+            // what a rider sits on is sewn in as well: Mirana rode off without the glow of her mount
             let (sewn_by_game, apart_by_game) = match &table {
                 Some(t) => match crate::schema_merge::items_by_id(t).map_err(e)?.find(t, &patch.id).map_err(e)? {
-                    Some((s, end)) if !is_mount(&t[s..end]) => (!kept_apart(&t[s..end]), kept_apart(&t[s..end])),
-                    _ => (false, false),
+                    Some((s, end)) => (!kept_apart(&t[s..end]), kept_apart(&t[s..end])),
+                    None => (false, false),
                 },
                 None => (false, false),
             };

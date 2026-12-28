@@ -191,9 +191,9 @@ pub struct Rework {
     pub spread: bool,
     /// launched by the hero's body (on_body): the item's points by the names they had, lowercased
     pub body: Option<(HashSet<String>, String)>,
-    /// how far the points it takes from a snapshot go: the body can stand higher in its bind pose
-    /// than the item the snapshot was made on
-    pub moved: Option<[f32; 3]>,
+    /// where the points it takes from a snapshot go: the body can stand higher in its bind pose than
+    /// the item the snapshot was made on, or face another way
+    pub moved: Option<crate::particle_snapshot::Moved>,
 }
 
 /// A surface copy's root path, and its files as (path, bytes).
@@ -246,9 +246,9 @@ pub fn scoped_system(
         }
         // the files a copy names in place of the game's
         let mut children: Vec<String> = Vec::new();
-        if let (Some(by), Some(Node { value: Value::Str(at), .. })) = (w.rework.moved, root.get_mut("m_hSnapshot")) {
+        if let (Some(to_body), Some(Node { value: Value::Str(at), .. })) = (w.rework.moved, root.get_mut("m_hSnapshot")) {
             let from = at.to_lowercase();
-            let made = (w.read)(&format!("{from}_c")).and_then(|s| crate::particle_snapshot::moved(&s, by));
+            let made = (w.read)(&format!("{from}_c")).and_then(|s| crate::particle_snapshot::moved(&s, to_body));
             if let Some(made) = made {
                 let to = copy_of(&from, &w.scope.folder);
                 if !w.entries.iter().any(|(p, _)| *p == format!("{to}_c")) {
