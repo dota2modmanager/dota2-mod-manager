@@ -516,6 +516,84 @@ fn compiled(p: &str) -> String {
     format!("{}_c", p.strip_suffix("_c").unwrap_or(p))
 }
 
+/// The snapshots an item puts in place of the stock item's, as compiled paths: (the stock one, its own).
+fn shapes_of(block: &[u8]) -> Result<Vec<(String, String)>, KvError> {
+    let mods = modifiers(block)?;
+    let path = |f: &Fields, key: &str| truthy(f.get(key)).map(|v| compiled(&normalize_asset_path(v)).to_lowercase());
+    Ok(of_type(&mods, "particle_snapshot").filter_map(|f| Some((path(f, "asset")?, path(f, "modifier")?))).collect())
+}
+
+/// The effects a stock item plays on the hero who wears it.
+fn stock_systems(table: &[u8], id: &str) -> Result<Vec<String>, String> {
+    let e = |x: KvError| x.to_string();
+    let Some((start, end)) = crate::schema_merge::items_by_id(table).map_err(e)?.find(table, id).map_err(e)? else {
+        return Ok(Vec::new());
+    };
+    Ok(pick_parts(&table[start..end], None, false, 0.0).map_err(e)?.systems)
+}
+
+/// The effects a system plays, itself with them, by their compiled paths.
+fn played(systems: impl Iterator<Item = String>, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> HashSet<String> {
+    let mut left: Vec<String> = systems.collect();
+    let mut out = HashSet::new();
+    while let Some(system) = left.pop() {
+        let at = compiled(&normalize_asset_path(&system)).to_lowercase();
+        if !out.insert(at.clone()) {
+            continue;
+        }
+        let named = read(&at).and_then(|f| crate::resource::references(&f).ok()).unwrap_or_default();
+        left.extend(named.into_iter().filter(|n| n.to_lowercase().ends_with(".vpcf")));
+    }
+    out
+}
+
+/// The effects of the stock items the picks stand in for, silent. The hero goes on wearing the stock
+/// item, with the pick's model under its path, and the item played its effects there: the blue glow
+/// of Skywrath Mage's staff on every other staff, Shadow Shaman's lamp at his feet. One the pick
+/// plays too stays, and so does one that another stock item plays or that `made` has a file for.
+fn quieted(
+    list: &[TablePatch],
+    table: Option<&[u8]>,
+    made: &dyn Fn(&str) -> bool,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let e = |x: KvError| x.to_string();
+    let Some(table) = table else { return Ok(Vec::new()) };
+    let picks: Vec<&TablePatch> = list.iter().filter(|p| p.item == Some(true)).collect();
+    let in_place: HashSet<&str> = picks
+        .iter()
+        .filter(|p| p.own.as_deref().is_some_and(|o| !o.is_empty()) && p.item_id.as_deref().is_some_and(|id| id != p.id))
+        .map(|p| p.id.as_str())
+        .collect();
+    let systems = |block: &[u8]| -> Result<Vec<String>, String> {
+        let made = modifiers(block).map_err(e)?;
+        Ok(of_type(&made, "particle_create").filter_map(|f| truthy(f.get("modifier")).cloned()).collect())
+    };
+    let (mut gone, mut kept) = (Vec::new(), Vec::new());
+    for item in crate::schema::items_of(table).map_err(e)?.iter() {
+        if !(item.baseitem || item.prefab.eq_ignore_ascii_case("default_item")) || !item.has_visuals {
+            continue;
+        }
+        let own = systems(&table[item.start..item.end])?;
+        if in_place.contains(item.id.as_str()) { &mut gone } else { &mut kept }.extend(own);
+    }
+    for pick in picks {
+        kept.extend(systems(&pick.block)?);
+        kept.extend(pick.added.iter().flatten().cloned());
+    }
+    let kept = played(kept.into_iter(), read);
+    let mut out: Vec<(String, Vec<u8>)> = Vec::new();
+    for at in unique(gone.iter().map(|s| compiled(&normalize_asset_path(s)).to_lowercase())) {
+        if kept.contains(&at) || made(&at) {
+            continue;
+        }
+        if let Some(silent) = read(&at).and_then(|f| crate::map_optimize::silent_particle(&f).ok()) {
+            out.push((at, silent));
+        }
+    }
+    Ok(out)
+}
+
 /// The list a table build made, as one pak's files. `read`: a file of the game's pak01, for the
 /// models the picks did not already copy; `beneath`: files that go in after the picks' (the bases).
 pub fn item_files(
@@ -611,6 +689,15 @@ pub fn item_files(
             let p = en.path().to_lowercase();
             if !own.contains(&p) && !entries.contains_key(&p) {
                 entries.insert(p, en.clone());
+            }
+        }
+        // the item's own shape for an effect made over the stock item (particle_snapshot): the glow of
+        // Juggernaut's Juljae Sword is at its hilt, and along the blade in the stock shape
+        for (stock, own) in shapes_of(&patch.block).map_err(e)? {
+            if !entries.contains_key(&stock) && !under.contains_key(&stock) {
+                if let Some(file) = read(&own) {
+                    entries.insert(stock.clone(), entry_at(&stock, file.into()));
+                }
             }
         }
         // a courier's effect the person added goes on the hero's whole body, not on the item
@@ -743,7 +830,17 @@ pub fn item_files(
                 let mut roots = Vec::new();
                 // a set of this pick alone, as one sewn into the body has: a moving item keeps its own model
                 let scope = crate::particle_surface::item_scope(&crate::item_in_body::pick_token(&patch.id, &at));
-                for s in &systems {
+                // the stock item the game goes on wearing plays it itself: in the model as well, it
+                // shows nowhere (the glow of Kunkka's swords)
+                if table.is_none() {
+                    table = read(crate::schema::SCHEMA_REL);
+                }
+                let stock = match &table {
+                    Some(t) if patch.item_id.as_deref() != Some(patch.id.as_str()) => stock_systems(t, &patch.id)?,
+                    _ => Vec::new(),
+                };
+                let twice = |s: &String| stock.iter().any(|o| o.eq_ignore_ascii_case(s)) && !added.contains(&s.to_lowercase());
+                for s in systems.iter().filter(|s| !twice(s)) {
                     let copy = if added.contains(&s.to_lowercase()) {
                         let mut r = |p: &str| read(p);
                         crate::particle_surface::surface_system_in(&mut r, s, &scope)?
@@ -980,6 +1077,9 @@ pub fn item_files(
             entries.insert(at.to_string(), entry_at(at, made.into()));
         }
     }
+    for (at, file) in quieted(list, table.as_deref(), &|p| entries.contains_key(p) || under.contains_key(p), read)? {
+        entries.insert(at.clone(), entry_at(&at, file.into()));
+    }
     for en in beneath {
         let p = en.path().to_lowercase();
         if !entries.contains_key(&p) {
@@ -1131,6 +1231,42 @@ mod tests {
         let paths: Vec<String> = based.entries.iter().map(|e| e.path()).collect();
         assert_eq!(paths, vec![body.to_string()]);
         assert_eq!(&*based.entries[0].data, b"the base's body");
+    }
+
+    /// On the game's own files (MM_TEST_PAK01): a staff over Skywrath Mage's silences the glow of the
+    /// stock one; a staff that asks for that glow keeps it, in its own shape and played once.
+    #[test]
+    fn a_stock_items_effects_go_unless_the_pick_plays_them() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let table = read(crate::schema::SCHEMA_REL).unwrap();
+        let glow = "particles/units/heroes/hero_skywrath_mage/skywrath_mage_staff_ambient.vpcf";
+        let dressed = |item: &str| {
+            let (start, end) = crate::schema::find_item(&table, item, None).unwrap().unwrap();
+            let stock = crate::schema::items_of(&table).unwrap();
+            let stock = stock
+                .iter()
+                .find(|i| i.prefab == "default_item" && i.has_visuals && stock_systems(&table, &i.id).unwrap().iter().any(|s| s == glow))
+                .unwrap();
+            let own = compiled(&stock.model);
+            let model = crate::schema::items_of(&table).unwrap().iter().find(|i| i.id == item).unwrap().model.clone();
+            let mut pick = TablePatch::of(&table[start..end], vec![entry_at(&own, read(&compiled(&model)).unwrap().into())]);
+            pick.id = stock.id.clone();
+            pick.item_id = Some(item.to_string());
+            pick.own = Some(own.clone());
+            pick.item = Some(true);
+            let made = item_files(&[pick], &[], &read, None).unwrap().entries;
+            let file = |p: &str| made.iter().find(|e| e.path() == p).map(|e| e.data.to_vec());
+            (file(&compiled(glow)), file(&own).unwrap(), made.iter().any(|e| e.path().ends_with(".vsnap_c")))
+        };
+        let (silent, _, _) = dressed("4447");
+        let silent = silent.expect("the stock glow is silent");
+        assert_eq!(crate::particle_check::classes_in(&silent), Some(vec![]));
+        let (kept, model, shaped) = dressed("12524");
+        assert_eq!(kept, None);
+        assert!(!crate::resource::references(&model).unwrap().iter().any(|r| r == glow), "listed twice");
+        assert!(shaped);
     }
 
     /// On the game's own files (MM_TEST_PAK01): a rider's free mount is found for the courier's
