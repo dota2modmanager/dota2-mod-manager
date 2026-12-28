@@ -579,7 +579,11 @@ impl Shell {
             return;
         }
         let Some(option) = slot.options.iter().find(|o| o.id == id).cloned() else { return };
-        // weather and the like are read from the item table: with it off, "equipped" on
+        // no file stands for the weather, but the map can be built with it, no item table needed
+        if !self.settings.schema_patch && slot.slot == "weather" {
+            return self.map_with_weather(option.id.clone(), cx);
+        }
+        // terrain and the like are read from the item table: with it off, "equipped" on
         // the card would be all there is, so the question comes first and a refusal puts on nothing
         if !self.settings.schema_patch && !mm_core::schema::goes_as_files(&slot.slot) {
             self.allow_item_table(cx, move |this, yes, cx| {

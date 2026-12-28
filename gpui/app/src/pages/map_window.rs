@@ -82,6 +82,9 @@ pub struct MapUi {
     installed_terrain: Option<String>,
     weather: Option<String>,
     installed_weather: Option<String>,
+    /// the game's weather item picked before the window opened: chosen once the list is read
+    asked_weather: Option<String>,
+    for_weather: bool,
     facets: Option<String>,
     installed_facets: Option<String>,
     flags: Vec<String>,
@@ -304,7 +307,24 @@ fn choice(id: SharedString, label: String, on: bool) -> gpui::Stateful<gpui::Div
         .child(div().truncate().child(label))
 }
 
+/// The key a map is built with for the game's weather item `id`, by decor:state's list.
+fn weather_key(weathers: &Value, id: &str) -> Option<String> {
+    let one = weathers.as_array()?.iter().find(|w| w["id"] == id)?;
+    one["key"].as_str().map(str::to_string)
+}
+
 impl Shell {
+    /// "Своя карта" with this weather item chosen: where a weather picked without the item table goes.
+    pub(super) fn map_with_weather(&mut self, id: String, cx: &mut Context<Self>) {
+        if !self.studio.loaded {
+            self.studio_load(cx);
+        }
+        self.studio_open(StudioTool::Map, cx);
+        self.studio.map.asked_weather = Some(id);
+        self.studio.map.for_weather = true;
+        self.toast(L!("Погода живёт в самой карте: собери карту, и она появится в игре"), ToastKind::Info, cx);
+    }
+
     fn map_read(&mut self, cx: &mut Context<Self>) {
         self.studio.map.asked = true;
         self.call("decor:state", vec![], cx, |this, r, cx| {
@@ -396,7 +416,10 @@ impl Shell {
         m.catalog_terrains = terrains;
         m.terrain = base.clone();
         m.installed_terrain = base;
-        m.weather = weather.clone();
+        m.weather = match m.asked_weather.take() {
+            Some(id) => weather_key(&r["weathers"], &id),
+            None => weather.clone(),
+        };
         m.installed_weather = weather;
         m.facets = facets.clone();
         m.installed_facets = facets;
@@ -749,7 +772,9 @@ impl Shell {
     fn map_side(&mut self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut out = vec![self.terrain_picker(cx)];
         if !self.studio.map.weathers.is_empty() {
-            out.push(self.weather_picker(cx));
+            // opened for the weather, the window shows it before the terrain
+            let at = if self.studio.map.for_weather { 0 } else { out.len() };
+            out.insert(at, self.weather_picker(cx));
         }
         out.push(self.map_slider("dark", cx));
         out.push(self.facets_picker(cx));
@@ -1091,5 +1116,18 @@ impl Shell {
         } else {
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod weather_tests {
+    use super::*;
+
+    #[test]
+    fn a_weather_item_is_found_in_the_maps_list() {
+        let list = json!([{ "id": "10704", "name": "Weather Snow", "key": "snow" }]);
+        assert_eq!(weather_key(&list, "10704").as_deref(), Some("snow"));
+        assert_eq!(weather_key(&list, "555"), None);
+        assert_eq!(weather_key(&Value::Null, "10704"), None);
     }
 }
