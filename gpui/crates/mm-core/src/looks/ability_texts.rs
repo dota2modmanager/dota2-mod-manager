@@ -292,8 +292,8 @@ impl AbilityTexts {
             return Err(t("В игре нет текстов способностей на этом языке", &[]));
         }
         let vpk = crate::vpk::build(&list);
-        let generated =
-            json!({ "abilityTexts": edits_json(&edits), "tables": tables_of(&self.pak01()?, edits.keys()) });
+        let ix = self.pak01()?;
+        let generated = json!({ "abilityTexts": edits_json(&edits), "tables": tables_of(&ix, edits.keys()) });
         let name = t("Тексты способностей", &[]);
         log(format!("ability texts: {} text(s)", edits.values().map(IndexMap::len).sum::<usize>()));
         let rec = if let Some(old) = old {
