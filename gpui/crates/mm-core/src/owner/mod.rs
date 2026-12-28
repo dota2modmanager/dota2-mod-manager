@@ -40,6 +40,7 @@ pub mod owner_mod_sounds;
 pub mod owner_mods;
 pub mod owner_media;
 pub mod owner_music;
+pub mod owner_own_font;
 pub mod owner_packs;
 pub mod owner_pictures;
 pub mod owner_portraits;
@@ -257,6 +258,7 @@ const GROUPS: &[Group] = &[
     (crate::owner::owner_portraits::CHANNELS, crate::owner::owner_portraits::handle),
     (crate::owner::owner_item_icons::CHANNELS, crate::owner::owner_item_icons::handle),
     (crate::owner::owner_ability_texts::CHANNELS, crate::owner::owner_ability_texts::handle),
+    (crate::owner::owner_own_font::CHANNELS, crate::owner::owner_own_font::handle),
     (crate::owner::owner_cursor_maker::CHANNELS, crate::owner::owner_cursor_maker::handle),
     (crate::owner_preview3d::CHANNELS, crate::owner_preview3d::handle),
     (crate::owner_mod_look::CHANNELS, crate::owner_mod_look::handle),

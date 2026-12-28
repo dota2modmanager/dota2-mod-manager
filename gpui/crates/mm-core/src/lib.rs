@@ -58,7 +58,7 @@ pub(crate) use catalog::{
     submissions, wiki_icons,
 };
 pub use catalog::{Catalog, RAW_BASE};
-pub(crate) use formats::{cursor_files, panorama_files, panorama_layout, picture_shrink, png_strip};
+pub(crate) use formats::{cursor_files, font_file, panorama_files, panorama_layout, picture_shrink, png_strip};
 pub use formats::glb_embed;
 pub use formats::{png_paint, 
     kv, kv3, kv3_text, lz4, material, meshopt, ntro, pak_stamp, resource, safe_zip, vpk, vpk_analyze, vpk_pack, vpk_shared, vsnd, vsnd_build, vtex, vtex_build, vtex_decode,
@@ -97,7 +97,7 @@ pub(crate) use looks::{
     ground_facets, hero_faces, hero_paint_parts, hero_portrait_service, highground, hud_repatch, hud_scale,
     hud_scale_service, icon_paint, item_icons, map_base, map_build, map_decor, map_grass, map_ground, map_layers, map_light, map_line_style,
     map_looks_service, map_make, map_marks, map_mod_trees, map_optimize, map_overlays, map_pose, map_scene, map_swaps,
-    menu_background, menu_background_service, menu_panels, own_music, own_music_service,
+    menu_background, menu_background_service, menu_panels, own_font, own_music, own_music_service,
     pumpkin, recolor_layers, recolor_modes, shuffle_roll, shuffle_state, shuffle_undo,
 };
 pub use looks::menu_background::webm_problem;

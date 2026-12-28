@@ -309,7 +309,7 @@ fn install(o: &Owner, payload: &Value) -> Value {
         }
         let local = download(o, &cat, &text(payload.get("fileRef")), &name)?;
         o.progress(json!({ "type": "stage", "label": name, "stage": t("установка", &[]) }));
-        let (rec, rebuild, folded, bg_off, stale_off) = {
+        let (rec, rebuild, folded, bg_off, stale_off, fonts_off) = {
             let mut c = o.core();
             let on = crate::owner_packs::auto_pack_on(&c.settings);
             let Core { installer, library, .. } = &mut *c;
@@ -336,6 +336,15 @@ fn install(o: &Owner, payload: &Value) -> Value {
                 library.add(&new, Some(tx)).map_err(io)
             })?;
             let id = rec.get("id").cloned().unwrap_or(Value::Null);
+            // the font just installed lies over the one that was on
+            let fonts_off = if cat == "fonts" {
+                let Core { installer, library, user_data, .. } = &mut *c;
+                let gone = crate::own_font::take_over(installer, library, &rec)?;
+                crate::own_font::OwnFont::new(user_data).forget_if_gone(installer, library);
+                gone
+            } else {
+                Vec::new()
+            };
             // a whole-map terrain keeps the date its map was built, while the archive is at hand
             if let Some(at) = terrain_ages(&c).built_at_of(&rec) {
                 c.library.update(&id, &json!({ "mapBuiltAt": crate::js::json_number(at) }), None).map_err(io)?;
@@ -373,7 +382,14 @@ fn install(o: &Owner, payload: &Value) -> Value {
             } else {
                 Vec::new()
             };
-            (c.library.find(&id).cloned().unwrap_or(rec), lifted.is_some_and(|(d, _)| d > 0), folded, bg_off, stale_off)
+            (
+                c.library.find(&id).cloned().unwrap_or(rec),
+                lifted.is_some_and(|(d, _)| d > 0),
+                folded,
+                bg_off,
+                stale_off,
+                fonts_off,
+            )
         };
         if rebuild {
             let _ = o.refresh_schema_in_background().recv();
@@ -384,7 +400,7 @@ fn install(o: &Owner, payload: &Value) -> Value {
         count_install(o, &cat, &name, payload.get("styleLabel"));
         let worn = if cat == "cursors" { crate::owner_game::worn_cursor(o) } else { Value::Null };
         Ok(
-            json!({ "ok": true, "record": rec, "replaced": replaced, "replacedBackgrounds": bg_off, "folded": folded, "staleOff": stale_off, "wornCursor": worn }),
+            json!({ "ok": true, "record": rec, "replaced": replaced, "replacedBackgrounds": bg_off, "replacedFonts": fonts_off, "folded": folded, "staleOff": stale_off, "wornCursor": worn }),
         )
     };
     match run() {

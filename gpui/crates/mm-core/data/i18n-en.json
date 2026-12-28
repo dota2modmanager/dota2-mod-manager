@@ -439,5 +439,12 @@
 ["Свою картинку поставить не на что: в игре нет подходящей иконки","There is nothing to put your picture on: the game has no icon that fits"],
 ["Тексты способностей","Ability texts"],
 ["В игре нет текстов способностей на этом языке","The game has no ability texts in this language"],
-["Текст длиннее {0} символов","The text is longer than {0} characters"]
+["Текст длиннее {0} символов","The text is longer than {0} characters"],
+["Свой шрифт","Your own font"],
+["Нужен файл шрифта TTF, OTF или WOFF","A TTF, OTF or WOFF font file is needed"],
+["Файл шрифта повреждён","The font file is damaged"],
+["В этом файле не весь шрифт: Дота его не прочитает","This file is not a whole font: Dota cannot read it"],
+["Не нашёл шрифты Доты. Проверь файлы игры в Steam","Dota's fonts were not found. Verify the game files in Steam"],
+["Шрифт больше {0} МБ","The font is larger than {0} MB"],
+["Файл шрифта пропал, выбери его заново: {0}","The font file is gone, pick it again: {0}"]
 ]

@@ -148,6 +148,7 @@ pub fn menu_entries(r: &MenuRec) -> Vec<MenuEntry> {
                 BuiltBy::Tool(StudioTool::Cursor) => (L!("Изменить курсор"), "arrow_selector_tool"),
                 BuiltBy::Tool(StudioTool::Rank) => (L!("Изменить ранг и уровни"), "military_tech"),
                 BuiltBy::Tool(StudioTool::AbilityTexts) => (L!("Изменить тексты"), "text_fields"),
+                BuiltBy::Tool(StudioTool::Font) => (L!("Изменить шрифт"), "font_download"),
                 BuiltBy::Tool(_) => (L!("Изменить вид"), "tune"),
             };
             out.push(entry(label, ic, MenuAction::Rebuild));
@@ -789,6 +790,9 @@ mod tests {
         assert_eq!(built_by(&json!({ "hud": 0.9 })), Some(BuiltBy::Tool(StudioTool::Hud)));
         assert_eq!(built_by(&json!({ "abilityTexts": {} })), Some(BuiltBy::Tool(StudioTool::AbilityTexts)));
         assert_eq!(built_by(&json!({ "map": "trees" })), None);
+        // no pak of its own, only files over the game's fonts
+        let font = MenuRec { built_by: built_by(&json!({ "ownFont": {} })), ..rec() };
+        assert_eq!(labels_of(&menu_entries(&font))[0], L!("Изменить шрифт"));
         assert_eq!(built_by(&Value::Null), None);
         let r = MenuRec { built_by: built_by(&hero), place: Some((true, true)), ..rec() };
         assert_eq!(labels_of(&menu_entries(&r))[..3], [L!("Перекрасить"), "|".to_string(), L!("Загружать раньше")]);

@@ -6,7 +6,7 @@
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
-use gpui::{div, linear_color_stop, linear_gradient, prelude::*, px, Animation, AnimationExt, AnyElement, Context, Corners, Div, Image, Rgba};
+use gpui::{div, linear_color_stop, linear_gradient, prelude::*, px, Animation, AnimationExt, AnyElement, Context, Corners, Div, FontWeight, Image, Rgba};
 
 use crate::icons::icon_filled;
 use crate::theme::*;
@@ -124,6 +124,30 @@ fn emote(name: &'static str, frames: Vec<Arc<Image>>, plays: bool) -> AnyElement
             d.child(whole(frames[((k * frames.len() as f32) as usize).min(frames.len() - 1)].clone()))
         })
         .into_any_element()
+}
+
+/// Two letters, Latin and Cyrillic, each on a card of its own.
+fn letters(w: f32, h: f32, t: f32) -> Div {
+    let cw = (h * 0.9).min((w - 20.) / 2.);
+    div().absolute().inset_0().children([(-1., "Aa", 0x6fd3ff), (1., "Яя", 0xffc64a)].map(
+        |(side, two, colour): (f32, &'static str, u32)| {
+            let shown = div()
+                .font_family(HEAD)
+                .font_weight(FontWeight::EXTRA_BOLD)
+                .text_size(px((h * 0.42).min(cw * 0.5)))
+                .text_color(white())
+                .child(two);
+            sign(shown.into_any_element(), gpui::rgb(colour))
+                .absolute()
+                .left(px(w / 2. + side * (cw / 2. + 3. + 6. * t) - cw / 2.))
+                .top_0()
+                .w(px(cw))
+                .h(px(h))
+                .rounded(px(9.))
+                .shadow(vec![shadow_of(gpui::rgba(0x00000099), 0., 4., 14.)])
+                .child(div().absolute().inset_0().rounded(px(9.)).border_1().border_color(alpha(white(), 0.28)))
+        },
+    ))
 }
 
 /// A map, and in front of it the frames a second going up.
@@ -415,6 +439,7 @@ impl Shell {
                 }
             }
             "cursor" => cursors(w, h, t).into_any_element(),
+            "font" => letters(w, h, t).into_any_element(),
             _ => {
                 let pics = MODS.iter().map(|m| self.picture(&format!("assets/previews/heroes/{m}.webp"), cx)).collect();
                 cards(pics, w, h, t).into_any_element()

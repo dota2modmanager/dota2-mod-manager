@@ -73,6 +73,8 @@ pub fn built_by(g: &Value) -> Option<BuiltBy> {
         StudioTool::Rank
     } else if g["abilityTexts"].is_object() {
         StudioTool::AbilityTexts
+    } else if g["ownFont"].is_object() {
+        StudioTool::Font
     } else {
         crate::Shell::map_tool_of(g)?
     };

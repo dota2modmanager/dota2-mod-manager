@@ -14,6 +14,7 @@ use regex::Regex;
 use serde_json::{json, Map, Value};
 
 use crate::file_tx::{copy_into, write_into, FileTx};
+use crate::font_file::FontFile;
 use crate::i18n::t;
 use crate::installer::Installer;
 use crate::installer_folder::{CURSOR_SUBDIR, FONTS_SUBDIR};
@@ -140,11 +141,16 @@ impl Installer {
         let mut archive = OpenedZip::open(source, Some(mod_name), None)?;
         let backup_root = self.backups_dir().join(root);
         let before = self.written();
+        // archives name a font in their own case (Radiance-Light.otf over radiance-light.otf), and on
+        // Linux that would be a second file beside the game's: it goes by the name already there
+        let there = if root == "fonts" { crate::js::dir_names(&target) } else { Vec::new() };
         let mut records = Vec::new();
         let mut hashes = Vec::new();
         for file in archive.files.clone() {
             let Some(m) = pattern.captures(&file.path) else { continue };
-            let rel = m[1].to_string();
+            // the game's are in small letters, should an older install have left both
+            let same = there.iter().filter(|n| n.eq_ignore_ascii_case(&m[1]));
+            let rel = same.max_by_key(|n| **n == n.to_lowercase()).cloned().unwrap_or_else(|| m[1].to_string());
             let dest = safe_join(&target, &rel)?;
             let data = archive.read(&file)?;
             let mine = before.get(&written_key(root, &rel)).and_then(Value::as_str);
@@ -157,8 +163,63 @@ impl Installer {
         Ok(records)
     }
 
-    /// A font archive's <Name>/assets/custom goes to game\dota\panorama\fonts.
+    /// A font archive's <Name>/assets/custom goes to game\dota\panorama\fonts, and what it brings
+    /// goes over the weights it has no file for too (`spread_fonts`).
     pub fn install_fonts(
+        &self,
+        source: Source,
+        mod_name: &str,
+        mut tx: Option<&mut FileTx>,
+    ) -> Result<Vec<LibFile>, String> {
+        let mut records = self.install_font_files(source, mod_name, tx.as_deref_mut())?;
+        self.spread_fonts(&mut records, tx)?;
+        Ok(records)
+    }
+
+    /// The catalog's archives bring one file of each family, and the installer inside them deletes
+    /// the rest of the game's fonts, so that Dota has no other to take. Deleting Valve's files is not
+    /// ours to do, and with them in place only the text in that one weight would change. So the
+    /// font is written over the family's other files as well, each with the weight that file had.
+    fn spread_fonts(&self, records: &mut Vec<LibFile>, mut tx: Option<&mut FileTx>) -> Result<(), String> {
+        use crate::own_font::{covers, part_of};
+        let live = self.live_dir("fonts")?;
+        let Ok(originals) = crate::own_font::OwnFont::originals(self) else {
+            return Ok(());
+        };
+        let mut hashes = Vec::new();
+        for family in ["text", "title"] {
+            let brought = |r: &&LibFile| part_of(&r.rel_path, 0, false) == Some(family);
+            let from = records
+                .iter()
+                .filter(brought)
+                .filter_map(|r| {
+                    let font = FontFile::read(&fs::read(live.join(&r.rel_path)).ok()?).ok()?;
+                    let same = originals.iter().any(|(n, o)| n.eq_ignore_ascii_case(&r.rel_path) && *o == font);
+                    (!same).then_some(font)
+                })
+                .max_by_key(|f| f.weight() == 400);
+            let Some(from) = from else { continue };
+            for (name, original) in &originals {
+                let has = records.iter().any(|r| r.rel_path.eq_ignore_ascii_case(name));
+                if has || part_of(name, 0, false) != Some(family) || !covers(&from, name) {
+                    continue;
+                }
+                let data = from.dressed_as(original);
+                let dest = safe_join(&live, name)?;
+                let before = self.written();
+                let mine = before.get(&written_key("fonts", name)).and_then(Value::as_str);
+                self.keep_original(&dest, &safe_join(&self.backups_dir().join("fonts"), name)?, mine)?;
+                write_into(&data, &dest, tx.as_deref_mut()).map_err(io)?;
+                records.push(LibFile::new("fonts", name));
+                hashes.push((name.clone(), Some(sha1_hex(&data))));
+            }
+        }
+        self.note_written("fonts", &hashes);
+        Ok(())
+    }
+
+    /// The archive's font files alone, as they are.
+    pub fn install_font_files(
         &self,
         source: Source,
         mod_name: &str,
@@ -384,6 +445,14 @@ impl Installer {
         let is_cursor = files.iter().any(|f| f.root == "cursor");
         if is_cursor && !Self::cursor_files(&files).is_empty() && self.cursor_store_dir(&id).exists() {
             self.deploy_cursor(&id, &files)?;
+            return Ok(Some("store"));
+        }
+        if crate::own_font::is_own_font(rec) {
+            let zip = crate::own_font::built_zip(self);
+            if !zip.exists() {
+                return Ok(None);
+            }
+            self.install_font_files(Source::File(&zip), &name, None)?;
             return Ok(Some("store"));
         }
         let cat = rec.get("categoryId").and_then(Value::as_str);

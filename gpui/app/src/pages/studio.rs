@@ -15,6 +15,7 @@ use super::catalog::LeadCard;
 use super::ed_ability_texts::AbilityTextsUi;
 use super::ed_cursor::CursorUi;
 use super::ed_effects::EffectsUi;
+use super::ed_font::FontUi;
 use super::ed_hud::HudUi;
 use super::ed_icons::IconsUi;
 use super::ed_item_icons::ItemIconsUi;
@@ -54,6 +55,8 @@ pub enum StudioTool {
     Cursor,
     Portraits,
     Sounds,
+    /// Свой шрифт (ed_font.rs)
+    Font,
     /// Своя карта (map_window.rs)
     Map,
     /// Оптимизация (map_window.rs)
@@ -81,6 +84,7 @@ impl StudioTool {
             StudioTool::Cursor => "arrow_selector_tool",
             StudioTool::Portraits => "portrait",
             StudioTool::Sounds => "graphic_eq",
+            StudioTool::Font => "font_download",
             StudioTool::Map => "landscape",
             StudioTool::Optimize => "speed",
             StudioTool::Arcana(_) => "palette",
@@ -109,6 +113,7 @@ pub struct StudioState {
     pub cursor: CursorUi,
     pub portraits: PortraitsUi,
     pub sounds: SoundsUi,
+    pub font: FontUi,
     pub map: super::map_window::MapUi,
     /// what the tiles say is on now
     pub grid_state: Option<Value>,
@@ -127,8 +132,6 @@ const GAP: f32 = 12.;
 const EDGE: f32 = 20.;
 /// How much taller the first row is.
 const FIRST: f32 = 1.35;
-/// The tiles two columns wide.
-const WIDE: [&str; 1] = ["map-make"];
 
 /// What a tile does when pressed (views/studio.ts open).
 #[derive(Clone, Copy, PartialEq)]
@@ -218,7 +221,7 @@ impl Shell {
         });
     }
 
-    /// The tiles in their order: four columns, and the one of [`WIDE`] takes two, so every row is full.
+    /// The tiles in their order: four columns, and four rows of them, so every row is full.
     fn studio_tiles(&self) -> Vec<Tile> {
         let s = &self.studio.settings;
         let there = |v: &Option<Value>| v.as_ref().is_some_and(|v| !v["installed"].is_null());
@@ -231,6 +234,7 @@ impl Shell {
         let portraits_on = self.studio.portraits_state.as_ref().and_then(|v| v["own"].as_object()).map_or(0, |o| o.len());
         let hud_changed = self.studio.hud_state.as_ref().filter(|v| v["installed"].is_object()).map(|v| v["installed"]["parts"].as_array().map_or(2, Vec::len));
         let cursor_on = self.lib.extras.values().any(|e| matches!(e.built_by, Some(BuiltBy::Tool(StudioTool::Cursor))));
+        let font_on = self.installed.iter().any(|i| i.font);
         let map_on = self.lib.extras.values().any(|e| e.on && e.of_map);
         let lighter = self.lib.extras.values().any(|e| e.on && e.built_by == Some(BuiltBy::Tool(StudioTool::Optimize)));
         let effects_on = self.lib.extras.values().filter(|e| e.on && e.of_effect).count();
@@ -260,6 +264,14 @@ impl Shell {
             tile("background", "wallpaper", L!("Фон главного меню"), L!("Картинка, GIF или видео"), there(&self.studio.bg_state).then(|| L!("Стоит")), Open::Tool(StudioTool::Background)),
             tile("hud", "dashboard_customize", L!("Редактор интерфейса"), L!("Двигай, крась и убирай панели в матче"), hud_changed.map(|n| L!("Панелей изменено: {0}", n)), Open::Tool(StudioTool::Hud)),
             tile("cursor", "arrow_selector_tool", L!("Свой курсор"), L!("Из игры или своей картинкой"), cursor_on.then(|| L!("Стоит")), Open::Tool(StudioTool::Cursor)),
+            tile(
+                "font",
+                "font_download",
+                L!("Шрифты"),
+                L!("Готовый из библиотеки или свой файл"),
+                font_on.then(|| L!("Стоит")),
+                Open::Tool(StudioTool::Font),
+            ),
             tile("rank", "military_tech", L!("Ранг и уровни героев"), L!("Любая медаль, видишь только ты"), there(&self.studio.rank_state).then(|| L!("Стоит")), Open::Tool(StudioTool::Rank)),
             tile("grids", "grid_view", L!("Сетки героев"), L!("Герои по проценту побед и частоте пиков"), grids_on.then(|| L!("Включено")), Open::Tool(StudioTool::Grids)),
             tile("match", "groups", L!("Что видно в матче"), L!("Вид героев, варды, Dota Plus и смайлики"), (looks_on(s) || wards_on(s) || plus_on(s)).then(|| L!("Включено")), Open::Tool(StudioTool::Match)),
@@ -290,15 +302,11 @@ impl Shell {
         let room = f32::from(seen.height) - crate::panels::top_h() - crate::panels::bottom_h() - 2. * EDGE - 3. * GAP;
         let unit = (room / (3. + FIRST)).max(60.);
         let mut rows: Vec<Vec<AnyElement>> = vec![vec![]];
-        let mut taken = 0;
+        let w = (content_w - 3. * GAP) / 4.;
         for (i, t) in self.studio_tiles().into_iter().enumerate() {
-            let span = if WIDE.contains(&t.id) { 2 } else { 1 };
-            if taken + span > 4 {
+            if i > 0 && i % 4 == 0 {
                 rows.push(vec![]);
-                taken = 0;
             }
-            taken += span;
-            let w = (content_w - 3. * GAP) / 4. * span as f32 + GAP * (span - 1) as f32;
             let h = if rows.len() == 1 { unit * FIRST } else { unit };
             let tile = self.studio_tile(t, i, w.floor(), h.floor(), cx);
             rows.last_mut().expect("begun above").push(tile);
@@ -452,6 +460,7 @@ impl Shell {
             StudioTool::Cursor => self.studio.cursor.reset(),
             StudioTool::Portraits => self.studio.portraits = Default::default(),
             StudioTool::Sounds => self.studio.sounds = Default::default(),
+            StudioTool::Font => self.studio.font.reset(),
             StudioTool::Map => self.studio.map = MapUi::new(MapKind::Map),
             StudioTool::Optimize => self.studio.map = MapUi::new(MapKind::Optimize),
             _ => {}
@@ -667,6 +676,12 @@ impl Shell {
                 let (title, body) = self.studio_map_body(inner_w, (max_h - HEAD_H - 40.).max(220.), window, cx);
                 (title, L!("Видно это только тебе"), None, body)
             }
+            StudioTool::Font => (
+                L!("Шрифты"),
+                L!("Готовый из библиотеки или свой файл, для всего текста Доты"),
+                None,
+                self.studio_font_body(inner_w, cx),
+            ),
             StudioTool::Arcana(set) => self.studio_arcana_body(set, modal_w, cx),
         }
     }

@@ -308,10 +308,13 @@ impl Shell {
                     let backgrounds = joined("replacedBackgrounds");
                     let replaced = joined("replaced");
                     let stale = joined("staleOff");
+                    let fonts = joined("replacedFonts");
                     if !backgrounds.is_empty() {
                         this.toast(L!("{0} установлен — «{1}» выключен: фон меню может быть только один", name, backgrounds), ToastKind::Info, cx);
                     } else if !replaced.is_empty() {
                         this.toast(L!("{0} установлен — «{1}» выключен: курсор в игре может быть только один", name, replaced), ToastKind::Info, cx);
+                    } else if !fonts.is_empty() {
+                        this.toast(L!("{0} установлен вместо «{1}»: шрифт в игре может быть только один", name, fonts), ToastKind::Info, cx);
                     } else if !stale.is_empty() {
                         this.toast(L!("Выключено: {0}. Игра обновила карту, а этот ландшафт собран под прежнюю: с ним пропадают деревья и может не работать поиск матча.", stale), ToastKind::Info, cx);
                     } else if is_tool {
@@ -693,12 +696,12 @@ fn is_network_error(e: &str) -> bool {
 }
 
 /// The toast of an install that failed.
-fn install_failed(name: &str, e: &str) -> String {
+pub(super) fn install_failed(name: &str, e: &str) -> String {
     let hint = if is_network_error(e) { format!(" — {}", L!("Возможно, нужно настроить прокси или включить VPN")) } else { String::new() };
     format!("{name}: {e}{hint}")
 }
 
-fn install_payload(card: &ModCard, style: usize) -> Value {
+pub(super) fn install_payload(card: &ModCard, style: usize) -> Value {
     let st = if style == usize::MAX { None } else { card.styles.get(style) };
     json!({
         "categoryId": card.cat_id,

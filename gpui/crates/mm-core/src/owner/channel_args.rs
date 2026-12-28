@@ -558,6 +558,7 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             "itemicons:clear",
             "abilitytexts:heroes",
             "portraits:state",
+            "font:state",
             "map:state",
             "arcana:state",
             "misc:openLangFolder",
@@ -847,6 +848,14 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             (
                 "abilitytexts:set",
                 vec![str_(40, 2), list(shape(vec![("token", str_(200, 1)), ("text", optional(str_(20_000, 0)))]), 200)],
+            ),
+            (
+                "font:set",
+                vec![
+                    one_of(&[Some("text"), Some("bold"), Some("title")]),
+                    optional(str_(260, 0)),
+                    optional(bytes(40.0 * MB)),
+                ],
             ),
             ("portraits:hero", vec![str_(40, 2)]),
             (
