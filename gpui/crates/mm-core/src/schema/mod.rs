@@ -5,6 +5,7 @@
 // The item table (items_game): reading, merging, building and deploying it, and undoing a build.
 pub mod build_undo;
 pub(crate) mod effects_on_models;
+pub mod unplaced_in_table;
 pub mod io_cube;
 pub mod item_files;
 pub mod item_files_service;

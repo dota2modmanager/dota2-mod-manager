@@ -534,6 +534,11 @@ impl SchemaService {
             }
             return Ok(Making::Files { filled });
         }
+        if built.list.iter().any(|p| p.unplaced == Some(true)) {
+            let ix =
+                crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).map_err(|e| e.to_string())?;
+            crate::schema::unplaced_in_table::put_in_bodies(&mut built, &base.0, &|p| ix.read(p).ok().flatten())?;
+        }
         let mut list: Vec<SchemaPatch> = built
             .list
             .iter()
