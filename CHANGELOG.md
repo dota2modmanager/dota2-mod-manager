@@ -28,6 +28,7 @@ What changed in each release. The app updates itself, so you get all of this wit
 - **A clip of an unusual width** could damage the app's memory while it played and close the app a moment later.
 - **A kinetic gem** on any item no longer turns the hero's arcana back into his plain body.
 - **Juggernaut's arcana mask** keeps its fire and smoke on him with the item table off. They stayed where he appeared.
+- **Mounts** keep their glow and fire with the item table off: Mirana's, Luna's, Batrider's, Chen's, Chaos Knight's and Abaddon's.
 - **Pangolier's parrot** flies beside him with the item table off.
 - **Monkey King's arcana** colours his plain armour and staff in the second style too.
 - **Zeus's arcana** keeps its cloud after he is banished.
