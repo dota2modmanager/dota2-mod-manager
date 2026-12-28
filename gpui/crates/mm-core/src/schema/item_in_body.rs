@@ -151,19 +151,22 @@ pub fn pick_token(id: &str, own: &str) -> String {
     format!("{:08x}", crc32fast::hash(format!("{id}\0{}", own.to_lowercase()).as_bytes()))
 }
 
+/// The bones the item and the body share, with the place of each in the item's bind pose and in the
+/// body's.
+fn shared_bones(body: &[u8], item: &[u8]) -> Vec<(String, [f32; 3], [f32; 3])> {
+    let on_body: std::collections::HashMap<_, _> = crate::source2::model::bind_places(body).into_iter().collect();
+    let its = crate::source2::model::bind_places(item).into_iter();
+    its.filter_map(|(name, at)| on_body.get(&name).map(|to| (name, at, *to))).collect()
+}
+
 /// How the item's bones stand to the same bones of the body in their bind poses, where one turn and
 /// one shift fit them all: Spectre's arcana body is 35 units above her items, and Mirana's faces
 /// another way than her mounts. The game bends a snapshot by the bones of the model that plays the
 /// effect, so in the body its points have to go along.
-fn moved_bind(body: &[u8], item: &[u8]) -> Option<Moved> {
-    let on_body: std::collections::HashMap<_, _> = crate::source2::model::bind_places(body).into_iter().collect();
-    let shared: Vec<_> = crate::source2::model::bind_places(item)
-        .into_iter()
-        .filter_map(|(name, at)| Some((at, *on_body.get(&name)?)))
-        .collect();
+fn moved_bind(shared: &[(String, [f32; 3], [f32; 3])]) -> Option<Moved> {
     let fits = |turns: u8| {
         let mut by: Option<[f32; 3]> = None;
-        for (at, to) in &shared {
+        for (_, at, to) in shared {
             let from = Moved::turned(turns, *at);
             let here = [0, 1, 2].map(|k| to[k] - from[k]);
             match by {
@@ -227,7 +230,8 @@ pub fn sewn_anyway(
     let bare = no_meshes(item);
     let own_points = if bare { None } else { crate::model_attachments::namespaced(&worn, &prefix) };
     let (worn, renamed) = own_points.unwrap_or((worn, HashSet::new()));
-    let moved = moved_bind(body, item);
+    let places = shared_bones(body, item);
+    let moved = moved_bind(&places);
     let mut files = Vec::new();
     // the item's own ambients go with it: its key values do not come along into the body
     let mut all: Vec<String> =
@@ -240,7 +244,7 @@ pub fn sewn_anyway(
     let mut roots: Vec<String> = Vec::new();
     for s in &all {
         let rework =
-            Rework { spread: added.contains(&s.to_lowercase()), body: Some((renamed.clone(), prefix.clone())), moved };
+            Rework { spread: added.contains(&s.to_lowercase()), body: Some((renamed.clone(), prefix.clone())), moved, places: places.clone() };
         let mut r = |p: &str| read(p);
         let copy = scoped_system(&mut r, s, &scope, &rework)?;
         let root = match copy {
@@ -331,7 +335,7 @@ mod tests {
         let grove = "mirana_spirit_of_the_sacred_grove_mount";
         let body = read("models/heroes/mirana/mirana.vmdl_c").unwrap();
         let mount = read(&format!("models/items/mirana/{grove}/{grove}.vmdl_c")).unwrap();
-        let to = moved_bind(&body, &mount).unwrap();
+        let to = moved_bind(&shared_bones(&body, &mount)).unwrap();
         assert!(to.turns == 1 && to.by.iter().all(|v| v.abs() < 0.5), "{to:?}");
         let horn = read(&format!("particles/models/items/mirana/{grove}/{grove}_horn_l_fx.vsnap_c")).unwrap();
         let points = |file: &[u8]| {
@@ -345,6 +349,26 @@ mod tests {
         }
     }
 
+    /// On the game's own files (MM_TEST_PAK01): the glow of this hat hung high over Pugna's head.
+    #[test]
+    fn a_snapshot_made_on_the_body_stays_where_it_is() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten().unwrap();
+        let hat = "items/pugna/nether_lords_hat/nether_lords_hat";
+        let places = shared_bones(&read("models/heroes/pugna/pugna.vmdl_c"), &read(&format!("models/{hat}.vmdl_c")));
+        let glow = read(&format!("particles/models/{hat}/nether_lord_hat_particlemesh.vsnap_c"));
+        assert!(moved_bind(&places).is_some());
+        assert!(crate::particle_snapshot::stands_by_second(&glow, &places));
+        let of = |p: &str| read(&format!("models/items/spectre/spectre_arcana/{p}.vmdl_c"));
+        let places = shared_bones(&of("spectre_arcana_base"), &of("spectre_arcana_weapon"));
+        let blade = "spectre_arcana_weapon/spectre_arcana_weapon_trace_core_fx.vsnap_c";
+        let core = read(&format!("particles/models/items/spectre/spectre_arcana/{blade}"));
+        assert!(!crate::particle_snapshot::stands_by_second(&core, &places), "made on the blade itself");
+        let at = |x: f32| [("horn".to_string(), [0.0; 3], [x, 0.0, 0.0])];
+        assert!(!crate::particle_snapshot::stands_by_second(&glow, &at(20.0)), "no point has that bone");
+    }
+
     /// On the game's own files (MM_TEST_PAK01): the fire of Spectre's arcana blade burnt beside it.
     #[test]
     fn a_snapshot_goes_along_with_a_body_that_stands_higher() {
@@ -353,10 +377,10 @@ mod tests {
         let read = |p: &str| ix.read(p).ok().flatten();
         let of = |p: &str| read(&format!("models/items/spectre/spectre_arcana/{p}.vmdl_c")).unwrap();
         let (body, blade) = (of("spectre_arcana_base"), of("spectre_arcana_weapon"));
-        let Moved { turns, by } = moved_bind(&body, &blade).unwrap();
+        let Moved { turns, by } = moved_bind(&shared_bones(&body, &blade)).unwrap();
         assert_eq!(turns, 0);
         assert!(by[0].abs() < 0.1 && by[1].abs() < 0.1 && (by[2] - 35.0).abs() < 0.1, "{by:?}");
-        assert_eq!(moved_bind(&blade, &blade), None, "a body of the same height moves nothing");
+        assert_eq!(moved_bind(&shared_bones(&blade, &blade)), None, "a body of the same height moves nothing");
         let system = "particles/econ/items/spectre/spectre_arcana/spectre_arcana_weapon_ambient.vpcf".to_string();
         let sewn = sewn_anyway(&body, &blade, 0.0, &[system], &HashSet::new(), "ab12", &read).unwrap().unwrap();
         let core = "models/items/spectre/spectre_arcana/spectre_arcana_weapon/spectre_arcana_weapon_trace_core_fx.vsnap";

@@ -194,6 +194,9 @@ pub struct Rework {
     /// where the points it takes from a snapshot go: the body can stand higher in its bind pose than
     /// the item the snapshot was made on, or face another way
     pub moved: Option<crate::particle_snapshot::Moved>,
+    /// the bones the item and the body share, with their places in both, for the snapshots made on
+    /// the body in the first place
+    pub places: Vec<(String, [f32; 3], [f32; 3])>,
 }
 
 /// A surface copy's root path, and its files as (path, bytes).
@@ -248,7 +251,9 @@ pub fn scoped_system(
         let mut children: Vec<String> = Vec::new();
         if let (Some(to_body), Some(Node { value: Value::Str(at), .. })) = (w.rework.moved, root.get_mut("m_hSnapshot")) {
             let from = at.to_lowercase();
-            let made = (w.read)(&format!("{from}_c")).and_then(|s| crate::particle_snapshot::moved(&s, to_body));
+            let made = (w.read)(&format!("{from}_c"))
+                .filter(|s| !crate::particle_snapshot::stands_by_second(s, &w.rework.places))
+                .and_then(|s| crate::particle_snapshot::moved(&s, to_body));
             if let Some(made) = made {
                 let to = copy_of(&from, &w.scope.folder);
                 if !w.entries.iter().any(|(p, _)| *p == format!("{to}_c")) {
