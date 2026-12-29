@@ -6,11 +6,14 @@
 //! - an arcana with a base, in each style a base is for, with each item of the hero for a slot whose
 //!   stock path the base has a file at: a base goes on only with its arcana, and its files and the
 //!   pick's meet there. Planetfall's Weapon and Bracers under Planetfall's base were the stock totem
-//!   and bracers in game (2026-12-14).
+//!   and bracers in game (2026-12-14);
+//! - with `--sets`, instead of those: every set of the game worn whole, alone and with each arcana of
+//!   its hero, where pieces that are right one by one meet.
 
 use std::collections::HashSet;
 
 use mm_core::arcana_notes::ArcanaBase;
+use mm_core::item_builder_sets::{ItemSet, SetPiece};
 use mm_core::item_builder_slots::{ItemSlot, SlotOption};
 use serde_json::{json, Value};
 
@@ -51,8 +54,10 @@ impl Pick {
 pub struct AuditPick {
     pub key: String,
     pub hero: String,
-    /// the pick checked, the last of `picks`; the ones before it are what it is made with
+    /// what is worn together; the last of them names the build in the report
     pub picks: Vec<Pick>,
+    /// the first of `picks` to check: the ones before it are what the rest is made with
+    pub from: usize,
     pub context: Option<String>,
     pub combo: bool,
     /// the item's name, for the report
@@ -62,6 +67,11 @@ pub struct AuditPick {
 impl AuditPick {
     pub fn focus(&self) -> &Pick {
         &self.picks[self.picks.len() - 1]
+    }
+    /// A line of picks.txt, which tools/live/dota/shoot.py films: the hero and what he wears.
+    pub fn line(&self) -> String {
+        let worn: Vec<String> = self.picks.iter().map(|p| format!("{}@{}", p.item, p.style)).collect();
+        format!("{}: {}  # {}", self.hero, worn.join(", "), self.name.replace(['\r', '\n', '#'], " "))
     }
 }
 
@@ -116,7 +126,8 @@ pub fn audit_picks(o: &Offer) -> Vec<AuditPick> {
                     picks.insert(0, Pick::new(&selector.slot, &p.id, 0));
                 }
                 let context = persona.map(|(_, p)| format!("{} on", p.name));
-                out.push(AuditPick { key, hero: hero.clone(), picks, context, combo: false, name: i.name.clone() });
+                let from = picks.len() - 1;
+                out.push(AuditPick { key, hero: hero.clone(), picks, from, context, combo: false, name: i.name.clone() });
             }
         }
     }
@@ -146,10 +157,62 @@ pub fn audit_picks(o: &Offer) -> Vec<AuditPick> {
                             key: format!("{}:{style}:{}:{}:{st}", b.id, s.slot, i.id),
                             hero: b.hero.clone(),
                             picks: vec![Pick::new(&at.slot, &b.item, style), Pick::new(&s.slot, &i.id, st)],
+                            from: 1,
                             context: Some(format!("{}{of_style} (base {})", arcana.name, b.id)),
                             combo: true,
                             name: i.name.clone(),
                         });
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Every set worn whole, in each style its pieces share a number of, alone and with each arcana of
+/// its hero in each of the arcana's styles. A piece in the arcana's own slot gives way to it.
+pub fn audit_sets(o: &Offer, sets: &[ItemSet]) -> Vec<AuditPick> {
+    let mut out = Vec::new();
+    for set in sets {
+        let Some(hero) = set.hero_ids.iter().find(|h| (o.hero)(h)) else { continue };
+        for style in 0..set.styles as u64 {
+            let mut pieces = Vec::new();
+            for p in &set.pieces {
+                if let SetPiece::Fits { slot, item_id, styles, .. } = p {
+                    let own = if styles.is_some_and(|n| style < n as u64) { style } else { 0 };
+                    pieces.push(Pick::new(slot, item_id, own));
+                }
+            }
+            if !pieces.iter().any(|p| (o.item)(&p.item)) {
+                continue;
+            }
+            let mut wear = |with: Option<(Pick, &str)>| {
+                let mut key = format!("set:{}:{style}", set.id);
+                let mut picks = pieces.clone();
+                let context = with.map(|(arcana, name)| {
+                    key += &format!("+{}:{}", arcana.item, arcana.style);
+                    picks.retain(|p| p.slot != arcana.slot);
+                    let said = format!("{name} style {}", arcana.style);
+                    picks.insert(0, arcana);
+                    said
+                });
+                let from = usize::from(context.is_some());
+                if picks.len() > from {
+                    out.push(AuditPick { key, hero: hero.clone(), picks, from, combo: context.is_some(), context, name: set.name.clone() });
+                }
+            };
+            wear(None);
+            let mut seen = HashSet::new();
+            for b in o.bases.iter().filter(|b| o.combos && b.persona != Some(true) && &b.hero == hero) {
+                let at = o.slots.iter().find(|s| s.hero_ids.contains(hero) && s.options.iter().any(|i| i.id == b.item));
+                let Some((at, arcana)) = at.and_then(|s| Some((s, s.options.iter().find(|i| i.id == b.item)?))) else { continue };
+                if pieces.iter().any(|p| p.item == b.item) {
+                    continue;
+                }
+                for st in b.styles.clone().unwrap_or_else(|| styles_of(arcana)) {
+                    if seen.insert((b.item.clone(), st)) {
+                        wear(Some((Pick::new(&at.slot, &b.item, st), &arcana.name)));
                     }
                 }
             }

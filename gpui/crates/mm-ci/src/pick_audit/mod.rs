@@ -11,7 +11,9 @@
 //!   --mode m         files, table or both (default both): the pak of the language folder, which
 //!                    is all of a build in safe mode, or the item table's pak
 //!   --no-combos      without the arcanas built with each item over their base
-//!   --out <dir>      where report.md and report.json go (default: a new temporary folder)
+//!   --sets           whole sets in place of single items: each alone, and with each arcana of its hero
+//!   --out <dir>      where report.md, report.json and picks.txt go (default: a new temporary folder);
+//!                    tools/live/dota/shoot.py films the lines of picks.txt in the game
 //!   --keep           keep every build's paks in <out>/paks, for a look in a viewer
 //!   --limit n        the first n picks only, for a quick run
 //!   --jobs n         share the picks out over n threads
@@ -33,7 +35,7 @@ use mm_core::item_builder_assets::{compiled_asset_path, hero_model_path};
 use mm_core::item_builder_refits::{pick_models, refits_of};
 use mm_core::schema_build::{Built, TableBuild};
 use mm_core::vpk::{self, Entry, Index};
-use mm_core::{data, item_builder_slots, item_builder_styles, item_files, item_skin, js, kv, schema};
+use mm_core::{data, item_builder_sets, item_builder_slots, item_builder_styles, item_files, item_skin, js, kv, schema};
 use serde_json::Value;
 use sha1::{Digest, Sha1};
 
@@ -51,7 +53,7 @@ mod tests;
 
 use checks::{judge_animations, judge_arcana_group, judge_own_path, judge_skin, unresolved, OwnPath};
 use facts::{model_facts, ModelFacts};
-use picks::{audit_picks, AuditPick, Offer, Pick};
+use picks::{audit_picks, audit_sets, AuditPick, Offer, Pick};
 use report::{Failed, Finding};
 
 type Facts = Arc<ModelFacts>;
@@ -156,9 +158,11 @@ fn wears(text: &[u8], pick: &Pick) -> Result<Option<Wears>, kv::KvError> {
         Some(m) => m,
         None => own()?,
     };
+    // an item with a model names its own set apart from the one it paints the hero's body in
+    let skin = if model.is_empty() { item_skin::worn_skin(&styled, 0, None)? } else { item_skin::own_skin(&styled)? };
     Ok(Some(Wears {
         model: (!model.is_empty()).then(|| compiled_asset_path(&model)),
-        skin: item_skin::worn_skin(&styled, 0, None)?,
+        skin,
         level: arcana_level(&styled, pick.style)?,
         heroes: item_builder_slots::item_heroes(text, start)?,
     }))
@@ -245,7 +249,7 @@ fn audit_build(ctx: &Context, pick: &AuditPick, built: &Built, logs: &[String], 
             fail("unplaced", "", "its model has no stock path and did not go into the body (the window says so)".into());
         }
         // the arcana a pick is made with is checked where it is picked alone
-        let (true, Some(own), Some(w)) = (i + 1 == pick.picks.len(), &patch.own, &w) else { continue };
+        let (true, Some(own), Some(w)) = (i >= pick.from, &patch.own, &w) else { continue };
         let Some(model) = &w.model else { continue };
         let stock = ctx.facts(ctx.of_game(own));
         let refit = refits.get(&i).map(|m| compiled_asset_path(m));
@@ -328,14 +332,14 @@ fn is_inside(path: &str, folder: &Path) -> bool {
 }
 
 pub fn run(args: &[String], out: Out) -> Result<u8, String> {
-    let opts = parse_args(args, &["no-combos", "keep"]);
+    let opts = parse_args(args, &["no-combos", "sets", "keep"]);
     let game = crate::game::game_folder(opts.text("game"))?;
     let modes: &[&'static str] = match opts.text("mode").unwrap_or("both") {
         "files" => &["files"],
         "table" => &["table"],
         "both" => &["files", "table"],
         _ => {
-            mm_core::say!("usage: {RUN} pick-audit [--game \"<...>/dota 2 beta/game\"] [--hero a,b] [--item 1,2] [--mode files|table|both] [--no-combos] [--out <dir>] [--keep] [--limit n] [--jobs n]");
+            mm_core::say!("usage: {RUN} pick-audit [--game \"<...>/dota 2 beta/game\"] [--hero a,b] [--item 1,2] [--mode files|table|both] [--no-combos] [--sets] [--out <dir>] [--keep] [--limit n] [--jobs n]");
             return Ok(2);
         }
     };
@@ -357,7 +361,7 @@ pub fn run(args: &[String], out: Out) -> Result<u8, String> {
     let core = if core.exists() { Some(Index::open(&core).map_err(|e| e.to_string())?) } else { None };
     let slots = item_builder_slots::item_slots(&text).map_err(say)?;
     let (heroes, items) = (list(&opts, "hero"), list(&opts, "item"));
-    let mut all = audit_picks(&Offer {
+    let offer = Offer {
         slots: &slots,
         bases: data::arcana_bases(),
         base_paths: &|id| base_paths(&index, id),
@@ -369,7 +373,11 @@ pub fn run(args: &[String], out: Out) -> Result<u8, String> {
         hero: &|h| heroes.as_ref().is_none_or(|all| all.iter().any(|x| x == h)),
         item: &|id| items.as_ref().is_none_or(|all| all.iter().any(|x| x == id)),
         combos: !opts.has("no-combos"),
-    });
+    };
+    let mut all = match opts.has("sets") {
+        true => audit_sets(&offer, &item_builder_sets::item_sets(&text, &slots).map_err(say)?),
+        false => audit_picks(&offer),
+    };
     if let Some(n) = opts.text("limit") {
         all.truncate(n.parse().map_err(|_| "--limit is a number")?);
     }
@@ -448,6 +456,10 @@ pub fn run(args: &[String], out: Out) -> Result<u8, String> {
     ];
     let ranked = report::rank_kinds(&results);
     write_file(&dir.join("report.md"), report::markdown(&ranked, &facts).as_bytes())?;
+    // the failed ones first: a film that stops early has them
+    let (bad, good): (Vec<&AuditPick>, Vec<&AuditPick>) = all.iter().partition(|p| broken.contains(p.key.as_str()));
+    let lines: Vec<String> = bad.into_iter().chain(good).map(AuditPick::line).collect();
+    write_file(&dir.join("picks.txt"), (lines.join("\n") + "\n").as_bytes())?;
     write_file(&dir.join("report.json"), js::stringify(&report::json(&ranked, &facts), " ").as_bytes())?;
     for f in &facts {
         tell!(out, "{f}");
