@@ -12,8 +12,8 @@ it to look and move. Then as the app builds it, joining a match that a Dota with
 
 target/live-dota/shoot/index.html shows the pairs, the most different first, and grows while it films. A list started
 again goes on where it stopped. The number is a hint: idle poses and effects differ between two takes of the same
-thing, so look at the top of the page and stop where the pairs start to match. Another standing animation adds 20:
-the arcana of Legion Commander stands with a sword on the ground when it plays the stock one."""
+thing, so look at the top of the page and stop where the pairs start to match. The standing animation's name is no
+proof either: the app puts an arcana's motion under the stock one's name, for a server that knows no other."""
 import hashlib, html, json, re, shutil, subprocess, sys, time
 from pathlib import Path
 
@@ -92,6 +92,8 @@ def pose(words):
 
 def film(flags, group, scene):
     """One scene of every hero of the group; what the lab said of each, by hero."""
+    if not group:
+        return {}, ""
     items = [x for _, worn, _ in group for i in worn for x in ("--item", i)]
     try:
         r = subprocess.run([sys.executable, str(HERE / "lab.py"), *flags, *items, scene, *(h for h, _, _ in group)],
@@ -105,13 +107,24 @@ def film(flags, group, scene):
         picture = at and re.search(r"(?m)^\s*picture: (.*)", at[0])
         if picture and Path(picture[1].strip()).exists():
             found[hero] = (Path(picture[1].strip()), at[0].strip())
+    # an item the builder has no slot for, a persona's selector, stops the whole group: the rest goes without it
+    if unknown := re.search(r'no item or set is called "([^"]+)"', said):
+        rest = [j for j in group if unknown[1] not in [i.rpartition("@")[0] or i for i in j[1]]]
+        if len(rest) < len(group):
+            found, more = film(flags, rest, scene)
+            said = f"{unknown[0]}\n{more}" if len(rest) else unknown[0]
     return found, said
 
 
-def shoot(group, scenes):
-    todo = [j for j in group if not (OUT / f"{name_of(j)}.json").exists()]
-    if not todo:
-        return
+def filmed(job):
+    """Filmed whole, or with an item the lab cannot put on: another try would answer the same."""
+    f = OUT / f"{name_of(job)}.json"
+    failed = f.exists() and json.loads(f.read_text("utf8"))["failed"]
+    return f.exists() and (not failed or "no item or set is called" in failed)
+
+
+def shoot(todo, scenes):
+    """Films the group and says whether the lab showed anything of it."""
     took = {name_of(j): {"hero": j[0], "items": j[1], "name": j[2], "scenes": {}} for j in todo}
     failed = {}
     for half, flags in HALVES.items():
@@ -135,8 +148,8 @@ def shoot(group, scenes):
         poses = [pose(t["scenes"].get("stand", {}).get(h, "")) for h in HALVES]
         if all(poses) and poses[0] != poses[1]:
             t["pose"] = f"{poses[1]} in place of {poses[0]}"
-            t["score"] = round(t["score"] + 20, 1)
         (OUT / f"{n}.json").write_text(json.dumps(t, ensure_ascii=False), "utf8")
+    return any(t["scenes"] for t in took.values()) or all(filmed(j) for j in todo)
 
 
 def page(jobs):
@@ -176,13 +189,19 @@ def main(args):
     OUT.mkdir(parents=True, exist_ok=True)
     end = time.time() + float(said["--hours"]) * 3600 if float(said["--hours"]) else None
     started = time.time()
-    for group in rounds([j for j in jobs if not (OUT / f"{name_of(j)}.json").exists()], int(said["--per"])):
+    down = [sys.executable, str(HERE / "lab.py"), "down"]
+    for group in rounds([j for j in jobs if not filmed(j)], int(said["--per"])):
         if end and time.time() > end:
             break
-        shoot(group, said["--scenes"].split(","))
+        if not shoot(group, said["--scenes"].split(",")):
+            subprocess.run(down, capture_output=True)
+            time.sleep(10)
+            if not shoot(group, said["--scenes"].split(",")):
+                page(jobs)
+                sys.exit(f"Dota shows nothing, twice: {json.loads((OUT / f'{name_of(group[0])}.json').read_text('utf8'))['failed']}")
         print(f"{page(jobs)} of {len(jobs)}, {time.time() - started:.0f} s", flush=True)
     page(jobs)
-    subprocess.run([sys.executable, str(HERE / "lab.py"), "down"])
+    subprocess.run(down, capture_output=True)
     print(f"page: {OUT / 'index.html'}")
 
 
