@@ -1,6 +1,6 @@
 {
   "heroes": 154,
-  "mods": 2619,
+  "mods": 2620,
   "byHero": {
     "abaddon": {
       "name": "Abaddon",
@@ -1563,6 +1563,7 @@
         {"name":"Marci Crystalline Dragon","categoryId":"heroes","styleLabel":null,"slots":["misc","shoulder","head","back","arms"]},
         {"name":"Marci Faithful Fortune","categoryId":"heroes","styleLabel":null,"slots":["back","misc","head","shoulder"]},
         {"name":"Marci Fisher of the frozen sea","categoryId":"heroes","styleLabel":null,"slots":["misc","back","head","shoulder","arms"]},
+        {"name":"Marci Friren","categoryId":"heroes","styleLabel":null,"slots":["back","misc","head","shoulder"]},
         {"name":"Marci Kawaii Brawler","categoryId":"heroes","styleLabel":null,"slots":["shoulder","head","back","misc","arms"]},
         {"name":"Marci Laurels of the Downstar","categoryId":"heroes","styleLabel":null,"slots":["back","misc","head","shoulder"]},
         {"name":"Marci Marionette","categoryId":"heroes","styleLabel":null,"slots":["head","shoulder","misc","back","arms"]},

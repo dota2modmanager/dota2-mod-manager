@@ -3,6 +3,13 @@
     {
       "id": "backgrounds",
       "mods": [
+        {"name":"Ambient 14","styleLabel":null,"group":null,"image":{"src":"/mods/ambient-14.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1798585300},
+        {"name":"Ambient 24","styleLabel":null,"group":null,"image":{"src":"/mods/ambient-24.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1798585300},
+        {"name":"Hypergamy","styleLabel":null,"group":null,"image":{"src":"/mods/hypergamy.webp","width":854,"height":480},"author":"theyalldeath","authorUrl":null,"date":1798585300},
+        {"name":"Mei Misaki","styleLabel":null,"group":null,"image":{"src":"/mods/mei-misaki.webp","width":854,"height":480},"author":"asame","authorUrl":null,"date":1798585300},
+        {"name":"Moscow And Kazan","styleLabel":"1","group":null,"image":{"src":"/mods/moscow-and-kazan-1.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1798585300},
+        {"name":"Moscow And Kazan","styleLabel":"2","group":null,"image":{"src":"/mods/moscow-and-kazan-2.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1798585300},
+        {"name":"Moscow And Kazan","styleLabel":"Kazan","group":null,"image":{"src":"/mods/moscow-and-kazan-kazan.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1798585300},
         {"name":"Ambient 35","styleLabel":null,"group":null,"image":{"src":"/mods/ambient-35.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1798522775},
         {"name":"Musashi Miyamoto","styleLabel":null,"group":null,"image":{"src":"/mods/musashi-miyamoto.webp","width":854,"height":480},"author":"Anonymous","authorUrl":null,"date":1798391238},
         {"name":"Neuschwanstein Castle","styleLabel":null,"group":null,"image":{"src":"/mods/neuschwanstein-castle.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1798391238},
@@ -3998,6 +4005,25 @@
       "id": "hero-sounds",
       "mods": [
         {
+          "name": "Alchemist Taunt Malo Polovin",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/alchemist-taunt-malo-polovin.webp","width":854,"height":480},
+          "author": "Когда",
+          "authorUrl": null,
+          "date": 1798585300
+        },
+        {
+          "name": "Arc Warden Sounds And Taunt",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/arc-warden-sounds-and-taunt.webp","width":854,"height":480},
+          "author": "e3e3e3",
+          "authorUrl": "https://t.me/e3e3e3e3e3e3s",
+          "date": 1798585300
+        },
+        {"name":"Pudge Proshaet Teba","styleLabel":null,"group":null,"image":{"src":"/mods/pudge-proshaet-teba.webp","width":854,"height":480},"author":"Когда","authorUrl":null,"date":1798585300},
+        {
           "name": "Beastmaster Tiktok Roar Bass",
           "styleLabel": null,
           "group": null,
@@ -6882,6 +6908,248 @@
       ]
     },
     {
+      "id": "other",
+      "mods": [
+        {"name":"Mega-Kill Text","styleLabel":null,"group":null,"image":{"src":"/mods/mega-kill-text.webp","width":854,"height":480},"author":"Boush","authorUrl":null,"date":1798585300},
+        {"name":"Tiers Koma","styleLabel":null,"group":null,"image":{"src":"/mods/tiers-koma.webp","width":854,"height":480},"author":"Daisyk","authorUrl":null,"date":1797880241},
+        {
+          "name": "Any Hero Dotaplus Phrases",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/any-hero-dotaplus-phrases.webp","width":854,"height":480},
+          "author": "NahuiToSay",
+          "authorUrl": "https://t.me/NahuiToSay",
+          "date": 1797842720
+        },
+        {
+          "name": "Logo Banda Of The Cat Wife",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/logo-banda-of-the-cat-wife.webp","width":854,"height":480},
+          "author": "Чипикао",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199480541319/friends/",
+          "date": 1797403831
+        },
+        {"name":"Milky Pink Click","styleLabel":null,"group":null,"image":{"src":"/mods/milky-pink-click.webp","width":1280,"height":720},"author":"шемле","authorUrl":null,"date":1797044039},
+        {"name":"Milky Pink Spell Radius","styleLabel":null,"group":null,"image":{"src":"/mods/milky-pink-spell-radius.webp","width":1280,"height":720},"author":"шемле","authorUrl":null,"date":1797044039},
+        {
+          "name": "Better Damage Numbers",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/better-damage-numbers.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1795162294
+        },
+        {
+          "name": "Source 1 Huge Damage Display",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/source-1-huge-damage-display.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1795162294
+        },
+        {
+          "name": "Simple Tower Re-Aggro Radius",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/simple-tower-re-aggro-radius.webp","width":854,"height":480},
+          "author": "YZT",
+          "authorUrl": "https://t.me/YZTdota",
+          "date": 1794953058
+        },
+        {"name":"White Clicks","styleLabel":null,"group":null,"image":{"src":"/mods/white-clicks.webp","width":854,"height":480},"author":"YZT","authorUrl":"https://t.me/YZTdota","date":1794953058},
+        {"name":"Black Click","styleLabel":null,"group":null,"image":{"src":"/mods/black-click.webp","width":854,"height":480},"author":"Morecursed","authorUrl":null,"date":1794152898},
+        {"name":"Blue Click","styleLabel":null,"group":null,"image":{"src":"/mods/blue-click.webp","width":854,"height":480},"author":"NahuiToSay","authorUrl":"https://t.me/NahuiToSay","date":1794152898},
+        {
+          "name": "Dummy In Profile",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/dummy-in-profile.webp","width":854,"height":480},
+          "author": "DotaMiniProfile",
+          "authorUrl": "https://t.me/DotaMiniProfile",
+          "date": 1794152898
+        },
+        {"name":"Gabe Shopkeeper","styleLabel":null,"group":null,"image":{"src":"/mods/gabe-shopkeeper.webp","width":854,"height":480},"author":null,"authorUrl":null,"date":1794152898},
+        {
+          "name": "Light Brown Click",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/light-brown-click.webp","width":854,"height":480},
+          "author": "YuyaKizami",
+          "authorUrl": "https://t.me/YuyaKizami",
+          "date": 1794152898
+        },
+        {
+          "name": "Profile Graffiti & Phrases",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/profile-graffiti-phrases.webp","width":854,"height":480},
+          "author": "DotaMiniProfile",
+          "authorUrl": "https://t.me/DotaMiniProfile",
+          "date": 1794152898
+        },
+        {"name":"Purple Click","styleLabel":null,"group":null,"image":{"src":"/mods/purple-click.webp","width":854,"height":480},"author":"NahuiToSay","authorUrl":"https://t.me/NahuiToSay","date":1794152898},
+        {
+          "name": "Rage Voice Icon",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/rage-voice-icon.webp","width":854,"height":480},
+          "author": "hrdq",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
+          "date": 1794152898
+        },
+        {
+          "name": "Sapphire Click",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/sapphire-click.webp","width":854,"height":480},
+          "author": "YuyaKizami",
+          "authorUrl": "https://t.me/YuyaKizami",
+          "date": 1794152898
+        },
+        {
+          "name": "Showcase Rotation",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/showcase-rotation.webp","width":854,"height":480},
+          "author": "hrdq",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
+          "date": 1794152898
+        },
+        {"name":"Techies Mine Radius","styleLabel":null,"group":null,"image":{"src":"/mods/techies-mine-radius.webp","width":854,"height":480},"author":null,"authorUrl":null,"date":1794152898},
+        {
+          "name": "Tower re-aggro Radius",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/tower-re-aggro-radius.webp","width":854,"height":480},
+          "author": "NahuiToSay",
+          "authorUrl": "https://t.me/NahuiToSay",
+          "date": 1794152898
+        },
+        {
+          "name": "Unlock Hidden Profile Animations",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/unlock-hidden-profile-animations.webp","width":854,"height":480},
+          "author": "DotaMiniProfile",
+          "authorUrl": "https://t.me/DotaMiniProfile",
+          "date": 1794152898
+        },
+        {
+          "name": "White Click",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/white-click.webp","width":854,"height":480},
+          "author": "3atvorn1k",
+          "authorUrl": "https://discord.com/users/642254136053596200",
+          "date": 1794152898
+        },
+        {
+          "name": "Light Blue Radius Texture",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/light-blue-radius-texture.webp","width":854,"height":480},
+          "author": "Senku XVII",
+          "authorUrl": "https://t.me/xanoya",
+          "date": 1793620367
+        },
+        {
+          "name": "Dark Radius Texture",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/dark-radius-texture.webp","width":854,"height":480},
+          "author": "Senku XVII",
+          "authorUrl": "https://t.me/xanoya",
+          "date": 1793525913
+        },
+        {
+          "name": "Purple Radius Texture",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/purple-radius-texture.webp","width":854,"height":480},
+          "author": "Senku XVII",
+          "authorUrl": "https://t.me/xanoya",
+          "date": 1793525913
+        },
+        {
+          "name": "Red Radius Texture",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/red-radius-texture.webp","width":854,"height":480},
+          "author": "Senku XVII",
+          "authorUrl": "https://t.me/xanoya",
+          "date": 1793525913
+        },
+        {
+          "name": "White Radius Texture",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/white-radius-texture.webp","width":854,"height":480},
+          "author": "Senku XVII",
+          "authorUrl": "https://t.me/xanoya",
+          "date": 1793525913
+        },
+        {
+          "name": "All Grandmasters",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/all-grandmasters.webp","width":854,"height":480},
+          "author": "XIIIpsiblade",
+          "authorUrl": "https://t.me/XIIIpsibladeXIII",
+          "date": 1792947904
+        },
+        {
+          "name": "White Spell Radius",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/white-spell-radius.webp","width":854,"height":480},
+          "author": "YZT",
+          "authorUrl": "https://t.me/YZTdota",
+          "date": 1792518355
+        },
+        {
+          "name": "Ogre Arcana Egg Sound Fix",
+          "styleLabel": "Full remove",
+          "group": null,
+          "image": {"src":"/mods/ogre-arcana-egg-sound-fix-full-remove.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1792163562
+        },
+        {
+          "name": "Ogre Arcana Egg Sound Fix",
+          "styleLabel": "Sound remove",
+          "group": null,
+          "image": {"src":"/mods/ogre-arcana-egg-sound-fix-sound-remove.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1792163562
+        },
+        {
+          "name": "Old Shadow Fiend Secret Shop",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/old-shadow-fiend-secret-shop.webp","width":854,"height":480},
+          "author": "XIIIpsiblade",
+          "authorUrl": "https://t.me/XIIIpsibladeXIII",
+          "date": 1792050673
+        },
+        {"name":"Objective Timers","styleLabel":null,"group":null,"image":{"src":"/mods/objective-timers.webp","width":854,"height":480},"author":"rizeru","authorUrl":"https://t.me/rizeru","date":1792011470},
+        {"name":"Pink Spell Radius","styleLabel":null,"group":null,"image":{"src":"/mods/pink-spell-radius.webp","width":854,"height":480},"author":"YZT","authorUrl":"https://t.me/YZTdota","date":1791821609},
+        {
+          "name": "Techies Minimap-Hero Mine Icon",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/techies-minimap-hero-mine-icon.webp","width":854,"height":480},
+          "author": "hanfukj",
+          "authorUrl": "https://t.me/hanfukj",
+          "date": 1790818573
+        }
+      ]
+    },
+    {
       "id": "cursors",
       "mods": [
         {
@@ -7175,247 +7443,6 @@
           "author": "hrdq",
           "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
           "date": 1765183943
-        }
-      ]
-    },
-    {
-      "id": "other",
-      "mods": [
-        {"name":"Tiers Koma","styleLabel":null,"group":null,"image":{"src":"/mods/tiers-koma.webp","width":854,"height":480},"author":"Daisyk","authorUrl":null,"date":1797880241},
-        {
-          "name": "Any Hero Dotaplus Phrases",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/any-hero-dotaplus-phrases.webp","width":854,"height":480},
-          "author": "NahuiToSay",
-          "authorUrl": "https://t.me/NahuiToSay",
-          "date": 1797842720
-        },
-        {
-          "name": "Logo Banda Of The Cat Wife",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/logo-banda-of-the-cat-wife.webp","width":854,"height":480},
-          "author": "Чипикао",
-          "authorUrl": "https://steamcommunity.com/profiles/76561199480541319/friends/",
-          "date": 1797403831
-        },
-        {"name":"Milky Pink Click","styleLabel":null,"group":null,"image":{"src":"/mods/milky-pink-click.webp","width":1280,"height":720},"author":"шемле","authorUrl":null,"date":1797044039},
-        {"name":"Milky Pink Spell Radius","styleLabel":null,"group":null,"image":{"src":"/mods/milky-pink-spell-radius.webp","width":1280,"height":720},"author":"шемле","authorUrl":null,"date":1797044039},
-        {
-          "name": "Better Damage Numbers",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/better-damage-numbers.webp","width":854,"height":480},
-          "author": "Fr0dech",
-          "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1795162294
-        },
-        {
-          "name": "Source 1 Huge Damage Display",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/source-1-huge-damage-display.webp","width":854,"height":480},
-          "author": "Fr0dech",
-          "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1795162294
-        },
-        {
-          "name": "Simple Tower Re-Aggro Radius",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/simple-tower-re-aggro-radius.webp","width":854,"height":480},
-          "author": "YZT",
-          "authorUrl": "https://t.me/YZTdota",
-          "date": 1794953058
-        },
-        {"name":"White Clicks","styleLabel":null,"group":null,"image":{"src":"/mods/white-clicks.webp","width":854,"height":480},"author":"YZT","authorUrl":"https://t.me/YZTdota","date":1794953058},
-        {"name":"Black Click","styleLabel":null,"group":null,"image":{"src":"/mods/black-click.webp","width":854,"height":480},"author":"Morecursed","authorUrl":null,"date":1794152898},
-        {"name":"Blue Click","styleLabel":null,"group":null,"image":{"src":"/mods/blue-click.webp","width":854,"height":480},"author":"NahuiToSay","authorUrl":"https://t.me/NahuiToSay","date":1794152898},
-        {
-          "name": "Dummy In Profile",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/dummy-in-profile.webp","width":854,"height":480},
-          "author": "DotaMiniProfile",
-          "authorUrl": "https://t.me/DotaMiniProfile",
-          "date": 1794152898
-        },
-        {"name":"Gabe Shopkeeper","styleLabel":null,"group":null,"image":{"src":"/mods/gabe-shopkeeper.webp","width":854,"height":480},"author":null,"authorUrl":null,"date":1794152898},
-        {
-          "name": "Light Brown Click",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/light-brown-click.webp","width":854,"height":480},
-          "author": "YuyaKizami",
-          "authorUrl": "https://t.me/YuyaKizami",
-          "date": 1794152898
-        },
-        {
-          "name": "Profile Graffiti & Phrases",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/profile-graffiti-phrases.webp","width":854,"height":480},
-          "author": "DotaMiniProfile",
-          "authorUrl": "https://t.me/DotaMiniProfile",
-          "date": 1794152898
-        },
-        {"name":"Purple Click","styleLabel":null,"group":null,"image":{"src":"/mods/purple-click.webp","width":854,"height":480},"author":"NahuiToSay","authorUrl":"https://t.me/NahuiToSay","date":1794152898},
-        {
-          "name": "Rage Voice Icon",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/rage-voice-icon.webp","width":854,"height":480},
-          "author": "hrdq",
-          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1794152898
-        },
-        {
-          "name": "Sapphire Click",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/sapphire-click.webp","width":854,"height":480},
-          "author": "YuyaKizami",
-          "authorUrl": "https://t.me/YuyaKizami",
-          "date": 1794152898
-        },
-        {
-          "name": "Showcase Rotation",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/showcase-rotation.webp","width":854,"height":480},
-          "author": "hrdq",
-          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1794152898
-        },
-        {"name":"Techies Mine Radius","styleLabel":null,"group":null,"image":{"src":"/mods/techies-mine-radius.webp","width":854,"height":480},"author":null,"authorUrl":null,"date":1794152898},
-        {
-          "name": "Tower re-aggro Radius",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/tower-re-aggro-radius.webp","width":854,"height":480},
-          "author": "NahuiToSay",
-          "authorUrl": "https://t.me/NahuiToSay",
-          "date": 1794152898
-        },
-        {
-          "name": "Unlock Hidden Profile Animations",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/unlock-hidden-profile-animations.webp","width":854,"height":480},
-          "author": "DotaMiniProfile",
-          "authorUrl": "https://t.me/DotaMiniProfile",
-          "date": 1794152898
-        },
-        {
-          "name": "White Click",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/white-click.webp","width":854,"height":480},
-          "author": "3atvorn1k",
-          "authorUrl": "https://discord.com/users/642254136053596200",
-          "date": 1794152898
-        },
-        {
-          "name": "Light Blue Radius Texture",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/light-blue-radius-texture.webp","width":854,"height":480},
-          "author": "Senku XVII",
-          "authorUrl": "https://t.me/xanoya",
-          "date": 1793620367
-        },
-        {
-          "name": "Dark Radius Texture",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/dark-radius-texture.webp","width":854,"height":480},
-          "author": "Senku XVII",
-          "authorUrl": "https://t.me/xanoya",
-          "date": 1793525913
-        },
-        {
-          "name": "Purple Radius Texture",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/purple-radius-texture.webp","width":854,"height":480},
-          "author": "Senku XVII",
-          "authorUrl": "https://t.me/xanoya",
-          "date": 1793525913
-        },
-        {
-          "name": "Red Radius Texture",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/red-radius-texture.webp","width":854,"height":480},
-          "author": "Senku XVII",
-          "authorUrl": "https://t.me/xanoya",
-          "date": 1793525913
-        },
-        {
-          "name": "White Radius Texture",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/white-radius-texture.webp","width":854,"height":480},
-          "author": "Senku XVII",
-          "authorUrl": "https://t.me/xanoya",
-          "date": 1793525913
-        },
-        {
-          "name": "All Grandmasters",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/all-grandmasters.webp","width":854,"height":480},
-          "author": "XIIIpsiblade",
-          "authorUrl": "https://t.me/XIIIpsibladeXIII",
-          "date": 1792947904
-        },
-        {
-          "name": "White Spell Radius",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/white-spell-radius.webp","width":854,"height":480},
-          "author": "YZT",
-          "authorUrl": "https://t.me/YZTdota",
-          "date": 1792518355
-        },
-        {
-          "name": "Ogre Arcana Egg Sound Fix",
-          "styleLabel": "Full remove",
-          "group": null,
-          "image": {"src":"/mods/ogre-arcana-egg-sound-fix-full-remove.webp","width":854,"height":480},
-          "author": "Fr0dech",
-          "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1792163562
-        },
-        {
-          "name": "Ogre Arcana Egg Sound Fix",
-          "styleLabel": "Sound remove",
-          "group": null,
-          "image": {"src":"/mods/ogre-arcana-egg-sound-fix-sound-remove.webp","width":854,"height":480},
-          "author": "Fr0dech",
-          "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1792163562
-        },
-        {
-          "name": "Old Shadow Fiend Secret Shop",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/old-shadow-fiend-secret-shop.webp","width":854,"height":480},
-          "author": "XIIIpsiblade",
-          "authorUrl": "https://t.me/XIIIpsibladeXIII",
-          "date": 1792050673
-        },
-        {"name":"Objective Timers","styleLabel":null,"group":null,"image":{"src":"/mods/objective-timers.webp","width":854,"height":480},"author":"rizeru","authorUrl":"https://t.me/rizeru","date":1792011470},
-        {"name":"Pink Spell Radius","styleLabel":null,"group":null,"image":{"src":"/mods/pink-spell-radius.webp","width":854,"height":480},"author":"YZT","authorUrl":"https://t.me/YZTdota","date":1791821609},
-        {
-          "name": "Techies Minimap-Hero Mine Icon",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/techies-minimap-hero-mine-icon.webp","width":854,"height":480},
-          "author": "hanfukj",
-          "authorUrl": "https://t.me/hanfukj",
-          "date": 1790818573
         }
       ]
     },
