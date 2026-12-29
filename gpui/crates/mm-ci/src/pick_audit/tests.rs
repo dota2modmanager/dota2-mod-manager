@@ -194,11 +194,65 @@ fn every_item_in_each_style_a_personas_with_it_and_an_arcana_over_its_base() {
 }
 
 #[test]
+fn a_set_is_worn_whole_alone_and_with_its_heros_arcana() {
+    use mm_core::item_builder_sets::{ItemSet, SetPiece};
+    let slots = [slot("head", "1", "es", &[("12692", 2), ("40", 1)], None), slot("arms", "2", "es", &[("41", 2)], None)];
+    let base = ArcanaBase { id: "pf".into(), hero: "es".into(), item: "12692".into(), ..Default::default() };
+    let piece = |slot: &str, id: &str, styles: Option<usize>| SetPiece::Fits {
+        name: id.into(),
+        item_id: id.into(),
+        fits: true,
+        slot: slot.into(),
+        slot_label: String::new(),
+        styles,
+        rarity: None,
+    };
+    let set = |id: &str, pieces: Vec<SetPiece>, styles: usize| ItemSet {
+        id: id.into(),
+        name: id.into(),
+        hero_ids: s(&["es"]),
+        fit: pieces.len(),
+        hero_label: String::new(),
+        pieces,
+        rarity: String::new(),
+        date: String::new(),
+        event: String::new(),
+        name_token: String::new(),
+        desc_token: String::new(),
+        styles,
+    };
+    let sets = [set("7", vec![piece("head", "40", None), piece("arms", "41", Some(2))], 2), set("8", vec![piece("head", "40", None)], 1)];
+    let bases = [base];
+    let made = |combos: bool| {
+        let offer = Offer {
+            slots: &slots,
+            bases: &bases,
+            base_paths: &|_| None,
+            stock_path: &|_| None,
+            hero: &|_| true,
+            item: &|_| true,
+            combos,
+        };
+        audit_sets(&offer, &sets)
+    };
+    // the arcana takes the head's slot: the set of a head alone has nothing left to wear with it
+    let all = made(true);
+    let keys: Vec<&str> = all.iter().map(|p| p.key.as_str()).collect();
+    let first = ["set:7:0", "set:7:0+12692:0", "set:7:0+12692:1", "set:7:1", "set:7:1+12692:0", "set:7:1+12692:1", "set:8:0"];
+    assert_eq!(keys, first);
+    assert_eq!((all[3].from, &all[3].picks), (0, &vec![Pick::new("head", "40", 0), Pick::new("arms", "41", 1)]));
+    assert_eq!((all[2].from, &all[2].picks), (1, &vec![Pick::new("head", "12692", 1), Pick::new("arms", "41", 0)]));
+    assert_eq!(all[2].line(), "es: 12692@1, 41@0  # 7");
+    assert_eq!(made(false).len(), 3);
+}
+
+#[test]
 fn the_ranking_and_a_cell_kept_as_written() {
     let pick = |key: &str| AuditPick {
         key: key.into(),
         hero: "x".into(),
         picks: vec![Pick::new("item:x", key, 0)],
+        from: 0,
         context: Some("a\\|b".into()),
         combo: false,
         name: String::new(),

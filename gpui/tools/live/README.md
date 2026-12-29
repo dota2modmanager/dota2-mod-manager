@@ -188,3 +188,15 @@ point, the game's rendering has stalled. Restart the game.
 `lab.py` adds its launcher, and with `--mod` a language folder, and takes both out again; nothing else
 here writes game files. Matching the map means reading numbers from them:
 entity lumps, materials, shader bytecode, and RenderDoc captures for shader constants.
+
+### Finding broken outfits in bulk
+
+```
+mm-ci pick-audit --mode files --sets --jobs 8 --out audit     # every set, alone and with its hero's arcanas
+python tools/live/dota/shoot.py audit/picks.txt --hours 8     # films them, the failed ones first
+```
+
+The first command reads files and needs no Dota: missing models and materials, wrong styles, animations under the
+wrong number. Drop `--sets` to go over single items. `shoot.py` films each line of the list twice, as the game's item
+table shows it and as the app builds it on a server without mods. It ranks the pairs by difference in
+`target/live-dota/shoot/index.html`. Stop it at any time: the same command goes on from there.
