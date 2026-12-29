@@ -1,6 +1,6 @@
 {
   "heroes": 154,
-  "mods": 2611,
+  "mods": 2619,
   "byHero": {
     "abaddon": {
       "name": "Abaddon",
@@ -241,6 +241,7 @@
         {"name":"Beastmaster BM Chieftain of the Primal","categoryId":"heroes","styleLabel":null,"slots":["arms","belt","head","weapon","shoulder","misc"]},
         {"name":"Beastmaster BM king of beasts","categoryId":"heroes","styleLabel":null,"slots":["weapon","head","shoulder","arms","belt","misc"]},
         {"name":"Beastmaster Bone Armor","categoryId":"heroes","styleLabel":null,"slots":["arms","misc","belt","head","shoulder","weapon"]},
+        {"name":"Beastmaster Egorstrubkami","categoryId":"heroes","styleLabel":null,"slots":["head"]},
         {"name":"Beastmaster Egxrdemxn","categoryId":"heroes","styleLabel":null,"slots":["arms","misc","belt","head","shoulder","weapon"]},
         {"name":"Beastmaster King of Beasts","categoryId":"heroes","styleLabel":null,"slots":["belt","arms","head","shoulder","weapon","misc"]},
         {"name":"Beastmaster Primal Paean","categoryId":"hero-items","styleLabel":null,"slots":["shoulder"]},
@@ -351,6 +352,7 @@
         {"name":"Broodmother Bee Swarm","categoryId":"herofx","styleLabel":null,"slots":[]},
         {"name":"Broodmother Brood Carnivorous Mimicry","categoryId":"heroes","styleLabel":null,"slots":["misc","head","legs","back"]},
         {"name":"Broodmother Brood Of The Sunless Abyss","categoryId":"heroes","styleLabel":null,"slots":["misc","legs","head","back"]},
+        {"name":"Broodmother Broodnaga","categoryId":"hero-items","styleLabel":null,"slots":["misc"]},
         {"name":"Broodmother Epoch of the Abysm","categoryId":"heroes","styleLabel":null,"slots":["head","misc","legs"]},
         {"name":"Broodmother Gofren","categoryId":"heroes","styleLabel":null,"slots":["misc","head","legs","back"]},
         {"name":"Broodmother Golden Orbweaver","categoryId":"heroes","styleLabel":null,"slots":["misc","head","legs"]},
@@ -880,6 +882,7 @@
         {"name":"Faceless Void Eye of Super Dimensional","categoryId":"heroes","styleLabel":null,"slots":["arms","belt","head","shoulder","weapon"]},
         {"name":"Faceless Void Immortal Arcana","categoryId":"heroes","styleLabel":null,"slots":["belt","arms","head","shoulder","weapon"]},
         {"name":"Faceless Void Rita","categoryId":"heroes","styleLabel":null,"slots":["belt","arms","head","shoulder","misc","weapon","mount","legs"]},
+        {"name":"Faceless Void Timeless Void","categoryId":"heroes","styleLabel":null,"slots":["head","weapon","arms","shoulder","misc","belt","legs"]},
         {"name":"Warcraft 3 Faceless Void","categoryId":"heroes","styleLabel":null,"slots":["belt","arms","head","shoulder","weapon","misc","base","legs"]}
       ]
     },
@@ -1059,6 +1062,8 @@
         {"name":"Invoker Blackguard Magus","categoryId":"heroes","styleLabel":null,"slots":["shoulder","head","misc","back","arms"]},
         {"name":"Invoker Blood","categoryId":"heroes","styleLabel":"Style I","slots":["misc","arms","back","head","shoulder","belt"]},
         {"name":"Invoker Blood","categoryId":"heroes","styleLabel":"Style II","slots":["misc","arms","back","head","shoulder","belt"]},
+        {"name":"Invoker Blood Harlord","categoryId":"heroes","styleLabel":"with icon","slots":["misc","head","arms","back","shoulder"]},
+        {"name":"Invoker Blood Harlord","categoryId":"heroes","styleLabel":"without icon","slots":["misc","head","arms","back","shoulder"]},
         {"name":"Invoker Dark Apex","categoryId":"heroes","styleLabel":null,"slots":["shoulder","misc","arms","back","head"]},
         {"name":"Invoker Dark Artistry","categoryId":"heroes","styleLabel":null,"slots":["arms","back","misc","head","shoulder"]},
         {"name":"Invoker Dark Artistry v2","categoryId":"heroes","styleLabel":null,"slots":["arms","back","misc","head","shoulder"]},
@@ -1474,6 +1479,7 @@
         {"name":"Black Diretide Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
         {"name":"Blue Diretide Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
         {"name":"Green Diretide Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
+        {"name":"Luna Black And Dark","categoryId":"heroes","styleLabel":null,"slots":["head","mount","shield","shoulder","weapon"]},
         {"name":"Luna Blood Moon","categoryId":"heroes","styleLabel":null,"slots":["head","mount","shield","shoulder","weapon"]},
         {"name":"Luna Bloodmoon Stalker","categoryId":"heroes","styleLabel":null,"slots":["head","mount","shield","shoulder","weapon"]},
         {"name":"Luna Cosmic","categoryId":"heroes","styleLabel":null,"slots":["head","mount","shield","shoulder","weapon","misc"]},
@@ -2364,6 +2370,7 @@
         {"name":"Shadow Fiend Souls Tyrant","categoryId":"heroes","styleLabel":null,"slots":["arms","head","shoulder"]},
         {"name":"Shadow Fiend Sundered Souls","categoryId":"heroes","styleLabel":null,"slots":["arms","head","shoulder","wings"]},
         {"name":"Shadow Fiend Trenbolone","categoryId":"heroes","styleLabel":null,"slots":["arms","head","shoulder"]},
+        {"name":"Shadow Fiend White","categoryId":"heroes","styleLabel":null,"slots":["arms","shoulder","head"]},
         {"name":"Warcraft 3 Shadow Fiend","categoryId":"heroes","styleLabel":null,"slots":["misc","arms","head","shoulder"]},
         {"name":"White Diretide Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]}
       ]
@@ -3265,6 +3272,7 @@
         {"name":"Wraith King Grim Destiny","categoryId":"heroes","styleLabel":null,"slots":["back","misc","head","shoulder","weapon"]},
         {"name":"Wraith King Itsuka Kotori","categoryId":"heroes","styleLabel":null,"slots":["misc","back","head","shoulder","weapon","arms"]},
         {"name":"Wraith King Papich","categoryId":"heroes","styleLabel":null,"slots":["weapon","shoulder","head","misc","back"]},
+        {"name":"Wraith King Papich Real","categoryId":"heroes","styleLabel":null,"slots":["back","misc","head","shoulder","weapon","arms","legs"]},
         {"name":"Wraith King Papizi","categoryId":"heroes","styleLabel":null,"slots":["arms","back","misc","head","shoulder","weapon"]},
         {"name":"Wraith King Pizdec","categoryId":"heroes","styleLabel":null,"slots":["back","misc","head","shoulder","weapon"]},
         {"name":"Wraith King Radiance","categoryId":"hero-items","styleLabel":null,"slots":["weapon"]},

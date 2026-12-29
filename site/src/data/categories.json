@@ -3,6 +3,7 @@
     {
       "id": "backgrounds",
       "mods": [
+        {"name":"Ambient 35","styleLabel":null,"group":null,"image":{"src":"/mods/ambient-35.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1798522775},
         {"name":"Musashi Miyamoto","styleLabel":null,"group":null,"image":{"src":"/mods/musashi-miyamoto.webp","width":854,"height":480},"author":"Anonymous","authorUrl":null,"date":1798391238},
         {"name":"Neuschwanstein Castle","styleLabel":null,"group":null,"image":{"src":"/mods/neuschwanstein-castle.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1798391238},
         {"name":"Shadow Knight","styleLabel":null,"group":null,"image":{"src":"/mods/shadow-knight.webp","width":854,"height":480},"author":"Akiwx","authorUrl":null,"date":1798391238},
@@ -1279,6 +1280,15 @@
     {
       "id": "hero-items",
       "mods": [
+        {
+          "name": "Broodmother Broodnaga",
+          "styleLabel": null,
+          "group": "broodmother",
+          "image": {"src":"/mods/broodmother-broodnaga.webp","width":854,"height":480},
+          "author": "tt-user4tfzbyzu0t",
+          "authorUrl": null,
+          "date": 1798520652
+        },
         {"name":"Abaddon Dark Souls Like","styleLabel":null,"group":"abaddon","image":{"src":"/mods/abaddon-dark-souls-like.webp","width":854,"height":480},"author":"Fraud","authorUrl":null,"date":1798304163},
         {
           "name": "Shadow Fiend Desolation Gold",
@@ -3988,6 +3998,15 @@
       "id": "hero-sounds",
       "mods": [
         {
+          "name": "Beastmaster Tiktok Roar Bass",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/beastmaster-tiktok-roar-bass.webp","width":854,"height":480},
+          "author": "emorose",
+          "authorUrl": null,
+          "date": 1798520652
+        },
+        {
           "name": "Beastmasterult Scream Gromko",
           "styleLabel": null,
           "group": null,
@@ -6384,6 +6403,33 @@
     {
       "id": "sounds",
       "mods": [
+        {
+          "name": "Dota 2 Lost Media",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/dota-2-lost-media.webp","width":854,"height":480},
+          "author": "waitureally",
+          "authorUrl": "https://t.me/s/waitureally",
+          "date": 1798520652
+        },
+        {
+          "name": "Mellstroy You Are Ready",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/mellstroy-you-are-ready.webp","width":854,"height":480},
+          "author": "Шарбек Гульвижинов",
+          "authorUrl": null,
+          "date": 1798520652
+        },
+        {
+          "name": "Winlose E3E3E3 Sound Kit",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/winlose-e3e3e3-sound-kit.webp","width":854,"height":480},
+          "author": "e3e3e3",
+          "authorUrl": "https://t.me/e3e3e3e3e3e3s",
+          "date": 1798520652
+        },
         {
           "name": "Wc3 Dota 1 Voice Classic Esp",
           "styleLabel": null,
@@ -10368,6 +10414,77 @@
       ]
     },
     {
+      "id": "pings",
+      "mods": [
+        {
+          "name": "Clown Ping Nemestice 2021",
+          "styleLabel": "NewClownPing",
+          "group": null,
+          "image": {"src":"/mods/clown-ping-nemestice-2021-newclownping.webp","width":854,"height":480},
+          "author": "rittesketcha",
+          "authorUrl": "https://t.me/rittesketcha666",
+          "date": 1798520652
+        },
+        {
+          "name": "Clown Ping Nemestice 2021",
+          "styleLabel": "OldClownPing",
+          "group": null,
+          "image": {"src":"/mods/clown-ping-nemestice-2021-oldclownping.webp","width":854,"height":480},
+          "author": "rittesketcha",
+          "authorUrl": "https://t.me/rittesketcha666",
+          "date": 1798520652
+        },
+        {"name":"25 30 Tier Pings","styleLabel":"30 tier","group":null,"image":{"src":"/mods/25-30-tier-pings-30-tier.webp","width":854,"height":480},"author":"emorose","authorUrl":null,"date":1798304163},
+        {"name":"25 30 Tier Pings","styleLabel":"25","group":null,"image":{"src":"/mods/25-30-tier-pings-25.webp","width":854,"height":480},"author":"emorose","authorUrl":null,"date":1798304163},
+        {
+          "name": "Old Ping",
+          "styleLabel": "Old Icons",
+          "group": null,
+          "image": {"src":"/mods/old-ping-old-icons.webp","width":854,"height":480},
+          "author": "4d4mf",
+          "authorUrl": "https://discordapp.com/users/694961381354504285/",
+          "date": 1793264883
+        },
+        {
+          "name": "Old Ping",
+          "styleLabel": "New Icons",
+          "group": null,
+          "image": {"src":"/mods/old-ping-new-icons.webp","width":854,"height":480},
+          "author": "4d4mf",
+          "authorUrl": "https://discordapp.com/users/694961381354504285/",
+          "date": 1793264883
+        },
+        {"name":"Question Marks","styleLabel":null,"group":null,"image":{"src":"/mods/question-marks.webp","width":854,"height":480},"author":"YZT","authorUrl":"https://t.me/YZTdota","date":1793129686},
+        {
+          "name": "Tcoaal Heart Ping Love 3",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/tcoaal-heart-ping-love-3.webp","width":854,"height":480},
+          "author": "XIIIpsiblade",
+          "authorUrl": "https://t.me/XIIIpsibladeXIII",
+          "date": 1792894433
+        },
+        {
+          "name": "Love Ping",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/love-ping.webp","width":854,"height":480},
+          "author": "XIIIpsiblade",
+          "authorUrl": "https://t.me/XIIIpsibladeXIII",
+          "date": 1791908483
+        },
+        {
+          "name": "Love Ping II",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/love-ping-ii.webp","width":854,"height":480},
+          "author": "XIIIpsiblade",
+          "authorUrl": "https://t.me/XIIIpsibladeXIII",
+          "date": 1791908483
+        }
+      ]
+    },
+    {
       "id": "announcers",
       "mods": [
         {
@@ -10441,59 +10558,6 @@
           "author": "hrdq",
           "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
           "date": 1794152898
-        }
-      ]
-    },
-    {
-      "id": "pings",
-      "mods": [
-        {"name":"25 30 Tier Pings","styleLabel":"30 tier","group":null,"image":{"src":"/mods/25-30-tier-pings-30-tier.webp","width":854,"height":480},"author":"emorose","authorUrl":null,"date":1798304163},
-        {"name":"25 30 Tier Pings","styleLabel":"25","group":null,"image":{"src":"/mods/25-30-tier-pings-25.webp","width":854,"height":480},"author":"emorose","authorUrl":null,"date":1798304163},
-        {
-          "name": "Old Ping",
-          "styleLabel": "Old Icons",
-          "group": null,
-          "image": {"src":"/mods/old-ping-old-icons.webp","width":854,"height":480},
-          "author": "4d4mf",
-          "authorUrl": "https://discordapp.com/users/694961381354504285/",
-          "date": 1793264883
-        },
-        {
-          "name": "Old Ping",
-          "styleLabel": "New Icons",
-          "group": null,
-          "image": {"src":"/mods/old-ping-new-icons.webp","width":854,"height":480},
-          "author": "4d4mf",
-          "authorUrl": "https://discordapp.com/users/694961381354504285/",
-          "date": 1793264883
-        },
-        {"name":"Question Marks","styleLabel":null,"group":null,"image":{"src":"/mods/question-marks.webp","width":854,"height":480},"author":"YZT","authorUrl":"https://t.me/YZTdota","date":1793129686},
-        {
-          "name": "Tcoaal Heart Ping Love 3",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/tcoaal-heart-ping-love-3.webp","width":854,"height":480},
-          "author": "XIIIpsiblade",
-          "authorUrl": "https://t.me/XIIIpsibladeXIII",
-          "date": 1792894433
-        },
-        {
-          "name": "Love Ping",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/love-ping.webp","width":854,"height":480},
-          "author": "XIIIpsiblade",
-          "authorUrl": "https://t.me/XIIIpsibladeXIII",
-          "date": 1791908483
-        },
-        {
-          "name": "Love Ping II",
-          "styleLabel": null,
-          "group": null,
-          "image": {"src":"/mods/love-ping-ii.webp","width":854,"height":480},
-          "author": "XIIIpsiblade",
-          "authorUrl": "https://t.me/XIIIpsibladeXIII",
-          "date": 1791908483
         }
       ]
     },
