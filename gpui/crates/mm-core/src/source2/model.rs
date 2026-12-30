@@ -386,32 +386,51 @@ impl Mesh {
 
 /// Where each bone of a compiled model stands in its bind pose, in the model's own space.
 pub fn bind_places(file: &[u8]) -> Vec<(String, [f32; 3])> {
+    bind_bones(file).into_iter().map(|b| (b.bone.name, b.place)).collect()
+}
+
+fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+/// `v` turned by the quaternion `q` (x, y, z, w).
+pub fn turned(q: [f32; 4], v: [f32; 3]) -> [f32; 3] {
+    let axis = [q[0], q[1], q[2]];
+    let t = cross(axis, v).map(|c| c * 2.0);
+    let u = cross(axis, t);
+    [0, 1, 2].map(|k| v[k] + q[3] * t[k] + u[k])
+}
+
+/// The turn `b` made within the turn `a`.
+pub fn after(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
+    let v = cross([a[0], a[1], a[2]], [b[0], b[1], b[2]]);
+    let w = a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2];
+    [a[3] * b[0] + b[3] * a[0] + v[0], a[3] * b[1] + b[3] * a[1] + v[1], a[3] * b[2] + b[3] * a[2] + v[2], w]
+}
+
+/// A bone as its model lists it, and where it stands and how it is turned in the model's own space.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Bound {
+    pub bone: Bone,
+    pub place: [f32; 3],
+    pub turn: [f32; 4],
+}
+
+/// The bones of a compiled model in its bind pose, in their own order.
+pub fn bind_bones(file: &[u8]) -> Vec<Bound> {
     let Some(data) = crate::resource::data(file, "DATA", 0).ok().and_then(|d| crate::kv3::read(d).ok()) else {
         return Vec::new();
     };
-    let cross = |a: [f32; 3], b: [f32; 3]| {
-        [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-    };
-    let turned = |q: [f32; 4], v: [f32; 3]| {
-        let axis = [q[0], q[1], q[2]];
-        let t = cross(axis, v).map(|c| c * 2.0);
-        let u = cross(axis, t);
-        [0, 1, 2].map(|k| v[k] + q[3] * t[k] + u[k])
-    };
-    let mut out: Vec<(String, [f32; 3])> = Vec::new();
-    let mut turns: Vec<[f32; 4]> = Vec::new();
+    let mut out: Vec<Bound> = Vec::new();
     for bone in bones(&data) {
         let (mut place, mut turn) = (bone.position, bone.rotation);
         if let Some(p) = bone.parent.filter(|p| *p < out.len()) {
-            let (a, b) = (turns[p], turn);
+            let (a, b) = (out[p].turn, turn);
             let at = turned(a, place);
-            place = [0, 1, 2].map(|k| out[p].1[k] + at[k]);
-            let v = cross([a[0], a[1], a[2]], [b[0], b[1], b[2]]);
-            let w = a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2];
-            turn = [a[3] * b[0] + b[3] * a[0] + v[0], a[3] * b[1] + b[3] * a[1] + v[1], a[3] * b[2] + b[3] * a[2] + v[2], w];
+            place = [0, 1, 2].map(|k| out[p].place[k] + at[k]);
+            turn = after(a, b);
         }
-        out.push((bone.name, place));
-        turns.push(turn);
+        out.push(Bound { bone, place, turn });
     }
     out
 }

@@ -9,11 +9,12 @@
 //! the game would sew into the hero itself goes this way too where its own effects sit on its skeleton
 //! or it moves by itself: the game leaves that skeleton behind. The others stay under their stock path.
 
-use crate::kv3::Node;
-use std::collections::HashSet;
+use crate::kv3::{Node, Value};
+use std::collections::{HashMap, HashSet};
 
 use crate::particle_snapshot::Moved;
 use crate::particle_surface::{item_scope, scoped_system, Rework};
+use crate::source2::model::{after, turned};
 
 /// What a sewn item's points are renamed with: `mm_<token>_`.
 pub fn point_prefix(token: &str) -> String {
@@ -180,6 +181,70 @@ fn moved_bind(shared: &[(String, [f32; 3], [f32; 3])]) -> Option<Moved> {
     (0..4).find_map(fits).filter(|m| m.turns != 0 || m.by.iter().any(|v| v.abs() > 0.5))
 }
 
+/// `item` with the bones it adds to `body` hung so that they stand in the body where they stand in
+/// the item, or None where none has to be. A bone hangs on one both have, and Tinker's Arcanic
+/// Resonance Beam keeps his shoulder lying on its side: hung on the body's own shoulder, the gun lay
+/// under his feet. The game never shows that, the item's clips say where the bone goes; so a bone is
+/// only hung anew where that brings it nearer to its place in the item's idle.
+fn hung_as_worn(body: &[u8], item: &[u8]) -> Result<Option<Vec<u8>>, String> {
+    use crate::source2::{animation::Animations, model::bind_bones};
+    let e = |e: String| format!("{IDLE}: {e}");
+    let clips = crate::mod_doctor::clips_of(item)?;
+    let Some(idle) = clips.iter().find(|c| c.mods.is_empty() && c.acts.iter().any(|a| a == IDLE)) else {
+        return Ok(None);
+    };
+    let motions = Animations::read(item).map_err(e)?;
+    let Some(clip) = motions.clip(&idle.name).filter(|c| !c.delta) else { return Ok(None) };
+    let idle: HashMap<String, [f32; 3]> =
+        motions.bones.iter().zip(motions.frame(clip, 0)).map(|(b, s)| (b.name.to_lowercase(), s.position)).collect();
+    let on_body: HashMap<String, _> = bind_bones(body).into_iter().map(|b| (b.bone.name.to_lowercase(), b)).collect();
+    let its = bind_bones(item);
+    let far = |a: [f32; 3], b: [f32; 3]| (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f32>().sqrt();
+    let mut anew = Vec::new();
+    for (i, b) in its.iter().enumerate() {
+        let name = b.bone.name.to_lowercase();
+        let parent = b.bone.parent.and_then(|p| its.get(p)).and_then(|p| on_body.get(&p.bone.name.to_lowercase()));
+        let (Some(parent), Some(worn)) = (parent.filter(|_| !on_body.contains_key(&name)), idle.get(&name)) else {
+            continue;
+        };
+        let back = [-parent.turn[0], -parent.turn[1], -parent.turn[2], parent.turn[3]];
+        let place = turned(back, [0, 1, 2].map(|k| b.place[k] - parent.place[k]));
+        if far(place, *worn) + 10.0 < far(b.bone.position, *worn) {
+            anew.push((i, place, after(back, b.turn)));
+        }
+    }
+    if anew.is_empty() {
+        return Ok(None);
+    }
+    let e = |e: crate::kv3::Kv3Error| e.to_string();
+    let mut kv = crate::kv3::read(crate::resource::data(item, "DATA", 0).map_err(|e| e.to_string())?).map_err(e)?;
+    let mut root = std::mem::replace(&mut kv.root, Node::new(Value::Blob(0)));
+    for (i, place, turn) in anew {
+        for (key, new) in [("m_bonePosParent", &place[..]), ("m_boneRotParent", &turn[..])] {
+            let list = root.get_mut("m_modelSkeleton").and_then(|s| s.get_mut(key)).and_then(items_mut);
+            let Some(own) = list.and_then(|l| l.get_mut(i)).and_then(items_mut) else { return Ok(None) };
+            for (n, v) in own.iter_mut().zip(new) {
+                if !kv.set_number(n, f64::from(*v)).map_err(e)? {
+                    return Ok(None);
+                }
+            }
+        }
+    }
+    kv.root = root;
+    let data = kv.encode().map_err(e)?;
+    crate::resource::replace(item, "DATA", 0, &data).map(Some).map_err(|e| e.to_string())
+}
+
+/// The activity a hero stands in.
+const IDLE: &str = "ACT_DOTA_IDLE";
+
+fn items_mut(n: &mut Node) -> Option<&mut Vec<Node>> {
+    match &mut n.value {
+        Value::Array { items, .. } => Some(items),
+        _ => None,
+    }
+}
+
 /// `item` (worn in material set `skin`) sewn into `body`, with `systems` its effects, of which the
 /// ones in `added` (lowercased) spread over the item. None where a model cannot be read or joined,
 /// or the item has no vertices of its own: the pick then keeps its effect on itself. So does an item
@@ -232,6 +297,7 @@ pub fn sewn_anyway(
     let (worn, renamed) = own_points.unwrap_or((worn, HashSet::new()));
     let places = shared_bones(body, item);
     let moved = moved_bind(&places);
+    let worn = hung_as_worn(body, &worn)?.unwrap_or(worn);
     let mut files = Vec::new();
     // the item's own ambients go with it: its key values do not come along into the body
     let mut all: Vec<String> =
@@ -371,6 +437,26 @@ mod tests {
         assert!(!crate::particle_snapshot::stands_by_second(&core, &places), "made on the blade itself");
         let at = |x: f32| [("horn".to_string(), [0.0; 3], [x, 0.0, 0.0])];
         assert!(!crate::particle_snapshot::stands_by_second(&glow, &at(20.0)), "no point has that bone");
+    }
+
+    /// On the game's own files (MM_TEST_PAK01). Reported 2026-12-30: the gun of Tinker's Arcanic
+    /// Resonance Beam lay under his feet.
+    #[test]
+    fn a_gun_hangs_on_the_bodys_shoulder_where_it_hangs_on_its_own() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let gun = "tinker_ti10_immortal_laser";
+        let body = read("models/heroes/tinker/tinker.vmdl_c").unwrap();
+        let item = read(&format!("models/items/tinker/{gun}/{gun}.vmdl_c")).unwrap();
+        let place = |model: &[u8], bone: &str| {
+            crate::source2::model::bind_places(model).into_iter().find(|(n, _)| n == bone).unwrap().1
+        };
+        let sewn = sewn_anyway(&body, &item, 0.0, &[], &HashSet::new(), "ab12", &read).unwrap().unwrap();
+        for bone in ["weapon_r_shoulder1", "weapon_r_magnet", "weapon_r_pincer2"] {
+            let (own, now) = (place(&item, bone), place(&sewn.body, bone));
+            assert!((0..3).all(|k| (own[k] - now[k]).abs() < 0.5), "{bone}: {own:?} {now:?}");
+        }
     }
 
     /// On the game's own files (MM_TEST_PAK01): the fire of Spectre's arcana blade burnt beside it.
