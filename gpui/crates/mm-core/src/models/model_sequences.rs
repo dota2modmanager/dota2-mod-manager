@@ -343,7 +343,7 @@ pub fn numbered_as(model: &[u8], plain: &[u8]) -> Option<Vec<u8>> {
             let own = |s: &&Described| s.name.eq_ignore_ascii_case(&names[*i]);
             let free = |s: &Described| index_of(&s.name).is_some_and(|i| !used.contains(&i));
             act.is_some()
-                && !seqs.iter().filter(own).any(|s| s.act == act)
+                && seqs.iter().rfind(own).is_some_and(|s| s.act.is_some() && s.act != act)
                 && seqs.iter().any(|s| s.act == act && s.distance(mods).0 == 0 && free(s))
         };
         at = at.filter(|i| !played_by_another(i));
