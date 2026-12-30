@@ -1551,6 +1551,32 @@ mod tests {
         assert!(flame("models/heroes/pudge/pudge.vmdl_c") && !flame("models/heroes/pudge/righthook.vmdl_c"));
     }
 
+    /// Crystal Maiden's arcana with Roost of the Winter Raven, reported 2026-12-30: no snow under her
+    /// feet. The shoulders give the arcana an aura of theirs and a cape with nothing in it, and the
+    /// aura was left out with the cape.
+    #[test]
+    fn an_aura_outlives_a_cape_that_is_empty() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let fx = "particles/econ/items/crystal_maiden";
+        let aura = format!("{fx}/crystal_maiden_maiden_of_icewrack/maiden_arcana_body_ambient.vpcf");
+        let cape = "models/heroes/crystal_maiden/crystal_maiden_cape.vmdl_c";
+        let empty = read("models/heroes/crystal_maiden/crystal_maiden_arcana_back_refit.vmdl_c").unwrap();
+        let raven = read(&format!("{fx}/cm_screeauk/cm_screeauk_arcana_body_ambient.vpcf_c")).unwrap();
+        let table = read(crate::schema::SCHEMA_REL).unwrap();
+        let (start, end) = crate::schema_merge::items_by_id(&table).unwrap().find(&table, "7385").unwrap().unwrap();
+        let mut pick = TablePatch::worn_pick("38", &table[start..end], false);
+        pick.item_id = Some("7385".into());
+        pick.own = Some(cape.into());
+        pick.assets = Some(vec![entry_at(cape, empty.into()), entry_at(&format!("{aura}_c"), raven.into())]);
+        let made = item_files(&[pick], &[], &read, None).unwrap();
+        let body = made.entries.iter().find(|e| e.path().ends_with("/crystal_maiden.vmdl_c")).expect("a body");
+        let listed = crate::model_particles::model_particle_entries(Some(&body.data));
+        assert!(listed.iter().any(|l| l.path.ends_with("/maiden_arcana_body_ambient.vpcf")), "{listed:?}");
+        assert!(!made.left.iter().any(|l| l.what.iter().any(|w| w == "its effect")), "{:?}", made.left);
+    }
+
     /// ZNACW2, 2026-12-28: the Abominable Snowbeast's head on a purple beast. The table has the item
     /// put its hero's body in a set of its own, a head and a belt no less than a costume.
     #[test]
