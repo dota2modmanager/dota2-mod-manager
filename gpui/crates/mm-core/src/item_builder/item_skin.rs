@@ -87,6 +87,20 @@ pub fn own_skin(visuals: &[u8]) -> Result<u64, KvError> {
     plain_skin(visuals)?.map_or_else(|| worn_skin(visuals, 0, None), Ok)
 }
 
+/// The set an item with no model puts the hero's body in: what its "model_skin" for the style picked
+/// says, whatever number the style itself has. Monkey King's arcana numbers its styles 0 to 3 and the
+/// body's sets 1 to 4, and the body wore the look of the style before the one picked.
+pub fn body_skin(visuals: &[u8]) -> Result<u64, KvError> {
+    let [modifier, model_skin, asset, skin] = modifier_re();
+    let number = |re: &Regex, body: &[u8]| re.captures(body).and_then(|c| digits(c.get(1).unwrap().as_bytes()));
+    let said = modifier.captures_iter(visuals).find_map(|m| {
+        let body = m.get(1).unwrap().as_bytes();
+        let mine = model_skin.is_match(body) && !asset.is_match(body) && number(style_re(), body).unwrap_or(0) == 0;
+        mine.then(|| number(skin, body)).flatten()
+    });
+    said.map_or_else(|| worn_skin(visuals, 0, None), Ok)
+}
+
 /// The material set an item wears its model in, 0 for the first: what its style says, or a
 /// "model_skin" modifier for the style picked. `visuals` has the picked style made its first
 /// (with_style); `model`, where given, is the model it is asked for.
@@ -130,6 +144,17 @@ pub fn worn_skin(visuals: &[u8], fallback: u64, model: Option<&str>) -> Result<u
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Monkey King's arcana, 2026-12-29: with the item table on his body stayed a style behind.
+    #[test]
+    fn a_body_wears_the_set_named_for_it_and_not_the_styles_own_number() {
+        let arcana = br#""visuals" { "styles" { "0" { "skin" "1" } }
+            "asset_modifier" { "type" "model_skin" "skin" "1" "style" "7" }
+            "asset_modifier" { "type" "model_skin" "skin" "2" "style" "0" } }"#;
+        assert_eq!(body_skin(arcana).unwrap(), 2);
+        let plain = br#""visuals" { "styles" { "0" { "skin" "1" } } }"#;
+        assert_eq!(body_skin(plain).unwrap(), 1);
+    }
 
     /// Beastmaster's belts, 2026-12-28: the app wore each of them in the body's set 1.
     #[test]
