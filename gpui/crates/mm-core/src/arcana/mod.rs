@@ -109,8 +109,8 @@ fn shared_words(name: &str, other: &str) -> usize {
 /// servers the item is not worn, so the server picks the plain sequence and sends its number: the
 /// client draws whatever stands under that number, and no change of activities reaches it. The
 /// plain sequence keeps its name, its place and its activities, and takes the rest of its twin's.
-/// Answers what those play.
-fn show_with(list: &mut [Node], modifier: &str) -> HashSet<Played> {
+/// Answers what those play, and the name of each with its twin's.
+fn show_with(list: &mut [Node], modifier: &str) -> (HashSet<Played>, Vec<(String, String)>) {
     let modifier = modifier.to_lowercase();
     let name = |x: &Node| x.get("m_sName").and_then(Node::as_str).unwrap_or("").to_string();
     let all: Vec<(String, Option<Played>)> = list.iter().map(|x| (name(x), plays(x))).collect();
@@ -135,6 +135,7 @@ fn show_with(list: &mut [Node], modifier: &str) -> HashSet<Played> {
         }
     }
     let mut changed = HashSet::new();
+    let mut names = Vec::new();
     for (i, j) in twins {
         let mut shown = list[j].clone();
         let (Value::Object(from), Value::Object(to)) = (&mut shown.value, &list[i].value) else { continue };
@@ -145,15 +146,36 @@ fn show_with(list: &mut [Node], modifier: &str) -> HashSet<Played> {
         }
         list[i] = shown;
         changed.extend(all[i].1.clone());
+        names.push((all[i].0.clone(), all[j].0.clone()));
     }
-    changed
+    (changed, names)
+}
+
+/// The clips behind the sequences of show_with. A sequence that has a clip of its own name is that clip
+/// to the game, whatever the sequence says it fetches: Legion Commander stood in her plain idle, one
+/// sword in hand and the other of her arcana's two on the ground. So the clip takes its twin's motion.
+fn move_with(clips: &mut [Node], twins: &[(String, String)]) -> bool {
+    let at = |name: &str| clips.iter().position(|c| c.get("m_name").and_then(Node::as_str).is_some_and(|n| n.eq_ignore_ascii_case(name)));
+    let moved: Vec<(usize, Node)> =
+        twins.iter().filter_map(|(own, twin)| Some((at(own)?, clips[at(twin)?].clone()))).collect();
+    let any = !moved.is_empty();
+    for (i, mut clip) in moved {
+        let (Value::Object(from), Value::Object(to)) = (&mut clip.value, &clips[i].value) else { continue };
+        for key in ["m_name", "m_activityArray"] {
+            if let Some(own) = to.get(key) {
+                from.insert(key.into(), own.clone());
+            }
+        }
+        clips[i] = clip;
+    }
+    any
 }
 
 /// A model put under another path that plays without the item what it played with it.
 pub fn as_model(file: &[u8], modifier: Option<&str>) -> Result<Vec<u8>, String> {
     let Some(modifier) = modifier.filter(|m| !m.is_empty()) else { return Ok(file.to_vec()) };
     let mut out = file.to_vec();
-    let mut shown = HashSet::new();
+    let (mut shown, mut twins) = (HashSet::new(), Vec::new());
     for (name, key) in [("ASEQ", "m_localS1SeqDescArray"), ("ANIM", "m_animArray")] {
         if !resource::blocks(&out).map_err(|e| e.to_string())?.iter().any(|b| b.name == name) {
             continue;
@@ -162,9 +184,10 @@ pub fn as_model(file: &[u8], modifier: Option<&str>) -> Result<Vec<u8>, String> 
         let changed = match kv.root.get_mut(key).map(|l| &mut l.value) {
             Some(Value::Array { items, .. }) => {
                 if name == "ASEQ" {
-                    shown = show_with(items, modifier);
+                    (shown, twins) = show_with(items, modifier);
                 }
-                play_without(items, modifier, &shown) || (name == "ASEQ" && !shown.is_empty())
+                let moved = name == "ANIM" && move_with(items, &twins);
+                play_without(items, modifier, &shown) || moved || (name == "ASEQ" && !shown.is_empty())
             }
             _ => false,
         };
