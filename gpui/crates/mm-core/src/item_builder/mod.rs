@@ -498,12 +498,15 @@ pub fn worn_item_patch(
         // that number is another one (Legion Commander's Diretide colours)
         let costume = field(&source_fields, "item_slot").is_some_and(|s| s.eq_ignore_ascii_case("costume"));
         let stock = if costume { crate::item_builder_slots::stock_models(base, &heroes).map_err(err)? } else { Vec::new() };
+        // the items' set is the costume's own "skin", else their second one: Legion Commander's and
+        // Lifestealer's bodies have the costume's colours in set 2, their stock items in set 1
+        let theirs = crate::item_skin::plain_skin(&visuals).map_err(err)?.filter(|&s| s != 0).unwrap_or(1);
         for model in stock {
             assets.asset_copies.push(AssetCopy::Path {
                 from: model.clone(),
                 to: model,
                 optional: Some(true),
-                skin: Some(skin),
+                skin: Some(theirs),
                 form: None,
             });
         }

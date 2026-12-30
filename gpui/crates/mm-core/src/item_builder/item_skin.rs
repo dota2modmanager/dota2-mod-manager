@@ -63,7 +63,7 @@ fn style_re() -> &'static Regex {
 }
 
 /// The "skin" that stands in the visuals by itself.
-fn plain_skin(visuals: &[u8]) -> Result<Option<u64>, KvError> {
+pub fn plain_skin(visuals: &[u8]) -> Result<Option<u64>, KvError> {
     let mut out = None;
     kv::each_child(visuals, kv::block_bounds(visuals, 0)?, |f| {
         if !f.is_block() && f.key.eq_ignore_ascii_case(b"skin") {
