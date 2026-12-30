@@ -147,62 +147,44 @@ fn num(kv: &Block, n: &Node) -> f64 {
     }
 }
 
-fn cell_of(n: &Node) -> Option<Cell> {
-    match &n.value {
-        Value::Number { cell, .. } => *cell,
-        _ => None,
-    }
+/// What an operator of a particle is as a gem tint: it writes control point 15, where the game puts
+/// a gem's colour, into the particle's.
+fn tint_of(kv: &Block, m: &IndexMap<String, Node>) -> Option<Tint> {
+    let vector = |k: &str| {
+        let items = m.get(k)?.items();
+        (items.len() >= 3 && items.iter().all(|x| matches!(x.value, Value::Number { .. }))).then(|| items.to_vec())
+    };
+    let is_num = |n: Option<&Node>, want: f64| {
+        n.is_some_and(|n| matches!(n.value, Value::Number { .. }) && num(kv, n) == want)
+    };
+    let cls = m.get("_class").and_then(Node::as_str)?;
+    let point = match cls {
+        "C_INIT_RemapCPtoVector" | "C_OP_RemapCPtoVector" => is_num(m.get("m_nCPInput"), 15.0),
+        // how Valve writes the same since: Rictus Ripper, half of the Techies arcana
+        "C_INIT_RemapTransformToVector" | "C_OP_RemapTransformToVector" => {
+            is_num(m.get("m_TransformInput").and_then(|t| t.get("m_nControlPoint")), 15.0)
+        }
+        _ => false,
+    };
+    (point && is_num(m.get("m_nFieldOutput"), 6.0)).then(|| Tint {
+        hi: vector("m_vOutputMax"),
+        lo: vector("m_vOutputMin"),
+        from: vector("m_vInputMin"),
+        scale: m.get("m_nSetMethod").and_then(Node::as_str) == Some("PARTICLE_SET_SCALE_INITIAL_VALUE"),
+        stage: if cls.starts_with("C_INIT_") { 0 } else { 1 },
+    })
 }
 
-/// The operators in a particle that colour it from control point 15, where the game puts a gem's colour.
+/// The gem tints of a particle.
 fn gem_tints(kv: &Block) -> Vec<Tint> {
-    fn vector(n: Option<&Node>) -> Option<Vec<Node>> {
-        let items = match &n?.value {
-            Value::Array { items, .. } => items,
-            _ => return None,
-        };
-        (items.len() >= 3 && items.iter().all(|x| matches!(x.value, Value::Number { .. }))).then(|| items.clone())
-    }
     fn visit(kv: &Block, node: &Node, out: &mut Vec<Tint>) {
-        let m = match &node.value {
-            Value::Array { items, .. } => {
-                for x in items {
-                    visit(kv, x, out);
-                }
-                return;
+        match &node.value {
+            Value::Array { items, .. } => items.iter().for_each(|x| visit(kv, x, out)),
+            Value::Object(m) => {
+                out.extend(tint_of(kv, m));
+                m.values().for_each(|x| visit(kv, x, out));
             }
-            Value::Object(m) => m,
-            _ => return,
-        };
-        let is_num = |k: &str, want: f64| {
-            m.get(k).is_some_and(|n| matches!(n.value, Value::Number { .. }) && num(kv, n) == want)
-        };
-        if let Some(cls) = m.get("_class").and_then(Node::as_str) {
-            let point = match cls {
-                "C_INIT_RemapCPtoVector" | "C_OP_RemapCPtoVector" => is_num("m_nCPInput", 15.0),
-                // how Valve writes the same since: Rictus Ripper, half of the Techies arcana
-                "C_INIT_RemapTransformToVector" | "C_OP_RemapTransformToVector" => {
-                    m.get("m_TransformInput").is_some_and(|t| match &t.value {
-                        Value::Object(t) => t.get("m_nControlPoint").is_some_and(|n| {
-                            matches!(n.value, Value::Number { .. }) && num(kv, n) == 15.0
-                        }),
-                        _ => false,
-                    })
-                }
-                _ => false,
-            };
-            if point && is_num("m_nFieldOutput", 6.0) {
-                out.push(Tint {
-                    hi: vector(m.get("m_vOutputMax")),
-                    lo: vector(m.get("m_vOutputMin")),
-                    from: vector(m.get("m_vInputMin")),
-                    scale: m.get("m_nSetMethod").and_then(Node::as_str) == Some("PARTICLE_SET_SCALE_INITIAL_VALUE"),
-                    stage: if cls.starts_with("C_INIT_") { 0 } else { 1 },
-                });
-            }
-        }
-        for v in m.values() {
-            visit(kv, v, out);
+            _ => {}
         }
     }
     let mut out = Vec::new();
@@ -226,27 +208,43 @@ pub struct Count {
     pub skipped: usize,
 }
 
-/// Make the gem's tint give the chosen colour: each channel's range scaled by chosen / gem.
-fn retarget(kv: &mut Block, tints: &[Tint], gem: Rgb, target: Rgb) -> Result<Count, String> {
-    let mut n = Count::default();
-    for t in tints {
-        let cells: Option<Vec<Cell>> = t.hi.as_ref().map(|hi| hi.iter().filter_map(cell_of).collect());
-        let (Some(_), Some(cells)) = (range(kv, t), cells.filter(|c| Some(c.len()) == t.hi.as_ref().map(Vec::len)))
-        else {
-            n.skipped += 1;
-            continue;
-        };
-        for c in 0..3 {
-            if gem[c] == 0.0 {
-                continue; // a channel the gem has none of cannot be scaled into anything
+/// Make the gem's tint give the chosen colour whatever gem the player has: both ends of its range
+/// become that colour. Scaled by chosen / gem, a channel the gem has none of stayed at none (the
+/// Techies arcana's gem has no blue, so a pink one came out peach), and another gem than the one the
+/// set names blended with the chosen colour.
+fn retarget(kv: &mut Block, target: Rgb) -> Count {
+    fn visit(kv: &Block, node: &mut Node, target: Rgb, n: &mut Count) {
+        match &mut node.value {
+            Value::Array { items, .. } => items.iter_mut().for_each(|x| visit(kv, x, target, n)),
+            Value::Object(m) => {
+                if let Some(t) = tint_of(kv, m) {
+                    if let Some(span) = range(kv, &t) {
+                        let colour = [0, 1, 2].map(|c| t.lo.as_ref().map_or(0.0, |lo| num(kv, &lo[c])) + span[c] * target[c] / 255.0);
+                        for end in ["m_vOutputMin", "m_vOutputMax"] {
+                            m.insert(end.into(), vector_node(colour));
+                        }
+                        n.changed += 1;
+                    } else {
+                        n.skipped += 1;
+                    }
+                }
+                m.values_mut().for_each(|x| visit(kv, x, target, n));
             }
-            let low = t.lo.as_ref().map_or(0.0, |lo| num(kv, &lo[c]));
-            let next = low + (kv.read_cell(cells[c]) - low) * (target[c] / gem[c]);
-            kv.write_cell(cells[c], next).map_err(|e| e.to_string())?;
+            _ => {}
         }
-        n.changed += 1;
     }
-    Ok(n)
+    let mut n = Count::default();
+    let mut root = std::mem::replace(&mut kv.root, Node::new(Value::Object(IndexMap::new().into())));
+    visit(kv, &mut root, target, &mut n);
+    kv.root = root;
+    n
+}
+
+/// Three numbers as the game's own files write a vector.
+fn vector_node(v: [f64; 3]) -> Node {
+    let number = |x: f64| Value::Number { ty: 5, cell: None, type_at: None, raw: Some(x.to_le_bytes().to_vec().into()) };
+    let items = v.into_iter().map(|x| Node::new(number(x))).collect();
+    Node::new(Value::Array { items, element: Some(Element { ty: 5, flag: 0 }), ty: 10 })
 }
 
 /// A colour brought into 0..255 with its hue kept: a channel over 255 takes the others down with it.
@@ -408,8 +406,8 @@ fn color_node(rgb: Rgb) -> Node {
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct Options {
-    /// the gem's tint pointed at the chosen colour
-    pub gem: Option<Rgb>,
+    /// the gem's tint makes the chosen colour, whatever the gem
+    pub gem: bool,
     /// a particle the gem does not tint has its written colours moved (true when not given)
     pub own: Option<bool>,
     /// for a hero who has no gem: what the tint would have given is written in
@@ -424,22 +422,27 @@ pub fn recolor_resource(file: &[u8], target: Rgb, o: &Options) -> Result<(Vec<u8
     let own = o.own.unwrap_or(true);
     let tints = gem_tints(&kv);
     let baked = if o.bake && !tints.is_empty() { bake_tint(&mut kv, &tints, target)? } else { Count::default() };
-    let tint = match o.gem {
-        Some(gem) => retarget(&mut kv, &tints, gem, target)?,
-        None => Count::default(),
-    };
     let written = if o.bake && !tints.is_empty() {
         shade_colors(&mut kv, target, true, o.from)?
-    } else if if o.bake { own } else { own && tint.changed == 0 } {
+    } else if own && (o.bake || !o.gem || tints.iter().all(|t| range(&kv, t).is_none())) {
         shade_colors(&mut kv, target, false, o.from)?
     } else {
         Count::default()
     };
+    // last: it puts numbers of its own into the tree, which only a block written anew has
+    let tint = if o.gem { retarget(&mut kv, target) } else { Count::default() };
     let n = Count {
         changed: baked.changed + tint.changed + written.changed,
         skipped: baked.skipped + tint.skipped + written.skipped,
     };
-    let out = if n.changed > 0 { with_data(file, &mut kv)? } else { file.to_vec() };
+    let out = if tint.changed > 0 {
+        let data = kv3::write(&kv).map_err(|e| e.to_string())?;
+        resource::replace(file, "DATA", 0, &data).map_err(|e| e.to_string())?
+    } else if n.changed > 0 {
+        with_data(file, &mut kv)?
+    } else {
+        file.to_vec()
+    };
     let white = if own { whiten(&out, n.changed > 0, target, o.from)? } else { None };
     Ok(match white {
         Some(white) => (white, Count { changed: n.changed + 1, ..n }),
@@ -507,7 +510,7 @@ pub fn recolor_one(
     // or Demon Zeal, whose tint then never ran and left Valve's blue
     let ability = under(&set.abilities);
     let o = Options {
-        gem: if set.bake { None } else { Some(set.gem) },
+        gem: !set.bake,
         own: Some(under(&set.own) || ability),
         bake: bake || ability,
         from: None,
@@ -640,6 +643,65 @@ mod tests {
         assert_eq!(tints("_class = \"C_INIT_RemapCPtoVector\" m_nCPInput = 15"), 1);
         assert_eq!(tints("_class = \"C_INIT_RemapTransformToVector\" m_TransformInput = { m_nControlPoint = 15 }"), 1);
         assert_eq!(tints("_class = \"C_INIT_RemapTransformToVector\" m_TransformInput = { m_nControlPoint = 0 }"), 0);
+    }
+
+    /// Reported 2026-12-28 (#1163): Rubiline over the Techies arcana came out peach. Its gem has no
+    /// blue, and the player's own gem was blended in. The tint makes the chosen colour from any gem.
+    #[test]
+    fn a_tint_makes_the_chosen_colour_from_any_gem() {
+        let text = "<!-- kv3 encoding:text:version{e21c7f3c-8a33-41c5-9977-a76d3a32aa0d} format:generic:version{7412167c-06e9-4698-aff2-e63eb59037e7} -->\n{ m_Initializers = [ { _class = \"C_INIT_RemapCPtoVector\" m_nCPInput = 15 m_nFieldOutput = 6 m_vInputMax = [ 255.0, 255.0, 255.0 ] m_vOutputMax = [ 2.0, 2.0, 2.0 ] } ] }";
+        let file = resource::made(&[("DATA", crate::kv3_text::compile(text).unwrap())]);
+        let target = [209.0, 31.0, 161.0];
+        let o = Options { gem: true, ..Default::default() };
+        let (out, n) = recolor_resource(&file, target, &o).unwrap();
+        assert_eq!((n.changed, n.skipped), (1, 0));
+        let kv = read_data(&out).unwrap();
+        let tint = gem_tints(&kv).remove(0);
+        for end in [tint.lo.unwrap(), tint.hi.unwrap()] {
+            let made = [0, 1, 2].map(|c| (num(&kv, &end[c]) * 255.0 / 2.0).round());
+            assert_eq!(made, target);
+        }
+    }
+
+    /// On the game's own files (MM_TEST_PAK01): every gem tint of every set makes the chosen colour,
+    /// and a file written anew reads back with nothing else in it changed.
+    #[test]
+    fn every_gem_tint_of_the_game_takes_the_colour() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let index = Index::open(std::path::Path::new(&pak)).unwrap();
+        let target = [209.0, 31.0, 161.0];
+        let mut seen = 0;
+        for (name, set) in crate::data::recolor_sets().iter().filter(|(_, s)| !s.bake) {
+            for p in index.paths().filter(|p| covers(set, p) && p.ends_with(".vpcf_c")) {
+                let file = index.read(p).unwrap().unwrap();
+                let was = read_data(&file).unwrap();
+                if gem_tints(&was).is_empty() {
+                    continue;
+                }
+                let o = Options { gem: true, own: Some(false), ..Default::default() };
+                let (out, _) = recolor_resource(&file, target, &o).unwrap();
+                let now = read_data(&out).unwrap_or_else(|e| panic!("{name} {p}: {e}"));
+                for t in gem_tints(&now) {
+                    let (Some(lo), Some(hi)) = (&t.lo, &t.hi) else { continue };
+                    assert!((0..3).all(|c| num(&now, &lo[c]) == num(&now, &hi[c])), "{name} {p}");
+                    seen += 1;
+                }
+                fn bare(kv: &Block, n: &Node) -> String {
+                    match &n.value {
+                        Value::Object(m) => {
+                            let tint = tint_of(kv, m).is_some();
+                            let own = m.iter().filter(|(k, _)| !tint || !k.starts_with("m_vOutputM"));
+                            own.map(|(k, x)| format!("{k}={};", bare(kv, x))).collect()
+                        }
+                        Value::Array { items, .. } => items.iter().map(|x| bare(kv, x) + ",").collect(),
+                        Value::Number { .. } => num(kv, n).to_string(),
+                        other => format!("{other:?}"),
+                    }
+                }
+                assert_eq!(bare(&now, &now.root), bare(&was, &was.root), "{name} {p}");
+            }
+        }
+        assert!(seen > 250, "{seen} tints");
     }
 
     /// Techies' arcana colours the cart and the abilities, not only the hero's ambient: their effects

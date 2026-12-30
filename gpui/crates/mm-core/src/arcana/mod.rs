@@ -432,8 +432,8 @@ pub fn with_child_at(file: &[u8], child: &str, attachment: &str) -> Result<Vec<u
 }
 
 fn baked(def: &ArcanaSet) -> Result<Options, String> {
-    let gem = recolor_set(&def.recolor).ok_or_else(|| format!("recolor: no set {}", def.recolor))?.gem;
-    Ok(Options { gem: Some(gem), bake: true, ..Default::default() })
+    recolor_set(&def.recolor).ok_or_else(|| format!("recolor: no set {}", def.recolor))?;
+    Ok(Options { gem: true, bake: true, ..Default::default() })
 }
 
 fn read(index: &Index, p: &str) -> Result<Option<Vec<u8>>, String> {
