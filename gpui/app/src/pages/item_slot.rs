@@ -98,7 +98,7 @@ impl Shell {
         if (tab == SlotTab::Styles && styles.is_empty())
             || (tab == SlotTab::Gems && gem.is_none())
             || (tab == SlotTab::Replacement && !can_replace)
-            || (tab != SlotTab::Items && !has_item)
+            || (!matches!(tab, SlotTab::Items | SlotTab::Replacement) && !has_item)
         {
             tab = SlotTab::Items;
             self.items_ui.slot_tab = tab;

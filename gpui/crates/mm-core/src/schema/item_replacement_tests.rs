@@ -79,6 +79,32 @@ fn an_item_replaces_another_wearable_of_its_own_slot() {
     assert_eq!(checked_target(|| Ok(TABLE.to_vec()), &slot, "201", Some(&json!("200"))).unwrap(), "200");
 }
 
+/// Asked for in Discord on 2026-12-29: who wears a helm in Dota has that one to take off.
+#[test]
+fn a_worn_item_of_the_slot_can_be_the_one_that_goes() {
+    use crate::item_builder_assets::AssetCopy;
+    let slot = head();
+    let mut r = Replacements::new(TABLE);
+    assert_eq!(r.check(&slot, "100", Some(&json!("201"))).unwrap(), "201");
+    assert!(r.check(&slot, "110", Some(&json!("201"))).is_err(), "the stock item of another slot");
+    assert!(r.check(&slot, "200", Some(&json!("100"))).is_err(), "the stock item is the target of none");
+
+    let gone = |target| {
+        let p = crate::item_builder::item_effect_patch(TABLE, "100", &[], target, None, None).unwrap();
+        let AssetCopy::Path { from, to, .. } = &p.assets.asset_copies[0] else { panic!("a file goes over a model") };
+        assert_eq!((from.as_str(), p.assets.asset_copies.len()), (crate::loadout_pedestal::EMPTY_MODEL, 1));
+        (p.id, to.clone())
+    };
+    assert_eq!(gone(Some("201")), ("201".into(), "models/items/axe/iron/iron.vmdl".into()));
+    // a persona's slot names the stock item it is worn over: nothing changes there
+    assert_eq!(gone(Some("110")), ("100".into(), "models/heroes/axe/axe_helm.vmdl".into()));
+    assert_eq!(gone(None), ("100".into(), "models/heroes/axe/axe_helm.vmdl".into()));
+
+    let own = Some("models/heroes/axe/axe_helm.vmdl");
+    let shown = crate::hero_preview_picks::item_model(TABLE, "100", None, "npc_dota_hero_axe", own, Some("201")).unwrap();
+    assert_eq!(shown["model"], crate::loadout_pedestal::EMPTY_MODEL, "the preview is as empty");
+}
+
 #[test]
 fn a_target_outside_the_slot_or_the_item_itself_is_refused() {
     let slot = head();

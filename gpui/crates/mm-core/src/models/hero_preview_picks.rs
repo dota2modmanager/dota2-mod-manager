@@ -71,6 +71,12 @@ pub fn item_model(
                 _ => None,
             })
         });
+        // emptied in place of another item than the stock one, the slot is as empty
+        let nothing = crate::loadout_pedestal::EMPTY_MODEL;
+        let own = own.or_else(|| {
+            let gone = copies.iter().any(|c| matches!(c, AssetCopy::Path { from, .. } if from == nothing));
+            gone.then(|| nothing.to_string())
+        });
         // an arcana that is the whole hero puts on nothing besides its body
         let model = match own.filter(|o| !o.is_empty()) {
             Some(o) => Some(o),

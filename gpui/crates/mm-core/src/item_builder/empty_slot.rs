@@ -16,19 +16,23 @@ use crate::loadout_pedestal::EMPTY_MODEL;
 use crate::schema::{item_fields, items_of};
 
 /// The patch that empties the slot of stock item `item_id`; None when `item_id` is no stock item.
-pub fn empty_slot_patch(base: &[u8], item_id: &str) -> Result<Option<Patch>, String> {
+/// `target_id`: the paid item of the slot to draw nothing for instead, when the player wears one. A
+/// stock item there is a persona's host, which is not what was asked to go.
+pub fn empty_slot_patch(base: &[u8], item_id: &str, target_id: Option<&str>) -> Result<Option<Patch>, String> {
     let err = |e: crate::kv::KvError| e.to_string();
     let items = items_of(base).map_err(err)?;
     let Some(item) = items.iter().find(|i| i.id == item_id && i.prefab == "default_item") else {
         return Ok(None);
     };
+    let worn = target_id.and_then(|id| items.iter().find(|i| i.id == id && i.prefab != "default_item"));
+    let item = worn.unwrap_or(item);
     let fields = item_fields(base, item.start).map_err(err)?;
     let model = fields
         .iter()
         .find(|(k, _)| k.eq_ignore_ascii_case("model_player"))
         .map(|(_, v)| v.trim().to_string())
         .filter(|m| !m.is_empty())
-        .ok_or_else(|| t("У предмета {0} нет своей модели: в этом слоте нечего снимать", &[json!(item_id)]))?;
+        .ok_or_else(|| t("У предмета {0} нет своей модели: в этом слоте нечего снимать", &[json!(item.id)]))?;
     let block = set_visuals_block(&base[item.start..item.end], b"\"visuals\"\r\n{\r\n}").map_err(err)?;
     let copy = AssetCopy::Path { from: EMPTY_MODEL.to_string(), to: model, optional: None, skin: None, form: None };
     Ok(Some(Patch {
@@ -84,7 +88,7 @@ mod tests {
 
     #[test]
     fn a_stock_item_picked_for_its_own_slot_empties_it() {
-        let p = empty_slot_patch(TABLE, "100").unwrap().expect("a stock item");
+        let p = empty_slot_patch(TABLE, "100", None).unwrap().expect("a stock item");
         assert_eq!(p.id, "100");
         assert_eq!(
             p.assets.asset_copies,
@@ -130,7 +134,7 @@ mod tests {
 
     #[test]
     fn an_ambient_goes_off_with_no_file() {
-        assert!(empty_slot_patch(AMBIENT, "511").is_err(), "no model to empty");
+        assert!(empty_slot_patch(AMBIENT, "511", None).is_err(), "no model to empty");
         let p = effects_off_patch(AMBIENT, "511").unwrap();
         let block = String::from_utf8_lossy(&p.block);
         assert!(!block.contains("pugna_ambient"), "{block}");
@@ -141,6 +145,6 @@ mod tests {
 
     #[test]
     fn a_paid_item_is_no_empty_slot() {
-        assert!(empty_slot_patch(TABLE, "200").unwrap().is_none());
+        assert!(empty_slot_patch(TABLE, "200", None).unwrap().is_none());
     }
 }

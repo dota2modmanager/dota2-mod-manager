@@ -376,7 +376,7 @@ pub fn item_effect_patch(
         return worn_item_patch(base, item_id, effect_ids, Some(item_id), summon, refit);
     }
     // the slot's own stock item picked for it alone: the slot worn empty (empty_slot.rs)
-    if let Some(p) = crate::empty_slot::empty_slot_patch(base, item_id)? {
+    if let Some(p) = crate::empty_slot::empty_slot_patch(base, item_id, target_id)? {
         return Ok(p);
     }
     worn_item_patch(base, item_id, effect_ids, target_id, summon, refit)
