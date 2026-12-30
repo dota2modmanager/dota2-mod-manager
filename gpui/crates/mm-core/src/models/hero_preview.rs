@@ -29,7 +29,7 @@ fn latin1(b: &[u8]) -> String {
 const IDLE: &str = "idle";
 
 /// One worn model of the plan.
-#[derive(Debug, Clone, Serialize, Default)]
+#[derive(Debug, Clone, Serialize, Default, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct PlanPart {
     pub slot: String,
@@ -54,6 +54,17 @@ pub struct PlanPart {
     pub entrance: Option<String>,
     pub rare: Option<String>,
     pub hidden: Vec<String>,
+    /// what it is on the hero's other forms: Night Stalker's things at night
+    #[serde(skip)]
+    pub forms: Vec<FormPart>,
+}
+
+/// A worn item on another form of the hero ("model_player1" and on).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct FormPart {
+    pub form: u64,
+    pub model: String,
+    pub fx: Vec<String>,
 }
 
 /// What the preview shows of a hero, before anything exports.
@@ -121,6 +132,10 @@ impl Fields {
     /// `get(k) || ''`, an empty value as none
     fn some(&self, k: &str) -> Option<&str> {
         self.get(k).filter(|v| !v.is_empty())
+    }
+    /// The item's models for the hero's other forms ("model_player1" and on), by the form.
+    fn forms(&self) -> Vec<(u64, String)> {
+        (1..4).filter_map(|n| Some((n, norm(self.some(&format!("model_player{n}"))?)))).collect()
     }
 }
 
@@ -451,6 +466,12 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
             let crest_rig = (id == "6646")
                 .then(|| crate::razor_crest_preview::golden_crest_model(text, &norm(&model), "6646"))
                 .transpose()?;
+            let mut forms = Vec::new();
+            for (form, model) in worn.as_ref().map(|w| fields(text, w)).transpose()?.map_or(vec![], |f| f.forms()) {
+                let mut fx = crate::particle_spec::form_particles(&fx_source, level, form);
+                fx.extend(added.iter().filter(|a| !fx.iter().any(|f| f.eq_ignore_ascii_case(a))).cloned().collect::<Vec<_>>());
+                forms.push(FormPart { form, model, fx });
+            }
             parts.push(PlanPart {
                 slot: slot.clone(),
                 name: name.clone(),
@@ -466,6 +487,7 @@ pub fn plan(text: &[u8], game: &Game, library: &[Value], name: &str, slots: &[Va
                 entrance: None,
                 rare: None,
                 hidden: vec![],
+                forms,
             });
         }
         if worn.is_some() {

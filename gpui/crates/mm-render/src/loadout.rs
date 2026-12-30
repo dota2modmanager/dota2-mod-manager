@@ -101,7 +101,10 @@ pub fn creature(plan: &Plan, b: &Beside, body: &str, files: &Files) -> Dress {
     // the particles of the game's own creatures wait for what their ability tells them, and without it
     // Lycan's spirit wolf covers him in gold: an item's only
     if !b.picked && b.place.is_none() {
-        let own = drawn_on(b);
+        let mut own = drawn_on(b);
+        for p in &plan.parts {
+            own.extend(p.fx.iter().chain(p.replacements.iter().flat_map(|r| r.values())).cloned());
+        }
         dress.effects.retain(|fx| own.iter().any(|p| fx.def["path"] == p.as_str()));
     }
     dress
