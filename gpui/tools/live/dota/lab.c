@@ -59,8 +59,10 @@ static DWORD WINAPI menu_is_up(void *event) {
 int main(void) {
     char bin[MAX_PATH], *args = GetCommandLineA();
     if (!strstr(args, " -insecure")) return fputs("lab.c: only with -insecure\n", stderr), 2;
-    _putenv(VAR "=mm_dota_lab");
-    SetEnvironmentVariableA(VAR, "mm_dota_lab");
+    if (!strstr(args, " -dedicated")) { // a server has no player to sign in: it only ever asks for the anonymous one
+        _putenv(VAR "=mm_dota_lab");
+        SetEnvironmentVariableA(VAR, "mm_dota_lab");
+    }
     CreateEventA(NULL, TRUE, FALSE, named("done"));
     CreateThread(NULL, 0, menu_is_up, CreateEventA(NULL, TRUE, FALSE, named("menu")), 0, NULL);
     GetCurrentDirectoryA(MAX_PATH, bin);

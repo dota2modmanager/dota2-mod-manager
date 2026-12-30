@@ -52,6 +52,36 @@ class Hidden:
         self.k.GetExitCodeProcess(self.p.process, ctypes.byref(code))
         return code.value
 
+    def answer(self):
+        """Presses the first button of a message box the program shows, where nobody else can, and answers its text."""
+        boxes, words = [], []
+        each = ctypes.WINFUNCTYPE(W.BOOL, W.HWND, W.LPARAM)
+
+        def kind(h):
+            name = ctypes.create_unicode_buffer(64)
+            self.u.GetClassNameW(W.HWND(h), name, 64)
+            return name.value
+
+        def top(h, _):
+            pid = W.DWORD()
+            self.u.GetWindowThreadProcessId(W.HWND(h), ctypes.byref(pid))
+            if pid.value == self.p.pid and kind(h) == "#32770":
+                boxes.append(h)
+            return True
+
+        def inside(h, _):
+            if kind(h) == "Button":
+                self.u.PostMessageW(W.HWND(h), 0xF5, 0, 0)  # BM_CLICK
+                return False
+            text = ctypes.create_unicode_buffer(2000)
+            self.u.SendMessageTimeoutW(W.HWND(h), 0xD, 2000, text, 2, 500, None)  # WM_GETTEXT
+            words.append(text.value)
+            return True
+        self.u.EnumDesktopWindows(W.HANDLE(self.desk), each(top), 0)
+        for box in boxes:
+            self.u.EnumChildWindows(W.HWND(box), each(inside), 0)
+        return " ".join(" ".join(words).split())
+
     def kill(self):
         self.k.TerminateProcess(self.p.process, 1)
 
