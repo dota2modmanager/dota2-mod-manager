@@ -298,7 +298,8 @@ pub fn numbered_as(model: &[u8], plain: &[u8]) -> Option<Vec<u8>> {
         items(theirs.root.get("m_localSequenceNameArray")).iter().map(|n| text(Some(n))).collect();
     let order_of = |kv: &Block| -> Vec<String> { described(kv).into_iter().map(|s| s.name).collect() };
     let plain_descs = order_of(&theirs);
-    if names == wanted && order_of(&kv) == plain_descs {
+    let acts_of = |kv: &Block| -> Vec<Option<String>> { described(kv).into_iter().map(|s| s.act).collect() };
+    if names == wanted && order_of(&kv) == plain_descs && acts_of(&kv) == acts_of(&theirs) {
         return Some(model.to_vec());
     }
 
@@ -336,6 +337,16 @@ pub fn numbered_as(model: &[u8], plain: &[u8]) -> Option<Vec<u8>> {
             at = names.iter().enumerate().position(|(i, n)| !used.contains(&i) && loose(n) == ln);
         }
         at = at.filter(fits);
+        // the name alone does not say what it plays: "spawn" of Shadow Fiend's arcana is a statue's still
+        // pose, his entrance is "spawn_anim", and he came into a match frozen half out of the lava
+        let played_by_another = |i: &usize| {
+            let own = |s: &&Described| s.name.eq_ignore_ascii_case(&names[*i]);
+            let free = |s: &Described| index_of(&s.name).is_some_and(|i| !used.contains(&i));
+            act.is_some()
+                && seqs.iter().rfind(own).is_some_and(|s| s.act.is_some() && s.act != act)
+                && seqs.iter().any(|s| s.act == act && s.distance(mods).0 == 0 && free(s))
+        };
+        at = at.filter(|i| !played_by_another(i));
         if at.is_none() {
             // a sequence of its own name before one played through another ("@forge_spirit_runx")
             let free = |s: &&Described| index_of(&s.name).is_none_or(|i| !used.contains(&i));
@@ -574,6 +585,22 @@ mod tests {
             let at = of(&plain).iter().position(|s| s.act.as_deref() == Some(act) && s.mods.is_empty()).unwrap();
             assert_eq!(ours[at].name, clip);
         }
+    }
+
+    /// On the game's own files (MM_TEST_PAK01). Reported 2026-12-29: Shadow Fiend's arcana came into a
+    /// match small, with a piece of lava under it. Its "spawn" is a statue's pose, his is his entrance.
+    #[test]
+    fn a_name_the_two_share_is_not_enough_to_stand_for_one_another() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).unwrap().unwrap();
+        let plain = read("models/heroes/shadow_fiend/shadow_fiend.vmdl_c");
+        let arcana = read("models/heroes/shadow_fiend/shadow_fiend_arcana.vmdl_c");
+        let of = |file: &[u8]| described(&kv3::read(resource::data(file, "ASEQ", 0).unwrap()).unwrap());
+        let ours = of(&numbered_as(&arcana, &plain).unwrap());
+        let entrance = |s: &Described| s.act.as_deref() == Some("ACT_DOTA_SPAWN") && s.mods.is_empty();
+        let at = of(&plain).iter().position(entrance).unwrap();
+        assert_eq!((ours[at].name.as_str(), ours[at].act.as_deref()), ("spawn_anim", Some("ACT_DOTA_SPAWN")));
     }
 
     #[test]
