@@ -2640,6 +2640,17 @@
           "date": null
         },
         {
+          "name": "Tinker Blueprint",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","back","arms","shoulder","legs","weapon","misc","offhand"],
+          "image": {"src":"/mods/tinker-blueprint.webp","width":854,"height":480},
+          "author": "Mirik522",
+          "authorUrl": "https://t.me/Moggdeli",
+          "date": 1798746811
+        },
+        {
           "name": "Tinker Warcraft",
           "categoryId": "heroes",
           "styleLabel": null,

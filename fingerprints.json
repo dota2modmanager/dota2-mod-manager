@@ -1,5 +1,5 @@
 {
-  "count": 3112,
+  "count": 3116,
   "mods": {
     "0000ecb27ee7db1063087b627a7cdb94651a4655": [{"name":"Windranger Autumn Arcana","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "0026659d9bf34b19d2414d25793d34afe9cd92fe": [{"name":"Barcelona Cathedral","categoryId":"backgrounds","styleLabel":null,"type":"vpk"}],
@@ -312,6 +312,7 @@
     "1743545b308ba53d9518ad7b516794152d2372b9": [{"name":"Warcraft 3 Bane","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "17462b3a7411569db378d5ee396ca670a69ce693": [{"name":"Frozen Throne","categoryId":"backgrounds","styleLabel":null,"type":"vpk"}],
     "1766c605666fc3d72cfa85ec66239912e3a37060": [{"name":"Brewmaster The Four Ronin","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
+    "17b2e2299c86a15d6c98edf1e6896d6fa1a86fbc": [{"name":"Tinker Blueprint","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "17b4a26081062d2dbdeb6a9d28f6a6afa32ea207": [{"name":"TI12 Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"type":"vpk"}],
     "17d15e17ee20b3408f470ac6e678c283c6d2758c": [{"name":"Dark Seer Dark Frost","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "17d43c4a57c36fda83751918cfec3f651692a86c": [{"name":"Northern Winds","categoryId":"music","styleLabel":null,"type":"vpk"}],
@@ -545,6 +546,7 @@
     "2b5412c9991e644722a87915b858fd6b66946ea5": [{"name":"Huskar Red","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "2b6e123f526e0f11c7abfd979392c0ac699e1f66": [{"name":"Nemestice","categoryId":"backgrounds","styleLabel":null,"type":"vpk"}],
     "2b7369fb649c65ed77ca9fbc4236bfa8deef188c": [{"name":"Pink Play Button","categoryId":"parts","styleLabel":null,"type":"vpk"}],
+    "2b96b56caf5f92f0c8a16cbeb2ecd61296952d52": [{"name":"Kaneki Na Stule","categoryId":"backgrounds","styleLabel":null,"type":"vpk"}],
     "2b96c7511eaea6d9bd0737247a8a2496f1c6907e": [{"name":"Void Spirit Will of the Shogun","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "2b9f6a30b8350dd81547f92b75185306f0d316e3": [{"name":"Love Ping","categoryId":"pings","styleLabel":null,"type":"vpk"}],
     "2bb0086fa35ddd3c43009ad5f9378e6dcb69e480": [{"name":"Necrophos Serpent Spite","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
@@ -2045,6 +2047,7 @@
     "aa2c77abdf1c079415ba08538d56de2122da76cc": [{"name":"Shadow Shaman Charmer","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "aa2dcda2f56d3b12697f2ae8183152695c81e425": [{"name":"Pudge Toy Pudgette","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "aa347e4a8f5fc84d2dd45eeffe164581439ec822": [{"name":"Goffren Broodmother","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
+    "aa37aa104e1710b99631f03ce6b4c37c7b1bc2c4": [{"name":"Ambient 34","categoryId":"backgrounds","styleLabel":null,"type":"vpk"}],
     "aa673d6fe90c12de98fa9dc4e2b70d152e49f953": [{"name":"Smoke Celestial Observatory","categoryId":"wards","styleLabel":null,"type":"vpk"}],
     "aa6ed57f0889a8b8805365c6a987165c832bb062": [{"name":"Mirana Pulsar Remnant","categoryId":"hero-items","styleLabel":null,"type":"vpk"}],
     "aa7f3d7b3f371d8f0c54f6e3b80efafd3cb86413": [{"name":"No Unnecessary Map Effects","categoryId":"optimization","styleLabel":null,"type":"vpk"}],
@@ -2468,6 +2471,7 @@
     "cefa7962e2b81688560211d4d9be861bbdbd0687": [{"name":"TI6 Teleport II","categoryId":"item-effects","styleLabel":null,"type":"vpk"}],
     "cf16c08902fb2e2ddbb43e71e9c17e746c3f3c3f": [{"name":"Sven Forgotten Knight","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "cf3373a0956b735406890907abcc7d0e2fb5956b": [{"name":"Earthshaker Pedestal","categoryId":"pedestal","styleLabel":null,"type":"vpk"}],
+    "cf46e09a406a260131c680f94701737da2b3fd97": [{"name":"Ambient 22","categoryId":"backgrounds","styleLabel":null,"type":"vpk"}],
     "cf617e0104363b069f49a486b318358efb192f61": [{"name":"Umbrella Medals","categoryId":"ranks","styleLabel":null,"type":"vpk"}],
     "cf65fcd952e7bbf8fa12f8169765c1c845230ab2": [{"name":"Lion Cursecarved Relics","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "cf6f2e15d22bceeda1c58d785a47dc445acd526e": [{"name":"TI6 Blink Dagger II","categoryId":"item-effects","styleLabel":null,"type":"vpk"}],

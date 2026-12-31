@@ -1,6 +1,6 @@
 {
   "heroes": 154,
-  "mods": 2630,
+  "mods": 2631,
   "byHero": {
     "abaddon": {
       "name": "Abaddon",
@@ -2877,6 +2877,7 @@
         {"name":"TI9 Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
         {"name":"Tinker Alexander Prime","categoryId":"heroes","styleLabel":null,"slots":["misc","head","back","arms","shoulder","legs","weapon","offhand"]},
         {"name":"Tinker Ardalan Atomics","categoryId":"heroes","styleLabel":null,"slots":["back","head","arms","shoulder","weapon","offhand"]},
+        {"name":"Tinker Blueprint","categoryId":"heroes","styleLabel":null,"slots":["head","back","arms","shoulder","legs","weapon","misc","offhand"]},
         {"name":"Tinker Cripple","categoryId":"hero-items","styleLabel":null,"slots":[]},
         {"name":"Tinker Deathsman","categoryId":"heroes","styleLabel":null,"slots":["back","head","arms","shoulder"]},
         {"name":"Tinker Deep Hornet","categoryId":"heroes","styleLabel":null,"slots":["back","head","arms","shoulder"]},

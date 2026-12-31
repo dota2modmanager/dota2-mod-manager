@@ -3,6 +3,9 @@
     {
       "id": "backgrounds",
       "mods": [
+        {"name":"Ambient 22","styleLabel":null,"group":null,"image":{"src":"/mods/ambient-22.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1798746811},
+        {"name":"Ambient 34","styleLabel":null,"group":null,"image":{"src":"/mods/ambient-34.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1798746811},
+        {"name":"Kaneki Na Stule","styleLabel":null,"group":null,"image":{"src":"/mods/kaneki-na-stule.webp","width":854,"height":480},"author":"turboglist","authorUrl":null,"date":1798746811},
         {"name":"Ambient 33","styleLabel":null,"group":null,"image":{"src":"/mods/ambient-33.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1798681845},
         {"name":"Ambient 44","styleLabel":null,"group":null,"image":{"src":"/mods/ambient-44.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1798681845},
         {"name":"Lil Uzi Vert","styleLabel":null,"group":null,"image":{"src":"/mods/lil-uzi-vert.webp","width":854,"height":480},"author":"красивое уебище","authorUrl":null,"date":1798662007},
