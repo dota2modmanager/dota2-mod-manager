@@ -2,8 +2,9 @@
 //! pedestal under every hero on its loadout screen (BASE_PEDESTAL, named in its own code) and
 //! only an item worn can swap it, through items_game. Here the hero's model brings it: each
 //! loadout clip of the model (ANIM) gets an event on its first frame that creates a particle
-//! drawing the chosen pedestal model where the hero stands, turned with the hero. Outside the
-//! loadout no clip of these plays, so a match never sees it.
+//! drawing the chosen pedestal model where the hero stands, turned with the hero. A match plays
+//! none of these clips, but for an entrance with no plain one beside it, which gets no event
+//! (`plays_in_match`).
 //!
 //! The clips loop, and an event fires on each pass: the particle lives as long as one pass of
 //! its clip and a little more, so the next pass takes over with no gap and copies do not pile up.
@@ -124,12 +125,26 @@ fn is_loadout(acts: &[String]) -> bool {
     }
 }
 
+/// Whether a match plays the loadout clip `acts` too: it is an entrance, an idle or a taunt, and none
+/// of `all` is the same without the loadout modifier. Pugna's and Legion Commander's personas have
+/// their loadout entrance alone, and came out of the fountain on a pedestal.
+fn plays_in_match(acts: &[String], all: &[Vec<String>]) -> bool {
+    let loadout = |a: &String| a.eq_ignore_ascii_case("loadout");
+    let Some((act, marks)) = acts.split_first() else { return false };
+    marks.iter().any(loadout)
+        && !act.starts_with("ACT_DOTA_LOADOUT")
+        && !all.iter().any(|other| {
+            other.split_first().is_some_and(|(a, m)| a == act && m.iter().all(|m| !loadout(m) && marks.contains(m)))
+        })
+}
+
 /// The names of the sequences the loadout plays, out of the model's sequence list (ASEQ), for a
 /// model whose clips carry no activity of their own.
 fn loadout_sequences(model: &[u8]) -> Vec<String> {
-    crate::model_loadout::model_sequences(Some(model))
-        .into_iter()
-        .filter(|s| is_loadout(&s.acts))
+    let all = crate::model_loadout::model_sequences(Some(model));
+    let acts: Vec<Vec<String>> = all.iter().map(|s| s.acts.clone()).collect();
+    all.into_iter()
+        .filter(|s| is_loadout(&s.acts) && !plays_in_match(&s.acts, &acts))
         .map(|s| s.name.to_lowercase())
         // a sequence with layers over it (the ones on Dota Plus' backdrop) plays the clip "@" names
         .flat_map(|name| [format!("@{name}"), name])
@@ -212,11 +227,14 @@ fn sew_events(
     let number = |n: Option<&kv3::Node>| n.and_then(|n| kv.number_of(n)).unwrap_or(0.0);
     let mut particles: Vec<PedestalParticle> = Vec::new();
     let Some(anims) = root.get_mut("m_animArray").and_then(nodes_mut) else { return Ok(particles) };
-    for anim in anims.iter_mut() {
+    let acts_of = |anim: &kv3::Node| -> Vec<String> {
+        anim.get("m_activityArray").map(|a| a.items().iter().map(name_of).collect()).unwrap_or_default()
+    };
+    let all: Vec<Vec<String>> = anims.iter().map(acts_of).collect();
+    for (anim, acts) in anims.iter_mut().zip(&all) {
         let name = name_of(anim).to_lowercase();
-        let acts: Vec<String> =
-            anim.get("m_activityArray").map(|a| a.items().iter().map(name_of).collect()).unwrap_or_default();
-        if !is_loadout(&acts) && !(acts.is_empty() && by_sequence.contains(&name)) {
+        let worn = if acts.is_empty() { by_sequence.contains(&name) } else { is_loadout(acts) && !plays_in_match(acts, &all) };
+        if !worn {
             continue;
         }
         let frames = number(anim.get("m_pData").and_then(|d| d.get("m_nFrames"))) as i64;
@@ -400,6 +418,41 @@ mod tests {
         assert_eq!(string_of(get(data, "config")), CONFIG);
         assert_eq!(string_of(get(&e, "m_sEventName")), "AE_CL_CREATE_PARTICLE_EFFECT_CFG");
         assert_eq!(number_of(get(&e, "m_nEndFrame")), -1.0);
+    }
+
+    #[test]
+    fn an_entrance_the_match_plays_too_carries_no_pedestal() {
+        let acts = |s: &str| -> Vec<String> { s.split(' ').map(String::from).collect() };
+        let alone = [acts("ACT_DOTA_SPAWN loadout"), acts("ACT_DOTA_LOADOUT"), acts("ACT_DOTA_IDLE")];
+        assert!(plays_in_match(&alone[0], &alone));
+        assert!(!plays_in_match(&alone[1], &alone));
+        let paired = [acts("ACT_DOTA_SPAWN loadout"), acts("ACT_DOTA_SPAWN")];
+        assert!(!plays_in_match(&paired[0], &paired));
+        // a plain one of an outfit is not for the hero without it
+        let other = [acts("ACT_DOTA_SPAWN loadout"), acts("ACT_DOTA_SPAWN odachi")];
+        assert!(plays_in_match(&other[0], &other));
+        // the rare loadout pose is the loadout's own, however it is marked
+        assert!(!plays_in_match(&acts("ACT_DOTA_LOADOUT_RARE loadout"), &alone));
+    }
+
+    /// On the game's own files (MM_TEST_PAK01): Pugna's persona has no entrance but the loadout's.
+    #[test]
+    fn pugnas_persona_comes_into_the_match_without_a_pedestal() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let model = read("models/items/pugna/pugna_carnival/pugna_carnival_base.vmdl_c").unwrap();
+        let sewn = sew_into_loadout(&model, &|f| format!("particles/mm_pedestal/pugna_{f}.vpcf")).unwrap().unwrap();
+        let kv = kv3::read(resource::data(&sewn.model, "ANIM", 0).unwrap()).unwrap();
+        let tree = kv.tree();
+        let with_event = |name: &str| {
+            let anim = items(get(&tree, "m_animArray").unwrap()).iter().find(|a| string_of(get(a, "m_name")) == name);
+            items(get(anim.unwrap(), "m_eventArray").unwrap())
+                .iter()
+                .any(|e| get(e, "m_EventData").is_some_and(|d| string_of(get(d, "config")) == CONFIG))
+        };
+        assert!(with_event("idle_loadout"));
+        assert!(!with_event("loadout_spawn"));
     }
 
     /// On the game's own files: MM_TEST_PAK01 names pak01_dir.vpk.
