@@ -3866,6 +3866,365 @@
       ]
     },
     {
+      "id": "snapfire",
+      "name": "Snapfire",
+      "slug": "snapfire",
+      "mods": [
+        {
+          "name": "Snapfire Good boy Mortimer",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","arms","mount","weapon","misc"],
+          "image": {"src":"/mods/snapfire-good-boy-mortimer.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Snapfire Majesty of Praxacia Ceremony",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["weapon","mount","head","arms","misc"],
+          "image": {"src":"/mods/snapfire-majesty-of-praxacia-ceremony.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Snapfire Redwood Dragon Matriarch",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["mount","head","weapon","arms","misc"],
+          "image": {"src":"/mods/snapfire-redwood-dragon-matriarch.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Snapfire Shellshock",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["weapon","head","arms","mount","misc"],
+          "image": {"src":"/mods/snapfire-shellshock.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Snapfire The Capitan",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","arms","mount","weapon","misc"],
+          "image": {"src":"/mods/snapfire-the-capitan.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Warcraft 3 Snapfire",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","mount","weapon","misc"],
+          "image": {"src":"/mods/warcraft-3-snapfire.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1795593951
+        },
+        {
+          "name": "Snapfire Desert Ardalan",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","mount","weapon"],
+          "image": {"src":"/mods/snapfire-desert-ardalan.webp","width":854,"height":480},
+          "author": "Dota2VPK",
+          "authorUrl": "https://t.me/dota2freevpk",
+          "date": 1779348987
+        },
+        {
+          "name": "Snapfire Royal Blue Witch",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","weapon","mount"],
+          "image": {"src":"/mods/snapfire-royal-blue-witch.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Snapfire Snailfire",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","mount","weapon"],
+          "image": {"src":"/mods/snapfire-snailfire.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Snapfire SnapfirePurple Flash",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","mount","weapon"],
+          "image": {"src":"/mods/snapfire-snapfirepurple-flash.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Snapfire The Red Hex",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["weapon","arms","head","mount"],
+          "image": {"src":"/mods/snapfire-the-red-hex.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Snapfire Wasteland Rattler",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","weapon","arms","mount"],
+          "image": {"src":"/mods/snapfire-wasteland-rattler.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Snapfire Whippersnapper",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","mount","weapon"],
+          "image": {"src":"/mods/snapfire-whippersnapper.webp","width":854,"height":480},
+          "author": "hrdq",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
+          "date": 1763904269
+        },
+        {
+          "name": "Aghanim Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/aghanim-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Blue Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/blue-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Cursed Spell Radius",
+          "categoryId": "other",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/cursed-spell-radius.webp","width":854,"height":480},
+          "author": "YZT",
+          "authorUrl": "https://t.me/YZTdota",
+          "date": 1798681845
+        },
+        {
+          "name": "Dark Radius Texture",
+          "categoryId": "other",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/dark-radius-texture.webp","width":854,"height":480},
+          "author": "Senku XVII",
+          "authorUrl": "https://t.me/xanoya",
+          "date": 1793525913
+        },
+        {
+          "name": "Green Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/green-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Light Blue Radius Texture",
+          "categoryId": "other",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/light-blue-radius-texture.webp","width":854,"height":480},
+          "author": "Senku XVII",
+          "authorUrl": "https://t.me/xanoya",
+          "date": 1793620367
+        },
+        {
+          "name": "Nemestice Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/nemestice-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Pink Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/pink-diretide-ranged-attack.webp","width":854,"height":480},
+          "author": "cursedseizures",
+          "authorUrl": "https://t.me/cvrsxdseizures",
+          "date": 1794145496
+        },
+        {
+          "name": "Pink Spell Radius",
+          "categoryId": "other",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/pink-spell-radius.webp","width":854,"height":480},
+          "author": "YZT",
+          "authorUrl": "https://t.me/YZTdota",
+          "date": 1791821609
+        },
+        {
+          "name": "Purple Radius Texture",
+          "categoryId": "other",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/purple-radius-texture.webp","width":854,"height":480},
+          "author": "Senku XVII",
+          "authorUrl": "https://t.me/xanoya",
+          "date": 1793525913
+        },
+        {
+          "name": "Red Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/red-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Red Radius Texture",
+          "categoryId": "other",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/red-radius-texture.webp","width":854,"height":480},
+          "author": "Senku XVII",
+          "authorUrl": "https://t.me/xanoya",
+          "date": 1793525913
+        },
+        {
+          "name": "TI10 Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/ti10-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "TI12 Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/ti12-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "TI9 Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/ti9-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "White Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/white-diretide-ranged-attack.webp","width":854,"height":480},
+          "author": "cursedseizures",
+          "authorUrl": "https://t.me/cvrsxdseizures",
+          "date": 1794043573
+        },
+        {
+          "name": "White Radius Texture",
+          "categoryId": "other",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/white-radius-texture.webp","width":854,"height":480},
+          "author": "Senku XVII",
+          "authorUrl": "https://t.me/xanoya",
+          "date": 1793525913
+        },
+        {
+          "name": "White Spell Radius",
+          "categoryId": "other",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/white-spell-radius.webp","width":854,"height":480},
+          "author": "YZT",
+          "authorUrl": "https://t.me/YZTdota",
+          "date": 1792518355
+        },
+        {
+          "name": "Yellow Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/yellow-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        }
+      ]
+    },
+    {
       "id": "storm_spirit",
       "name": "Storm Spirit",
       "slug": "storm-spirit",
@@ -5282,354 +5641,6 @@
       ]
     },
     {
-      "id": "snapfire",
-      "name": "Snapfire",
-      "slug": "snapfire",
-      "mods": [
-        {
-          "name": "Snapfire Good boy Mortimer",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","arms","mount","weapon","misc"],
-          "image": {"src":"/mods/snapfire-good-boy-mortimer.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Snapfire Majesty of Praxacia Ceremony",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["weapon","mount","head","arms","misc"],
-          "image": {"src":"/mods/snapfire-majesty-of-praxacia-ceremony.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Snapfire Redwood Dragon Matriarch",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["mount","head","weapon","arms","misc"],
-          "image": {"src":"/mods/snapfire-redwood-dragon-matriarch.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Snapfire Shellshock",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["weapon","head","arms","mount","misc"],
-          "image": {"src":"/mods/snapfire-shellshock.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Snapfire The Capitan",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","arms","mount","weapon","misc"],
-          "image": {"src":"/mods/snapfire-the-capitan.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Warcraft 3 Snapfire",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","mount","weapon","misc"],
-          "image": {"src":"/mods/warcraft-3-snapfire.webp","width":854,"height":480},
-          "author": "Fr0dech",
-          "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1795593951
-        },
-        {
-          "name": "Snapfire Desert Ardalan",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","mount","weapon"],
-          "image": {"src":"/mods/snapfire-desert-ardalan.webp","width":854,"height":480},
-          "author": "Dota2VPK",
-          "authorUrl": "https://t.me/dota2freevpk",
-          "date": 1779348987
-        },
-        {
-          "name": "Snapfire Royal Blue Witch",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","weapon","mount"],
-          "image": {"src":"/mods/snapfire-royal-blue-witch.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Snapfire Snailfire",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","mount","weapon"],
-          "image": {"src":"/mods/snapfire-snailfire.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Snapfire SnapfirePurple Flash",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","mount","weapon"],
-          "image": {"src":"/mods/snapfire-snapfirepurple-flash.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Snapfire The Red Hex",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["weapon","arms","head","mount"],
-          "image": {"src":"/mods/snapfire-the-red-hex.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Snapfire Wasteland Rattler",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","weapon","arms","mount"],
-          "image": {"src":"/mods/snapfire-wasteland-rattler.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Snapfire Whippersnapper",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","mount","weapon"],
-          "image": {"src":"/mods/snapfire-whippersnapper.webp","width":854,"height":480},
-          "author": "hrdq",
-          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1763904269
-        },
-        {
-          "name": "Aghanim Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/aghanim-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Blue Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/blue-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Dark Radius Texture",
-          "categoryId": "other",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/dark-radius-texture.webp","width":854,"height":480},
-          "author": "Senku XVII",
-          "authorUrl": "https://t.me/xanoya",
-          "date": 1793525913
-        },
-        {
-          "name": "Green Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/green-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Light Blue Radius Texture",
-          "categoryId": "other",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/light-blue-radius-texture.webp","width":854,"height":480},
-          "author": "Senku XVII",
-          "authorUrl": "https://t.me/xanoya",
-          "date": 1793620367
-        },
-        {
-          "name": "Nemestice Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/nemestice-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Pink Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/pink-diretide-ranged-attack.webp","width":854,"height":480},
-          "author": "cursedseizures",
-          "authorUrl": "https://t.me/cvrsxdseizures",
-          "date": 1794145496
-        },
-        {
-          "name": "Pink Spell Radius",
-          "categoryId": "other",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/pink-spell-radius.webp","width":854,"height":480},
-          "author": "YZT",
-          "authorUrl": "https://t.me/YZTdota",
-          "date": 1791821609
-        },
-        {
-          "name": "Purple Radius Texture",
-          "categoryId": "other",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/purple-radius-texture.webp","width":854,"height":480},
-          "author": "Senku XVII",
-          "authorUrl": "https://t.me/xanoya",
-          "date": 1793525913
-        },
-        {
-          "name": "Red Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/red-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Red Radius Texture",
-          "categoryId": "other",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/red-radius-texture.webp","width":854,"height":480},
-          "author": "Senku XVII",
-          "authorUrl": "https://t.me/xanoya",
-          "date": 1793525913
-        },
-        {
-          "name": "TI10 Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/ti10-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "TI12 Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/ti12-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "TI9 Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/ti9-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "White Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/white-diretide-ranged-attack.webp","width":854,"height":480},
-          "author": "cursedseizures",
-          "authorUrl": "https://t.me/cvrsxdseizures",
-          "date": 1794043573
-        },
-        {
-          "name": "White Radius Texture",
-          "categoryId": "other",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/white-radius-texture.webp","width":854,"height":480},
-          "author": "Senku XVII",
-          "authorUrl": "https://t.me/xanoya",
-          "date": 1793525913
-        },
-        {
-          "name": "White Spell Radius",
-          "categoryId": "other",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/white-spell-radius.webp","width":854,"height":480},
-          "author": "YZT",
-          "authorUrl": "https://t.me/YZTdota",
-          "date": 1792518355
-        },
-        {
-          "name": "Yellow Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/yellow-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        }
-      ]
-    },
-    {
       "id": "broodmother",
       "name": "Broodmother",
       "slug": "broodmother",
@@ -5963,6 +5974,343 @@
           "author": "YZT",
           "authorUrl": "https://t.me/YZTdota",
           "date": 1796580237
+        }
+      ]
+    },
+    {
+      "id": "dark_willow",
+      "name": "Dark Willow",
+      "slug": "dark-willow",
+      "mods": [
+        {
+          "name": "Dark Willow Illusion Euphoria",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","wings","misc","head","offhand","back","belt","weapon"],
+          "image": {"src":"/mods/dark-willow-illusion-euphoria.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Warcraft 3 Dark Willow",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","misc","head","offhand","wings","back","belt","weapon"],
+          "image": {"src":"/mods/warcraft-3-dark-willow.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1794600940
+        },
+        {
+          "name": "Dark Willow Lily Willow",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","wings","misc","head","offhand","back","belt"],
+          "image": {"src":"/mods/dark-willow-lily-willow.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Dark Willow Whisperbloom",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","wings","head","misc","offhand","back","belt"],
+          "image": {"src":"/mods/dark-willow-whisperbloom.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Dark Willow Zlata the Moth",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","arms","wings","offhand","misc","back","belt"],
+          "image": {"src":"/mods/dark-willow-zlata-the-moth.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Dark Willow Auroral Sprite",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","misc","offhand","wings","head","belt"],
+          "image": {"src":"/mods/dark-willow-auroral-sprite.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Dark Willow Fairy teatime",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","wings","head","misc","offhand","back"],
+          "image": {"src":"/mods/dark-willow-fairy-teatime.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Dark Willow Burglar of Wasp",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","arms","wings","misc","offhand"],
+          "image": {"src":"/mods/dark-willow-burglar-of-wasp.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Dark Willow Fae of the Emberwoods",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","offhand","misc","wings"],
+          "image": {"src":"/mods/dark-willow-fae-of-the-emberwoods.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Dark Willow Fairy Godmummer",
+          "categoryId": "heroes",
+          "styleLabel": "Bare",
+          "group": null,
+          "slots": ["arms","misc","head","offhand","wings"],
+          "image": {"src":"/mods/dark-willow-fairy-godmummer-bare.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1788815201
+        },
+        {
+          "name": "Dark Willow Fairy Godmummer",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","misc","head","offhand","wings"],
+          "image": {"src":"/mods/dark-willow-fairy-godmummer.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1788815201
+        },
+        {
+          "name": "Dark Willow Little witch",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","arms","wings","offhand","misc"],
+          "image": {"src":"/mods/dark-willow-little-witch.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Dark Willow Saccharine Saboteur",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","misc","head","offhand","wings"],
+          "image": {"src":"/mods/dark-willow-saccharine-saboteur.webp","width":854,"height":480},
+          "author": "Dota2VPK",
+          "authorUrl": "https://t.me/dota2freevpk",
+          "date": 1781012938
+        },
+        {
+          "name": "Dark Willow The Duskbloom Trickster",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","arms","offhand","wings"],
+          "image": {"src":"/mods/dark-willow-the-duskbloom-trickster.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Dark Willow Willow Allure of miracle fruit",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["wings","arms","misc","offhand","head"],
+          "image": {"src":"/mods/dark-willow-willow-allure-of-miracle-fruit.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Dark Willow Willow Quetzal",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","misc","head","offhand","wings"],
+          "image": {"src":"/mods/dark-willow-willow-quetzal.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Immortal Crimson Dark Willow",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","offhand"],
+          "image": {"src":"/mods/immortal-crimson-dark-willow.webp","width":854,"height":480},
+          "author": "rasstegai",
+          "authorUrl": "https://steamcommunity.com/id/rasstegai/",
+          "date": 1790261721
+        },
+        {
+          "name": "Aghanim Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/aghanim-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Blue Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/blue-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Cursed Spell Radius",
+          "categoryId": "other",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/cursed-spell-radius.webp","width":854,"height":480},
+          "author": "YZT",
+          "authorUrl": "https://t.me/YZTdota",
+          "date": 1798681845
+        },
+        {
+          "name": "Green Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/green-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Nemestice Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/nemestice-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Pink Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/pink-diretide-ranged-attack.webp","width":854,"height":480},
+          "author": "cursedseizures",
+          "authorUrl": "https://t.me/cvrsxdseizures",
+          "date": 1794145496
+        },
+        {
+          "name": "Red Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/red-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "TI10 Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/ti10-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "TI12 Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/ti12-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "TI9 Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/ti9-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "White Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/white-diretide-ranged-attack.webp","width":854,"height":480},
+          "author": "cursedseizures",
+          "authorUrl": "https://t.me/cvrsxdseizures",
+          "date": 1794043573
+        },
+        {
+          "name": "White Spell Radius",
+          "categoryId": "other",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/white-spell-radius.webp","width":854,"height":480},
+          "author": "YZT",
+          "authorUrl": "https://t.me/YZTdota",
+          "date": 1792518355
+        },
+        {
+          "name": "Yellow Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/yellow-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
         }
       ]
     },
@@ -7627,332 +7975,6 @@
           "author": "cursedseizures",
           "authorUrl": "https://t.me/cvrsxdseizures",
           "date": 1794043573
-        },
-        {
-          "name": "Yellow Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/yellow-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        }
-      ]
-    },
-    {
-      "id": "dark_willow",
-      "name": "Dark Willow",
-      "slug": "dark-willow",
-      "mods": [
-        {
-          "name": "Dark Willow Illusion Euphoria",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","wings","misc","head","offhand","back","belt","weapon"],
-          "image": {"src":"/mods/dark-willow-illusion-euphoria.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Warcraft 3 Dark Willow",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","misc","head","offhand","wings","back","belt","weapon"],
-          "image": {"src":"/mods/warcraft-3-dark-willow.webp","width":854,"height":480},
-          "author": "Fr0dech",
-          "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1794600940
-        },
-        {
-          "name": "Dark Willow Lily Willow",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","wings","misc","head","offhand","back","belt"],
-          "image": {"src":"/mods/dark-willow-lily-willow.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Dark Willow Whisperbloom",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","wings","head","misc","offhand","back","belt"],
-          "image": {"src":"/mods/dark-willow-whisperbloom.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Dark Willow Zlata the Moth",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","arms","wings","offhand","misc","back","belt"],
-          "image": {"src":"/mods/dark-willow-zlata-the-moth.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Dark Willow Auroral Sprite",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","misc","offhand","wings","head","belt"],
-          "image": {"src":"/mods/dark-willow-auroral-sprite.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Dark Willow Fairy teatime",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","wings","head","misc","offhand","back"],
-          "image": {"src":"/mods/dark-willow-fairy-teatime.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Dark Willow Burglar of Wasp",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","arms","wings","misc","offhand"],
-          "image": {"src":"/mods/dark-willow-burglar-of-wasp.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Dark Willow Fae of the Emberwoods",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","offhand","misc","wings"],
-          "image": {"src":"/mods/dark-willow-fae-of-the-emberwoods.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Dark Willow Fairy Godmummer",
-          "categoryId": "heroes",
-          "styleLabel": "Bare",
-          "group": null,
-          "slots": ["arms","misc","head","offhand","wings"],
-          "image": {"src":"/mods/dark-willow-fairy-godmummer-bare.webp","width":854,"height":480},
-          "author": "Fr0dech",
-          "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1788815201
-        },
-        {
-          "name": "Dark Willow Fairy Godmummer",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","misc","head","offhand","wings"],
-          "image": {"src":"/mods/dark-willow-fairy-godmummer.webp","width":854,"height":480},
-          "author": "Fr0dech",
-          "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1788815201
-        },
-        {
-          "name": "Dark Willow Little witch",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","arms","wings","offhand","misc"],
-          "image": {"src":"/mods/dark-willow-little-witch.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Dark Willow Saccharine Saboteur",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","misc","head","offhand","wings"],
-          "image": {"src":"/mods/dark-willow-saccharine-saboteur.webp","width":854,"height":480},
-          "author": "Dota2VPK",
-          "authorUrl": "https://t.me/dota2freevpk",
-          "date": 1781012938
-        },
-        {
-          "name": "Dark Willow The Duskbloom Trickster",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","head","arms","offhand","wings"],
-          "image": {"src":"/mods/dark-willow-the-duskbloom-trickster.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Dark Willow Willow Allure of miracle fruit",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["wings","arms","misc","offhand","head"],
-          "image": {"src":"/mods/dark-willow-willow-allure-of-miracle-fruit.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Dark Willow Willow Quetzal",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","misc","head","offhand","wings"],
-          "image": {"src":"/mods/dark-willow-willow-quetzal.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Immortal Crimson Dark Willow",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","head","offhand"],
-          "image": {"src":"/mods/immortal-crimson-dark-willow.webp","width":854,"height":480},
-          "author": "rasstegai",
-          "authorUrl": "https://steamcommunity.com/id/rasstegai/",
-          "date": 1790261721
-        },
-        {
-          "name": "Aghanim Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/aghanim-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Blue Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/blue-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Green Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/green-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Nemestice Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/nemestice-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Pink Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/pink-diretide-ranged-attack.webp","width":854,"height":480},
-          "author": "cursedseizures",
-          "authorUrl": "https://t.me/cvrsxdseizures",
-          "date": 1794145496
-        },
-        {
-          "name": "Red Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/red-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "TI10 Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/ti10-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "TI12 Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/ti12-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "TI9 Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/ti9-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "White Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/white-diretide-ranged-attack.webp","width":854,"height":480},
-          "author": "cursedseizures",
-          "authorUrl": "https://t.me/cvrsxdseizures",
-          "date": 1794043573
-        },
-        {
-          "name": "White Spell Radius",
-          "categoryId": "other",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/white-spell-radius.webp","width":854,"height":480},
-          "author": "YZT",
-          "authorUrl": "https://t.me/YZTdota",
-          "date": 1792518355
         },
         {
           "name": "Yellow Diretide Ranged Attack",
@@ -9860,6 +9882,310 @@
       ]
     },
     {
+      "id": "grimstroke",
+      "name": "Grimstroke",
+      "slug": "grimstroke",
+      "mods": [
+        {
+          "name": "Grimstroke Arong",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","misc","head","legs","weapon","belt"],
+          "image": {"src":"/mods/grimstroke-arong.webp","width":854,"height":480},
+          "author": null,
+          "authorUrl": null,
+          "date": 1771195327
+        },
+        {
+          "name": "Grimstroke Purple",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","legs","weapon","misc","belt"],
+          "image": {"src":"/mods/grimstroke-purple.webp","width":854,"height":480},
+          "author": "александр",
+          "authorUrl": "https://t.me/+VY-_XaaDg00wYmI6",
+          "date": 1788457324
+        },
+        {
+          "name": "Grimstroke Update Sovietmedci",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","legs","weapon","belt","misc"],
+          "image": {"src":"/mods/grimstroke-update-sovietmedci.webp","width":854,"height":480},
+          "author": "александр",
+          "authorUrl": "https://t.me/+VY-_XaaDg00wYmI6",
+          "date": 1794430681
+        },
+        {
+          "name": "Immortal Grimstroke",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","legs","weapon","misc","belt"],
+          "image": {"src":"/mods/immortal-grimstroke.webp","width":854,"height":480},
+          "author": "александр",
+          "authorUrl": "https://t.me/+VY-_XaaDg00wYmI6",
+          "date": 1790170612
+        },
+        {
+          "name": "Grimstroke Ancient Dark Portraitist",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["weapon","head","arms","legs","belt"],
+          "image": {"src":"/mods/grimstroke-ancient-dark-portraitist.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Grimstroke Dark walker",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["weapon","arms","head","legs","belt"],
+          "image": {"src":"/mods/grimstroke-dark-walker.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Grimstroke Gaoler of Restless Souls",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["weapon","arms","legs","head","belt"],
+          "image": {"src":"/mods/grimstroke-gaoler-of-restless-souls.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Grimstroke Murderous Ink",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["weapon","legs","arms","head","belt"],
+          "image": {"src":"/mods/grimstroke-murderous-ink.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Grimstroke Mystic of Celestial Art",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","weapon","arms","legs","belt"],
+          "image": {"src":"/mods/grimstroke-mystic-of-celestial-art.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Grimstroke Shackles of Punishment",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","arms","legs","weapon","belt"],
+          "image": {"src":"/mods/grimstroke-shackles-of-punishment.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Grimstroke Tideborn Lyrist",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","legs","head","weapon","belt"],
+          "image": {"src":"/mods/grimstroke-tideborn-lyrist.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Warcraft 3 Grimstroke",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","legs","weapon","belt"],
+          "image": {"src":"/mods/warcraft-3-grimstroke.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1794779021
+        },
+        {
+          "name": "Grimstroke Gloom Shroud",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","legs","weapon"],
+          "image": {"src":"/mods/grimstroke-gloom-shroud.webp","width":854,"height":480},
+          "author": "hrdq",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
+          "date": 1771871425
+        },
+        {
+          "name": "Grimstroke The Chained Scribe",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","legs","weapon"],
+          "image": {"src":"/mods/grimstroke-the-chained-scribe.webp","width":854,"height":480},
+          "author": "драг",
+          "authorUrl": "https://t.me/dragvpk",
+          "date": 1793620367
+        },
+        {
+          "name": "Aghanim Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/aghanim-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Blue Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/blue-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Cursed Spell Radius",
+          "categoryId": "other",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/cursed-spell-radius.webp","width":854,"height":480},
+          "author": "YZT",
+          "authorUrl": "https://t.me/YZTdota",
+          "date": 1798681845
+        },
+        {
+          "name": "Green Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/green-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Grimstroke Old Effects",
+          "categoryId": "herofx",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/grimstroke-old-effects.webp","width":854,"height":480},
+          "author": "александр",
+          "authorUrl": "https://t.me/+VY-_XaaDg00wYmI6",
+          "date": 1794430681
+        },
+        {
+          "name": "Nemestice Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/nemestice-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Pink Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/pink-diretide-ranged-attack.webp","width":854,"height":480},
+          "author": "cursedseizures",
+          "authorUrl": "https://t.me/cvrsxdseizures",
+          "date": 1794145496
+        },
+        {
+          "name": "Red Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/red-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "TI10 Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/ti10-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "TI12 Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/ti12-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "TI9 Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/ti9-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "White Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/white-diretide-ranged-attack.webp","width":854,"height":480},
+          "author": "cursedseizures",
+          "authorUrl": "https://t.me/cvrsxdseizures",
+          "date": 1794043573
+        },
+        {
+          "name": "Yellow Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/yellow-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        }
+      ]
+    },
+    {
       "id": "marci",
       "name": "Marci",
       "slug": "marci",
@@ -10466,6 +10792,310 @@
           "author": "Dota2VPK",
           "authorUrl": "https://t.me/dota2freevpk",
           "date": 1787730188
+        }
+      ]
+    },
+    {
+      "id": "puck",
+      "name": "Puck",
+      "slug": "puck",
+      "mods": [
+        {
+          "name": "Puck The Tooth Fairy",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["tail","head","wings","weapon","misc"],
+          "image": {"src":"/mods/puck-the-tooth-fairy.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Warcraft 3 Puck",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","tail","wings","back","misc"],
+          "image": {"src":"/mods/warcraft-3-puck.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1795593951
+        },
+        {
+          "name": "Puck DINOPUCK",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["wings","head","tail","back"],
+          "image": {"src":"/mods/puck-dinopuck.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Puck Infinity Jelly",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","wings","tail","back"],
+          "image": {"src":"/mods/puck-infinity-jelly.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Puck Keentech Faerie",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","wings","tail","misc"],
+          "image": {"src":"/mods/puck-keentech-faerie.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Puck Mishivous Guard",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["tail","wings","head","back"],
+          "image": {"src":"/mods/puck-mishivous-guard.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Puck Serpent Dragon",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","wings","tail","back"],
+          "image": {"src":"/mods/puck-serpent-dragon.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Puck Shimmering Silkworm",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","wings","tail","back"],
+          "image": {"src":"/mods/puck-shimmering-silkworm.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Immortal Puck",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","tail","wings"],
+          "image": {"src":"/mods/immortal-puck.webp","width":854,"height":480},
+          "author": "Dota2VPK",
+          "authorUrl": "https://t.me/dota2freevpk",
+          "date": 1779035386
+        },
+        {
+          "name": "Puck Avice",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","tail","wings"],
+          "image": {"src":"/mods/puck-avice.webp","width":854,"height":480},
+          "author": "cursedseizures",
+          "authorUrl": "https://t.me/cvrsxdseizures",
+          "date": 1794430681
+        },
+        {
+          "name": "Puck Different Dimension Dragon",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","tail","wings"],
+          "image": {"src":"/mods/puck-different-dimension-dragon.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Puck Royal Faerie",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","tail","wings"],
+          "image": {"src":"/mods/puck-royal-faerie.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Fire Puck",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","tail"],
+          "image": {"src":"/mods/fire-puck.webp","width":854,"height":480},
+          "author": "frayserclick",
+          "authorUrl": "https://t.me/frayserclick",
+          "date": 1787119563
+        },
+        {
+          "name": "Puck Wanderers Brush Crimson",
+          "categoryId": "hero-items",
+          "styleLabel": null,
+          "group": "puck",
+          "slots": ["tail"],
+          "image": {"src":"/mods/puck-wanderers-brush-crimson.webp","width":854,"height":480},
+          "author": "depex",
+          "authorUrl": "https://t.me/depexfx",
+          "date": 1788205090
+        },
+        {
+          "name": "Aghanim Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/aghanim-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Black Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/black-diretide-ranged-attack.webp","width":854,"height":480},
+          "author": "cursedseizures",
+          "authorUrl": "https://t.me/cvrsxdseizures",
+          "date": 1793953543
+        },
+        {
+          "name": "Blue Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/blue-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Cursed Spell Radius",
+          "categoryId": "other",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/cursed-spell-radius.webp","width":854,"height":480},
+          "author": "YZT",
+          "authorUrl": "https://t.me/YZTdota",
+          "date": 1798681845
+        },
+        {
+          "name": "Green Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/green-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Nemestice Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/nemestice-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Pink Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/pink-diretide-ranged-attack.webp","width":854,"height":480},
+          "author": "cursedseizures",
+          "authorUrl": "https://t.me/cvrsxdseizures",
+          "date": 1794145496
+        },
+        {
+          "name": "Red Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/red-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "TI10 Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/ti10-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "TI12 Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/ti12-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "TI9 Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/ti9-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "White Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/white-diretide-ranged-attack.webp","width":854,"height":480},
+          "author": "cursedseizures",
+          "authorUrl": "https://t.me/cvrsxdseizures",
+          "date": 1794043573
+        },
+        {
+          "name": "Yellow Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/yellow-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
         }
       ]
     },
@@ -11350,299 +11980,6 @@
       ]
     },
     {
-      "id": "grimstroke",
-      "name": "Grimstroke",
-      "slug": "grimstroke",
-      "mods": [
-        {
-          "name": "Grimstroke Arong",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","misc","head","legs","weapon","belt"],
-          "image": {"src":"/mods/grimstroke-arong.webp","width":854,"height":480},
-          "author": null,
-          "authorUrl": null,
-          "date": 1771195327
-        },
-        {
-          "name": "Grimstroke Purple",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","legs","weapon","misc","belt"],
-          "image": {"src":"/mods/grimstroke-purple.webp","width":854,"height":480},
-          "author": "александр",
-          "authorUrl": "https://t.me/+VY-_XaaDg00wYmI6",
-          "date": 1788457324
-        },
-        {
-          "name": "Grimstroke Update Sovietmedci",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","legs","weapon","belt","misc"],
-          "image": {"src":"/mods/grimstroke-update-sovietmedci.webp","width":854,"height":480},
-          "author": "александр",
-          "authorUrl": "https://t.me/+VY-_XaaDg00wYmI6",
-          "date": 1794430681
-        },
-        {
-          "name": "Immortal Grimstroke",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","legs","weapon","misc","belt"],
-          "image": {"src":"/mods/immortal-grimstroke.webp","width":854,"height":480},
-          "author": "александр",
-          "authorUrl": "https://t.me/+VY-_XaaDg00wYmI6",
-          "date": 1790170612
-        },
-        {
-          "name": "Grimstroke Ancient Dark Portraitist",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["weapon","head","arms","legs","belt"],
-          "image": {"src":"/mods/grimstroke-ancient-dark-portraitist.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Grimstroke Dark walker",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["weapon","arms","head","legs","belt"],
-          "image": {"src":"/mods/grimstroke-dark-walker.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Grimstroke Gaoler of Restless Souls",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["weapon","arms","legs","head","belt"],
-          "image": {"src":"/mods/grimstroke-gaoler-of-restless-souls.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Grimstroke Murderous Ink",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["weapon","legs","arms","head","belt"],
-          "image": {"src":"/mods/grimstroke-murderous-ink.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Grimstroke Mystic of Celestial Art",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","weapon","arms","legs","belt"],
-          "image": {"src":"/mods/grimstroke-mystic-of-celestial-art.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Grimstroke Shackles of Punishment",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","arms","legs","weapon","belt"],
-          "image": {"src":"/mods/grimstroke-shackles-of-punishment.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Grimstroke Tideborn Lyrist",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","legs","head","weapon","belt"],
-          "image": {"src":"/mods/grimstroke-tideborn-lyrist.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Warcraft 3 Grimstroke",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","legs","weapon","belt"],
-          "image": {"src":"/mods/warcraft-3-grimstroke.webp","width":854,"height":480},
-          "author": "Fr0dech",
-          "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1794779021
-        },
-        {
-          "name": "Grimstroke Gloom Shroud",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","legs","weapon"],
-          "image": {"src":"/mods/grimstroke-gloom-shroud.webp","width":854,"height":480},
-          "author": "hrdq",
-          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1771871425
-        },
-        {
-          "name": "Grimstroke The Chained Scribe",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","legs","weapon"],
-          "image": {"src":"/mods/grimstroke-the-chained-scribe.webp","width":854,"height":480},
-          "author": "драг",
-          "authorUrl": "https://t.me/dragvpk",
-          "date": 1793620367
-        },
-        {
-          "name": "Aghanim Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/aghanim-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Blue Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/blue-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Green Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/green-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Grimstroke Old Effects",
-          "categoryId": "herofx",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/grimstroke-old-effects.webp","width":854,"height":480},
-          "author": "александр",
-          "authorUrl": "https://t.me/+VY-_XaaDg00wYmI6",
-          "date": 1794430681
-        },
-        {
-          "name": "Nemestice Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/nemestice-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Pink Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/pink-diretide-ranged-attack.webp","width":854,"height":480},
-          "author": "cursedseizures",
-          "authorUrl": "https://t.me/cvrsxdseizures",
-          "date": 1794145496
-        },
-        {
-          "name": "Red Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/red-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "TI10 Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/ti10-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "TI12 Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/ti12-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "TI9 Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/ti9-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "White Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/white-diretide-ranged-attack.webp","width":854,"height":480},
-          "author": "cursedseizures",
-          "authorUrl": "https://t.me/cvrsxdseizures",
-          "date": 1794043573
-        },
-        {
-          "name": "Yellow Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/yellow-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        }
-      ]
-    },
-    {
       "id": "lina",
       "name": "Lina",
       "slug": "lina",
@@ -12116,299 +12453,6 @@
           "author": null,
           "authorUrl": null,
           "date": 1794152898
-        },
-        {
-          "name": "Blue Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/blue-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Green Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/green-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Nemestice Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/nemestice-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Pink Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/pink-diretide-ranged-attack.webp","width":854,"height":480},
-          "author": "cursedseizures",
-          "authorUrl": "https://t.me/cvrsxdseizures",
-          "date": 1794145496
-        },
-        {
-          "name": "Red Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/red-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "TI10 Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/ti10-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "TI12 Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/ti12-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "TI9 Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/ti9-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "White Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/white-diretide-ranged-attack.webp","width":854,"height":480},
-          "author": "cursedseizures",
-          "authorUrl": "https://t.me/cvrsxdseizures",
-          "date": 1794043573
-        },
-        {
-          "name": "Yellow Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/yellow-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        }
-      ]
-    },
-    {
-      "id": "puck",
-      "name": "Puck",
-      "slug": "puck",
-      "mods": [
-        {
-          "name": "Puck The Tooth Fairy",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["tail","head","wings","weapon","misc"],
-          "image": {"src":"/mods/puck-the-tooth-fairy.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Warcraft 3 Puck",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","tail","wings","back","misc"],
-          "image": {"src":"/mods/warcraft-3-puck.webp","width":854,"height":480},
-          "author": "Fr0dech",
-          "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1795593951
-        },
-        {
-          "name": "Puck DINOPUCK",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["wings","head","tail","back"],
-          "image": {"src":"/mods/puck-dinopuck.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Puck Infinity Jelly",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","wings","tail","back"],
-          "image": {"src":"/mods/puck-infinity-jelly.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Puck Keentech Faerie",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","wings","tail","misc"],
-          "image": {"src":"/mods/puck-keentech-faerie.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Puck Mishivous Guard",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["tail","wings","head","back"],
-          "image": {"src":"/mods/puck-mishivous-guard.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Puck Serpent Dragon",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","wings","tail","back"],
-          "image": {"src":"/mods/puck-serpent-dragon.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Puck Shimmering Silkworm",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","wings","tail","back"],
-          "image": {"src":"/mods/puck-shimmering-silkworm.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Immortal Puck",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","tail","wings"],
-          "image": {"src":"/mods/immortal-puck.webp","width":854,"height":480},
-          "author": "Dota2VPK",
-          "authorUrl": "https://t.me/dota2freevpk",
-          "date": 1779035386
-        },
-        {
-          "name": "Puck Avice",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","tail","wings"],
-          "image": {"src":"/mods/puck-avice.webp","width":854,"height":480},
-          "author": "cursedseizures",
-          "authorUrl": "https://t.me/cvrsxdseizures",
-          "date": 1794430681
-        },
-        {
-          "name": "Puck Different Dimension Dragon",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","tail","wings"],
-          "image": {"src":"/mods/puck-different-dimension-dragon.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Puck Royal Faerie",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","tail","wings"],
-          "image": {"src":"/mods/puck-royal-faerie.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Fire Puck",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","tail"],
-          "image": {"src":"/mods/fire-puck.webp","width":854,"height":480},
-          "author": "frayserclick",
-          "authorUrl": "https://t.me/frayserclick",
-          "date": 1787119563
-        },
-        {
-          "name": "Puck Wanderers Brush Crimson",
-          "categoryId": "hero-items",
-          "styleLabel": null,
-          "group": "puck",
-          "slots": ["tail"],
-          "image": {"src":"/mods/puck-wanderers-brush-crimson.webp","width":854,"height":480},
-          "author": "depex",
-          "authorUrl": "https://t.me/depexfx",
-          "date": 1788205090
-        },
-        {
-          "name": "Aghanim Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/aghanim-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Black Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/black-diretide-ranged-attack.webp","width":854,"height":480},
-          "author": "cursedseizures",
-          "authorUrl": "https://t.me/cvrsxdseizures",
-          "date": 1793953543
         },
         {
           "name": "Blue Diretide Ranged Attack",
@@ -24335,6 +24379,189 @@
       ]
     },
     {
+      "id": "dawnbreaker",
+      "name": "Dawnbreaker",
+      "slug": "dawnbreaker",
+      "mods": [
+        {
+          "name": "Dawnbreaker Adam Smasher",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","weapon","misc"],
+          "image": {"src":"/mods/dawnbreaker-adam-smasher.webp","width":854,"height":480},
+          "author": "Mirik522",
+          "authorUrl": "https://t.me/Moggdeli",
+          "date": null
+        },
+        {
+          "name": "Warcraft 3 Dawnbreaker",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","weapon","misc"],
+          "image": {"src":"/mods/warcraft-3-dawnbreaker.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1794600940
+        },
+        {
+          "name": "Dawnbreaker Death Knight",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","weapon"],
+          "image": {"src":"/mods/dawnbreaker-death-knight.webp","width":854,"height":480},
+          "author": null,
+          "authorUrl": null,
+          "date": 1756923920
+        },
+        {
+          "name": "Dawnbreaker Horse Man",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","arms","weapon"],
+          "image": {"src":"/mods/dawnbreaker-horse-man.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Dawnbreaker Moonbreaker",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","weapon","head"],
+          "image": {"src":"/mods/dawnbreaker-moonbreaker.webp","width":854,"height":480},
+          "author": "Defiree",
+          "authorUrl": "https://vk.com/defiree2mods",
+          "date": 1763621907
+        },
+        {
+          "name": "Dawnbreaker Star of Darkness",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","weapon"],
+          "image": {"src":"/mods/dawnbreaker-star-of-darkness.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Dawnbreaker Starlight Protector",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","arms","weapon"],
+          "image": {"src":"/mods/dawnbreaker-starlight-protector.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Dawnbreaker Starlorn Adjudicator",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","weapon"],
+          "image": {"src":"/mods/dawnbreaker-starlorn-adjudicator.webp","width":854,"height":480},
+          "author": "Dota2VPK",
+          "authorUrl": "https://t.me/dota2freevpk",
+          "date": 1779092133
+        },
+        {
+          "name": "Cursed Spell Radius",
+          "categoryId": "other",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/cursed-spell-radius.webp","width":854,"height":480},
+          "author": "YZT",
+          "authorUrl": "https://t.me/YZTdota",
+          "date": 1798681845
+        },
+        {
+          "name": "Dark Radius Texture",
+          "categoryId": "other",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/dark-radius-texture.webp","width":854,"height":480},
+          "author": "Senku XVII",
+          "authorUrl": "https://t.me/xanoya",
+          "date": 1793525913
+        },
+        {
+          "name": "Light Blue Radius Texture",
+          "categoryId": "other",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/light-blue-radius-texture.webp","width":854,"height":480},
+          "author": "Senku XVII",
+          "authorUrl": "https://t.me/xanoya",
+          "date": 1793620367
+        },
+        {
+          "name": "Pink Spell Radius",
+          "categoryId": "other",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/pink-spell-radius.webp","width":854,"height":480},
+          "author": "YZT",
+          "authorUrl": "https://t.me/YZTdota",
+          "date": 1791821609
+        },
+        {
+          "name": "Purple Radius Texture",
+          "categoryId": "other",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/purple-radius-texture.webp","width":854,"height":480},
+          "author": "Senku XVII",
+          "authorUrl": "https://t.me/xanoya",
+          "date": 1793525913
+        },
+        {
+          "name": "Red Radius Texture",
+          "categoryId": "other",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/red-radius-texture.webp","width":854,"height":480},
+          "author": "Senku XVII",
+          "authorUrl": "https://t.me/xanoya",
+          "date": 1793525913
+        },
+        {
+          "name": "White Radius Texture",
+          "categoryId": "other",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/white-radius-texture.webp","width":854,"height":480},
+          "author": "Senku XVII",
+          "authorUrl": "https://t.me/xanoya",
+          "date": 1793525913
+        },
+        {
+          "name": "White Spell Radius",
+          "categoryId": "other",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/white-spell-radius.webp","width":854,"height":480},
+          "author": "YZT",
+          "authorUrl": "https://t.me/YZTdota",
+          "date": 1792518355
+        }
+      ]
+    },
+    {
       "id": "ogre_magi",
       "name": "Ogre Magi",
       "slug": "ogre-magi",
@@ -24701,178 +24928,6 @@
       ]
     },
     {
-      "id": "dawnbreaker",
-      "name": "Dawnbreaker",
-      "slug": "dawnbreaker",
-      "mods": [
-        {
-          "name": "Dawnbreaker Adam Smasher",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","weapon","misc"],
-          "image": {"src":"/mods/dawnbreaker-adam-smasher.webp","width":854,"height":480},
-          "author": "Mirik522",
-          "authorUrl": "https://t.me/Moggdeli",
-          "date": null
-        },
-        {
-          "name": "Warcraft 3 Dawnbreaker",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","weapon","misc"],
-          "image": {"src":"/mods/warcraft-3-dawnbreaker.webp","width":854,"height":480},
-          "author": "Fr0dech",
-          "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1794600940
-        },
-        {
-          "name": "Dawnbreaker Death Knight",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","weapon"],
-          "image": {"src":"/mods/dawnbreaker-death-knight.webp","width":854,"height":480},
-          "author": null,
-          "authorUrl": null,
-          "date": 1756923920
-        },
-        {
-          "name": "Dawnbreaker Horse Man",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","arms","weapon"],
-          "image": {"src":"/mods/dawnbreaker-horse-man.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Dawnbreaker Moonbreaker",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","weapon","head"],
-          "image": {"src":"/mods/dawnbreaker-moonbreaker.webp","width":854,"height":480},
-          "author": "Defiree",
-          "authorUrl": "https://vk.com/defiree2mods",
-          "date": 1763621907
-        },
-        {
-          "name": "Dawnbreaker Star of Darkness",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","weapon"],
-          "image": {"src":"/mods/dawnbreaker-star-of-darkness.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Dawnbreaker Starlight Protector",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","arms","weapon"],
-          "image": {"src":"/mods/dawnbreaker-starlight-protector.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Dawnbreaker Starlorn Adjudicator",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","weapon"],
-          "image": {"src":"/mods/dawnbreaker-starlorn-adjudicator.webp","width":854,"height":480},
-          "author": "Dota2VPK",
-          "authorUrl": "https://t.me/dota2freevpk",
-          "date": 1779092133
-        },
-        {
-          "name": "Dark Radius Texture",
-          "categoryId": "other",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/dark-radius-texture.webp","width":854,"height":480},
-          "author": "Senku XVII",
-          "authorUrl": "https://t.me/xanoya",
-          "date": 1793525913
-        },
-        {
-          "name": "Light Blue Radius Texture",
-          "categoryId": "other",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/light-blue-radius-texture.webp","width":854,"height":480},
-          "author": "Senku XVII",
-          "authorUrl": "https://t.me/xanoya",
-          "date": 1793620367
-        },
-        {
-          "name": "Pink Spell Radius",
-          "categoryId": "other",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/pink-spell-radius.webp","width":854,"height":480},
-          "author": "YZT",
-          "authorUrl": "https://t.me/YZTdota",
-          "date": 1791821609
-        },
-        {
-          "name": "Purple Radius Texture",
-          "categoryId": "other",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/purple-radius-texture.webp","width":854,"height":480},
-          "author": "Senku XVII",
-          "authorUrl": "https://t.me/xanoya",
-          "date": 1793525913
-        },
-        {
-          "name": "Red Radius Texture",
-          "categoryId": "other",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/red-radius-texture.webp","width":854,"height":480},
-          "author": "Senku XVII",
-          "authorUrl": "https://t.me/xanoya",
-          "date": 1793525913
-        },
-        {
-          "name": "White Radius Texture",
-          "categoryId": "other",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/white-radius-texture.webp","width":854,"height":480},
-          "author": "Senku XVII",
-          "authorUrl": "https://t.me/xanoya",
-          "date": 1793525913
-        },
-        {
-          "name": "White Spell Radius",
-          "categoryId": "other",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/white-spell-radius.webp","width":854,"height":480},
-          "author": "YZT",
-          "authorUrl": "https://t.me/YZTdota",
-          "date": 1792518355
-        }
-      ]
-    },
-    {
       "id": "lycan",
       "name": "Lycan",
       "slug": "lycan",
@@ -25041,6 +25096,178 @@
           "author": "Harlord",
           "authorUrl": "https://t.me/harlord_mods",
           "date": 1790170612
+        }
+      ]
+    },
+    {
+      "id": "primal_beast",
+      "name": "Primal Beast",
+      "slug": "primal-beast",
+      "mods": [
+        {
+          "name": "Immortal Primal Beast",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","arms","back","legs"],
+          "image": {"src":"/mods/immortal-primal-beast.webp","width":854,"height":480},
+          "author": "hrdq",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
+          "date": 1781030461
+        },
+        {
+          "name": "Malrine Type Primal Beast",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","back","legs","misc"],
+          "image": {"src":"/mods/malrine-type-primal-beast.webp","width":854,"height":480},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1794914486
+        },
+        {
+          "name": "Primal Beast Dark Behemoth",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","back","legs","head"],
+          "image": {"src":"/mods/primal-beast-dark-behemoth.webp","width":854,"height":480},
+          "author": "Kisilev",
+          "authorUrl": "https://vk.com/id363951132",
+          "date": 1766265248
+        },
+        {
+          "name": "Primal Beast Ebonwraith",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["legs","arms","back","head"],
+          "image": {"src":"/mods/primal-beast-ebonwraith.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Primal Beast PB Ageless Monster",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","back","legs","head"],
+          "image": {"src":"/mods/primal-beast-pb-ageless-monster.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Primal Beast Prehistoric Predator",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","back","legs","head"],
+          "image": {"src":"/mods/primal-beast-prehistoric-predator.webp","width":854,"height":480},
+          "author": "Kisilev",
+          "authorUrl": "https://vk.com/id363951132",
+          "date": 1766813527
+        },
+        {
+          "name": "Primal Beast Snowbeast",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","legs","back","head"],
+          "image": {"src":"/mods/primal-beast-snowbeast.webp","width":854,"height":480},
+          "author": "Kisilev",
+          "authorUrl": "https://vk.com/id363951132",
+          "date": 1763616855
+        },
+        {
+          "name": "Primal Beast Stoneclaw Colossus",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","back","legs","head"],
+          "image": {"src":"/mods/primal-beast-stoneclaw-colossus.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Primal Beast Strongbox",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","back","legs","head"],
+          "image": {"src":"/mods/primal-beast-strongbox.webp","width":854,"height":480},
+          "author": "твавт",
+          "authorUrl": "https://steamcommunity.com/id/myasu0/",
+          "date": 1791372524
+        },
+        {
+          "name": "Primal Beast Strongbox Reborn",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","back","legs","head"],
+          "image": {"src":"/mods/primal-beast-strongbox-reborn.webp","width":854,"height":480},
+          "author": "J0nathan550",
+          "authorUrl": "https://t.me/j0nvpk",
+          "date": 1791469531
+        },
+        {
+          "name": "Warcraft 3 Primal Beast",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","back","legs","head"],
+          "image": {"src":"/mods/warcraft-3-primal-beast.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1795593951
+        },
+        {
+          "name": "Primal Beast Frostbloom",
+          "categoryId": "hero-items",
+          "styleLabel": null,
+          "group": "primal-beast",
+          "slots": ["legs"],
+          "image": {"src":"/mods/primal-beast-frostbloom.webp","width":854,"height":480},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1790170612
+        },
+        {
+          "name": "Primal Beast Temple Guardian",
+          "categoryId": "hero-items",
+          "styleLabel": null,
+          "group": "primal-beast",
+          "slots": ["arms"],
+          "image": {"src":"/mods/primal-beast-temple-guardian.webp","width":854,"height":480},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1790170612
+        },
+        {
+          "name": "Cursed Spell Radius",
+          "categoryId": "other",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/cursed-spell-radius.webp","width":854,"height":480},
+          "author": "YZT",
+          "authorUrl": "https://t.me/YZTdota",
+          "date": 1798681845
+        },
+        {
+          "name": "White Spell Radius",
+          "categoryId": "other",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/white-spell-radius.webp","width":854,"height":480},
+          "author": "YZT",
+          "authorUrl": "https://t.me/YZTdota",
+          "date": 1792518355
         }
       ]
     },
@@ -25363,167 +25590,6 @@
           "author": "hrdq",
           "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
           "date": 1781012938
-        }
-      ]
-    },
-    {
-      "id": "primal_beast",
-      "name": "Primal Beast",
-      "slug": "primal-beast",
-      "mods": [
-        {
-          "name": "Immortal Primal Beast",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","arms","back","legs"],
-          "image": {"src":"/mods/immortal-primal-beast.webp","width":854,"height":480},
-          "author": "hrdq",
-          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1781030461
-        },
-        {
-          "name": "Malrine Type Primal Beast",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","back","legs","misc"],
-          "image": {"src":"/mods/malrine-type-primal-beast.webp","width":854,"height":480},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1794914486
-        },
-        {
-          "name": "Primal Beast Dark Behemoth",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","back","legs","head"],
-          "image": {"src":"/mods/primal-beast-dark-behemoth.webp","width":854,"height":480},
-          "author": "Kisilev",
-          "authorUrl": "https://vk.com/id363951132",
-          "date": 1766265248
-        },
-        {
-          "name": "Primal Beast Ebonwraith",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["legs","arms","back","head"],
-          "image": {"src":"/mods/primal-beast-ebonwraith.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Primal Beast PB Ageless Monster",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","back","legs","head"],
-          "image": {"src":"/mods/primal-beast-pb-ageless-monster.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Primal Beast Prehistoric Predator",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","back","legs","head"],
-          "image": {"src":"/mods/primal-beast-prehistoric-predator.webp","width":854,"height":480},
-          "author": "Kisilev",
-          "authorUrl": "https://vk.com/id363951132",
-          "date": 1766813527
-        },
-        {
-          "name": "Primal Beast Snowbeast",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","legs","back","head"],
-          "image": {"src":"/mods/primal-beast-snowbeast.webp","width":854,"height":480},
-          "author": "Kisilev",
-          "authorUrl": "https://vk.com/id363951132",
-          "date": 1763616855
-        },
-        {
-          "name": "Primal Beast Stoneclaw Colossus",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","back","legs","head"],
-          "image": {"src":"/mods/primal-beast-stoneclaw-colossus.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Primal Beast Strongbox",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","back","legs","head"],
-          "image": {"src":"/mods/primal-beast-strongbox.webp","width":854,"height":480},
-          "author": "твавт",
-          "authorUrl": "https://steamcommunity.com/id/myasu0/",
-          "date": 1791372524
-        },
-        {
-          "name": "Primal Beast Strongbox Reborn",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","back","legs","head"],
-          "image": {"src":"/mods/primal-beast-strongbox-reborn.webp","width":854,"height":480},
-          "author": "J0nathan550",
-          "authorUrl": "https://t.me/j0nvpk",
-          "date": 1791469531
-        },
-        {
-          "name": "Warcraft 3 Primal Beast",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","back","legs","head"],
-          "image": {"src":"/mods/warcraft-3-primal-beast.webp","width":854,"height":480},
-          "author": "Fr0dech",
-          "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1795593951
-        },
-        {
-          "name": "Primal Beast Frostbloom",
-          "categoryId": "hero-items",
-          "styleLabel": null,
-          "group": "primal-beast",
-          "slots": ["legs"],
-          "image": {"src":"/mods/primal-beast-frostbloom.webp","width":854,"height":480},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1790170612
-        },
-        {
-          "name": "Primal Beast Temple Guardian",
-          "categoryId": "hero-items",
-          "styleLabel": null,
-          "group": "primal-beast",
-          "slots": ["arms"],
-          "image": {"src":"/mods/primal-beast-temple-guardian.webp","width":854,"height":480},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1790170612
-        },
-        {
-          "name": "White Spell Radius",
-          "categoryId": "other",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/white-spell-radius.webp","width":854,"height":480},
-          "author": "YZT",
-          "authorUrl": "https://t.me/YZTdota",
-          "date": 1792518355
         }
       ]
     },
@@ -28520,6 +28586,101 @@
       ]
     },
     {
+      "id": "muerta",
+      "name": "Muerta",
+      "slug": "muerta",
+      "mods": [
+        {
+          "name": "Hell Muerta",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","back","head","misc","weapon"],
+          "image": {"src":"/mods/hell-muerta.webp","width":854,"height":480},
+          "author": "Pinkie",
+          "authorUrl": "https://steamcommunity.com/profiles/76561198142595363",
+          "date": 1773556978
+        },
+        {
+          "name": "Muerta Avenger",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","weapon","back","misc"],
+          "image": {"src":"/mods/muerta-avenger.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Muerta Blackwing Bandolera",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","back","head","misc","weapon"],
+          "image": {"src":"/mods/muerta-blackwing-bandolera.webp","width":854,"height":480},
+          "author": "hrdq",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
+          "date": 1770981554
+        },
+        {
+          "name": "Muerta Buccaneer of Fate",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["back","head","arms","weapon","misc"],
+          "image": {"src":"/mods/muerta-buccaneer-of-fate.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Muerta Kurumi Tokisaki",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","back","head","misc","weapon"],
+          "image": {"src":"/mods/muerta-kurumi-tokisaki.webp","width":854,"height":480},
+          "author": "gothbleed",
+          "authorUrl": "https://discord.com/users/952197145321164812",
+          "date": 1798681845
+        },
+        {
+          "name": "Muerta Soul Warden",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","back","head","misc","weapon"],
+          "image": {"src":"/mods/muerta-soul-warden.webp","width":854,"height":480},
+          "author": "Dota2VPK",
+          "authorUrl": "https://t.me/dota2freevpk",
+          "date": 1779803304
+        },
+        {
+          "name": "Warcraft 3 Muerta",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","back","head","misc","weapon"],
+          "image": {"src":"/mods/warcraft-3-muerta.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1795593951
+        },
+        {
+          "name": "Blue Muerta",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/blue-muerta.webp","width":854,"height":480},
+          "author": "Defiree",
+          "authorUrl": "https://vk.com/defiree2mods",
+          "date": 1770472608
+        }
+      ]
+    },
+    {
       "id": "omniknight",
       "name": "Omniknight",
       "slug": "omniknight",
@@ -29254,90 +29415,6 @@
           "author": "rasstegai",
           "authorUrl": "https://steamcommunity.com/id/rasstegai/",
           "date": 1791462345
-        }
-      ]
-    },
-    {
-      "id": "muerta",
-      "name": "Muerta",
-      "slug": "muerta",
-      "mods": [
-        {
-          "name": "Hell Muerta",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","back","head","misc","weapon"],
-          "image": {"src":"/mods/hell-muerta.webp","width":854,"height":480},
-          "author": "Pinkie",
-          "authorUrl": "https://steamcommunity.com/profiles/76561198142595363",
-          "date": 1773556978
-        },
-        {
-          "name": "Muerta Avenger",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","head","weapon","back","misc"],
-          "image": {"src":"/mods/muerta-avenger.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Muerta Blackwing Bandolera",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","back","head","misc","weapon"],
-          "image": {"src":"/mods/muerta-blackwing-bandolera.webp","width":854,"height":480},
-          "author": "hrdq",
-          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1770981554
-        },
-        {
-          "name": "Muerta Buccaneer of Fate",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["back","head","arms","weapon","misc"],
-          "image": {"src":"/mods/muerta-buccaneer-of-fate.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Muerta Soul Warden",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","back","head","misc","weapon"],
-          "image": {"src":"/mods/muerta-soul-warden.webp","width":854,"height":480},
-          "author": "Dota2VPK",
-          "authorUrl": "https://t.me/dota2freevpk",
-          "date": 1779803304
-        },
-        {
-          "name": "Warcraft 3 Muerta",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["arms","back","head","misc","weapon"],
-          "image": {"src":"/mods/warcraft-3-muerta.webp","width":854,"height":480},
-          "author": "Fr0dech",
-          "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1795593951
-        },
-        {
-          "name": "Blue Muerta",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/blue-muerta.webp","width":854,"height":480},
-          "author": "Defiree",
-          "authorUrl": "https://vk.com/defiree2mods",
-          "date": 1770472608
         }
       ]
     },

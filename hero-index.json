@@ -1,6 +1,6 @@
 {
   "heroes": 154,
-  "mods": 2623,
+  "mods": 2630,
   "byHero": {
     "abaddon": {
       "name": "Abaddon",
@@ -524,6 +524,7 @@
       "mods": [
         {"name":"Aghanim Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
         {"name":"Blue Diretide Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
+        {"name":"Cursed Spell Radius","categoryId":"other","styleLabel":null,"slots":[]},
         {"name":"Dark Willow Auroral Sprite","categoryId":"heroes","styleLabel":null,"slots":["arms","misc","offhand","wings","head","belt"]},
         {"name":"Dark Willow Burglar of Wasp","categoryId":"heroes","styleLabel":null,"slots":["head","arms","wings","misc","offhand"]},
         {"name":"Dark Willow Fae of the Emberwoods","categoryId":"heroes","styleLabel":null,"slots":["arms","head","offhand","misc","wings"]},
@@ -556,6 +557,7 @@
     "dawnbreaker": {
       "name": "Dawnbreaker",
       "mods": [
+        {"name":"Cursed Spell Radius","categoryId":"other","styleLabel":null,"slots":[]},
         {"name":"Dark Radius Texture","categoryId":"other","styleLabel":null,"slots":[]},
         {"name":"Dawnbreaker Adam Smasher","categoryId":"heroes","styleLabel":null,"slots":["arms","head","weapon","misc"]},
         {"name":"Dawnbreaker Death Knight","categoryId":"heroes","styleLabel":null,"slots":["arms","head","weapon"]},
@@ -924,6 +926,7 @@
       "mods": [
         {"name":"Aghanim Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
         {"name":"Blue Diretide Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
+        {"name":"Cursed Spell Radius","categoryId":"other","styleLabel":null,"slots":[]},
         {"name":"Green Diretide Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
         {"name":"Grimstroke Ancient Dark Portraitist","categoryId":"heroes","styleLabel":null,"slots":["weapon","head","arms","legs","belt"]},
         {"name":"Grimstroke Arong","categoryId":"heroes","styleLabel":null,"slots":["arms","misc","head","legs","weapon","belt"]},
@@ -1739,6 +1742,7 @@
         {"name":"Muerta Avenger","categoryId":"heroes","styleLabel":null,"slots":["arms","head","weapon","back","misc"]},
         {"name":"Muerta Blackwing Bandolera","categoryId":"heroes","styleLabel":null,"slots":["arms","back","head","misc","weapon"]},
         {"name":"Muerta Buccaneer of Fate","categoryId":"heroes","styleLabel":null,"slots":["back","head","arms","weapon","misc"]},
+        {"name":"Muerta Kurumi Tokisaki","categoryId":"heroes","styleLabel":null,"slots":["arms","back","head","misc","weapon"]},
         {"name":"Muerta Soul Warden","categoryId":"heroes","styleLabel":null,"slots":["arms","back","head","misc","weapon"]},
         {"name":"Warcraft 3 Muerta","categoryId":"heroes","styleLabel":null,"slots":["arms","back","head","misc","weapon"]}
       ]
@@ -2044,6 +2048,7 @@
     "primal_beast": {
       "name": "Primal Beast",
       "mods": [
+        {"name":"Cursed Spell Radius","categoryId":"other","styleLabel":null,"slots":[]},
         {"name":"Immortal Primal Beast","categoryId":"heroes","styleLabel":null,"slots":["misc","arms","back","legs"]},
         {"name":"Malrine Type Primal Beast","categoryId":"heroes","styleLabel":null,"slots":["arms","back","legs","misc"]},
         {"name":"Primal Beast Dark Behemoth","categoryId":"heroes","styleLabel":null,"slots":["arms","back","legs","head"]},
@@ -2066,6 +2071,7 @@
         {"name":"Aghanim Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
         {"name":"Black Diretide Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
         {"name":"Blue Diretide Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
+        {"name":"Cursed Spell Radius","categoryId":"other","styleLabel":null,"slots":[]},
         {"name":"Fire Puck","categoryId":"heroes","styleLabel":null,"slots":["head","tail"]},
         {"name":"Green Diretide Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
         {"name":"Immortal Puck","categoryId":"heroes","styleLabel":null,"slots":["head","tail","wings"]},
@@ -2549,6 +2555,7 @@
       "mods": [
         {"name":"Aghanim Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
         {"name":"Blue Diretide Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
+        {"name":"Cursed Spell Radius","categoryId":"other","styleLabel":null,"slots":[]},
         {"name":"Dark Radius Texture","categoryId":"other","styleLabel":null,"slots":[]},
         {"name":"Green Diretide Ranged Attack","categoryId":"ranged-attack","styleLabel":null,"slots":[]},
         {"name":"Light Blue Radius Texture","categoryId":"other","styleLabel":null,"slots":[]},

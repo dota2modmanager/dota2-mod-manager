@@ -1,5 +1,5 @@
 {
-  "count": 3108,
+  "count": 3112,
   "mods": {
     "0000ecb27ee7db1063087b627a7cdb94651a4655": [{"name":"Windranger Autumn Arcana","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "0026659d9bf34b19d2414d25793d34afe9cd92fe": [{"name":"Barcelona Cathedral","categoryId":"backgrounds","styleLabel":null,"type":"vpk"}],
@@ -842,6 +842,7 @@
     "43fbf9e275022497c2c0f7267a67f90f68bd3a53": [{"name":"Warcraft 3 Doom","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "4410e1fced35720edb256798974244a31ac00a13": [{"name":"Earthshaker Mysterious Island Master","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "442140d1abd7485d110a80e7077afae57c3888b0": [{"name":"Bounty Hunter Hunters Hoard","categoryId":"hero-items","styleLabel":null,"type":"vpk"}],
+    "44542fa510f0a1f6de50ce013ec6cad0651a52ce": [{"name":"Cursed Spell Radius","categoryId":"other","styleLabel":null,"type":"vpk"}],
     "445a1b9409773779a65fbe2ed8a7e8d33bfbf53d": [{"name":"Tcoaal Heart","categoryId":"backgrounds","styleLabel":null,"type":"vpk"}],
     "447b7215d5361a1cb4505fcf0e6071c3b8d020ec": [{"name":"Lina Emberclaw Witch","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "44a2376ceade1fbdd8a9ee8536b054493a096b39": [{"name":"Lycoris","categoryId":"backgrounds","styleLabel":"White","type":"vpk"}],
@@ -1640,6 +1641,7 @@
     "881b6d485fd0d356fb01e5e5d751b27832c11024": [{"name":"Lycan Furrytrop","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "88241ed40ae40cdfee375d5c33c3ffd3024923a8": [{"name":"Shadow Fiend Desolation","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "882a7b4a075a7f0249f009f57cfb3b612d14cc9b": [{"name":"Horror Black Hud","categoryId":"huds","styleLabel":null,"type":"vpk"}],
+    "883295961d24b59468e17b68e9cdab9e6d6dbb78": [{"name":"Ambient 33","categoryId":"backgrounds","styleLabel":null,"type":"vpk"}],
     "8839759f026afbb0e6286dd782158d4ec398cef5": [{"name":"Frostbloom Serac","categoryId":"couriers","styleLabel":null,"type":"vpk"}],
     "883b120a73b2848f41f5a6308d7d2882c53861f5": [{"name":"Centaur Warrunner Maze roar","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "8858ff44131eea82ade9975c66dd4de7ff3cd413": [{"name":"Lina Soul Slayer Immortal","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
@@ -2510,6 +2512,7 @@
     "d2363587f7afc226188f723cb5aac4688bee5b70": [{"name":"Immortal Puck","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "d250766a62a0a8e5b1fdcc5ebaf7f4bfe954f853": [{"name":"Hoodwink Frostbloom Arbalest","categoryId":"hero-items","styleLabel":null,"type":"vpk"}],
     "d25d8c8aa2e00a9c1b2336690070e971afff3761": [{"name":"Dazzle Witchcraft of Evil Eye","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
+    "d25e10eb8218baaaf6e3477a112328b78cb21cd8": [{"name":"Ambient 44","categoryId":"backgrounds","styleLabel":null,"type":"vpk"}],
     "d260c15fa71ab616b94629bf8f9cd0bf9be4ba2b": [{"name":"Broodmother Nightmare","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "d26d2414b4163c0f59e6f90c6dce5dfc955886a4": [{"name":"Invoker ZXC","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "d2733cded90617f339a2064cf225243fa59a17a7": [{"name":"Sematary","categoryId":"backgrounds","styleLabel":null,"type":"vpk"}],
@@ -2776,6 +2779,7 @@
     "e73cebd3889799731f334c330e77c2d6cbe2cb10": [{"name":"Batrider Chubzarik Prime","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "e7403ec01742117cff95a841a8d3391b19fdfa2e": [{"name":"Crownfall Dire Creeps","categoryId":"creeps","styleLabel":null,"type":"vpk"}],
     "e74790a89fbae69fab1fb65f8740ed93b55c50ce": [{"name":"Phantom Assassin Avowance","categoryId":"hero-items","styleLabel":"Crimson","type":"vpk"}],
+    "e75b40e38381f22927f4b3849280d5370692f95b": [{"name":"Muerta Kurumi Tokisaki","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "e78b29590877f5cd462de2d13e1fb69df8074089": [{"name":"Juggernaut Provocation Arcana","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "e78b9091366519c8beaa0f8056114c390ffebf4f": [{"name":"Underlord Champion of the Abyssal Pit","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "e7995f4eb72d85ba95034cad3245eee97ee779a8": [{"name":"Santa Hat Roshan","categoryId":"roshan","styleLabel":null,"type":"vpk"}],

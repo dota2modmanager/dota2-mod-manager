@@ -3,6 +3,8 @@
     {
       "id": "backgrounds",
       "mods": [
+        {"name":"Ambient 33","styleLabel":null,"group":null,"image":{"src":"/mods/ambient-33.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1798681845},
+        {"name":"Ambient 44","styleLabel":null,"group":null,"image":{"src":"/mods/ambient-44.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1798681845},
         {"name":"Lil Uzi Vert","styleLabel":null,"group":null,"image":{"src":"/mods/lil-uzi-vert.webp","width":854,"height":480},"author":"красивое уебище","authorUrl":null,"date":1798662007},
         {"name":"Ambient 14","styleLabel":null,"group":null,"image":{"src":"/mods/ambient-14.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1798585300},
         {"name":"Ambient 24","styleLabel":null,"group":null,"image":{"src":"/mods/ambient-24.webp","width":854,"height":480},"author":"gothprince","authorUrl":null,"date":1798585300},
@@ -6920,6 +6922,15 @@
     {
       "id": "other",
       "mods": [
+        {
+          "name": "Cursed Spell Radius",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/cursed-spell-radius.webp","width":854,"height":480},
+          "author": "YZT",
+          "authorUrl": "https://t.me/YZTdota",
+          "date": 1798681845
+        },
         {"name":"Mega-Kill Text","styleLabel":null,"group":null,"image":{"src":"/mods/mega-kill-text.webp","width":854,"height":480},"author":"Boush","authorUrl":null,"date":1798585300},
         {"name":"Tiers Koma","styleLabel":null,"group":null,"image":{"src":"/mods/tiers-koma.webp","width":854,"height":480},"author":"Daisyk","authorUrl":null,"date":1797880241},
         {
