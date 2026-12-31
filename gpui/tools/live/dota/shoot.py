@@ -5,15 +5,18 @@
 A line of the list is a hero and what he wears, items by number or name, `@1` for a style:
 
   earthshaker: 12692@0, 7032      # what follows a # is the outfit's name
+  pudge: 13786, 13788             # a persona, then its pieces
 
 `mm-ci pick-audit` writes such a list, picks.txt, beside its report; with --sets it is every set of the game.
 Each outfit is filmed twice. Once the game reads it from its own item table, in a match of its own: how Valve means
 it to look and move. Then as the app builds it, joining a match that a Dota without mods holds, as on Valve's servers.
+The scene `rejoin` is ours alone: the hero before the player left the match and after he came back.
 
 target/live-dota/shoot/index.html shows the pairs, the most different first, and grows while it films. A list started
-again goes on where it stopped. The number is a hint: idle poses and effects differ between two takes of the same
-thing, so look at the top of the page and stop where the pairs start to match. The standing animation's name is no
-proof either: the app puts an arcana's motion under the stock one's name, for a server that knows no other."""
+again goes on where it stopped, and with another scene named films only that one. The number is a hint: idle poses
+and effects differ between two takes of the same thing, so look at the top of the page and stop where the pairs start
+to match. The standing animation's name is no proof either: the app puts an arcana's motion under the stock one's
+name, for a server that knows no other."""
 import hashlib, html, json, re, shutil, subprocess, sys, time
 from pathlib import Path
 
@@ -23,6 +26,12 @@ from common import DOTA_DIR
 
 OUT = DOTA_DIR / "shoot"
 HALVES = {"valve": ["--table"], "ours": ["--apart"]}
+TITLES = {"valve": "Valve", "ours": "the app, on a server without mods", "before": "the app, before the player left the match"}
+
+
+def pair(scene):
+    """The two pictures of a scene that are held to each other."""
+    return ("before", "ours") if scene == "rejoin" else tuple(HALVES)
 
 
 def outfits(text):
@@ -97,7 +106,7 @@ def film(flags, group, scene):
     items = [x for _, worn, _ in group for i in worn for x in ("--item", i)]
     try:
         r = subprocess.run([sys.executable, str(HERE / "lab.py"), *flags, *items, scene, *(h for h, _, _ in group)],
-                           capture_output=True, encoding="utf8", errors="replace", timeout=120 + 60 * len(group))
+                           capture_output=True, encoding="utf8", errors="replace", timeout=400 + 60 * len(group))
         said = r.stdout + r.stderr
     except subprocess.TimeoutExpired as e:
         said = f"no answer in {e.timeout:.0f} s"
@@ -107,7 +116,7 @@ def film(flags, group, scene):
         picture = at and re.search(r"(?m)^\s*picture: (.*)", at[0])
         if picture and Path(picture[1].strip()).exists():
             found[hero] = (Path(picture[1].strip()), at[0].strip())
-    # an item the builder has no slot for, a persona's selector, stops the whole group: the rest goes without it
+    # an item the builder has no slot for stops the whole group: the rest goes without it
     if unknown := re.search(r'no item or set is called "([^"]+)"', said):
         rest = [j for j in group if unknown[1] not in [i.rpartition("@")[0] or i for i in j[1]]]
         if len(rest) < len(group):
@@ -116,21 +125,29 @@ def film(flags, group, scene):
     return found, said
 
 
-def filmed(job):
-    """Filmed whole, or with an item the lab cannot put on: another try would answer the same."""
+def known(job):
+    """What an earlier run wrote of the outfit."""
     f = OUT / f"{name_of(job)}.json"
-    failed = f.exists() and json.loads(f.read_text("utf8"))["failed"]
-    return f.exists() and (not failed or "no item or set is called" in failed)
+    return json.loads(f.read_text("utf8")) if f.exists() else {"scenes": {}, "failed": None}
+
+
+def lacks(job, scenes):
+    """The scenes still to film; none with an item the lab cannot put on: another try would answer the same."""
+    t = known(job)
+    return [] if "no item or set is called" in (t["failed"] or "") else [s for s in scenes if "apart" not in t["scenes"].get(s, {})]
 
 
 def shoot(todo, scenes):
     """Films the group and says whether the lab showed anything of it."""
-    took = {name_of(j): {"hero": j[0], "items": j[1], "name": j[2], "scenes": {}} for j in todo}
+    took = {name_of(j): {"hero": j[0], "items": j[1], "name": j[2], "scenes": known(j)["scenes"]} for j in todo}
+    wanted = {s: [j for j in todo if s in lacks(j, scenes)] for s in scenes}
     failed = {}
     for half, flags in HALVES.items():
         for scene in scenes:
-            found, said = film(flags, todo, scene)
-            for job in todo:
+            if half not in pair(scene):
+                continue
+            found, said = film(flags, wanted[scene], scene)
+            for job in wanted[scene]:
                 n = name_of(job)
                 if job[0] not in found:
                     failed.setdefault(n, f"{half} {scene}: {said[-600:]}")
@@ -140,16 +157,19 @@ def shoot(todo, scenes):
                 shutil.copyfile(picture, kept)
                 took[n]["scenes"].setdefault(scene, {})[half] = words
     for n, t in took.items():
+        if "rejoin" in t["scenes"] and "ours" in t["scenes"].get("stand", {}):
+            t["scenes"]["rejoin"]["before"] = t["scenes"]["stand"]["ours"]
+            shutil.copyfile(OUT / f"{n}-stand-ours.png", OUT / f"{n}-rejoin-before.png")
         for scene, halves in t["scenes"].items():
-            if len(halves) == 2:
-                halves["apart"] = difference(*(OUT / f"{n}-{scene}-{h}.png" for h in HALVES))
+            if all(h in halves for h in pair(scene)):
+                halves["apart"] = difference(*(OUT / f"{n}-{scene}-{h}.png" for h in pair(scene)))
         t["failed"] = failed.get(n)
         t["score"] = max([s.get("apart", 0) for s in t["scenes"].values()], default=0)
         poses = [pose(t["scenes"].get("stand", {}).get(h, "")) for h in HALVES]
         if all(poses) and poses[0] != poses[1]:
             t["pose"] = f"{poses[1]} in place of {poses[0]}"
         (OUT / f"{n}.json").write_text(json.dumps(t, ensure_ascii=False), "utf8")
-    return any(t["scenes"] for t in took.values()) or all(filmed(j) for j in todo)
+    return any(t["scenes"] for t in took.values()) or not any(lacks(j, scenes) for j in todo)
 
 
 def page(jobs):
@@ -160,8 +180,8 @@ def page(jobs):
     for n, t in done:
         shots = "".join(
             f"<h3>{s}: {h.get('apart', '-')}</h3>" + "".join(
-                f"<figure><figcaption>{'Valve' if half == 'valve' else 'the app, on a server without mods'}</figcaption>"
-                f"<img loading=lazy src='{n}-{s}-{half}.png'><pre>{html.escape(h[half])}</pre></figure>" for half in HALVES if half in h)
+                f"<figure><figcaption>{TITLES[half]}</figcaption>"
+                f"<img loading=lazy src='{n}-{s}-{half}.png'><pre>{html.escape(h[half])}</pre></figure>" for half in pair(s) if half in h)
             for s, h in t["scenes"].items())
         bad = f"<pre class=bad>{html.escape(t['failed'])}</pre>" if t["failed"] else ""
         title = f"{t['score']} {t['hero']}: {t['name'] or ', '.join(t['items'])}" + (f" - stands in {t['pose']}" if t.get("pose") else "")
@@ -184,19 +204,22 @@ def main(args):
             lists.append(a)
     if not lists or any(not Path(f).is_file() for f in lists):
         sys.exit(__doc__)
+    scenes = said["--scenes"].split(",")
+    if "rejoin" in scenes and "stand" not in scenes:
+        scenes.insert(0, "stand")  # what it is held to
     jobs = [j for f in lists for j in outfits(Path(f).read_text("utf8"))]
     jobs = jobs[:int(said["--limit"]) or None]
     OUT.mkdir(parents=True, exist_ok=True)
     end = time.time() + float(said["--hours"]) * 3600 if float(said["--hours"]) else None
     started = time.time()
     down = [sys.executable, str(HERE / "lab.py"), "down"]
-    for group in rounds([j for j in jobs if not filmed(j)], int(said["--per"])):
+    for group in rounds([j for j in jobs if lacks(j, scenes)], int(said["--per"])):
         if end and time.time() > end:
             break
-        if not shoot(group, said["--scenes"].split(",")):
+        if not shoot(group, scenes):
             subprocess.run(down, capture_output=True)
             time.sleep(10)
-            if not shoot(group, said["--scenes"].split(",")):
+            if not shoot(group, scenes):
                 page(jobs)
                 sys.exit(f"Dota shows nothing, twice: {json.loads((OUT / f'{name_of(group[0])}.json').read_text('utf8'))['failed']}")
         print(f"{page(jobs)} of {len(jobs)}, {time.time() - started:.0f} s", flush=True)

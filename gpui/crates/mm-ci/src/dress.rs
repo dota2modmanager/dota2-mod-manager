@@ -47,16 +47,18 @@ fn asked(word: &str) -> Asked<'_> {
     Asked { name: name.trim(), style, effects }
 }
 
-/// The slots and items a word names: an item by id or name, or every piece of a set; the names
-/// that hold the word, when nothing is called that.
+/// The slots and items a word names: an item by id or name, or every piece of a set, and only then
+/// a persona or a piece of one; the names that hold the word, when nothing is called that.
 fn named<'a>(word: &str, slots: &'a [ItemSlot], sets: &'a [ItemSet]) -> Result<Vec<(&'a str, &'a str)>, Vec<&'a str>> {
     let word = word.to_lowercase();
-    let plain = || slots.iter().filter(|s| s.persona.is_none() && s.ability_fx.is_none());
-    let item = plain().find_map(|s| {
-        let o = s.options.iter().find(|o| o.id == word || o.name.to_lowercase() == word)?;
-        Some((s.slot.as_str(), o.id.as_str()))
-    });
-    if let Some(item) = item {
+    let of = |persona: bool| slots.iter().filter(move |s| s.persona.is_some() == persona && s.ability_fx.is_none());
+    let item = |persona: bool| {
+        of(persona).find_map(|s| {
+            let o = s.options.iter().find(|o| o.id == word || o.name.to_lowercase() == word)?;
+            Some((s.slot.as_str(), o.id.as_str()))
+        })
+    };
+    if let Some(item) = item(false) {
         return Ok(vec![item]);
     }
     if let Some(set) = sets.iter().find(|s| s.id == word || s.name.to_lowercase() == word) {
@@ -66,7 +68,10 @@ fn named<'a>(word: &str, slots: &'a [ItemSlot], sets: &'a [ItemSet]) -> Result<V
         });
         return Ok(fits.collect());
     }
-    let names = plain().flat_map(|s| s.options.iter().map(|o| o.name.as_str())).chain(sets.iter().map(|s| s.name.as_str()));
+    if let Some(item) = item(true) {
+        return Ok(vec![item]);
+    }
+    let names = of(false).chain(of(true)).flat_map(|s| s.options.iter().map(|o| o.name.as_str())).chain(sets.iter().map(|s| s.name.as_str()));
     let mut near: Vec<&str> = names.filter(|n| n.to_lowercase().contains(&word)).collect();
     near.sort_unstable();
     near.dedup();
@@ -156,6 +161,7 @@ pub fn run(args: &[String], out: Out) -> Result<u8, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mm_core::item_builder_slots::{PersonaOf, SlotOption};
 
     #[test]
     fn a_word_gives_the_name_the_style_and_only_known_effects() {
@@ -164,5 +170,24 @@ mod tests {
         assert_eq!(asked("Blade+kinetic-odachi"), Asked { name: "Blade", style: 0, effects: vec!["kinetic-odachi"] });
         assert_eq!(asked("Salt + Light"), Asked { name: "Salt + Light", style: 0, effects: vec![] });
         assert_eq!(asked("me@home"), Asked { name: "me@home", style: 0, effects: vec![] });
+    }
+
+    #[test]
+    fn a_persona_and_its_piece_are_found_after_the_plain_items() {
+        let slot = |slot: &str, part: Option<bool>, items: &[(&str, &str)]| ItemSlot {
+            slot: slot.into(),
+            options: items.iter().map(|(id, name)| SlotOption { id: (*id).into(), name: (*name).into(), ..Default::default() }).collect(),
+            persona: part.map(|part| PersonaOf { hero: "pudge".into(), part }),
+            ..Default::default()
+        };
+        let slots = [
+            slot("item:pudge:persona_selector", Some(false), &[("13786", "The Toy Butcher")]),
+            slot("item:pudge:weapon_persona_1", Some(true), &[("13788", "Cleaver"), ("7", "Hook")]),
+            slot("item:pudge:weapon", None, &[("7000", "Hook")]),
+        ];
+        assert_eq!(named("13786", &slots, &[]), Ok(vec![("item:pudge:persona_selector", "13786")]));
+        assert_eq!(named("cleaver", &slots, &[]), Ok(vec![("item:pudge:weapon_persona_1", "13788")]));
+        assert_eq!(named("Hook", &slots, &[]), Ok(vec![("item:pudge:weapon", "7000")]), "the plain one of two");
+        assert_eq!(named("butcher", &slots, &[]), Err(vec!["The Toy Butcher"]));
     }
 }

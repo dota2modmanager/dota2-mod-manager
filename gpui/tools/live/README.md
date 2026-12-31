@@ -103,6 +103,7 @@ and the first hero 10 more; after that a scene takes 3-8. It closes after ten id
 python tools/live/dota/lab.py stand techies
 python tools/live/dota/lab.py --mod my_mod.vpk attack techies
 python tools/live/dota/lab.py loadout techies juggernaut
+python tools/live/dota/lab.py --apart --item "The Toy Butcher" rejoin pudge
 ```
 
 `python tools/live/dota/lab.py` prints every command and option. Each scene answers one picture and what
@@ -200,3 +201,6 @@ The first command reads files and needs no Dota: missing models and materials, w
 wrong number. Drop `--sets` to go over single items. `shoot.py` films each line of the list twice, as the game's item
 table shows it and as the app builds it on a server without mods. It ranks the pairs by difference in
 `target/live-dota/shoot/index.html`. Stop it at any time: the same command goes on from there.
+
+`--scenes stand,rejoin` films what a player sees who left the match and came back, beside the same hero before he
+left. A persona is an item of the list like any other, and its pieces go into one line with it.
