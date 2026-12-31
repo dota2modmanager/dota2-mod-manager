@@ -34,7 +34,7 @@ fn a_plain_sequence_shows_what_the_arcanas_does_under_its_own_number() {
         node(&["ACT_DOTA_CAST_ABILITY_2", "arcana"], "arcana_cast_reactive_tazer", "boar cast"),
     ];
     let before: Vec<_> = list.iter().map(said).collect();
-    let made = show_with(&mut list, "arcana");
+    let made = show_with(&mut list, "arcana").0;
     assert_eq!(made.len(), 3);
     let after: Vec<_> = list.iter().map(said).collect();
     let shown: Vec<&str> = after.iter().map(|x| x.1.as_str()).collect();
@@ -44,7 +44,7 @@ fn a_plain_sequence_shows_what_the_arcanas_does_under_its_own_number() {
         assert_eq!((&a.0, &a.2), (&b.0, &b.2));
     }
     assert_eq!(before[4..], after[4..]);
-    assert!(show_with(&mut list, "other").is_empty());
+    assert!(show_with(&mut list, "other").0.is_empty());
     // the server's number and the client's activity stay on the same sequence (Earthshaker's totem, 2026-12-28)
     play_without(&mut list, "arcana", &made);
     assert_eq!(after, list.iter().map(said).collect::<Vec<_>>());
@@ -135,7 +135,7 @@ fn no_item_leaves_a_hero_without_a_plain_motion() {
         words.dedup();
         for w in words.iter().filter(|w| switched.contains(&w.to_lowercase())) {
             let mut worn = items.clone();
-            let shown = show_with(&mut worn, w);
+            let shown = show_with(&mut worn, w).0;
             play_without(&mut worn, w, &shown);
             let (before, after) = (plain(items), plain(&worn));
             looked += 1;
@@ -199,4 +199,24 @@ fn terrorblades_demon_forms_play_the_stock_ones_activity_under_each_number() {
         seen += 1;
     }
     assert_eq!(seen, 7);
+}
+
+/// Legion Commander's Blades of Voth Domosh, reported 2026-12-29: standing, her second sword lay on
+/// the ground. On the game's own files (MM_TEST_PAK01).
+#[test]
+fn a_clip_named_as_its_sequence_moves_as_the_arcana_does() {
+    let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+    let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+    let body = ix.read("models/heroes/legion_commander/legion_commander.vmdl_c").unwrap().unwrap();
+    let pose = |model: &[u8], clip: &str| {
+        let motions = crate::source2::animation::Animations::read(model).unwrap();
+        let clip = motions.clip(clip).unwrap();
+        let hand = motions.bones.iter().position(|b| b.name.eq_ignore_ascii_case("Offhand0_JNT")).unwrap();
+        motions.frame(clip, 0)[hand].position
+    };
+    let (plain, dual) = ("legion_commander_idle_anim", "dualwield_legion_commander_idle_anim");
+    assert_ne!(pose(&body, plain), pose(&body, dual));
+    let made = as_model(&body, Some("dualwield")).unwrap();
+    assert_eq!(pose(&made, plain), pose(&body, dual));
+    assert_eq!(pose(&made, dual), pose(&body, dual));
 }
