@@ -722,6 +722,8 @@ impl TableBuild {
         let mut out: Vec<TablePatch> = Vec::new();
         // each item pick's patch, by where it is in `out`, and its own model
         let mut owned: Vec<(usize, Option<String>)> = Vec::new();
+        // each costume's patch, by where it is in `out`, and the sets it puts the heroes' bodies in
+        let mut costumes: Vec<(usize, Vec<(String, u64)>)> = Vec::new();
         // a target saved by an older table, or edited by hand, is checked against this one
         let mut replacements = crate::item_replacement::Replacements::new(vanilla);
         for (k, rec) in recs.iter().enumerate() {
@@ -803,6 +805,13 @@ impl TableBuild {
                             }
                         }
                         owned.push((out.len(), pick.own.clone()));
+                        if slot_of(rec).ends_with(":costume") {
+                            let sets = pick.swaps.asset_copies.iter().filter_map(|c| match c {
+                                AssetCopy::Hero { hero, skin: Some(set), .. } => Some((hero.clone(), *set)),
+                                _ => None,
+                            });
+                            costumes.push((out.len(), sets.collect()));
+                        }
                         out.push(TablePatch {
                             id: pick.id.clone(),
                             block,
@@ -922,6 +931,14 @@ impl TableBuild {
                 }
             }
         }
+        for (at, sets) in &costumes {
+            let mut bodies = Vec::new();
+            for (hero, set) in sets {
+                let read = reader(pak.index()?);
+                bodies.push((compiled_asset_path(&hero_model_path(&read, hero)?).to_lowercase(), *set));
+            }
+            costume_under(&mut out, *at, &mut ready, &bodies);
+        }
         // an ability effect picked goes over the one a worn item gives the same ability
         fx_over_worn(vanilla, &mut out).map_err(|e| e.to_string())?;
         // every hero's picks in one ability effects slot dress the one stock item all heroes wear there
@@ -1010,6 +1027,69 @@ impl TableBuild {
         let mut beneath: Vec<Entry> = ready.into_iter().flat_map(|r| r.entries).collect();
         beneath.extend(moves);
         Ok(Built { list, beneath, files_shared: FilesShared { paths, entries } })
+    }
+}
+
+/// A costume is the plain hero and his stock items in other colours. Where an arcana or another item
+/// worn brings a model of its own, that one stays, and a body of its own takes the costume's set:
+/// under Legion Commander's costume her arcana lost its body with the motions, and its swords.
+fn costume_under(out: &mut [TablePatch], at: usize, ready: &mut [ReadyBase], bodies: &[(String, u64)]) {
+    let Some(mine) = out[at].assets.take() else { return };
+    let mut kept = Vec::new();
+    for e in mine {
+        let path = e.path().to_lowercase();
+        let worn = out.iter_mut().filter(|p| p.item == Some(true) && !p.fx).flat_map(|p| p.assets.iter_mut().flatten());
+        let theirs = worn.chain(ready.iter_mut().flat_map(|r| r.entries.iter_mut()));
+        let mut theirs: Vec<&mut Entry> = theirs.filter(|t| t.path().eq_ignore_ascii_case(&path)).collect();
+        if !path.ends_with(".vmdl_c") || theirs.is_empty() {
+            kept.push(e);
+            continue;
+        }
+        let Some((_, set)) = bodies.iter().find(|(body, _)| *body == path) else { continue };
+        for t in theirs.iter_mut() {
+            if let Some(painted) = crate::model_skin::with_skin(&t.data, *set as usize) {
+                **t = entry_at(&path, painted.into());
+            }
+        }
+    }
+    out[at].assets = Some(kept);
+}
+
+#[cfg(test)]
+mod costume_tests {
+    use super::*;
+
+    /// On the game's own files: Legion Commander's arcana keeps its body and its swords under the
+    /// Diretide costume, the body in the costume's colours, and the stock items are in theirs.
+    #[test]
+    fn a_costume_colours_an_arcana_and_takes_nothing_off_it() {
+        let Some(pak) = std::env::var_os("MM_TEST_PAK01").map(PathBuf::from) else { return };
+        let game = pak.parent().unwrap().parent().unwrap();
+        let ix = crate::vpk_shared::shared_index(&pak).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let text = read(crate::schema::SCHEMA_REL).unwrap();
+        let rec = |slot: &str, id: &str| {
+            json!({ "id": id, "name": id, "categoryId": "cosmetic", "slot": format!("item:legion_commander:{slot}"),
+                "itemId": id, "effectId": "", "enabled": true })
+        };
+        let build = |records: &[Value]| {
+            let built = TableBuild::new().build(&text, game, records, &mut |_, _| {}, &mut |l| panic!("{l}")).unwrap();
+            let files = crate::item_files::item_files(&built.list, &built.beneath, &read, Some(&built.files_shared));
+            files.unwrap().entries
+        };
+        let (arcana, costume) = (rec("hero_base", "5810"), rec("costume", "18313"));
+        let (alone, both) = (build(std::slice::from_ref(&arcana)), build(&[arcana, costume.clone()]));
+        let file = |all: &[Entry], name: &str| {
+            let at = format!("models/heroes/legion_commander/{name}.vmdl_c");
+            all.iter().find(|e| e.path().eq_ignore_ascii_case(&at)).map(|e| e.data.to_vec()).unwrap_or_else(|| panic!("no {at}"))
+        };
+        let drawn = |model: &[u8]| crate::model_parts::materials_drawn(model).unwrap();
+        assert!(file(&both, "legion_commander").len() * 10 > file(&alone, "legion_commander").len() * 9, "the arcana's body");
+        assert!(drawn(&file(&both, "legion_commander")).iter().all(|m| m.contains("fall20")), "in the costume's colours");
+        assert_eq!(drawn(&file(&both, "legion_commander_weapon")), drawn(&file(&alone, "legion_commander_weapon")));
+        for files in [&both, &build(&[costume])] {
+            assert!(drawn(&file(files, "legion_commander_head")).iter().all(|m| m.contains("fall20")));
+        }
     }
 }
 
