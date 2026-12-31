@@ -3219,6 +3219,17 @@
           "date": 1789234312
         },
         {
+          "name": "Keeper Of The Light Bratan",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","weapon","misc"],
+          "image": {"src":"/mods/keeper-of-the-light-bratan.webp","width":854,"height":480},
+          "author": "opiumseed",
+          "authorUrl": null,
+          "date": 1798662007
+        },
+        {
           "name": "Keeper Of The Light Invisible Horse",
           "categoryId": "heroes",
           "styleLabel": null,
@@ -17487,6 +17498,244 @@
       ]
     },
     {
+      "id": "enigma",
+      "name": "Enigma",
+      "slug": "enigma",
+      "mods": [
+        {
+          "name": "Enigma Black Hole",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["arms","head","legs","misc"],
+          "image": {"src":"/mods/enigma-black-hole.webp","width":854,"height":480},
+          "author": "Mirik522",
+          "authorUrl": "https://t.me/Moggdeli",
+          "date": 1798662007
+        },
+        {
+          "name": "Enigma Blackhole Chan",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","arms","head","legs"],
+          "image": {"src":"/mods/enigma-blackhole-chan.webp","width":854,"height":480},
+          "author": null,
+          "authorUrl": null,
+          "date": 1771195327
+        },
+        {
+          "name": "Enigma Abyss of Infinite Thought",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","arms","head"],
+          "image": {"src":"/mods/enigma-abyss-of-infinite-thought.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Enigma Infinity Space",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","arms","head"],
+          "image": {"src":"/mods/enigma-infinity-space.webp","width":854,"height":480},
+          "author": "александр",
+          "authorUrl": "https://t.me/+VY-_XaaDg00wYmI6",
+          "date": 1790894654
+        },
+        {
+          "name": "Twisted Maelstrom Enigma",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","arms","head"],
+          "image": {"src":"/mods/twisted-maelstrom-enigma.webp","width":854,"height":480},
+          "author": "rasstegai",
+          "authorUrl": "https://steamcommunity.com/id/rasstegai/",
+          "date": 1791203792
+        },
+        {
+          "name": "Warcraft 3 Enigma",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","arms","head"],
+          "image": {"src":"/mods/warcraft-3-enigma.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1794779021
+        },
+        {
+          "name": "Enigma The Endbringer",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","arms"],
+          "image": {"src":"/mods/enigma-the-endbringer.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Cosmic Enigma",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc"],
+          "image": {"src":"/mods/cosmic-enigma.webp","width":854,"height":480},
+          "author": "Kisilev",
+          "authorUrl": "https://vk.com/id363951132",
+          "date": 1758258715
+        },
+        {
+          "name": "Enigma Angel of the Abyss",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/enigma-angel-of-the-abyss.webp","width":854,"height":480},
+          "author": "Kisilev",
+          "authorUrl": "https://vk.com/id363951132",
+          "date": 1766177291
+        },
+        {
+          "name": "Aghanim Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/aghanim-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Blue Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/blue-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Enigma World Chasm Artifact",
+          "categoryId": "herofx",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/enigma-world-chasm-artifact.webp","width":854,"height":480},
+          "author": "hrdq",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
+          "date": 1794152898
+        },
+        {
+          "name": "Green Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/green-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Nemestice Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/nemestice-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "Pink Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/pink-diretide-ranged-attack.webp","width":854,"height":480},
+          "author": "cursedseizures",
+          "authorUrl": "https://t.me/cvrsxdseizures",
+          "date": 1794145496
+        },
+        {
+          "name": "Red Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/red-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "TI10 Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/ti10-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "TI12 Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/ti12-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "TI9 Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/ti9-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        },
+        {
+          "name": "White Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/white-diretide-ranged-attack.webp","width":854,"height":480},
+          "author": "cursedseizures",
+          "authorUrl": "https://t.me/cvrsxdseizures",
+          "date": 1794043573
+        },
+        {
+          "name": "Yellow Diretide Ranged Attack",
+          "categoryId": "ranged-attack",
+          "styleLabel": null,
+          "group": null,
+          "slots": [],
+          "image": {"src":"/mods/yellow-diretide-ranged-attack.webp","width":1280,"height":720},
+          "author": null,
+          "authorUrl": null,
+          "date": 1794152898
+        }
+      ]
+    },
+    {
       "id": "kez",
       "name": "Kez",
       "slug": "kez",
@@ -19149,233 +19398,6 @@
           "author": "hrdq",
           "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
           "date": 1780226470
-        }
-      ]
-    },
-    {
-      "id": "enigma",
-      "name": "Enigma",
-      "slug": "enigma",
-      "mods": [
-        {
-          "name": "Enigma Blackhole Chan",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","arms","head","legs"],
-          "image": {"src":"/mods/enigma-blackhole-chan.webp","width":854,"height":480},
-          "author": null,
-          "authorUrl": null,
-          "date": 1771195327
-        },
-        {
-          "name": "Enigma Abyss of Infinite Thought",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","arms","head"],
-          "image": {"src":"/mods/enigma-abyss-of-infinite-thought.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Enigma Infinity Space",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","arms","head"],
-          "image": {"src":"/mods/enigma-infinity-space.webp","width":854,"height":480},
-          "author": "александр",
-          "authorUrl": "https://t.me/+VY-_XaaDg00wYmI6",
-          "date": 1790894654
-        },
-        {
-          "name": "Twisted Maelstrom Enigma",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","arms","head"],
-          "image": {"src":"/mods/twisted-maelstrom-enigma.webp","width":854,"height":480},
-          "author": "rasstegai",
-          "authorUrl": "https://steamcommunity.com/id/rasstegai/",
-          "date": 1791203792
-        },
-        {
-          "name": "Warcraft 3 Enigma",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","arms","head"],
-          "image": {"src":"/mods/warcraft-3-enigma.webp","width":854,"height":480},
-          "author": "Fr0dech",
-          "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1794779021
-        },
-        {
-          "name": "Enigma The Endbringer",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","arms"],
-          "image": {"src":"/mods/enigma-the-endbringer.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Cosmic Enigma",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc"],
-          "image": {"src":"/mods/cosmic-enigma.webp","width":854,"height":480},
-          "author": "Kisilev",
-          "authorUrl": "https://vk.com/id363951132",
-          "date": 1758258715
-        },
-        {
-          "name": "Enigma Angel of the Abyss",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/enigma-angel-of-the-abyss.webp","width":854,"height":480},
-          "author": "Kisilev",
-          "authorUrl": "https://vk.com/id363951132",
-          "date": 1766177291
-        },
-        {
-          "name": "Aghanim Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/aghanim-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Blue Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/blue-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Enigma World Chasm Artifact",
-          "categoryId": "herofx",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/enigma-world-chasm-artifact.webp","width":854,"height":480},
-          "author": "hrdq",
-          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1794152898
-        },
-        {
-          "name": "Green Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/green-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Nemestice Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/nemestice-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "Pink Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/pink-diretide-ranged-attack.webp","width":854,"height":480},
-          "author": "cursedseizures",
-          "authorUrl": "https://t.me/cvrsxdseizures",
-          "date": 1794145496
-        },
-        {
-          "name": "Red Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/red-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "TI10 Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/ti10-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "TI12 Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/ti12-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "TI9 Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/ti9-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
-        },
-        {
-          "name": "White Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/white-diretide-ranged-attack.webp","width":854,"height":480},
-          "author": "cursedseizures",
-          "authorUrl": "https://t.me/cvrsxdseizures",
-          "date": 1794043573
-        },
-        {
-          "name": "Yellow Diretide Ranged Attack",
-          "categoryId": "ranged-attack",
-          "styleLabel": null,
-          "group": null,
-          "slots": [],
-          "image": {"src":"/mods/yellow-diretide-ranged-attack.webp","width":1280,"height":720},
-          "author": null,
-          "authorUrl": null,
-          "date": 1794152898
         }
       ]
     },
@@ -23548,6 +23570,200 @@
       ]
     },
     {
+      "id": "spectre",
+      "name": "Spectre",
+      "slug": "spectre",
+      "mods": [
+        {
+          "name": "Warcraft 3 Spectre",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","weapon","wings","belt","shoulder","arms","base","legs"],
+          "image": {"src":"/mods/warcraft-3-spectre.webp","width":854,"height":480},
+          "author": "Fr0dech",
+          "authorUrl": "https://t.me/fr0dech_vpk",
+          "date": 1795593951
+        },
+        {
+          "name": "Spectre Phantom Advent V1",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","weapon","wings","shoulder","legs"],
+          "image": {"src":"/mods/spectre-phantom-advent-v1.webp","width":854,"height":480},
+          "author": "J0nathan550",
+          "authorUrl": "https://t.me/j0nvpk",
+          "date": 1791785647
+        },
+        {
+          "name": "Spectre Phantom Ascension V2",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","weapon","wings","shoulder","legs"],
+          "image": {"src":"/mods/spectre-phantom-ascension-v2.webp","width":854,"height":480},
+          "author": "J0nathan550",
+          "authorUrl": "https://t.me/j0nvpk",
+          "date": 1791861641
+        },
+        {
+          "name": "Spectre Queen of the Silent Wings",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","wings","weapon","belt","shoulder"],
+          "image": {"src":"/mods/spectre-queen-of-the-silent-wings.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Spectre Sentinels Shell",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","wings","weapon","belt","shoulder"],
+          "image": {"src":"/mods/spectre-sentinels-shell.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Spectre Spec Soul Lilith",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["wings","weapon","head","misc","shoulder","belt"],
+          "image": {"src":"/mods/spectre-spec-soul-lilith.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Spectre Twilight Moth",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","wings","weapon","misc","shoulder","belt"],
+          "image": {"src":"/mods/spectre-twilight-moth.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Bloody Spectre",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","weapon","wings"],
+          "image": {"src":"/mods/bloody-spectre.webp","width":854,"height":480},
+          "author": "qizlik",
+          "authorUrl": "https://t.me/qizlikmod",
+          "date": 1785081533
+        },
+        {
+          "name": "Spectre Arcana",
+          "categoryId": "heroes",
+          "styleLabel": "Style I",
+          "group": null,
+          "slots": ["misc","head","weapon","wings"],
+          "image": {"src":"/mods/spectre-arcana-style-i.webp","width":854,"height":480},
+          "author": "Pinkie",
+          "authorUrl": "https://steamcommunity.com/profiles/76561198142595363",
+          "date": 1770119477
+        },
+        {
+          "name": "Spectre Arcana",
+          "categoryId": "heroes",
+          "styleLabel": "Style II",
+          "group": null,
+          "slots": ["misc","head","weapon","wings"],
+          "image": {"src":"/mods/spectre-arcana-style-ii.webp","width":854,"height":480},
+          "author": "Pinkie",
+          "authorUrl": "https://steamcommunity.com/profiles/76561198142595363",
+          "date": 1770119477
+        },
+        {
+          "name": "Spectre Crescent Huntress",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","weapon","wings"],
+          "image": {"src":"/mods/spectre-crescent-huntress.webp","width":854,"height":480},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1798662007
+        },
+        {
+          "name": "Spectre Immortal Arcana",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","weapon","wings"],
+          "image": {"src":"/mods/spectre-immortal-arcana.webp","width":854,"height":480},
+          "author": "depex",
+          "authorUrl": "https://t.me/depexfx",
+          "date": 1790202267
+        },
+        {
+          "name": "Spectre Phantom Advent",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","weapon","wings"],
+          "image": {"src":"/mods/spectre-phantom-advent.webp","width":1280,"height":720},
+          "author": "Kisilev",
+          "authorUrl": "https://vk.com/id363951132",
+          "date": 1764107665
+        },
+        {
+          "name": "Spectre Shadowveil",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["misc","head","weapon","wings"],
+          "image": {"src":"/mods/spectre-shadowveil.webp","width":854,"height":480},
+          "author": "hrdq",
+          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
+          "date": 1763126851
+        },
+        {
+          "name": "Spectre Spec Symtiotic Oddity",
+          "categoryId": "heroes",
+          "styleLabel": null,
+          "group": null,
+          "slots": ["head","wings","misc","weapon"],
+          "image": {"src":"/mods/spectre-spec-symtiotic-oddity.webp","width":1280,"height":720},
+          "author": "Harlord",
+          "authorUrl": "https://t.me/harlord_mods",
+          "date": 1796576769
+        },
+        {
+          "name": "Phantom Adven Blademail Red",
+          "categoryId": "item-effects",
+          "styleLabel": null,
+          "group": "blademail",
+          "slots": [],
+          "image": {"src":"/mods/phantom-adven-blademail-red.webp","width":854,"height":480},
+          "author": "Ромчик",
+          "authorUrl": "https://watchmy.bio/shidehara",
+          "date": 1789310506
+        },
+        {
+          "name": "Phantom Adven Blademail White",
+          "categoryId": "item-effects",
+          "styleLabel": null,
+          "group": "blademail",
+          "slots": [],
+          "image": {"src":"/mods/phantom-adven-blademail-white.webp","width":854,"height":480},
+          "author": "Ромчик",
+          "authorUrl": "https://watchmy.bio/shidehara",
+          "date": 1789310506
+        }
+      ]
+    },
+    {
       "id": "tidehunter",
       "name": "Tidehunter",
       "slug": "tidehunter",
@@ -24481,189 +24697,6 @@
           "author": "Mirik522",
           "authorUrl": "https://t.me/Moggdeli",
           "date": 1792011470
-        }
-      ]
-    },
-    {
-      "id": "spectre",
-      "name": "Spectre",
-      "slug": "spectre",
-      "mods": [
-        {
-          "name": "Warcraft 3 Spectre",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","head","weapon","wings","belt","shoulder","arms","base","legs"],
-          "image": {"src":"/mods/warcraft-3-spectre.webp","width":854,"height":480},
-          "author": "Fr0dech",
-          "authorUrl": "https://t.me/fr0dech_vpk",
-          "date": 1795593951
-        },
-        {
-          "name": "Spectre Phantom Advent V1",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","head","weapon","wings","shoulder","legs"],
-          "image": {"src":"/mods/spectre-phantom-advent-v1.webp","width":854,"height":480},
-          "author": "J0nathan550",
-          "authorUrl": "https://t.me/j0nvpk",
-          "date": 1791785647
-        },
-        {
-          "name": "Spectre Phantom Ascension V2",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","head","weapon","wings","shoulder","legs"],
-          "image": {"src":"/mods/spectre-phantom-ascension-v2.webp","width":854,"height":480},
-          "author": "J0nathan550",
-          "authorUrl": "https://t.me/j0nvpk",
-          "date": 1791861641
-        },
-        {
-          "name": "Spectre Queen of the Silent Wings",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","head","wings","weapon","belt","shoulder"],
-          "image": {"src":"/mods/spectre-queen-of-the-silent-wings.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Spectre Sentinels Shell",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","head","wings","weapon","belt","shoulder"],
-          "image": {"src":"/mods/spectre-sentinels-shell.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Spectre Spec Soul Lilith",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["wings","weapon","head","misc","shoulder","belt"],
-          "image": {"src":"/mods/spectre-spec-soul-lilith.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Spectre Twilight Moth",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","wings","weapon","misc","shoulder","belt"],
-          "image": {"src":"/mods/spectre-twilight-moth.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Bloody Spectre",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","head","weapon","wings"],
-          "image": {"src":"/mods/bloody-spectre.webp","width":854,"height":480},
-          "author": "qizlik",
-          "authorUrl": "https://t.me/qizlikmod",
-          "date": 1785081533
-        },
-        {
-          "name": "Spectre Arcana",
-          "categoryId": "heroes",
-          "styleLabel": "Style I",
-          "group": null,
-          "slots": ["misc","head","weapon","wings"],
-          "image": {"src":"/mods/spectre-arcana-style-i.webp","width":854,"height":480},
-          "author": "Pinkie",
-          "authorUrl": "https://steamcommunity.com/profiles/76561198142595363",
-          "date": 1770119477
-        },
-        {
-          "name": "Spectre Arcana",
-          "categoryId": "heroes",
-          "styleLabel": "Style II",
-          "group": null,
-          "slots": ["misc","head","weapon","wings"],
-          "image": {"src":"/mods/spectre-arcana-style-ii.webp","width":854,"height":480},
-          "author": "Pinkie",
-          "authorUrl": "https://steamcommunity.com/profiles/76561198142595363",
-          "date": 1770119477
-        },
-        {
-          "name": "Spectre Immortal Arcana",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","head","weapon","wings"],
-          "image": {"src":"/mods/spectre-immortal-arcana.webp","width":854,"height":480},
-          "author": "depex",
-          "authorUrl": "https://t.me/depexfx",
-          "date": 1790202267
-        },
-        {
-          "name": "Spectre Phantom Advent",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","head","weapon","wings"],
-          "image": {"src":"/mods/spectre-phantom-advent.webp","width":1280,"height":720},
-          "author": "Kisilev",
-          "authorUrl": "https://vk.com/id363951132",
-          "date": 1764107665
-        },
-        {
-          "name": "Spectre Shadowveil",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["misc","head","weapon","wings"],
-          "image": {"src":"/mods/spectre-shadowveil.webp","width":854,"height":480},
-          "author": "hrdq",
-          "authorUrl": "https://steamcommunity.com/profiles/76561199180038073",
-          "date": 1763126851
-        },
-        {
-          "name": "Spectre Spec Symtiotic Oddity",
-          "categoryId": "heroes",
-          "styleLabel": null,
-          "group": null,
-          "slots": ["head","wings","misc","weapon"],
-          "image": {"src":"/mods/spectre-spec-symtiotic-oddity.webp","width":1280,"height":720},
-          "author": "Harlord",
-          "authorUrl": "https://t.me/harlord_mods",
-          "date": 1796576769
-        },
-        {
-          "name": "Phantom Adven Blademail Red",
-          "categoryId": "item-effects",
-          "styleLabel": null,
-          "group": "blademail",
-          "slots": [],
-          "image": {"src":"/mods/phantom-adven-blademail-red.webp","width":854,"height":480},
-          "author": "Ромчик",
-          "authorUrl": "https://watchmy.bio/shidehara",
-          "date": 1789310506
-        },
-        {
-          "name": "Phantom Adven Blademail White",
-          "categoryId": "item-effects",
-          "styleLabel": null,
-          "group": "blademail",
-          "slots": [],
-          "image": {"src":"/mods/phantom-adven-blademail-white.webp","width":854,"height":480},
-          "author": "Ромчик",
-          "authorUrl": "https://watchmy.bio/shidehara",
-          "date": 1789310506
         }
       ]
     },

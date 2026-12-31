@@ -1,6 +1,6 @@
 {
   "heroes": 154,
-  "mods": 2620,
+  "mods": 2623,
   "byHero": {
     "abaddon": {
       "name": "Abaddon",
@@ -851,6 +851,7 @@
         {"name":"Cosmic Enigma","categoryId":"heroes","styleLabel":null,"slots":["misc"]},
         {"name":"Enigma Abyss of Infinite Thought","categoryId":"heroes","styleLabel":null,"slots":["misc","arms","head"]},
         {"name":"Enigma Angel of the Abyss","categoryId":"heroes","styleLabel":null,"slots":[]},
+        {"name":"Enigma Black Hole","categoryId":"heroes","styleLabel":null,"slots":["arms","head","legs","misc"]},
         {"name":"Enigma Blackhole Chan","categoryId":"heroes","styleLabel":null,"slots":["misc","arms","head","legs"]},
         {"name":"Enigma Infinity Space","categoryId":"heroes","styleLabel":null,"slots":["misc","arms","head"]},
         {"name":"Enigma The Endbringer","categoryId":"heroes","styleLabel":null,"slots":["head","arms"]},
@@ -1186,6 +1187,7 @@
         {"name":"Keeper Of The Light - Snowdrift","categoryId":"hero-items","styleLabel":null,"slots":["weapon"]},
         {"name":"Keeper of the Light Arcane Griffin Master","categoryId":"heroes","styleLabel":null,"slots":["legs","head","mount","weapon"]},
         {"name":"Keeper Of The Light BMW","categoryId":"hero-items","styleLabel":null,"slots":["mount"]},
+        {"name":"Keeper Of The Light Bratan","categoryId":"heroes","styleLabel":null,"slots":["head","weapon","misc"]},
         {"name":"Keeper Of The Light Dagon","categoryId":"hero-items","styleLabel":null,"slots":["weapon"]},
         {"name":"Keeper of the Light Darklord","categoryId":"heroes","styleLabel":null,"slots":["head","mount","legs","weapon","belt","arms","misc"]},
         {"name":"Keeper Of The Light Ded Na Fernando","categoryId":"heroes","styleLabel":null,"slots":["misc","mount","arms","head"]},
@@ -2621,6 +2623,7 @@
         {"name":"Phantom Adven Blademail White","categoryId":"item-effects","styleLabel":null,"slots":[]},
         {"name":"Spectre Arcana","categoryId":"heroes","styleLabel":"Style I","slots":["misc","head","weapon","wings"]},
         {"name":"Spectre Arcana","categoryId":"heroes","styleLabel":"Style II","slots":["misc","head","weapon","wings"]},
+        {"name":"Spectre Crescent Huntress","categoryId":"heroes","styleLabel":null,"slots":["misc","head","weapon","wings"]},
         {"name":"Spectre Immortal Arcana","categoryId":"heroes","styleLabel":null,"slots":["misc","head","weapon","wings"]},
         {"name":"Spectre Phantom Advent","categoryId":"heroes","styleLabel":null,"slots":["misc","head","weapon","wings"]},
         {"name":"Spectre Phantom Advent V1","categoryId":"heroes","styleLabel":null,"slots":["misc","head","weapon","wings","shoulder","legs"]},
