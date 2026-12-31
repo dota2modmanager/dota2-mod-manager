@@ -220,7 +220,7 @@ fn particle_path_re() -> &'static Regex {
 /// effects the pack writes into its model, so not the ones only the game's own showcase plays.
 /// `level` is the arcana level its hero wears, 0 without an arcana.
 pub fn item_particles(block: &[u8], level: f64) -> Vec<String> {
-    particles_but(block, b"1", level)
+    particles_but(block, b"1", level, 0)
 }
 
 /// Whether an effect made for one arcana level ("required_arcana_level") plays at `level`: the bracers of
@@ -231,12 +231,18 @@ pub fn of_arcana_level(required: Option<&str>, level: f64) -> bool {
 
 /// The systems an item block the game itself wears brings on the hero page.
 pub fn showcase_particles(block: &[u8], level: f64) -> Vec<String> {
-    particles_but(block, b"2", level)
+    particles_but(block, b"2", level, 0)
+}
+
+/// Those of them on the hero's form `form`, which the block has another model for: the effects made
+/// for that form and the ones made for any (Night Stalker's things at night).
+pub fn form_particles(block: &[u8], level: f64, form: u64) -> Vec<String> {
+    particles_but(block, b"2", level, form)
 }
 
 /// The particle_create systems of a block, but the ones whose `spawn_in_loadout_only` is `not`:
-/// 1 is an effect of the showcase alone, 2 one of the match alone.
-fn particles_but(block: &[u8], not: &[u8], level: f64) -> Vec<String> {
+/// 1 is an effect of the showcase alone, 2 one of the match alone. `form`: the hero's body, 0 his first.
+fn particles_but(block: &[u8], not: &[u8], level: f64, form: u64) -> Vec<String> {
     let mut out = Vec::new();
     for m in modifier_re().captures_iter(block) {
         let body = m.get(1).unwrap().as_bytes();
@@ -247,7 +253,7 @@ fn particles_but(block: &[u8], not: &[u8], level: f64) -> Vec<String> {
             continue;
         }
         // those of another body of the hero: Tiny grown by his ultimate, Night Stalker at night
-        if field(body, "required_model_variant").is_some_and(|v| !v.is_empty() && v != b"0") {
+        if field(body, "required_model_variant").is_some_and(|v| !v.is_empty() && v != form.to_string().as_bytes()) {
             continue;
         }
         // `spawn_in_alternate_loadout_only` systems belong to the loadout's alternate view
@@ -517,6 +523,9 @@ mod tests {
         let block = row("small", "0") + &row("large", "1");
         assert_eq!(showcase_particles(block.as_bytes(), 0.0), ["particles/small.vpcf"]);
         assert_eq!(item_particles(block.as_bytes(), 0.0), ["particles/small.vpcf"]);
+        // the larger one has its own, and those made for any
+        let any = r#""asset_modifier" { "type" "particle_create" "modifier" "particles/any.vpcf" }"#;
+        assert_eq!(form_particles((block + any).as_bytes(), 0.0, 1), ["particles/large.vpcf", "particles/any.vpcf"]);
     }
     use crate::kv3::Value as Kv;
     use indexmap::IndexMap;

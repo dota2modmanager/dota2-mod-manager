@@ -17,7 +17,7 @@ use regex::bytes::Regex;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::hero_preview::{Game, Plan};
+use crate::hero_preview::{Game, Plan, PlanPart};
 use crate::hero_preview_picks as picks;
 use crate::loadout_resources::{loadout_models, Exporter, Wanted};
 use crate::model_glb::Clips;
@@ -201,6 +201,8 @@ pub struct Beside {
     pub place: Option<Place>,
     /// A pet a worn item brings, which the 3D view can do without.
     pub pet: bool,
+    /// What the hero wears in this form of his: the models his things have for it.
+    pub parts: Vec<PlanPart>,
 }
 
 /// The ability behind a form or a unit the game has no word for.
@@ -273,6 +275,7 @@ pub fn alone(plan: &Plan, b: &Beside, read: &dyn Fn(&str) -> Option<Vec<u8>>) ->
         motions: loadout::motion_list(&seqs, &[], &Default::default()),
         stage,
         portrait_keys: plan.portrait_keys.clone(),
+        parts: b.parts.clone(),
         ..Plan::default()
     }
 }
@@ -370,6 +373,7 @@ fn swaps(text: &[u8], slots: &[Value], library: &[Value], persona: bool) -> Resu
             replacements: picks::preview_particle_replacements(&visuals, false).unwrap_or_default(),
             place: None,
             pet: false,
+            parts: Vec::new(),
         };
         let fx = crate::particle_spec::item_particles(&visuals, 0.0);
         let mut some = false;
@@ -612,6 +616,15 @@ pub fn beside(
         let of = if b.of.contains('/') { format!("\"{}\"", b.of) } else { format!("\"{}", kind(&b.of)) };
         b.slot = looks.iter().find(|(_, said)| said.contains(&of)).map(|(slot, _)| slot.clone()).unwrap_or_default();
     }
+    for n in 1..4 {
+        let form = norm(&crate::item_builder_assets::hero_form_path(game.read, &full, n)?);
+        // a hero without such a form has his own body for it
+        if form != own {
+            for b in all.iter_mut().filter(|b| b.of == form) {
+                b.parts = worn_in_form(&plan.parts, n, game.read);
+            }
+        }
+    }
     Ok(all
         .into_iter()
         .filter_map(|b| {
@@ -620,6 +633,27 @@ pub fn beside(
             (b.model != plan.body).then(|| Beside { clip: stance(game.read, Some(&file)), ..b })
         })
         .collect())
+}
+
+/// The hero's things as they are in his form `n`; one with no model for it is not seen there.
+fn worn_in_form(parts: &[PlanPart], n: u64, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Vec<PlanPart> {
+    let mut out = Vec::new();
+    for p in parts {
+        let Some(there) = p.forms.iter().find(|f| f.form == n) else { continue };
+        let Some(file) = read(&format!("{}_c", there.model)) else { continue };
+        let seqs = loadout::all_sequences(read, Some(&file));
+        out.push(PlanPart {
+            model: there.model.clone(),
+            fx: there.fx.clone(),
+            clip: loadout::wearable_clip(&seqs),
+            hidden: crate::model_bodygroups::hidden_meshes(&file, &IndexMap::new()).unwrap_or_default(),
+            entrance: None,
+            rare: None,
+            forms: vec![],
+            ..p.clone()
+        });
+    }
+    out
 }
 
 /// What a companion stands in: its loadout, else its idle.
@@ -666,6 +700,7 @@ pub fn companions(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::hero_preview::FormPart;
 
     #[test]
     fn a_bear_set_names_its_bear_by_the_unit_it_swaps() {
@@ -730,6 +765,29 @@ mod tests {
             companion_models(&read, &has, "lone_druid", body, &[], Some(panda)),
             vec!["models/heroes/lone_druid/true_form.vmdl", panda]
         );
+    }
+
+    #[test]
+    fn a_form_wears_the_models_the_things_have_for_it() {
+        let night = |form, model: &str| FormPart { form, model: model.into(), fx: vec!["night.vpcf".into()] };
+        let part = |slot: &str, forms| PlanPart {
+            slot: slot.into(),
+            model: format!("{slot}.vmdl"),
+            skin: 2.0,
+            fx: vec!["day.vpcf".into()],
+            forms,
+            ..PlanPart::default()
+        };
+        let parts = [
+            part("back", vec![night(1, "back_night.vmdl")]),
+            part("tail", vec![]),
+            part("legs", vec![night(1, "gone.vmdl")]),
+        ];
+        let read = |p: &str| (p == "back_night.vmdl_c").then(Vec::new);
+        let worn = worn_in_form(&parts, 1, &read);
+        assert_eq!(worn.len(), 1);
+        assert_eq!((worn[0].model.as_str(), worn[0].skin, worn[0].fx.as_slice()), ("back_night.vmdl", 2.0, &["night.vpcf".to_string()][..]));
+        assert!(worn_in_form(&parts, 2, &read).is_empty());
     }
 
     fn creature(model: &str, picked: bool) -> Beside {
