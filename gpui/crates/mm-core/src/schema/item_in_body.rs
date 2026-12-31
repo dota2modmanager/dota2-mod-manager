@@ -136,10 +136,15 @@ fn has_morphs(model: &[u8]) -> bool {
     crate::resource::blocks(model).map_or(true, |b| b.iter().any(|b| b.name == "MRPH"))
 }
 
-/// Whether a model has no mesh at all: Pangolier's parrot is drawn by the item's effect alone.
-/// A model this cannot read counts as one that has.
+/// Whether a model has no mesh at all: Pangolier's parrot is drawn by the item's effect alone. One
+/// made with nothing in it has no list of meshes (CTRL) either: the cape Crystal Maiden's arcana
+/// wears under Roost of the Winter Raven. A model this cannot read counts as one that has.
 fn no_meshes(model: &[u8]) -> bool {
+    let Ok(blocks) = crate::resource::blocks(model) else { return false };
     let list = |block: &str, key: &str| {
+        if block == "CTRL" && !blocks.iter().any(|b| b.name == block) {
+            return Some(0);
+        }
         let part = crate::kv3::read(crate::resource::data(model, block, 0).ok()?).ok()?;
         Some(part.root.get(key).map_or(0, |m| m.items().len()))
     };
