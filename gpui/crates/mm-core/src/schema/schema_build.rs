@@ -1094,6 +1094,37 @@ mod costume_tests {
 }
 
 #[cfg(test)]
+mod body_style_tests {
+    use super::*;
+
+    /// On the game's own files: with the item table on, Monkey King's body wears the look of each style
+    /// of his arcana, as it does without the table, and has the arcana's motions.
+    #[test]
+    fn monkey_kings_body_is_in_the_style_picked_with_the_table_as_without_it() {
+        let Some(pak) = std::env::var_os("MM_TEST_PAK01").map(PathBuf::from) else { return };
+        let game = pak.parent().unwrap().parent().unwrap();
+        let ix = crate::vpk_shared::shared_index(&pak).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let text = read(crate::schema::SCHEMA_REL).unwrap();
+        let at = "models/heroes/monkey_king/monkey_king.vmdl_c";
+        let plain = read(at).unwrap();
+        for (style, look) in [("", "monkey_king_arcana"), ("style-1", "monkey_king_arcana_style1")] {
+            let rec = json!({ "id": "a", "name": "a", "categoryId": "cosmetic", "slot": "item:monkey_king:hero_base",
+                "itemId": "9050", "effectId": style, "enabled": true });
+            let built = TableBuild::new().build(&text, game, &[rec], &mut |_, _| {}, &mut |l| panic!("{l}")).unwrap();
+            let files = crate::item_files::item_files(&built.list, &built.beneath, &read, Some(&built.files_shared)).unwrap();
+            let table = built.list.iter().flat_map(|p| p.assets.iter().flatten()).chain(&built.beneath);
+            for (how, body) in [("table", table.collect::<Vec<_>>()), ("files", files.entries.iter().collect())] {
+                let body = body.iter().find(|e| e.path().eq_ignore_ascii_case(at)).unwrap_or_else(|| panic!("{how}: no body"));
+                let drawn = crate::model_parts::materials_drawn(&body.data).unwrap();
+                assert!(drawn.iter().any(|m| m.ends_with(&format!("/{look}.vmat"))), "{how} {style:?}: {drawn:?}");
+                assert!(body.data.len() > plain.len() * 2, "{how} {style:?}: the motions are in, {}", body.data.len());
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 mod pictures_tests {
     use super::*;
 
