@@ -1,7 +1,8 @@
 //! A picked item written over another item of the same slot instead of the hero's default one
 //! (#679). The target has to be a wearable the builder lists for that very slot, never a persona's
 //! or an ability's effects slot, and never the item itself: anything else would write an item over
-//! a block the game uses for something else.
+//! a block the game uses for something else. The slot's stock item, which picked means the slot worn
+//! empty, may stand in for a wearable too.
 
 use std::collections::{HashMap, HashSet};
 
@@ -12,7 +13,8 @@ use crate::i18n::t;
 /// Checks targets against one items_game, reading its slots once, on the first target asked about.
 pub struct Replacements<'a> {
     text: &'a [u8],
-    wearable: Option<HashMap<String, HashSet<String>>>,
+    /// by slot: its stock item and the wearables listed for it
+    wearable: Option<HashMap<String, (String, HashSet<String>)>>,
     free: Option<HashSet<String>>,
 }
 
@@ -33,6 +35,7 @@ impl<'a> Replacements<'a> {
             Some(Value::String(s)) => s.as_str(),
             Some(other) => return Err(refuse(&crate::js::string(other))),
         };
+        let mut stock = None;
         let options = if slot == "items" {
             if self.free.is_none() {
                 let items = crate::schema::items_of(self.text).map_err(|e| e.to_string())?;
@@ -46,16 +49,19 @@ impl<'a> Replacements<'a> {
                     slots
                         .into_iter()
                         .filter(|s| s.persona.is_none() && s.ability_fx.is_none())
-                        .map(|s| (s.slot, s.options.into_iter().map(|o| o.id).collect()))
+                        .map(|s| (s.slot, (s.target_id, s.options.into_iter().map(|o| o.id).collect())))
                         .collect(),
                 );
             }
-            self.wearable.as_ref().and_then(|w| w.get(slot))
+            self.wearable.as_ref().and_then(|w| w.get(slot)).map(|(own, options)| {
+                stock = Some(own.as_str());
+                options
+            })
         } else {
             None
         };
         match options {
-            Some(o) if o.contains(item_id) && o.contains(target) && item_id != target => Ok(target.to_string()),
+            Some(o) if (o.contains(item_id) || stock == Some(item_id)) && o.contains(target) && item_id != target => Ok(target.to_string()),
             _ => Err(refuse(target)),
         }
     }
