@@ -17,16 +17,30 @@ fn named(set: &Node) -> Option<&str> {
     set.get("m_name").and_then(Node::as_str)
 }
 
-/// The body with a set that names no material; None: not a model this reads, one with no list of
-/// sets to add to, or one that has the set already.
+/// A set of the game's kind: its name, and the materials it draws with.
+fn made_set(name: &str, materials: &[String]) -> Node {
+    let text = |s: &str| Node::new(Value::Str(s.into()));
+    // a material is a resource's name, and flagged as one
+    let items = materials.iter().map(|m| Node { flag: 1, ..text(m) }).collect();
+    let list = Node::new(Value::Array { items, element: None, ty: 8 });
+    Node::new(Value::Object(Box::new([("m_name".to_string(), text(name)), ("m_materials".to_string(), list)].into())))
+}
+
+/// The body with a set that names no material; None: not a model this reads, one that draws with
+/// nothing, or one that has the set already. A body in one look alone lists no set at all (a
+/// persona's, Juggernaut's): the materials it draws with become its first.
 pub fn with_own_materials(body: &[u8]) -> Result<Option<Vec<u8>>, String> {
     let e = |e: &dyn std::fmt::Display| e.to_string();
     let mut kv = kv3::read(resource::data_block(body).map_err(|x| e(&x))?).map_err(|x| e(&x))?;
+    let drawn = crate::model_parts::materials_drawn(body)?;
     let Some(Node { value: Value::Array { items, .. }, .. }) = kv.root.get_mut("m_materialGroups") else {
         return Ok(None);
     };
     if items.iter().any(|g| named(g).is_some_and(|n| n.eq_ignore_ascii_case(SET))) {
         return Ok(None);
+    }
+    if items.is_empty() && !drawn.is_empty() {
+        items.push(made_set("default", &drawn));
     }
     let Some(mut set) = items.first().cloned() else { return Ok(None) };
     match set.get_mut("m_name").map(|n| &mut n.value) {
@@ -175,6 +189,22 @@ mod tests {
         let want = |name: &str, a: &str, b: &str| (name.to_string(), vec![a.to_string(), b.to_string()]);
         assert_eq!(sets(&made), [want("default", "materials/a.vmat", "materials/b.vmat"), want(SET, "", "")]);
         assert!(with_own_materials(&made).unwrap().is_none(), "added once");
-        assert!(with_own_materials(&list(vec![])).unwrap().is_none(), "no set to add beside");
+        assert!(with_own_materials(&list(vec![])).unwrap().is_none(), "it draws with nothing");
+    }
+
+    /// On the game's own files (MM_TEST_PAK01): the Oracle Automaton's cloak was lined with red and
+    /// Bristlebot's boiler glowed blue, for their bodies list no set to put this one beside.
+    #[test]
+    fn a_body_that_lists_no_set_gets_its_own_first() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        for at in ["oracle/oracle_carnival/oracle_carnival_base_body", "bristleback/bristlebot/bristlebot"] {
+            let body = ix.read(&format!("models/items/{at}.vmdl_c")).unwrap().unwrap();
+            let drawn = crate::model_parts::materials_drawn(&body).unwrap();
+            assert!(sets(&body).is_empty() && !drawn.is_empty(), "{at}");
+            let made = with_own_materials(&body).unwrap().unwrap();
+            let blank = vec![String::new(); drawn.len()];
+            assert_eq!(sets(&made), [("default".to_string(), drawn), (SET.to_string(), blank)]);
+        }
     }
 }
