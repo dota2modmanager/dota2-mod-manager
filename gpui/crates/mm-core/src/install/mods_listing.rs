@@ -252,10 +252,7 @@ pub fn list_mods(inst: &Installer, lib: &mut Library, deps: ListingDeps) -> (Val
 
     let ring_on = inst.game.as_ref().map(|_| {
         !inst.master_is_off().unwrap_or(false)
-            && installed.iter().any(|r| {
-                crate::emblem_ring::RING_CATEGORIES.contains(&s(r, "categoryId").as_str())
-                    && r.get("enabled") != Some(&Value::Bool(false))
-            })
+            && installed.iter().any(|r| crate::emblem_ring::needs_ring(r, schema_on))
     });
 
     let tree_boxes_on = inst.game.as_ref().map(|_| {
