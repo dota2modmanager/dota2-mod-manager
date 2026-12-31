@@ -647,6 +647,9 @@ fn played(systems: impl Iterator<Item = String>, read: &dyn Fn(&str) -> Option<V
 /// item, with the pick's model under its path, and the item played its effects there: the blue glow
 /// of Skywrath Mage's staff on every other staff, Shadow Shaman's lamp at his feet. One the pick
 /// plays too stays, and so does one that another stock item plays or that `made` has a file for.
+/// A stock item with no model of its own goes as quiet: a persona's piece takes the place of Pudge's
+/// flies and chain, and they hung on the Toy Butcher. So does one in the list as itself, which says
+/// what is left of it: a persona takes Pugna's ambient off.
 fn quieted(
     list: &[TablePatch],
     table: Option<&[u8]>,
@@ -656,11 +659,7 @@ fn quieted(
     let e = |x: KvError| x.to_string();
     let Some(table) = table else { return Ok(Vec::new()) };
     let picks: Vec<&TablePatch> = list.iter().filter(|p| p.item == Some(true)).collect();
-    let in_place: HashSet<&str> = picks
-        .iter()
-        .filter(|p| p.own.as_deref().is_some_and(|o| !o.is_empty()) && p.item_id.as_deref().is_some_and(|id| id != p.id))
-        .map(|p| p.id.as_str())
-        .collect();
+    let in_place: HashSet<&str> = picks.iter().filter(|p| p.item_id.is_some()).map(|p| p.id.as_str()).collect();
     let systems = |block: &[u8]| -> Result<Vec<String>, String> {
         let made = modifiers(block).map_err(e)?;
         Ok(of_type(&made, "particle_create").filter_map(|f| truthy(f.get("modifier")).cloned()).collect())
@@ -1308,6 +1307,9 @@ pub fn item_files(
             entries.insert(at.to_string(), entry_at(at, made.into()));
         }
     }
+    if table.is_none() && list.iter().any(|p| p.item == Some(true) && p.item_id.is_some()) {
+        table = read(crate::schema::SCHEMA_REL);
+    }
     for (at, file) in quieted(list, table.as_deref(), &|p| entries.contains_key(p) || under.contains_key(p), read)? {
         entries.insert(at.clone(), entry_at(&at, file.into()));
     }
@@ -1647,6 +1649,39 @@ mod tests {
         assert_eq!(kept, None);
         assert!(!crate::resource::references(&model).unwrap().iter().any(|r| r == glow), "listed twice");
         assert!(shaped);
+    }
+
+    /// On the game's own files (MM_TEST_PAK01): what a persona takes off its hero is silent without the
+    /// table too. Pudge's chain hung on the Toy Butcher, and Morphling's water ran down his automaton.
+    #[test]
+    fn a_persona_silences_the_plain_heros_effects() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let table = read(crate::schema::SCHEMA_REL).unwrap();
+        let layouts = crate::item_builder_slots::persona_layouts(&table).unwrap();
+        for hero in ["pudge", "morphling", "lich", "pugna", "oracle"] {
+            let layout = &layouts[hero];
+            // what the persona's own pieces stand in for, and what it takes off with nothing in its place
+            let hosts = layout.parts.iter().map(|p| (&p.host, "the persona's"));
+            let gone: Vec<_> = hosts.chain(layout.off.iter().map(|i| (i, i.id.as_str()))).collect();
+            let patches: Vec<TablePatch> = gone
+                .iter()
+                .map(|(stock, worn)| {
+                    let mut patch = TablePatch::worn_pick(&stock.id, b"\"1\" { }", false);
+                    patch.item_id = Some(worn.to_string());
+                    patch
+                })
+                .collect();
+            let made = item_files(&patches, &[], &read, None).unwrap().entries;
+            let systems: Vec<String> = gone.iter().flat_map(|(i, _)| stock_systems(&table, &i.id).unwrap()).collect();
+            assert!(!systems.is_empty(), "{hero}");
+            for system in systems {
+                let file = made.iter().find(|e| e.path() == compiled(&system));
+                let file = file.unwrap_or_else(|| panic!("{hero}: {system} plays on"));
+                assert_eq!(crate::particle_check::classes_in(&file.data), Some(vec![]), "{system}");
+            }
+        }
     }
 
     /// On the game's own files (MM_TEST_PAK01): a rider's free mount is found for the courier's

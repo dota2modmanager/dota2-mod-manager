@@ -416,9 +416,9 @@ pub struct PersonaLayout {
     pub personas: Vec<SchemaItem>,
     pub parts: Vec<PersonaPart>,
     pub voice: Option<SchemaItem>,
-    /// The plain hero's stock items that host no part and still make an effect with no model of
-    /// their own to empty (Pugna's, Morphling's and Lich's ambient): the game wears none of the
-    /// hero's stock items under a persona, so their effects go off with it.
+    /// The plain hero's stock items that host no part and still make an effect (Pugna's, Morphling's
+    /// and Lich's ambient, Oracle's armor): the game wears none of the hero's stock items under a
+    /// persona, so their effects go off with it.
     pub off: Vec<SchemaItem>,
 }
 
@@ -548,7 +548,7 @@ fn layout_of(text: &[u8], hero: &str, items: &[SchemaItem]) -> Option<PersonaLay
         .collect();
     let voice =
         items.iter().find(|i| i.prefab == "default_item" && slot_of(i) == format!("voice_persona_{n}")).cloned();
-    let off = free.into_iter().filter(|i| i.model.is_empty() && makes_effect(&text[i.start..i.end])).cloned().collect();
+    let off = free.into_iter().filter(|i| makes_effect(&text[i.start..i.end])).cloned().collect();
     Some(PersonaLayout { hero: hero.into(), selector, personas, parts, voice, off })
 }
 
