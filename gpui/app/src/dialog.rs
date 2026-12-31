@@ -286,7 +286,9 @@ impl Shell {
                     .child(tile(ic, 48., colour))
                     .child(div().flex_1().min_w_0().text_size(px(TEXT_MD)).line_height(gpui::relative(1.4)).font_weight(FontWeight::SEMIBOLD).child(t.clone()));
                 let words = div().id("dialogWords").min_h_0().overflow_y_scroll().p(px(26.)).flex().flex_col().gap(px(18.)).child(words).children(input);
-                framed("dialogBox", 500., vec![words.into_any_element(), foot(vec![actions.into_any_element()]).into_any_element()]).into_any_element()
+                // a preset's name of 56 letters lost its last word in the narrower box
+                let wide = if d.input.is_some() { 640. } else { 500. };
+                framed("dialogBox", wide, vec![words.into_any_element(), foot(vec![actions.into_any_element()]).into_any_element()]).into_any_element()
             }
             Body::Stuck { title, why } => {
                 let words = div()

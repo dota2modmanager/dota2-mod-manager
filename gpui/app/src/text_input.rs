@@ -60,7 +60,7 @@ pub struct TextInput {
     rows: usize,
     /// the drawn lines of a field of several
     area: Vec<Row>,
-    /// how far down a field of several lines is scrolled
+    /// how far the field is scrolled: down one of several lines, to the right a plain one
     scroll: Pixels,
     /// the cursor moved: scroll to it when drawing next
     follow: bool,
@@ -92,6 +92,17 @@ impl Row {
 /// The row the cursor at `index` stands in: the later one where a line is wrapped.
 fn row_at(rows: &[Row], index: usize) -> Option<usize> {
     rows.iter().rposition(|r| r.range.start <= index)
+}
+
+/// The cursor's own width, which has to fit after the last letter.
+const CURSOR: Pixels = px(2.);
+
+/// How far a field of one line is scrolled to the right: no further than its text goes, and with
+/// `cursor`, where that one has moved to, as little as brings it into view.
+fn across(scroll: Pixels, cursor: Option<Pixels>, text: Pixels, field: Pixels) -> Pixels {
+    let most = (text + CURSOR - field).max(px(0.));
+    let to = cursor.map_or(scroll, |x| scroll.min(x).max(x + CURSOR - field));
+    to.clamp(px(0.), most)
 }
 
 /// The text changed: by typing, pasting, cutting or clearing.
@@ -455,7 +466,7 @@ impl TextInput {
         if position.y > bounds.bottom() {
             return self.content.len();
         }
-        line.closest_index_for_x(position.x - bounds.left())
+        line.closest_index_for_x(position.x - bounds.left() + self.scroll)
     }
 
     /// The text under a point of a field of several lines, counted from its corner.
@@ -466,8 +477,19 @@ impl TextInput {
     }
 
     fn wheel(&mut self, e: &gpui::ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let most = (px(LINE) * self.area.len() as f32 - px(LINE) * self.rows as f32).max(px(0.));
-        let to = (self.scroll - e.delta.pixel_delta(px(LINE)).y).clamp(px(0.), most);
+        let by = e.delta.pixel_delta(px(LINE));
+        let to = if self.many() {
+            let most = (px(LINE) * self.area.len() as f32 - px(LINE) * self.rows as f32).max(px(0.));
+            (self.scroll - by.y).clamp(px(0.), most)
+        } else {
+            let (Some(line), Some(b)) = (&self.last_layout, &self.last_bounds) else { return };
+            if self.content.is_empty() {
+                return;
+            }
+            // a plain wheel goes along the line too: there is nothing above or below it
+            let by = if by.x == px(0.) { by.y } else { by.x };
+            across(self.scroll - by, None, line.width, b.size.width)
+        };
         if to != self.scroll {
             self.scroll = to;
             cx.stop_propagation();
@@ -711,11 +733,11 @@ impl EntityInputHandler for TextInput {
         let range = self.range_from_utf16(&range_utf16);
         Some(crate::zoom::more(Bounds::from_corners(
             point(
-                bounds.left() + last_layout.x_for_index(range.start),
+                bounds.left() + last_layout.x_for_index(range.start) - self.scroll,
                 bounds.top(),
             ),
             point(
-                bounds.left() + last_layout.x_for_index(range.end),
+                bounds.left() + last_layout.x_for_index(range.end) - self.scroll,
                 bounds.bottom(),
             ),
         )))
@@ -748,7 +770,7 @@ impl EntityInputHandler for TextInput {
         if last_layout.text != self.content {
             return None;
         }
-        let utf8_index = last_layout.closest_index_for_x(line_point.x);
+        let utf8_index = last_layout.closest_index_for_x(line_point.x + self.scroll);
         Some(self.offset_to_utf16(utf8_index))
     }
 }
@@ -895,13 +917,17 @@ impl Element for TextElement {
             .text_system()
             .shape_line(display_text, font_size, &runs, None);
 
-        let cursor_pos = line.x_for_index(cursor);
+        // the greyed example is not text: the cursor stands before it
+        let cursor_pos = line.x_for_index(if input.content.is_empty() { 0 } else { cursor });
+        let whole = if input.content.is_empty() { px(0.) } else { line.width };
+        let scroll = across(input.scroll, input.follow.then_some(cursor_pos), whole, bounds.size.width);
+        let left = bounds.left() - scroll;
         let (selection, cursor) = if selected_range.is_empty() {
             (
                 vec![],
                 Some(fill(
                     Bounds::new(
-                        point(bounds.left() + cursor_pos, bounds.top()),
+                        point(left + cursor_pos, bounds.top()),
                         size(px(2.), bounds.bottom() - bounds.top()),
                     ),
                     primary(),
@@ -912,11 +938,11 @@ impl Element for TextElement {
                 vec![fill(
                     Bounds::from_corners(
                         point(
-                            bounds.left() + line.x_for_index(selected_range.start),
+                            left + line.x_for_index(selected_range.start),
                             bounds.top(),
                         ),
                         point(
-                            bounds.left() + line.x_for_index(selected_range.end),
+                            left + line.x_for_index(selected_range.end),
                             bounds.bottom(),
                         ),
                     ),
@@ -931,7 +957,7 @@ impl Element for TextElement {
             selection,
             words: vec![],
             area: vec![],
-            scroll: px(0.),
+            scroll,
         }
     }
 
@@ -960,7 +986,7 @@ impl Element for TextElement {
         }
         let line = prepaint.line.take();
         if let Some(line) = &line {
-            let _ = line.paint(bounds.origin, lh, gpui::TextAlign::Left, None, window, cx);
+            let _ = line.paint(bounds.origin - point(prepaint.scroll, px(0.)), lh, gpui::TextAlign::Left, None, window, cx);
         }
 
         if focus_handle.is_focused(window)
@@ -1009,7 +1035,7 @@ impl Render for TextInput {
             .on_action(cx.listener(Self::word_right))
             .on_action(cx.listener(Self::select_word_left))
             .on_action(cx.listener(Self::select_word_right))
-            .when(self.many(), |d| d.on_scroll(cx.listener(Self::wheel)))
+            .on_scroll(cx.listener(Self::wheel))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             // a press anywhere else is the end of typing here
             .on_mouse_down_out(cx.listener(|this, _, window, cx| {
@@ -1037,7 +1063,21 @@ impl Focusable for TextInput {
 
 #[cfg(test)]
 mod tests {
-    use super::{inside, word_after, word_before};
+    use gpui::px;
+
+    use super::{across, inside, word_after, word_before};
+
+    /// Reported 2026-12-28: the end of a preset's long name could not be seen while renaming it.
+    #[test]
+    fn a_long_line_follows_the_cursor() {
+        let at = |scroll: f32, cursor: Option<f32>, text: f32| across(px(scroll), cursor.map(px), px(text), px(100.));
+        assert_eq!(at(0., Some(300.), 300.), px(202.), "the end of it, the cursor too");
+        assert_eq!(at(202., Some(250.), 300.), px(202.), "a cursor in view moves nothing");
+        assert_eq!(at(202., Some(40.), 300.), px(40.));
+        assert_eq!(at(202., None, 300.), px(202.), "stays where it was");
+        assert_eq!(at(202., None, 150.), px(52.), "the text got shorter");
+        assert_eq!(at(202., Some(50.), 50.), px(0.), "a short one is not scrolled");
+    }
 
     #[test]
     fn ctrl_goes_by_words() {
