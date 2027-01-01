@@ -1,6 +1,6 @@
 //! Usage stats dashboard pipeline (`mm-ci ops-stats [--offline] [--force] [--only=<part>]`).
 //!
-//! Replaces `tools/ops/stats/{build,fetch,aggregate,prep}.mjs`. Pulls fresh raw dumps into
+//! Pulls fresh raw dumps into
 //! `out/stats/raw/` unless `--offline` is passed, then builds `out/stats/mod-manager-stats.html`.
 
 pub mod aggregate;
@@ -41,7 +41,14 @@ pub fn run(args: &[String], out: Out) -> Result<u8, String> {
         }
     }
 
-    prep::run_prep(&raw, &tpl, &html, now_utc_ms(), out)?;
+    let paths = prep::Paths {
+        raw,
+        tpl,
+        worker: root.join("tools").join("ops").join("report-worker").join("worker.mjs"),
+        findings: root.join("out").join("stats").join("findings.json"),
+        html: html.clone(),
+    };
+    prep::run_prep(&paths, out)?;
     tell!(out, "{}", html.display());
     Ok(0)
 }
