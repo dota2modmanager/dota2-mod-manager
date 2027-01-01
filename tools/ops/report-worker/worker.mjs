@@ -234,16 +234,34 @@ export const TRIM_AT = 380_000_000;
 const OLD_RAW_DAYS = 90;
 const TOP = 25;
 
+/** Calls the window makes by itself at a start or on opening a page. They say nothing of what people
+ * do, and with them most rows outgrow their page of the database and take a second one: on
+ * 2027-01-01 a day took 70 MB, and the nightly trim left four days of the seven. */
+export const AUTOMATIC = new Set([
+  'app:notes', 'app:notesSeen', 'app:stars', 'app:version',
+  'arcana:state', 'background:state', 'catalog:changed', 'catalog:downloadCounts',
+  'catalog:load', 'catalog:patchImpact', 'config:state', 'cosmetics:heroFaces',
+  'cosmetics:heroNames', 'cosmetics:heroPortraits', 'cosmetics:heroPortraitsByName', 'cosmetics:icons',
+  'crash:unseen', 'decor:state', 'event:rewardsManifest', 'event:road',
+  'event:state', 'game:bisectState', 'grid:state', 'hud:state',
+  'icons:pictures', 'map:state', 'match:state', 'menupanels:state',
+  'mods:list', 'mods:masterState', 'mods:switchOffStaleTerrains', 'music:state',
+  'patch:repairState', 'patch:state', 'people:get', 'portraits:state',
+  'presence:view', 'presets:list', 'rank:pictures', 'rank:state',
+  'settings:get', 'shuffle:state', 'social:state', 'support:state',
+  'telemetry:preview', 'win:isMaximized',
+]);
+
 const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
 const int = (v, max) => (Number.isInteger(v) && v >= 0 ? Math.min(v, max) : 0);
 
-/** A map of names to counts, the names checked by `re`, at most `n` of them. */
-function counts(v, re, n, max) {
+/** A map of names to counts, the names checked by `re`, at most `n` of them and none of `not`. */
+function counts(v, re, n, max, not) {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
   const out = {};
   for (const [k, c] of Object.entries(v)) {
     if (Object.keys(out).length >= n) break;
-    if (re.test(k) && int(c, max) > 0) out[k] = int(c, max);
+    if (re.test(k) && !not?.has(k) && int(c, max) > 0) out[k] = int(c, max);
   }
   return out;
 }
@@ -266,7 +284,7 @@ export function readPing(raw) {
     own: int(raw.own, 100000),
     catalog,
     heroes: counts(raw.heroes, /^[a-z0-9_]{1,40}$/, 150, 1000),
-    usage: counts(raw.usage, /^[a-z][A-Za-z0-9]{0,30}:[A-Za-z0-9]{1,40}$/, 300, 1000000),
+    usage: counts(raw.usage, /^[a-z][A-Za-z0-9]{0,30}:[A-Za-z0-9]{1,40}$/, 300, 1000000, AUTOMATIC),
   };
 }
 
