@@ -7,6 +7,7 @@
 //!
 //!   fuzz                        20000 VPK cases from a seed of the clock's
 //!   fuzz --target zip           the same for the archive door (safe_zip.rs)
+//!   fuzz --target kv            the same for Valve's text KeyValues (kv.rs)
 //!   fuzz --seed 20260916        the same cases every time
 //!   fuzz --iterations 500000    a long run
 //!
@@ -17,6 +18,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use mm_core::kv;
 use mm_core::safe_zip::{write_zip, OpenedZip, Source};
 use mm_core::vpk;
 
@@ -56,6 +58,31 @@ fn sample_zip() -> Result<Vec<u8>, String> {
     ])
 }
 
+fn sample_kv() -> Vec<u8> {
+    br#""DOTAGameItems"
+{
+    // sample KeyValues block with nested blocks, quotes and comments
+    "items"
+    {
+        "101"
+        {
+            "name"      "item_blink"
+            prefab      wearable
+            "visuals"
+            {
+                "asset"     "models/heroes/wisp/{particle}.vmdl"
+            }
+        }
+        "102"
+        {
+            "comment"   "brace } inside quotes"
+        }
+    }
+}
+"#
+    .to_vec()
+}
+
 /// One mutated copy: sometimes cut short, then some bytes changed, `keep` of the start left alone.
 fn damage(base: &[u8], random: &mut Random, keep: usize, cut: f64, flips: usize) -> Vec<u8> {
     let mut buf = base.to_vec();
@@ -85,6 +112,17 @@ const ZIP_CALLS: [Call; 1] = [("open_zip", |b| {
         }
     }
 })];
+const KV_CALLS: [Call; 1] = [("kv", |b| {
+    if let Ok(root) = kv::block_bounds(b, 0) {
+        if let Ok(kids) = kv::children(b, root) {
+            for kid in kids {
+                if let Some(body) = kid.body {
+                    let _ = kv::children(b, body);
+                }
+            }
+        }
+    }
+})];
 
 /// Why this input is a finding, or None when the parser behaved.
 fn misbehaves(call: fn(&[u8]), buf: &[u8], budget: Duration) -> Option<String> {
@@ -108,8 +146,9 @@ pub fn run(args: &[String], out: Out) -> Result<u8, String> {
     let (base, calls, keep, cut, flips) = match target {
         "vpk" => (sample_vpk(), &VPK_CALLS[..], 12, 0.35, 4),
         "zip" => (sample_zip()?, &ZIP_CALLS[..], 0, 0.3, 6),
+        "kv" => (sample_kv(), &KV_CALLS[..], 0, 0.35, 6),
         other => {
-            mm_core::say!("--target has to be one of vpk, zip, not \"{other}\"");
+            mm_core::say!("--target has to be one of vpk, zip, kv, not \"{other}\"");
             return Ok(2);
         }
     };
@@ -150,7 +189,7 @@ mod tests {
         for _ in 0..50 {
             assert_eq!(damage(&base, &mut a, 12, 0.35, 4), damage(&base, &mut b, 12, 0.35, 4));
         }
-        for target in ["vpk", "zip"] {
+        for target in ["vpk", "zip", "kv"] {
             let args = ["--seed", "20260916", "--iterations", "300", "--target", target].map(String::from);
             let mut said = Vec::new();
             assert_eq!(run(&args, &mut said), Ok(0), "{}", String::from_utf8_lossy(&said));
