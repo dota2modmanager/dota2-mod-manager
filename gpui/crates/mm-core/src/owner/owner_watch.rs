@@ -19,6 +19,14 @@ pub struct Watches {
     pub play: crate::usage_stats::PlayClock,
     /// what Dota said in its own message box, while this run lasts (game/fatal_error.rs)
     pub said: Option<String>,
+    /// a build of the item table put off until Dota has read the one there
+    pub table_owed: bool,
+}
+
+/// Whether a build of the item table has to wait: Dota is loading. One replaced under it stops the
+/// game with "Failed to initialize event schema" (4GXRPZ, 5W6DV2, RSPYXN, 3YCDZJ).
+pub fn table_in_use(o: &Owner, c: &crate::owner::Core) -> bool {
+    c.watches.crash.loading((o.opts.dota_running)(), (o.opts.now)())
 }
 
 /// One turn: the system's answer taken in, what the window is to be told, and when to ask again.
@@ -169,6 +177,16 @@ pub fn turn(o: &Owner, open: bool) -> u64 {
     }
     if let Some(ms) = played {
         crate::owner_profile::count(o, crate::usage_stats::Event::Played { ms });
+    }
+    // what was put off while Dota loaded; once it has closed, `build_owed` above may have taken it
+    let owed = {
+        let mut c = o.core();
+        let over = c.watches.table_owed && !c.watches.crash.loading(open, now);
+        c.watches.table_owed &= !over;
+        over && c.settings.get("schemaPending").is_some_and(crate::js::truthy)
+    };
+    if owed && !o.building() {
+        drop(o.refresh_schema_in_background());
     }
     wait
 }
@@ -516,6 +534,100 @@ mod tests {
         turn(&o, true);
         o.settled();
         assert_eq!(pending(), Some(json!(true)), "not while Dota is open");
+        turn(&o, false);
+        o.settled();
+        assert_eq!(pending(), Some(json!(false)), "{:?}", o.take_log());
+        drop(o);
+        let _ = std::fs::remove_dir_all(ud);
+    }
+
+    /// Reports 4GXRPZ, 5W6DV2, RSPYXN and 3YCDZJ: "Failed to initialize event schema". Play asked for a
+    /// build and did not wait for it, and a build at the app's start wrote over the table of a Dota
+    /// that was loading.
+    #[test]
+    fn dota_never_loads_a_table_that_is_being_replaced() {
+        use std::sync::atomic::AtomicBool;
+        static OPEN: AtomicBool = AtomicBool::new(false);
+        static CLOCK: AtomicU64 = AtomicU64::new(1_800_000_000_000);
+        /// Steam: what the table's state was when Dota was asked for.
+        #[derive(Default)]
+        struct Steam(Mutex<Option<std::sync::Weak<Owner>>>, Mutex<Vec<Value>>);
+        impl Shell for Steam {
+            fn event(&self, _: &str, _: Vec<Value>) {}
+            fn request(&self, method: &str, _: Vec<Value>) -> Result<Value, String> {
+                if method == "shell.openExternal" {
+                    let o = self.0.lock().unwrap().as_ref().and_then(|w| w.upgrade()).unwrap();
+                    self.1.lock().unwrap().push(o.core().settings.get("schemaPending").cloned().unwrap_or(Value::Null));
+                }
+                Ok(Value::Null)
+            }
+        }
+        let ud = std::env::temp_dir().join(format!("mm-owner-loading-{}", uuid::Uuid::new_v4().simple()));
+        let game = ud.join("game");
+        let dota = game.join("dota");
+        std::fs::create_dir_all(&dota).unwrap();
+        let gameinfo = "\"GameInfo\"\n{\n\tFileSystem\n\t{\n\t\tSearchPaths\n\t\t{\n\t\t\tGame\t\tdota\n\t\t\tMod\t\tdota\n\t\t}\n\t}\n}\n";
+        std::fs::write(dota.join("gameinfo.gi"), gameinfo).unwrap();
+        let branch = "\"GameInfo\"\r\n{\r\n\tFileSystem\r\n\t{\r\n\t\tSteamAppId\t\t570\r\n\t}\r\n}\r\n";
+        std::fs::write(dota.join("gameinfo_branchspecific.gi"), branch).unwrap();
+        let table: crate::vpk::Bytes = b"\"items_game\"\n{\n}\n".to_vec().into();
+        let pak = crate::vpk::build(&[crate::vpk::entry_at(crate::schema::SCHEMA_REL, table)]);
+        std::fs::write(dota.join("pak01_dir.vpk"), pak).unwrap();
+        let settings = json!({
+            "dotaGamePath": game.to_string_lossy(), "schemaPatch": true,
+            "gameStamp": crate::patch_watch::game_stamp(Some(&game)),
+        });
+        std::fs::write(ud.join("settings.json"), settings.to_string()).unwrap();
+        let steam = Arc::new(Steam::default());
+        let o = Owner::start(
+            Options {
+                user_data: ud.clone(),
+                app_version: "9.9.9".into(),
+                app_root: ud.clone(),
+                downloads: ud.clone(),
+                uninstall: false,
+                system_languages: None,
+                find_game: Box::new(|| None),
+                dota_running: Box::new(|| OPEN.load(Ordering::SeqCst)),
+                now: || CLOCK.load(Ordering::SeqCst) as f64,
+            },
+            steam.clone(),
+        );
+        *steam.0.lock().unwrap() = Some(Arc::downgrade(&o));
+        o.settled();
+        let pending = || o.core().settings.get("schemaPending").cloned();
+        let owe = || o.core().settings.set("schemaPending", json!(true)).unwrap();
+
+        // Play repairs what is owed, and Steam is asked only once it is written
+        owe();
+        crate::owner_app::launch(&o);
+        assert_eq!(*steam.1.lock().unwrap(), [json!(false)], "{:?}", o.take_log());
+
+        // on its way, and then loading: a build leaves the table alone
+        for open in [false, true] {
+            OPEN.store(open, Ordering::SeqCst);
+            turn(&o, open);
+            assert_eq!(o.refresh_schema_in_background().recv().unwrap()["putOff"], json!(true), "open: {open}");
+            o.settled();
+            assert_eq!(pending(), Some(json!(true)));
+        }
+        // still loading, then done with its files
+        CLOCK.fetch_add(crate::game_watch::LOADING_MS as u64 - 1000, Ordering::SeqCst);
+        turn(&o, true);
+        o.settled();
+        assert_eq!(pending(), Some(json!(true)));
+        CLOCK.fetch_add(1000, Ordering::SeqCst);
+        turn(&o, true);
+        o.settled();
+        assert_eq!(pending(), Some(json!(false)), "{:?}", o.take_log());
+
+        // a Dota that closes while it loads is not waited for
+        OPEN.store(false, Ordering::SeqCst);
+        turn(&o, false);
+        OPEN.store(true, Ordering::SeqCst);
+        turn(&o, true);
+        drop(o.refresh_schema_in_background().recv());
+        OPEN.store(false, Ordering::SeqCst);
         turn(&o, false);
         o.settled();
         assert_eq!(pending(), Some(json!(false)), "{:?}", o.take_log());

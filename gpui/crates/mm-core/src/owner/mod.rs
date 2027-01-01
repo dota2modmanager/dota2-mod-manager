@@ -818,6 +818,20 @@ impl Owner {
         serde_json::to_value(&healed).unwrap_or(Value::Null)
     }
 
+    /// The answer of a build that has to wait for Dota to load, with the build noted as owed; None
+    /// when it may go on.
+    fn put_off_table(&self, c: &mut Core) -> Option<Value> {
+        if !crate::owner_watch::table_in_use(self, c) {
+            return None;
+        }
+        c.watches.table_owed = true;
+        if let Err(e) = c.settings.set("schemaPending", json!(true)) {
+            self.diag(&format!("schema: the build put off was not noted: {e}"));
+        }
+        self.diag("schema: Dota is loading, the table is built after it");
+        Some(json!({ "ok": true, "putOff": true }))
+    }
+
     /// One build of the item table, the bar at the bottom counting the picks built anew
     /// (shown after 400 ms, and only when there are picks to build). The state
     /// is held to take what the build needs and to write what it made, not while it is made: a
@@ -833,6 +847,9 @@ impl Owner {
         let job = {
             let mut core = self.core();
             let c = &mut *core;
+            if let Some(put_off) = self.put_off_table(c) {
+                return put_off;
+            }
             let mut log = |m: String| lines.push(m);
             if crate::map_decor::weather_moved(&c.library) {
                 let decor = crate::map_decor::MapDecor::new(c.game()).with_user_data(&c.user_data);
@@ -875,6 +892,13 @@ impl Owner {
                 // and written
                 let mut core = self.core();
                 let c = &mut *core;
+                // Dota was started meanwhile, by Steam or by hand
+                if let Some(put_off) = self.put_off_table(c) {
+                    if shown {
+                        self.progress(json!({ "type": "done" }));
+                    }
+                    return put_off;
+                }
                 let out = {
                     let mut log = |m: String| lines.push(m);
                     let mut deployed = |f: std::collections::HashSet<String>| filled = Some(f);

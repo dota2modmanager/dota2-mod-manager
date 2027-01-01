@@ -238,6 +238,12 @@ pub const LAUNCH_WINDOW_MS: f64 = 5.0 * 60_000.0;
 /// Play with no Dota for this long did nothing. Steam itself may have to start first.
 pub const NO_START_MS: f64 = 2.0 * 60_000.0;
 
+/// How long Dota may take to read its files: a slow disk had it at the item table two minutes after
+/// its start (report 3YCDZJ).
+pub const LOADING_MS: f64 = 180_000.0;
+/// How long after Play Dota is expected to come up.
+pub const ON_ITS_WAY_MS: f64 = 30_000.0;
+
 /// Dota closing seconds after Play. Only a launch from the app's Play button counts; a session of
 /// a minute or more is a normal one, whoever started it. Nothing is switched off on its own.
 #[derive(Debug)]
@@ -425,6 +431,17 @@ impl CrashWatch {
     pub fn launched(&mut self, now: f64) {
         self.launched_at = Some(now);
         self.waiting = Some(now);
+    }
+
+    /// Whether the game may be reading its item table now: open for less than `LOADING_MS`, or on
+    /// its way after Play.
+    pub fn loading(&self, open: bool, now: f64) -> bool {
+        match (open, self.started_at) {
+            (true, Some(at)) => now - at < LOADING_MS,
+            // open before the watch first looked: since when is not known
+            (true, None) => true,
+            (false, _) => self.waiting.is_some_and(|at| now - at < ON_ITS_WAY_MS),
+        }
     }
 
     /// When the Dota that is open now was first seen.
