@@ -60,6 +60,14 @@ pub fn on_screen() -> bool {
     true
 }
 
+/// On the screen and not down in the taskbar, as far as the system says.
+pub fn seen() -> bool {
+    #[cfg(windows)]
+    return imp::seen();
+    #[cfg(not(windows))]
+    true
+}
+
 /// The window in front of the others: up from the taskbar, out of the tray.
 pub fn bring_forward(window: &mut Window, cx: &mut App) {
     #[cfg(windows)]

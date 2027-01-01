@@ -39,6 +39,55 @@ static IN_NATIVE: AtomicBool = AtomicBool::new(false);
 static PREV_FILTER: OnceLock<windows_sys::Win32::System::Diagnostics::Debug::LPTOP_LEVEL_EXCEPTION_FILTER> =
     OnceLock::new();
 static SKIP: AtomicBool = AtomicBool::new(false);
+
+/// What the window knows and a crash needs. Both run inside a program that is falling: no locks that
+/// could be held, no panics, nothing slow.
+pub struct Around {
+    /// Lines on the state at the crash (the graphics driver, how long the app was up, where its
+    /// window was), put under the crash's text.
+    pub describe: fn() -> String,
+    /// A graphics driver fell and the crash is written down: the window may start the app again.
+    pub driver_fell: fn(),
+}
+
+static AROUND: OnceLock<Around> = OnceLock::new();
+
+pub fn around(a: Around) {
+    let _ = AROUND.set(a);
+}
+
+/// Whether a module draws for the program: the makers' Direct3D drivers and Windows' own side of them.
+pub fn is_graphics_driver(module: &str) -> bool {
+    let name = module.to_ascii_lowercase();
+    [
+        "nvwgf2um",
+        "nvd3dum",
+        "nvldumd",
+        "nvgpucomp",
+        "atidxx",
+        "amdxx",
+        "amdxc",
+        "igd",
+        "igc",
+        "d3d11.dll",
+        "dxgi.dll",
+        "d3d10warp",
+    ]
+    .iter()
+    .any(|d| name.starts_with(d))
+}
+
+/// Whether the thread that fell never ran our code. `frames` is the fault, the handler's own frames,
+/// and then the fault again with what called it; without the second part there is nothing to go by.
+pub fn foreign_thread(frames: &str, ours: &str) -> bool {
+    // a module's name can hold spaces, so the first frame ends at the space after its offset
+    let Some(offset) = frames.find("+0x") else { return false };
+    let first = frames[offset..].find(' ').map_or(frames.len(), |end| offset + end);
+    match frames[first..].rfind(&frames[..first]) {
+        Some(at) => !frames[first + at..].contains(&format!("{ours}+0x")),
+        None => false,
+    }
+}
 static NOTE: Mutex<Option<String>> = Mutex::new(None);
 
 /// The next recorded crash is dropped: the shell starts the app again quietly after a WebView
@@ -184,8 +233,13 @@ unsafe extern "system" fn unhandled_exception_filter(
     let fault_frame = format!("{module}+{offset:#x}");
     // On stack overflow the remaining guard stack is tiny: avoid walking frames.
     let stack = if code == EXCEPTION_STACK_OVERFLOW { fault_frame } else { native_frames(&fault_frame) };
+    let ours = module_of(unhandled_exception_filter as *const core::ffi::c_void).0;
+    let whose = if foreign_thread(&stack, &ours) { "\n  on a thread without the app's code" } else { "" };
     let at = crate::mods_listing::iso_now();
-    record_with(&target.dir, &target.version, "native", &text, &stack, &at);
+    record_with(&target.dir, &target.version, "native", &(text + whose), &stack, &at);
+    if let Some(a) = AROUND.get().filter(|_| is_graphics_driver(&module)) {
+        (a.driver_fell)();
+    }
     match PREV_FILTER.get().copied().flatten() {
         // SAFETY: the filter Windows handed back, called with the pointers it gave us
         Some(prev) => unsafe { prev(info) },
@@ -422,6 +476,9 @@ pub fn record_with(dir: &Path, version: &str, thread: &str, text: &str, frames: 
         text.push('\n');
         text.push_str(&note);
     }
+    if let Some(a) = AROUND.get() {
+        text.push_str(&(a.describe)());
+    }
     let mut entry = json!({ "at": at, "version": version, "thread": thread, "text": text });
     if !frames.is_empty() {
         entry["frames"] = json!(frames);
@@ -580,6 +637,27 @@ mod tests {
         assert_eq!(access_line(0x8000_0003, &[0, 0x10]), "");
         let text = native_text(0xC000_0005, "app.exe", 0x20) + &access_line(0xC000_0005, &[1, 0x10]);
         assert!(!text.lines().nth(1).is_some_and(is_code_line), "the reports are grouped by the first line");
+    }
+
+    /// A whole stack as people sent it (nvwgf2umx.dll, 79 reports), cut in the middle.
+    #[test]
+    fn a_stack_says_whether_our_code_was_on_the_thread_that_fell() {
+        const APP: &str = "Dota 2 Mod Manager.exe";
+        let handler = format!("nvwgf2umx.dll+0xd3e15 {APP}+0x13e4de0 KERNELBASE.dll+0x12c507 ntdll.dll+0xa147e");
+        let drivers = format!("{handler} nvwgf2umx.dll+0xd3e15 nvwgf2umx.dll+0xa4ef5a KERNEL32.DLL+0x17374");
+        assert!(foreign_thread(&drivers, APP));
+        assert!(!foreign_thread(&format!("{drivers} {APP}+0x51f59a ntdll.dll+0x4cc91"), APP));
+        // cut off after the handler, or the fault alone: nothing is known
+        assert!(!foreign_thread(&handler, APP));
+        assert!(!foreign_thread("nvwgf2umx.dll+0xd3e15", APP));
+        assert!(!foreign_thread("", APP));
+        assert!(foreign_thread(&format!("{APP}+0x10 {APP}+0x20 {APP}+0x10 KERNEL32.DLL+0x1"), "other.exe"));
+        assert!(
+            is_graphics_driver("nvwgf2umx.dll")
+                && is_graphics_driver("igd10um64gen11.dll")
+                && is_graphics_driver("D3D11.dll")
+        );
+        assert!(!is_graphics_driver(APP) && !is_graphics_driver("ntdll.dll") && !is_graphics_driver("RTSSHooks64.dll"));
     }
 
     #[test]
