@@ -93,6 +93,7 @@ mod settings;
 mod settings_downloads;
 mod settings_game;
 mod settings_help;
+mod settings_keys;
 mod settings_look;
 mod settings_privacy;
 mod settings_themes;

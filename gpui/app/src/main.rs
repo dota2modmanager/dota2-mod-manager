@@ -18,6 +18,7 @@ mod game_pictures;
 mod hands;
 mod hands_steps;
 pub mod i18n;
+mod hotkeys;
 mod icon_names;
 mod help_menu;
 mod icons;

@@ -349,6 +349,21 @@ fn hero_pedestal_heights(v: Option<&Value>) -> Option<String> {
     None
 }
 
+/// The keys given to the window's actions: an action's id to its keys, "" for none.
+fn hotkeys(v: Option<&Value>) -> Option<String> {
+    let Some(o) = v.and_then(Value::as_object).filter(|o| o.len() <= 60) else { return fail("the keys of the actions") };
+    for (id, keys) in o {
+        if id.is_empty() || id.len() > 24 || !id.bytes().all(|c| c.is_ascii_alphanumeric()) {
+            return fail("an action's id");
+        }
+        let written = |s: &str| s.chars().count() <= 40 && !s.chars().any(|c| c.is_control() || c.is_whitespace());
+        if !keys.as_str().is_some_and(written) {
+            return Some(format!("keys of {id}: expected keys"));
+        }
+    }
+    None
+}
+
 fn ui_lang(v: Option<&Value>) -> Option<String> {
     let ok = v.and_then(Value::as_str).is_some_and(|s| {
         let b = s.as_bytes();
@@ -397,6 +412,7 @@ pub fn window_settings() -> &'static HashMap<&'static str, Check> {
             ("autoPack", bool_()),
             ("modPreview3d", bool_()),
             ("preview3d", custom(preview3d)),
+            ("hotkeys", custom(hotkeys)),
             ("everyoneWearsMine", bool_()),
             ("replaceWorn", bool_()),
             ("heroPortraitsStock", bool_()),
@@ -978,6 +994,8 @@ mod tests {
             ("settings:set", json!(["account", { "id": "1" }])),
             ("settings:set", json!(["schemaStamp", null])),
             ("settings:set", json!(["showAdult", "yes"])),
+            ("settings:set", json!(["hotkeys", { "play": "ctrl p" }])),
+            ("settings:set", json!(["hotkeys", { "../play": "f5" }])),
             ("settings:set", json!(["modLabels", { "path:C:\\Windows": "x" }])),
             ("settings:set", json!(["downloadProxy", "ftp://proxy.example:21"])),
             ("settings:set", json!(["uiLang", "../../etc"])),

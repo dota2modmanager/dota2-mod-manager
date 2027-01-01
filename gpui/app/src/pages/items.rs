@@ -436,6 +436,48 @@ impl Shell {
         cx.notify();
     }
 
+    /// The window goes to the hero beside this one, in the order of the heroes' grid.
+    pub(crate) fn step_dressed(&mut self, by: isize, cx: &mut Context<Self>) {
+        let (Some(data), Some(now)) = (self.items.as_ref(), self.items_hero.clone()) else { return };
+        if self.busy_item.is_some() {
+            return;
+        }
+        let worn_only = self.items_ui.worn_only;
+        let mut heroes: Vec<(usize, &str)> = data
+            .heroes
+            .iter()
+            .filter(|h| h.id == now || !worn_only || data.worn(h) > 0)
+            .map(|h| (ATTRIBUTES.iter().position(|a| a.0 == h.attr).unwrap_or(ATTRIBUTES.len()), h.id.as_str()))
+            .collect();
+        heroes.sort_by_key(|h| h.0);
+        let ids: Vec<&str> = heroes.into_iter().map(|h| h.1).collect();
+        let Some(next) = crate::section_keys::beside(&ids, &now.as_str(), by).map(|i| ids[i].to_string()) else { return };
+        if next == now {
+            return;
+        }
+        if !self.waiting(&now).is_empty() {
+            self.toast(L!("Сначала надень выбранное или сбрось: у другого героя оно пропадёт"), ToastKind::Info, cx);
+            return;
+        }
+        let back = self.items_ui.back.take();
+        self.open_hero(next, cx);
+        self.items_ui.back = back;
+    }
+
+    /// The part of the hero's window above or below the one open.
+    pub(crate) fn step_part(&mut self, by: isize, cx: &mut Context<Self>) {
+        let (Some(data), Some(hero)) = (self.items.as_ref(), self.items_hero.as_ref()) else { return };
+        if self.page != crate::Page::Items || self.over_hero() {
+            return;
+        }
+        let sets = data.sets_of(hero).next().map(|_| ItemView::Sets);
+        let slots = data.hero(hero).into_iter().flat_map(|h| &h.slots).map(|i| ItemView::Slot(*i));
+        let parts: Vec<ItemView> = sets.into_iter().chain(slots).chain([ItemView::Pedestal, ItemView::Looks]).collect();
+        if let Some(i) = crate::section_keys::beside(&parts, &self.items_view, by) {
+            self.tab(parts[i], cx);
+        }
+    }
+
     pub(crate) fn tab(&mut self, view: ItemView, cx: &mut Context<Self>) {
         self.items_view = view;
         self.items_ui.slot_tab = SlotTab::Items;

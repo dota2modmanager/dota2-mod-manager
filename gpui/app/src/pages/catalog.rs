@@ -856,6 +856,28 @@ impl Shell {
         self.category.as_deref() == Some("heroes") && self.query.is_empty() && !self.cat.all_recent && self.cat.hero.is_empty() && !self.cat.hero_list
     }
 
+    /// The mods of the hero beside the one on show, in the order of the heroes' grid.
+    pub(crate) fn step_catalog_hero(&mut self, by: isize, cx: &mut Context<Self>) {
+        if self.category.as_deref() != Some("heroes") || self.cat.hero.is_empty() || !self.query.is_empty() || self.cat.all_recent {
+            return;
+        }
+        let Some(mods) = self.catalog.category("heroes").map(|c| c.mods.clone()) else { return };
+        let mut heroes: Vec<String> = self.shown(mods).into_iter().filter_map(|m| m.group.filter(|g| !g.is_empty())).collect();
+        heroes.sort_by_key(|h| h.to_lowercase());
+        heroes.dedup();
+        if let Some(data) = self.items.as_ref() {
+            let kind = |h: &String| {
+                let attr = crate::items_data::hero_id_of(h, data).and_then(|id| data.attrs.get(&id));
+                crate::items_data::ATTRIBUTES.iter().position(|a| attr.is_some_and(|x| x == a.0)).unwrap_or(usize::MAX)
+            };
+            heroes.sort_by_cached_key(kind);
+        }
+        if let Some(i) = crate::section_keys::beside(&heroes, &self.cat.hero, by) {
+            self.cat.hero = heroes.swap_remove(i);
+            cx.notify();
+        }
+    }
+
     fn category_screen(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(cat) = self.catalog.category(id) else { return div().into_any_element() };
         let (label, mods) = (cat.label.to_string(), cat.mods.clone());
