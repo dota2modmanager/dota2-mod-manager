@@ -145,14 +145,14 @@ test('the private channel line cannot ping anybody or unfurl a link the sender w
 });
 
 const ID = '0123456789abcdef0123456789abcdef';
-const pingOf = (o: object = {}) => ({ id: ID, version: '4.9.0', os: 'win32 x64', lang: 'ru', build: 'installer', beta: false, discord: true, mods: 3, own: 1, catalog: ['heroes/Spectre Arcana'], heroes: { axe: 2 }, usage: { 'mods:list': 4 }, ...o });
+const pingOf = (o: object = {}) => ({ id: ID, version: '4.9.0', os: 'win32 x64', lang: 'ru', build: 'installer', beta: false, discord: true, mods: 3, own: 1, catalog: ['heroes/Spectre Arcana'], heroes: { axe: 2 }, usage: { 'mods:install': 4 }, ...o });
 const sendPing = (e: ReturnType<typeof env>, body: object, ip = '1.2.3.4') => worker.fetch(new Request('https://report.test/ping', {
   method: 'POST', headers: { 'CF-Connecting-IP': ip, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
 }), e, {});
 
 test('a ping keeps only its known fields, each checked: a path, a name or a stray key does not get in', () => {
-  const p = readPing(pingOf({ os: 'win32 x64', usage: { 'mods:list': 2, 'C:/Users/misha': 1, 'x': 5 }, heroes: { 'Misha Linnik': 1, lina: 1 }, path: 'C:/Users', catalog: ['a', 'b'] }));
-  assert.deepEqual(p?.usage, { 'mods:list': 2 });
+  const p = readPing(pingOf({ os: 'win32 x64', usage: { 'mods:install': 2, 'mods:list': 9, 'C:/Users/misha': 1, 'x': 5 }, heroes: { 'Misha Linnik': 1, lina: 1 }, path: 'C:/Users', catalog: ['a', 'b'] }));
+  assert.deepEqual(p?.usage, { 'mods:install': 2 });
   assert.deepEqual(p?.heroes, { lina: 1 });
   assert.deepEqual(p?.catalog, ['a']);
   assert.equal('path' in (p || {}), false);
@@ -162,10 +162,10 @@ test('a ping keeps only its known fields, each checked: a path, a name or a stra
 test('two pings from one install on one day are one row, its calls added up', async () => {
   const e = env();
   assert.equal((await sendPing(e, pingOf())).status, 200);
-  assert.equal((await sendPing(e, pingOf({ usage: { 'mods:list': 1, 'diag:send': 1 }, mods: 5 }))).status, 200);
+  assert.equal((await sendPing(e, pingOf({ usage: { 'mods:install': 1, 'diag:send': 1 }, mods: 5 }))).status, 200);
   const rows = e.DB.raw.prepare('SELECT * FROM pings').all() as Record<string, unknown>[];
   assert.equal(rows.length, 1);
-  assert.deepEqual(JSON.parse(rows[0].usage as string), { 'mods:list': 5, 'diag:send': 1 });
+  assert.deepEqual(JSON.parse(rows[0].usage as string), { 'mods:install': 5, 'diag:send': 1 });
   assert.equal(rows[0].mods, 5);
   assert.equal('addr' in rows[0], false, 'nothing about the address is kept with a ping');
   assert.equal((await sendPing(e, { junk: true })).status, 400);
