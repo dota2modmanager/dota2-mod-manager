@@ -53,6 +53,7 @@ pub fn turn(o: &Owner, open: bool) -> u64 {
         let mut last_good = before;
         let started = c.watches.crash.started();
         let unanswered = c.watches.crash.never_came(open, now);
+        let mut fell_late = false;
         let mut told =
             tell(&mut c.watches.game, &mut c.watches.crash, open, now, &mut last_good, &mods, &mut |l| lines.push(l));
         // a look at a hero and out again is over within the minute too: only a run that left a dump
@@ -76,10 +77,14 @@ pub fn turn(o: &Owner, open: bool) -> u64 {
             // later than that the window says nothing: Dota also falls as it closes. A report should
             if let Some(at) = started.filter(|at| !open && now - at >= c.watches.crash.quick_ms && fell_since(*at)) {
                 lines.push(format!("Dota left a crash dump, {} min after its start", ((now - at) / 60_000.0) as u64));
+                fell_late = now - at < crate::game_watch::LATE_MS;
+                if fell_late {
+                    last_good = before;
+                }
             }
         }
-        // the verdict for a hunt in flight: a quick exit blames the half that stayed on, a run of
-        // a minute or more clears it (owner_bisect.rs)
+        // the verdict for a hunt in flight: a quick exit, or a crash soon after it, blames the half
+        // that stayed on, any other run of a minute or more clears it (owner_bisect.rs)
         if unanswered {
             // an update under way was told of at Play (steam_appstate.rs)
             let busy = crate::steam_appstate::launch_warning(c.game().as_deref()).is_some();
@@ -88,7 +93,7 @@ pub fn turn(o: &Owner, open: bool) -> u64 {
                 told.push(("game:notStarted", Value::Null));
             }
         }
-        let mut hunt = if told.iter().any(|(ch, _)| *ch == "game:quickExit") {
+        let mut hunt = if fell_late || told.iter().any(|(ch, _)| *ch == "game:quickExit") {
             Some(true)
         } else if last_good != before {
             Some(false)
@@ -378,6 +383,36 @@ mod tests {
         NOW.fetch_add(120_000, Ordering::SeqCst);
         turn(&o, false);
         assert_eq!(o.core().settings.get("lastGoodGameAt"), Some(&crate::js::json_number(now())));
+        // a crash in the second minute blames the mods a hunt left on; one much later, as Dota
+        // closes, clears them
+        for i in 0..4 {
+            o.core().library.add(&json!({ "name": format!("Mod {i}"), "files": [] }), None).unwrap();
+        }
+        #[cfg(windows)]
+        for (ran, blamed) in [(75_000, true), (600_000, false)] {
+            let ids: Vec<Value> = o.core().library.list().iter().map(|m| m["id"].clone()).collect();
+            assert_eq!(ids.len(), 4);
+            o.invoke("game:bisectStart", &[]).unwrap().unwrap();
+            let good = o.core().settings.get("lastGoodGameAt").cloned();
+            launched(&o);
+            turn(&o, true);
+            NOW.fetch_add(ran, Ordering::SeqCst);
+            dump(&format!("dota2_{ran}_accessviolation.mdmp"));
+            turn(&o, false);
+            assert_eq!(o.core().settings.get("lastGoodGameAt").cloned() == good, blamed);
+            let pool = o.core().settings.get("bisect").unwrap()["pool"].clone();
+            assert_eq!(pool, if blamed { json!(ids[..2]) } else { json!(ids[2..]) }, "after {ran} ms");
+            // the step's own thread is done with the library before the next hunt
+            let step = || o.invoke("game:bisectState", &[]).unwrap().unwrap();
+            for _ in 0..500 {
+                if take().iter().any(|(ch, _)| ch == "game:bisect") {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            assert_eq!(step()["state"]["step"], json!(2));
+            o.invoke("game:bisectRestore", &[]).unwrap().unwrap();
+        }
         drop(o);
         let _ = std::fs::remove_dir_all(ud);
     }
