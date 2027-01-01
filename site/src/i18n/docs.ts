@@ -598,6 +598,22 @@ const en: Record<CoreSlug, Doc> = {
         ],
       },
 
+      { k: 'h2', t: 'Dota closes with an error message', id: 'message' },
+      {
+        k: 'list',
+        items: [
+          '<b>Error reading from loaded packed store.</b> The message names a pak. In a <code>dota_</code> language folder, that mod came without part of its data: take it off in the app, or delete that <code>pakNN_dir.vpk</code> by hand. In the <code>dota</code> folder, a file of the game is damaged, and <b>Verify integrity of game files</b> in Steam downloads it again.',
+          '<b>Failed to initialize event schema.</b> Dota read its item table while the app was writing it. Close the game, wait until the app has finished building the items, and press Play again.',
+          '<b>Any other message.</b> Start Dota with <b>Play</b> in the app. If the game closes within a minute, a bar at the bottom names the newest mods or offers to switch half of them off. Keep pressing Play and the app narrows it down to one mod, then puts the rest back.',
+        ],
+      },
+
+      { k: 'h2', t: 'The app does not update itself', id: 'old-version' },
+      {
+        k: 'p',
+        t: 'Versions 4 and 5 can get stuck on an update that never finishes. Close the app, <a href="~/">download the current installer</a> and run it over the old copy. Your mods stay in the game folder.',
+      },
+
       { k: 'h2', t: 'The mod installed but nothing changed', id: 'nothing' },
       {
         k: 'list',
@@ -1131,6 +1147,22 @@ const ru: Record<CoreSlug, Doc> = {
           'Недописанный <code>gameinfo.gi</code> не даёт Доте стартовать. <b>Проверить целостность файлов игры</b> в Steam его восстановит.',
           'Если патчил руками и пропустил строчку в <code>dota.signatures</code>, клиент отказывается от файла, который ему велели загрузить.',
         ],
+      },
+
+      { k: 'h2', t: 'Дота закрывается с сообщением об ошибке', id: 'message' },
+      {
+        k: 'list',
+        items: [
+          '<b>Error reading from loaded packed store.</b> В сообщении назван pak. Если он лежит в языковой папке <code>dota_</code>, мод пришёл без части данных: сними его в приложении или удали этот <code>pakNN_dir.vpk</code> руками. Если в папке <code>dota</code>, повреждён файл самой игры, и <b>Проверить целостность файлов игры</b> в Steam скачает его заново.',
+          '<b>Failed to initialize event schema.</b> Дота прочитала таблицу предметов, пока приложение её записывало. Закрой игру, дождись, пока приложение соберёт предметы, и нажми «Играть» ещё раз.',
+          '<b>Любое другое сообщение.</b> Запусти Доту кнопкой <b>Играть</b> в приложении. Если игра закроется в первую минуту, полоса внизу назовёт новые моды или предложит выключить половину. Нажимай «Играть» дальше: приложение сузит поиск до одного мода, а остальные вернёт.',
+        ],
+      },
+
+      { k: 'h2', t: 'Приложение не обновляется само', id: 'old-version' },
+      {
+        k: 'p',
+        t: 'Версии 4 и 5 могут застрять на обновлении, которое никогда не заканчивается. Закрой приложение, <a href="~/">скачай свежий установщик</a> и запусти его поверх старой копии. Моды останутся в папке игры.',
       },
 
       { k: 'h2', t: 'Мод встал, но ничего не изменилось', id: 'nothing' },
