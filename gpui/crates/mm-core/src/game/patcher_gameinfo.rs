@@ -193,5 +193,23 @@ pub fn restore_branch(text: &str, want: Option<&Hashes>) -> (String, bool) {
             }
         }
     }
-    (base, false)
+    match want.and_then(|want| without_foreign(&base, want)) {
+        Some(text) => (text, true),
+        None => (base, false),
+    }
+}
+
+/// Valve's file with another program's search paths taken out (Dota2SkinChanger writes its own block,
+/// with comments above it and settings below, at the end of FileSystem; reports EJX6Y8 and SYSSNZ).
+/// What is cut is only ever what leaves the very file Valve signed.
+fn without_foreign(text: &str, want: &Hashes) -> Option<String> {
+    let mut end = text.find("SearchPaths")?;
+    while let Some(line) = text[..end].rfind('\n') {
+        let candidate = format!("{}\r\n\t}}\r\n}}\r\n", text[..line].trim_end_matches(is_gap));
+        if matches_vanilla(&candidate, Some(want)) {
+            return Some(candidate);
+        }
+        end = line;
+    }
+    None
 }

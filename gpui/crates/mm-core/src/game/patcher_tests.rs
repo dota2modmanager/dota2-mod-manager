@@ -282,3 +282,35 @@ fn a_file_someone_holds_open_is_written_or_left_as_it_was() {
         assert_eq!(fs::read_dir(gi.parent().unwrap()).unwrap().count(), 2, "{share}: nothing left beside it");
     }
 }
+
+/// Reports SYSSNZ ("old mods do not delete") and EJX6Y8: another program's folder stood before the
+/// game's own in the branch file. Our copy of the original had it too, so taking the patch off left
+/// it there, and putting the patch on wrote a second block under it.
+#[test]
+fn another_programs_search_paths_go_when_what_is_left_is_valves_file() {
+    let foreign = "\t\t//\r\n\t\t// SearchPaths are relative to the exe\r\n\t\t//\r\n\t\tSearchPaths\r\n\t\t{\r\n\t\t\tGame\t\t\t\tDota2SkinChanger\r\n\t\t\tGame\t\t\t\tdota\r\n\t\t\tMod\t\t\t\t\tDota2SkinChanger\r\n\t\t}\r\n\r\n\t\t\"UserSettingsPathID\"\t\"USRLOCAL\"\r\n\t}\r\n}\r\n";
+    let changed = BRANCH.replace("\t}\r\n}\r\n", &format!("\r\n{foreign}"));
+    let t = tree("foreign", Some(&list_for('A', BRANCH.as_bytes())));
+    let branch = paths(&t.game).branch;
+    fs::write(&branch, to_latin1(&changed)).unwrap();
+    assert_eq!(state(&t.game, Some(FOLDER)).unwrap().foreign.as_deref(), Some("Dota2SkinChanger"));
+
+    let on = apply(&t.game, FOLDER, &t.backups).unwrap();
+    assert!(on.patched && on.signed && on.foreign.is_none(), "{on:?}");
+    assert_eq!(read(&branch).matches("SearchPaths\r\n").count(), 1);
+    revert(&t.game, Some(FOLDER), &t.backups).unwrap();
+    assert_eq!(read(&branch), BRANCH);
+
+    // with the patch never put on, and the copy of an older version that kept the foreign folder
+    fs::write(&branch, to_latin1(&changed)).unwrap();
+    fs::write(t.backups.join("gameinfo_branchspecific.gi.orig"), to_latin1(&changed)).unwrap();
+    assert!(super::unpatch(&t.game, Some(FOLDER), &t.backups).unwrap());
+    assert_eq!(read(&branch), BRANCH);
+
+    // anything that does not lead back to Valve's file is left as it is
+    let other = changed.replace("570", "571");
+    fs::write(&branch, to_latin1(&other)).unwrap();
+    fs::remove_dir_all(&t.backups).unwrap();
+    assert!(!super::unpatch(&t.game, Some(FOLDER), &t.backups).unwrap());
+    assert_eq!(read(&branch), other);
+}
