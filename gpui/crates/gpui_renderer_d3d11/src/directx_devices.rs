@@ -140,14 +140,15 @@ fn get_adapter(
     unreachable!()
 }
 
-/// Dota 2 Mod Manager's change to this file. NVIDIA's driver replays what a program draws on a thread
-/// of its own, and that thread read through an empty pointer in 72 of the 74 whole stacks people sent
-/// from nvwgf2umx.dll, with none of the program's code on it. With this flag the driver does not start
-/// the thread and draws on the caller's.
+/// Dota 2 Mod Manager's change to this file. The makers' drivers replay what a program draws on threads
+/// of their own, and those threads fell with none of the program's code on them: in NVIDIA's driver in
+/// 72 of the 74 whole stacks people sent from nvwgf2umx.dll, in AMD's in both from amdxx64.dll. With
+/// this flag a driver is asked not to start them and draws on the caller's.
 fn driver_threads(adapter: &IDXGIAdapter1) -> D3D11_CREATE_DEVICE_FLAG {
     const NVIDIA: u32 = 0x10DE;
+    const AMD: u32 = 0x1002;
     match unsafe { adapter.GetDesc1() } {
-        Ok(desc) if desc.VendorId == NVIDIA => {
+        Ok(desc) if matches!(desc.VendorId, NVIDIA | AMD) => {
             D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS
         }
         _ => D3D11_CREATE_DEVICE_FLAG(0),
