@@ -205,6 +205,8 @@ pub(crate) fn launch(o: &Owner) -> Value {
     o.settled();
     o.keep_mod_folder();
     o.heal();
+    // what the repair asked for is built behind this call, and Dota must not read a table half replaced
+    o.settled();
     // a close seconds from now is a crash worth naming
     crate::owner_watch::launched(o);
     crate::owner_profile::count_launch(o);
