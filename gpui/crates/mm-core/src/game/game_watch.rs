@@ -233,6 +233,10 @@ impl GameWatch {
 
 /// A run shorter than this after Play may be a crash (`left_a_dump` tells); a longer one is a game.
 pub const QUICK_MS: f64 = 60_000.0;
+/// A run shorter than this that left a dump fell, and did not merely trip over its own closing: a
+/// trainer match is over a minute away on a slow disk, and the hunt cleared the guilty half there
+/// (report 9NCEPG).
+pub const LATE_MS: f64 = 3.0 * 60_000.0;
 /// Steam can take this long to start the game after Play; a start later than that was not ours.
 pub const LAUNCH_WINDOW_MS: f64 = 5.0 * 60_000.0;
 /// Play with no Dota for this long did nothing. Steam itself may have to start first.
