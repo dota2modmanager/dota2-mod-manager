@@ -329,6 +329,7 @@ struct BadgeTip {
 impl gpui::Render for BadgeTip {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         div()
+            .font_family(FONT)
             .w(px(260.))
             .px(px(12.))
             .py(px(10.))

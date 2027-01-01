@@ -31,6 +31,7 @@ struct Tip(SharedString);
 impl gpui::Render for Tip {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         div()
+            .font_family(FONT)
             .max_w(px(320.))
             .px(px(10.))
             .py(px(6.))

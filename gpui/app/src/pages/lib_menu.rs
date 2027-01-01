@@ -297,6 +297,9 @@ pub struct DragGhost {
 impl Render for DragGhost {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
+            // drawn outside the window's root, whose font it does not get: without this it takes the
+            // system's, and GPUI ends the app on a Linux that has none it knows (report 67DNQY)
+            .font_family(FONT)
             .max_w(px(320.))
             .truncate()
             .px(px(14.))
