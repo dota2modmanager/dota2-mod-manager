@@ -262,6 +262,26 @@ pub fn read_index_file(path: &Path) -> Result<Vec<u8>> {
     Ok(buf)
 }
 
+/// The first volume an index sends the game to that is not there or ends before the file does.
+/// `size` says how long a volume is, None for one that is missing. Dota starts with such a pak and
+/// stops with "Error reading from loaded packed store" once it wants the file.
+pub fn missing_volume(index: &[u8], size: impl Fn(u16) -> Option<u64>) -> Result<Option<u16>> {
+    let mut ends = std::collections::BTreeMap::new();
+    each_entry(index, |_, _, _, rec| {
+        if rec.archive_index != INLINE && rec.length > 0 {
+            let end = ends.entry(rec.archive_index).or_insert(0);
+            *end = (rec.offset as u64 + rec.length as u64).max(*end);
+        }
+        true
+    })?;
+    Ok(ends.into_iter().find(|&(volume, end)| size(volume).is_none_or(|len| len < end)).map(|(volume, _)| volume))
+}
+
+/// `missing_volume` of a *_dir.vpk on disk, by the volumes beside it.
+pub fn missing_volume_beside(dir_path: &Path) -> Result<Option<u16>> {
+    missing_volume(&read_index_file(dir_path)?, |i| Some(std::fs::metadata(volume_path(dir_path, i)).ok()?.len()))
+}
+
 /// Every file a VPK holds, by lower-case path, in stored order.
 pub fn list_paths(buf: &[u8]) -> Result<Vec<String>> {
     let mut out = Vec::new();

@@ -56,6 +56,23 @@ fn is_maps_path(lower: &str) -> bool {
     lower.starts_with("maps/") || lower.contains("/maps/")
 }
 
+/// An author's pak without its data stops Dota in the middle of a match, so it is refused here. One
+/// that cannot be read at all is not judged.
+pub fn refuse_incomplete(dir: &Path) -> Result<(), String> {
+    incomplete(crate::vpk::missing_volume_beside(dir))
+}
+
+/// The refusal for what `vpk::missing_volume` found.
+pub fn incomplete(missing: crate::vpk::Result<Option<u16>>) -> Result<(), String> {
+    match missing {
+        Ok(Some(volume)) => Err(crate::i18n::t(
+            "Мод собран с ошибкой: в архиве нет файла данных _{0}.vpk. С ним Dota закрылась бы во время игры, поэтому он не установлен",
+            &[serde_json::json!(format!("{volume:03}"))],
+        )),
+        _ => Ok(()),
+    }
+}
+
 impl Installer {
     /// The writing half of install, inside the change it is handed.
     pub fn install_into(&self, tx: &mut FileTx, job: &InstallJob) -> Result<Vec<LibFile>, String> {
@@ -77,6 +94,7 @@ impl Installer {
         if lower_local.ends_with(".vpk") {
             let pak = self.allocate_pak(&mut used, is_priority)?;
             copy_into(job.local, &lang.join(&pak), Some(tx)).map_err(io)?;
+            refuse_incomplete(&lang.join(&pak))?;
             records.push(LibFile::new("lang", &pak));
             return Ok(records);
         }
@@ -116,6 +134,9 @@ impl Installer {
             let data = archive.read(file)?;
             write_into(&data, &safe_join(&lang, &rel_path)?, Some(tx)).map_err(io)?;
             records.push(LibFile::new("lang", &rel_path));
+        }
+        for pak in plan.values().filter(|p| p.ends_with("_dir.vpk")) {
+            refuse_incomplete(&lang.join(pak))?;
         }
         Ok(records)
     }
@@ -292,6 +313,41 @@ mod tests {
             assert_eq!(tree(&game), before, "way {how}");
             install(&inst, "huds", &zip).unwrap();
         }
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// The catalog's "Mellstroy You Are Ready": an index whose one sound is in a volume the archive
+    /// does not have. Seven people's Dota closed on it (NJ5AXS and others).
+    #[test]
+    fn a_pak_without_its_data_file_is_refused_and_one_with_it_goes_in() {
+        let (root, inst) = setup();
+        inst.ensure_lang_folder().unwrap();
+        let before = tree(&root.join("game"));
+        let mut index = vec![];
+        for n in [crate::vpk::SIGNATURE, 1, 0] {
+            index.extend_from_slice(&n.to_le_bytes());
+        }
+        index.extend_from_slice(b"vsnd_c\0sounds\0ready\0");
+        // crc, no preload, volume 0, offset 2, 4 bytes long
+        index.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 4, 0, 0, 0, 0xff, 0xff, 0, 0, 0]);
+        let tree_size = (index.len() - 12) as u32;
+        index[8..12].copy_from_slice(&tree_size.to_le_bytes());
+
+        for broken in [vec![("pak60_dir.vpk", &index[..])], vec![("pak60_dir.vpk", &index[..]), ("pak60_000.vpk", b"short")]] {
+            let e = install(&inst, "sounds", &archive(&root, &broken)).unwrap_err();
+            assert!(e.contains("_000.vpk"), "{e}");
+            assert_eq!(tree(&root.join("game")), before);
+        }
+        let alone = root.join("pak60_dir.vpk");
+        fs::write(&alone, &index).unwrap();
+        assert!(install(&inst, "sounds", &alone).is_err());
+        let told = crate::import::import_vpks(&inst, &[alone], &mut |_, _| {}).unwrap();
+        assert!(told[0]["error"].as_str().unwrap().contains("_000.vpk"), "{told:?}");
+        assert!(crate::import::install_vpk_buffer(&inst, &index).is_err());
+        assert_eq!(tree(&root.join("game")), before);
+
+        let whole = archive(&root, &[("pak60_dir.vpk", &index), ("pak60_000.vpk", b"enough")]);
+        assert_eq!(install(&inst, "sounds", &whole).unwrap().len(), 2);
         let _ = fs::remove_dir_all(&root);
     }
 
