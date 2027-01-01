@@ -16,6 +16,13 @@ use crate::settings::Settings;
 
 /// The settings key the lists are kept under.
 pub const KEY: &str = "shuffle";
+/// Whether a close of Dota rolls; off, only ReShuffle does. Anything but `false` is on: settings from
+/// before the switch keep rolling.
+pub const ON_CLOSE: &str = "shuffleOnClose";
+
+pub fn rolls_on_close(settings: &Settings) -> bool {
+    settings.get(ON_CLOSE) != Some(&Value::Bool(false))
+}
 
 /// One category's or one hero's list.
 #[derive(Debug, Clone, Default, PartialEq)]

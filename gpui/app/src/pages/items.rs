@@ -1060,7 +1060,11 @@ impl Shell {
             }))
         });
         let styles = self.style_row(slot_ix, cx);
-        let hint = L!("После каждого закрытия Dota здесь будет другой образ из списка");
+        let hint = if self.shuffle.by_button {
+            L!("После каждого «Перемешать» здесь будет другой образ из списка")
+        } else {
+            L!("После каждого закрытия Dota здесь будет другой образ из списка")
+        };
         let bar = div()
             .flex()
             .flex_wrap()

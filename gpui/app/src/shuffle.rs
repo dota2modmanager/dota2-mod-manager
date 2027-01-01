@@ -2,6 +2,8 @@
 //! owner/owner_shuffle.rs keeps the lists): which looks are flagged, which categories and heroes
 //! are really shuffling, and what is asked again when. Drawn by pages/shuffle.rs.
 //!
+//! Over all of it stands one setting the core keeps: whether a close of Dota rolls.
+//!
 //! The core is asked when something that can change the answer has happened, and at no other time:
 //! once at the start, when a look goes on or off, when a preset is applied or a saved look deleted,
 //! and while something shuffles, when what ReShuffle waits for changes.
@@ -95,6 +97,8 @@ pub enum Reread {
 #[derive(Default)]
 pub struct Shuffle {
     pub groups: Groups,
+    /// a close of Dota changes nothing: only ReShuffle does
+    pub by_button: bool,
     /// why ReShuffle cannot be pressed now, in the app's language
     pub refusal: Option<String>,
     /// what was pressed and has not answered yet, by button
@@ -128,6 +132,7 @@ impl Shuffle {
         let groups = Groups::from(&v["groups"]);
         let changed = groups != self.groups;
         self.groups = groups;
+        self.by_button = v["onClose"] == false;
         changed
     }
 
@@ -272,6 +277,12 @@ mod tests {
         assert_eq!((s.roll_button(None), s.roll_button(Some("slot:courier"))), (Some(true), Some(false)));
         let refused = couriers(&["10", "11"], true, json!("Dota is open"));
         assert_eq!((refused.roll_button(None), refused.roll_button(Some("slot:courier"))), (Some(false), Some(false)));
+    }
+
+    #[test]
+    fn the_roll_at_a_close_is_on_unless_the_core_says_off() {
+        assert!(state(json!({ "groups": {}, "onClose": false })).by_button);
+        assert!(!couriers(&[], false, Value::Null).by_button);
     }
 
     #[test]

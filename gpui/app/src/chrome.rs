@@ -796,7 +796,7 @@ impl Shell {
         // a plain message takes the place of these words
         let words = self.toasts.iter().find(|t| !self.toast_over && !self.line_is_tight(t) && !asks(t.kind, &t.acts)).map_or(1., crate::toast_line::says);
         let mods_on = !self.master_off;
-        let reshuffle = self.reshuffle_button(f32::from(window.viewport_size().width), cx);
+        let shuffle = self.shuffle_button(f32::from(window.viewport_size().width), cx);
         let match_pill = self.match_pill(cx);
         let group = || {
             div()
@@ -859,8 +859,8 @@ impl Shell {
                     .min_w_0()
                     .items_center()
                     .gap_2()
-                    // while something is shuffling (pages/shuffle.rs)
-                    .children(reshuffle)
+                    // while something is shuffling (shuffle_popup.rs)
+                    .children(shuffle)
                     .child(match_pill)
                     .child(
                         group()

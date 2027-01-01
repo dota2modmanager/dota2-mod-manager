@@ -202,7 +202,7 @@ catalog on the mod's category with the mod's window on top, on the look the link
 
 A category of looks from the game can shuffle, and so can a hero's saved looks in the Hero builder:
 the player flags looks on their cards, and each time Dota closes the category or the hero gets
-another one of them. One that shuffles with nothing equipped gets its first look the same way, a
+another one of them (unless that is turned off, below). One that shuffles with nothing equipped gets its first look the same way, a
 category and a hero alike. Dota reads the item table once, at its start, so a look can change
 between launches and never during one.
 
@@ -217,6 +217,10 @@ reconnects after. The other way is ReShuffle in the status bar, or a category's 
 rail for that category alone, which asks for a build of its own and is refused while a build or a
 restart is under way. Shuffle all uses the same roll for a group with nothing equipped, when it would
 not be refused, and otherwise leaves it to the close.
+
+One setting stands over all of it, which presets do not keep: whether a close of Dota rolls
+(`shuffleOnClose`, on unless turned off). Off, only ReShuffle changes a look. It is set in the window
+that the arrow beside ReShuffle opens in the status bar (`gpui/app/src/shuffle_popup.rs`).
 
 A shuffle action is all or nothing. A look reaches the game by a build, and a build that is
 cancelled or fails takes the action back with it: the look, the list and the switch, which for

@@ -562,7 +562,7 @@ fn reshuffle_rolls_everything_that_shuffles_in_one_build_and_answers_with_the_li
     s.quiet();
     let r = s.call("shuffle:roll", &[]);
     let lists = json!({ COURIER: listed(&["10", "11"], true), WEATHER: listed(&["20", "21"], true) });
-    assert_eq!(r, json!({ "ok": true, "rolled": 2, "groups": lists, "refusal": null }));
+    assert_eq!(r, json!({ "ok": true, "rolled": 2, "groups": lists, "refusal": null, "onClose": true }));
     assert_eq!((s.on("courier"), s.on("weather")), ("11".into(), "21".into()));
     assert_eq!(s.builds(), before + 1);
     // the looks, the build starting, and its end
@@ -689,6 +689,7 @@ fn the_calls_the_window_makes_fit_and_others_do_not() {
         ("shuffle:setSwitch", vec![json!(COURIER), json!(true), json!("10")]),
         ("shuffle:roll", vec![json!("")]),
         ("shuffle:state", vec![json!(true)]),
+        ("shuffle:setOnClose", vec![json!("off")]),
     ] {
         assert!(check_args(channel, &args).is_some(), "{channel} {args:?}");
     }
@@ -1159,4 +1160,22 @@ fn a_preset_updated_keeps_the_lists_as_they_are_now_and_shared_carries_none() {
     let (mods, _) = crate::preset_plan::preset_link_mods(&c.library, &now, &cat).unwrap();
     let travels = json!([crate::preset_plan::plan_shape(&entries), mods]).to_string();
     assert!(!travels.contains("shuffle") && !travels.contains("ids"), "{travels}");
+}
+
+#[test]
+fn settings_from_before_the_switch_roll_at_a_close() {
+    let s = stand();
+    assert_eq!(s.call("shuffle:state", &[])["onClose"], json!(true));
+}
+
+#[test]
+fn with_the_roll_at_close_off_only_reshuffle_changes_the_look() {
+    let s = snow_shuffling();
+    let off = s.call("shuffle:setOnClose", &[json!(false)]);
+    assert_eq!((&off["ok"], &off["onClose"]), (&json!(true), &json!(false)), "{off}");
+    assert!(!s.session(), "a close rolls nothing");
+    assert_eq!((s.on("weather"), s.group(WEATHER)), ("20".into(), listed(&["20", "21"], true)));
+    let rolled = s.call("shuffle:roll", &[]);
+    assert_eq!(rolled["rolled"], json!(1), "{rolled}");
+    assert_eq!(s.on("weather"), "21");
 }

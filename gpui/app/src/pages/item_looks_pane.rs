@@ -262,7 +262,11 @@ impl Shell {
         // a narrow window has no room for all three beside the title: they wrap
         let mut actions = div().flex_1().min_w_0().flex().flex_wrap().items_center().justify_end().gap_2().child(save);
         if !looks.is_empty() {
-            let hint = L!("После каждого закрытия Dota на герое будет другой образ из списка");
+            let hint = if self.shuffle.by_button {
+                L!("После каждого «Перемешать» на герое будет другой образ из списка")
+            } else {
+                L!("После каждого закрытия Dota на герое будет другой образ из списка")
+            };
             actions = actions
                 .children(self.shuffle_all_button(&group, every, false, cx))
                 .child(self.shuffle_switch(&group, hint, false, cx));

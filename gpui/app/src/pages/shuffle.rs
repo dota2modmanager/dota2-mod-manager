@@ -1,9 +1,9 @@
-//! Shuffle on the screen (renderer/catalog/shuffle/, shell/ReshuffleButton.tsx, styles/shuffle.css):
-//! the button on a look's card, "Shuffle all" and the switch of a category or of a hero's saved
-//! looks, the sign of a shuffling category in the rail, and ReShuffle in the status bar. What they
-//! show and when is decided in ../shuffle.rs.
+//! Shuffle on the screen (renderer/catalog/shuffle/, styles/shuffle.css): the button on a look's
+//! card, "Shuffle all" and the switch of a category or of a hero's saved looks, and the sign of a
+//! shuffling category in the rail. What they show and when is decided in ../shuffle.rs; the status
+//! bar's button is ../shuffle_popup.rs.
 
-use gpui::{div, prelude::*, px, Context, Div, FontWeight, SharedString, Stateful};
+use gpui::{div, prelude::*, px, Context, Div, SharedString, Stateful};
 use serde_json::{json, Value};
 
 use super::presets::tip;
@@ -14,9 +14,6 @@ use crate::icons::icon;
 use crate::shuffle::{group_of, roll_key, words, AllButton, Asked, Reread, ENOUGH};
 use crate::theme::*;
 use crate::{Shell, L};
-
-/// Under this the status bar has no room for the button's word (its tooltip says more anyway).
-const WORD_FROM: f32 = 1280.;
 
 impl Shell {
     /// Ask the core again.
@@ -46,6 +43,10 @@ impl Shell {
             // which preset is in use is told by these lists and switches too
             self.load_presets(cx);
         }
+        // the window over the status bar hangs on ReShuffle's arrow, and goes with it
+        if self.shuffle.roll_button(None).is_none() {
+            self.shuffle_ui.open = false;
+        }
     }
 
     /// `shuffle:changed`
@@ -64,7 +65,7 @@ impl Shell {
 
     /// One change asked of the core, with the lists as it answers them. `key` is the button, which
     /// waits for the answer: a roll's comes only once its build is over.
-    fn change_shuffle(&mut self, key: String, asked: Asked, channel: &'static str, args: Vec<Value>, cx: &mut Context<Self>) {
+    pub(crate) fn change_shuffle(&mut self, key: String, asked: Asked, channel: &'static str, args: Vec<Value>, cx: &mut Context<Self>) {
         if !self.shuffle.busy.insert(key.clone()) {
             return;
         }
@@ -93,39 +94,6 @@ impl Shell {
 
     fn switch_shuffle(&mut self, group: String, on: bool, cx: &mut Context<Self>) {
         self.change_shuffle(format!("switch:{group}"), Asked::Change, "shuffle:setSwitch", vec![json!(group), json!(on)], cx);
-    }
-
-    /// ReshuffleButton.tsx: another look now on everything that is shuffling, without waiting for
-    /// Dota to close.
-    pub fn reshuffle_button(&self, bar_w: f32, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
-        let live = self.shuffle.roll_button(None)?;
-        let hint = self.shuffle.refusal.clone().unwrap_or_else(|| L!("Надеть другие образы везде, где включена случайная смена"));
-        let button = div()
-            .id("reshuffleBtn")
-            .flex_none()
-            .h(px(34.))
-            .px_4()
-            .flex()
-            .items_center()
-            .gap_2()
-            .rounded_full()
-            .border_1()
-            .border_color(border())
-            .bg(surface())
-            .text_size(px(TEXT_SM))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(muted())
-            .tooltip(tip(hint))
-            .child(icon("shuffle", 17.))
-            .when(bar_w >= WORD_FROM, |d| d.child(L!("Перемешать")));
-        Some(if live {
-            button
-                .cursor_pointer()
-                .hover(|s| s.bg(surface_hover()).border_color(border_strong()).text_color(text()))
-                .on_click(cx.listener(|this, _, _, cx| this.roll_shuffle(None, cx)))
-        } else {
-            button.opacity(0.5)
-        })
     }
 
     /// RailReshuffle.tsx: the sign of a shuffling category at its row's end, which is also a button:

@@ -25,9 +25,9 @@ use crate::{Page, Shell};
 
 /// Every window the app puts up by itself, in the order a person could meet them, then the common ones
 /// a press opens.
-const WINDOWS: [&str; 52] = [
+const WINDOWS: [&str; 53] = [
     "notes", "support", "adult", "telemetry", "language", "crash", "update", "update-portable", "update-page", "required", "switched-off", "exit-mods", "exit-error",
-    "exit-old", "hunt", "hunt-found", "leftover", "toasts", "toasts-run", "toasts-burst", "toasts-errors", "toasts-over", "toast-log", "report", "report-shots", "match", "match-on", "match-plan", "match-wait", "match-early", "match-hero", "match-done", "match-silent", "match-busy", "match-force", "match-full", "match-error", "delete", "delete-own", "delete-pack", "delete-many", "delete-50", "delete-pack-50", "delete-made", "delete-looks", "delete-look", "delete-reward", "delete-gone", "delete-file", "delete-draft", "delete-worn", "delete-preset",
+    "exit-old", "hunt", "hunt-found", "leftover", "toasts", "toasts-run", "toasts-burst", "toasts-errors", "toasts-over", "toast-log", "report", "report-shots", "match", "match-on", "match-plan", "match-wait", "match-early", "match-hero", "match-done", "match-silent", "match-busy", "match-force", "match-full", "match-error", "shuffle", "delete", "delete-own", "delete-pack", "delete-many", "delete-50", "delete-pack-50", "delete-made", "delete-looks", "delete-look", "delete-reward", "delete-gone", "delete-file", "delete-draft", "delete-worn", "delete-preset",
 ];
 
 /// Puts one of WINDOWS up over whatever was. Nothing it holds is real, and its buttons work: the run
@@ -50,6 +50,7 @@ fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context<She
         shell.toast_log.open = false;
         shell.report.open = false;
         shell.open_match_dialog(false, cx);
+        shell.open_shuffle_popup(false, cx);
         shell.match_ui.posed = false;
         shell.refresh_match(false, cx);
     }
@@ -136,6 +137,8 @@ fn show(shell: &mut Shell, name: &str, window: &mut Window, cx: &mut Context<She
             shell.report_files(names.lines().filter(|l| !l.trim().is_empty()).map(|l| l.trim().into()).collect(), cx);
         }
         "match" => shell.open_match_dialog(true, cx),
+        // over the sandbox's own lists: the arrow is there only while something shuffles
+        "shuffle" => shell.open_shuffle_popup(true, cx),
         "match-on" | "match-plan" | "match-wait" | "match-early" | "match-hero" | "match-done" | "match-silent" | "match-busy" | "match-force" | "match-full" | "match-error" => {
             let hero = json!({ "on": true, "heard": true, "dotaRunning": true, "heroId": "luna", "heroName": "Luna", "others": 3, "phase": "DOTA_GAMERULES_STATE_STRATEGY_TIME" });
             let mut state = match name {
@@ -352,7 +355,7 @@ fn state(shell: &Shell) -> Value {
         Page::Profile => "profile".into(),
         Page::Event => "event".into(),
     };
-    let up = shell.dialog.is_some() || shell.offer.is_some() || shell.report.open || shell.match_ui.open || shell.update_shown() || shell.hunt.shown() || !shell.toasts.is_empty() || shell.toast_log.open;
+    let up = shell.dialog.is_some() || shell.offer.is_some() || shell.report.open || shell.match_ui.open || shell.shuffle_ui.open || shell.update_shown() || shell.hunt.shown() || !shell.toasts.is_empty() || shell.toast_log.open;
     let shown = PICKING.with_borrow(|p| p.shown.clone()).filter(|_| up);
     json!({ "page": page, "scroll": f32::from(shell.set_ui.scroll.offset().y), "show": shown })
 }
