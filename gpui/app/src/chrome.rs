@@ -867,11 +867,7 @@ impl Shell {
                             .child(part("openModsFolderBtn").child(Part::First.lit()).child(icon("folder_open", 17.)).when(f32::from(window.viewport_size().width) >= FOLDER_WORD_FROM, |d| d.child(L!("Папка модов"))).tooltip(crate::pages::tip(L!("Папка модов"))).on_click(
                                 // the core knows the folder the mods are written into, and says why there is none
                                 cx.listener(|this, _, _, cx| {
-                                    this.call("misc:openLangFolder", vec![], cx, |this, r, cx| {
-                                        if let Err(e) = r {
-                                            this.toast(e, ToastKind::Error, cx);
-                                        }
-                                    });
+                                    this.open_mods_folder(cx);
                                 }),
                             ))
                             .child(div().w(px(1.)).bg(border()))
@@ -887,20 +883,7 @@ impl Shell {
                                             .child(if mods_on { L!("вкл") } else { L!("выкл") }),
                                     )
                                     .child(switch(mods_on))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.call("mods:setMaster", vec![json!(!mods_on)], cx, move |this, r, cx| {
-                                            if r.is_ok() {
-                                                // with the mods off match mode has nothing to narrow
-                                                this.set_choosing(false, cx);
-                                                if mods_on {
-                                                    this.open_match_dialog(false, cx);
-                                                }
-                                                this.master_off = mods_on;
-                                                this.follow_shuffle(cx);
-                                                this.load_library(cx);
-                                            }
-                                        });
-                                    })),
+                                    .on_click(cx.listener(|this, _, _, cx| this.switch_mods(cx))),
                             ),
                     )
                     .child(
@@ -973,6 +956,31 @@ pub enum ToastKind {
 }
 
 impl Shell {
+    pub fn open_mods_folder(&mut self, cx: &mut Context<Self>) {
+        self.call("misc:openLangFolder", vec![], cx, |this, r, cx| {
+            if let Err(e) = r {
+                this.toast(e, ToastKind::Error, cx);
+            }
+        });
+    }
+
+    /// The switch of all the mods at once.
+    pub fn switch_mods(&mut self, cx: &mut Context<Self>) {
+        let mods_on = !self.master_off;
+        self.call("mods:setMaster", vec![json!(!mods_on)], cx, move |this, r, cx| {
+            if r.is_ok() {
+                // with the mods off match mode has nothing to narrow
+                this.set_choosing(false, cx);
+                if mods_on {
+                    this.open_match_dialog(false, cx);
+                }
+                this.master_off = mods_on;
+                this.follow_shuffle(cx);
+                this.load_library(cx);
+            }
+        });
+    }
+
     /// Play: the core's launch, shared by the title bar's button and the tray's menu.
     pub fn launch_game(&mut self, cx: &mut Context<Self>) {
         if !self.settings.dota_path_valid {

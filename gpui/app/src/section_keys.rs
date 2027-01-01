@@ -1,16 +1,15 @@
-//! Keys for the things done every session (renderer/ui/hotkeys.ts) and the way back through the
-//! sections (core/view-history.ts): Ctrl+1..6, Ctrl+F, F5, Alt+Left/Right and the mouse's side
-//! buttons. Nothing here installs or deletes anything, and while a window is open over the page the
-//! keys are that window's: only back works there, and closes it.
+//! Carries out what the keys do (hotkeys.rs has the keys) and the way back through the sections
+//! (core/view-history.ts), by key and by the mouse's side buttons. Nothing here installs or deletes
+//! anything, and while a window is open over the page the keys are that window's: only back works
+//! there, and closes it, and in a hero's window the keys that go to another hero or item.
 
-use gpui::{Context, DispatchPhase, Entity, Modifiers, MouseButton, MouseUpEvent, NavigationDirection, Window};
+use gpui::{Context, DispatchPhase, Entity, MouseButton, MouseUpEvent, NavigationDirection, Window};
 use serde_json::json;
 
 use crate::chrome::ToastKind;
+use crate::hotkeys::{pressed, Do};
 use crate::{Page, Shell, L};
 
-/// The title bar's order, Settings last.
-const SECTIONS: [Page; 6] = [Page::Catalog, Page::Items, Page::Workshop, Page::MyMods, Page::Presets, Page::Settings];
 const LIMIT: usize = 50;
 
 /// The sections visited, as a browser keeps its pages.
@@ -47,32 +46,6 @@ impl Sections {
         let page = self.list.get(self.at + 1).copied()?;
         self.at += 1;
         Some(page)
-    }
-}
-
-#[derive(Debug, PartialEq)]
-enum Key {
-    Back,
-    Forward,
-    Section(Page),
-    Search,
-    Refresh,
-}
-
-/// `main` is Ctrl, Cmd on macOS.
-fn key_of(key: &str, main: bool, m: &Modifiers) -> Option<Key> {
-    let plain = !m.alt && !m.shift;
-    match key {
-        "left" if m.alt && !m.control && !m.shift => Some(Key::Back),
-        "right" if m.alt && !m.control && !m.shift => Some(Key::Forward),
-        "f5" => Some(Key::Refresh),
-        // the same key under a Russian layout
-        "f" | "F" | "а" if main && plain => Some(Key::Search),
-        n if main && plain => {
-            let n: usize = n.parse().ok()?;
-            SECTIONS.get(n.checked_sub(1)?).map(|p| Key::Section(*p))
-        }
-        _ => None,
     }
 }
 
@@ -144,34 +117,76 @@ impl Shell {
                 this.set_scale((zoom * 100.).round() as i32, cx);
                 return;
             }
+            if this.key_answered(&e.keystroke, cx) {
+                return;
+            }
             // the text line's own arrows belong to it
             let typing = e.context_stack.iter().any(|c| c.contains("TextInput"));
             if !typing && !m.control && !m.alt && !m.platform && this.hud_key(&e.keystroke.key, m.shift, cx) {
                 return;
             }
-            let Some(key) = key_of(&e.keystroke.key, m.secondary(cx), &m) else { return };
-            match key {
-                Key::Back => this.travel(NavigationDirection::Back, window, cx),
-                Key::Forward => this.travel(NavigationDirection::Forward, window, cx),
-                _ if this.over_page() => {}
-                Key::Section(page) => {
-                    if this.page != page {
-                        this.go(page, cx);
-                    }
-                }
-                Key::Search => {
-                    let focus = this.search_input.read(cx).focus_handle.clone();
-                    focus.focus(window, cx);
-                    cx.notify();
-                }
-                Key::Refresh => {
-                    this.toast(L!("Обновляю каталог…"), ToastKind::Ok, cx);
-                    this.load_catalog(true, cx);
-                }
+            let Some(what) = pressed(&e.keystroke, cfg!(target_os = "macos")).and_then(|k| this.settings.hotkeys.find(&k)) else { return };
+            // arrows and the like alone belong to the line being written in; F5 and Ctrl+1 do not
+            if typing && !m.control && !m.alt && !m.platform && !e.keystroke.key.starts_with('f') {
+                return;
             }
+            this.act(what, window, cx);
         })
         .detach();
     }
+
+    fn act(&mut self, what: Do, window: &mut Window, cx: &mut Context<Self>) {
+        let section = match what {
+            Do::Back => return self.travel(NavigationDirection::Back, window, cx),
+            Do::Forward => return self.travel(NavigationDirection::Forward, window, cx),
+            Do::PrevHero => return self.step_hero(-1, cx),
+            Do::NextHero => return self.step_hero(1, cx),
+            Do::PrevPart => return self.step_part(-1, cx),
+            Do::NextPart => return self.step_part(1, cx),
+            _ if self.over_page() => return,
+            Do::Search => {
+                let focus = self.search_input.read(cx).focus_handle.clone();
+                focus.focus(window, cx);
+                return cx.notify();
+            }
+            Do::Refresh => {
+                self.toast(L!("Обновляю каталог…"), ToastKind::Ok, cx);
+                return self.load_catalog(true, cx);
+            }
+            Do::Queue => return self.open_queue(cx),
+            Do::Folder => return self.open_mods_folder(cx),
+            Do::Mods => return self.switch_mods(cx),
+            Do::Play => return self.launch_game(cx),
+            Do::Catalog => Page::Catalog,
+            Do::Items => Page::Items,
+            Do::Workshop => Page::Workshop,
+            Do::MyMods => Page::MyMods,
+            Do::Presets => Page::Presets,
+            Do::Settings => Page::Settings,
+        };
+        if self.page != section {
+            self.go(section, cx);
+        }
+    }
+
+    /// The hero beside the one on show, in the grid's order and round its ends: in his window, or
+    /// among the catalog's mods of one hero.
+    fn step_hero(&mut self, by: isize, cx: &mut Context<Self>) {
+        if self.over_hero() {
+            return;
+        }
+        match self.page {
+            Page::Items => self.step_dressed(by, cx),
+            Page::Catalog => self.step_catalog_hero(by, cx),
+            _ => {}
+        }
+    }
+}
+
+/// The one `by` places from `now` in a list that goes round.
+pub fn beside<T: PartialEq>(list: &[T], now: &T, by: isize) -> Option<usize> {
+    let at = list.iter().position(|x| x == now)?;
+    Some((at as isize + by).rem_euclid(list.len() as isize) as usize)
 }
 
 #[cfg(test)]
@@ -203,15 +218,11 @@ mod tests {
     }
 
     #[test]
-    fn a_key_means_one_thing_and_only_with_its_modifier() {
-        let ctrl = Modifiers { control: true, ..Default::default() };
-        let alt = Modifiers { alt: true, ..Default::default() };
-        assert_eq!(key_of("1", true, &ctrl), Some(Key::Section(Page::Catalog)));
-        assert_eq!(key_of("6", true, &ctrl), Some(Key::Section(Page::Settings)));
-        assert_eq!((key_of("7", true, &ctrl), key_of("0", true, &ctrl)), (None, None));
-        assert_eq!(key_of("1", false, &Modifiers::default()), None);
-        assert_eq!(key_of("f", true, &ctrl), Some(Key::Search));
-        assert_eq!(key_of("left", false, &alt), Some(Key::Back));
-        assert_eq!(key_of("left", true, &ctrl), None);
+    fn the_last_hero_is_followed_by_the_first() {
+        let heroes = ["axe", "lina", "zeus"];
+        assert_eq!(beside(&heroes, &"axe", 1), Some(1));
+        assert_eq!(beside(&heroes, &"zeus", 1), Some(0));
+        assert_eq!(beside(&heroes, &"axe", -1), Some(2));
+        assert_eq!(beside(&heroes, &"pudge", 1), None);
     }
 }

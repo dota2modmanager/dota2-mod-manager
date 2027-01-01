@@ -974,6 +974,8 @@ pub struct SettingsView {
     pub pedestal_heights: HashMap<String, i64>,
     /// where the 3D view opens (`preview3d`, pages/pref3d.rs)
     pub preview3d: crate::pages::pref3d::Prefs3d,
+    /// the keys given to the window's actions (`hotkeys`)
+    pub hotkeys: crate::hotkeys::Hotkeys,
 }
 
 impl SettingsView {
@@ -1005,6 +1007,7 @@ pub fn settings_from(v: &Value) -> SettingsView {
         schema_patch: v["schemaPatch"].as_bool().unwrap_or(false),
         show_adult: v["showAdult"].as_bool() == Some(true),
         preview3d: crate::pages::pref3d::Prefs3d::from_settings(v),
+        hotkeys: crate::hotkeys::Hotkeys::from_settings(v),
         favorites: v["favorites"].as_array().into_iter().flatten().filter_map(|f| f.as_str().map(str::to_string)).collect(),
         toggles: vec![
             toggle("runInBackground"),

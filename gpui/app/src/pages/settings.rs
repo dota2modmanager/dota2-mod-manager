@@ -59,6 +59,8 @@ pub struct SettingsUi {
     pub scroll: ScrollHandle,
     /// the long explanations unfolded (parts.tsx "Подробнее")
     more_open: HashSet<&'static str>,
+    /// the action whose new keys are waited for (settings_keys.rs)
+    pub key_asked: Option<crate::hotkeys::Do>,
     /// interface scale in percent (70..=250, step 5; settings.json `uiScale`)
     pub scale_pct: i32,
     /// custom theme loaded from a JSON file (ThemesBlock.tsx)
@@ -99,6 +101,7 @@ impl Default for SettingsUi {
             loaded: false,
             scroll: ScrollHandle::default(),
             more_open: HashSet::new(),
+            key_asked: None,
             scale_pct: 100,
             custom_theme: None,
             secret_on: false,
@@ -495,6 +498,7 @@ impl Shell {
             ("download", L!("Загрузки")),
             ("construction", L!("Инструменты")),
             ("view_in_ar", L!("3D-превью")),
+            ("keyboard", L!("Клавиши")),
             ("shield", L!("Приватность")),
             ("troubleshoot", L!("Диагностика")),
             ("info", L!("О программе")),
@@ -507,6 +511,7 @@ impl Shell {
             self.settings_downloads(cx),
             self.settings_tools(cx),
             self.settings_3d(cx),
+            self.settings_keys(body_w, cx),
             self.settings_privacy(cx),
             self.settings_diagnostics(cx),
             self.settings_about(cx),

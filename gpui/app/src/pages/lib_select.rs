@@ -80,6 +80,11 @@ impl Shell {
     /// `Shell::escape` (match_dialog.rs) so one press closes strictly one layer.
     /// Whether a window, a menu or a question is open over the page: the keyboard is its own then.
     pub fn over_page(&self) -> bool {
+        self.items_hero.is_some() || self.over_hero()
+    }
+
+    /// Something stands over the hero's window too.
+    pub fn over_hero(&self) -> bool {
         self.lib_overlay_open()
             || self.dialog.is_some()
             || self.offer.is_some()
@@ -92,7 +97,6 @@ impl Shell {
             || self.shuffle_ui.open
             || self.help_open
             || self.open_dropdown.is_some()
-            || self.items_hero.is_some()
             || self.studio.tool.is_some()
             || self.preset_ui.table_ask.is_some()
             || self.preset_ui.weather_ask.is_some()
