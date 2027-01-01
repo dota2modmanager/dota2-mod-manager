@@ -162,6 +162,7 @@
 ["в архиве нет .vpk файлов","no .vpk files in this archive"],
 ["Курсор","Cursor"],
 ["Пустой VPK","Empty VPK"],
+["Мод собран с ошибкой: в архиве нет файла данных _{0}.vpk. С ним Dota закрылась бы во время игры, поэтому он не установлен","The mod was packed wrong: its archive has no data file _{0}.vpk. Dota would close during a game with it, so it was not installed"],
 ["архив","archive"],
 ["{0}: архив слишком большой","{0}: the archive is too large"],
 ["{0}: архив повреждён или не докачан","{0}: the archive is damaged or did not finish downloading"],

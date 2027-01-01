@@ -35,7 +35,7 @@ pub fn named(message: &str) -> Option<Named> {
         return Some(Named::Layout(format!("panorama/{}.vxml_c", &m[1])));
     }
     let pak = PAK.get_or_init(|| {
-        Regex::new(r#"(?:vpk directory for|loaded packed store) ['"](?:[^'"]*/)?([^/'"]+)/([^/'"]+?)(?:_dir)?\.vpk['"]"#).unwrap()
+        Regex::new(r#"(?:vpk directory for|loaded packed store) ['"](?:[^'"]*/)?([^/'"]+)/([^/'"]+?)(?:_dir|_[0-9]{3})?\.vpk['"]"#).unwrap()
     });
     if let Some(m) = pak.captures(&text) {
         return Some(Named::Pak(m[1].to_string(), format!("{}_dir.vpk", &m[2])));
@@ -208,11 +208,14 @@ mod tests {
         let corrupt = |at: &str| format!("FATAL ERROR: VPK directory for 'C:\\Steam\\dota 2 beta\\game\\{at}.vpk' corrupt");
         let read = "FATAL ERROR: Error reading from loaded packed store \"C:\\game\\dota_ukrainian\\pak48_dir.vpk\"";
         assert_eq!(named(read), Some(Named::Pak("dota_ukrainian".into(), "pak48_dir.vpk".into())));
+        // NJ5AXS: the data file of a pak, not its index
+        let data = read.replace("_dir.vpk", "_000.vpk");
+        assert_eq!(named(&data), named(read));
         let mods = [json!({ "id": "a", "name": "A", "files": [{ "root": "lang", "relPath": "pak48_dir.vpk" }] })];
         assert_eq!(explain(read, None, &mods)["suspects"], json!([{ "id": "a", "name": "A" }]));
         let told = explain(&corrupt("dota_russian\\pak07"), None, &mods);
         assert_eq!((&told["suspects"], &told["foreignPaks"]), (&json!([]), &json!(["pak07_dir.vpk"])));
-        for own in ["dota\\pak01", "dota_russian\\pak01"] {
+        for own in ["dota\\pak01", "dota_russian\\pak01", "dota_russian\\pak01_002"] {
             let told = explain(&corrupt(own), None, &mods);
             assert_eq!((&told["broken"], &told["foreignPaks"]), (&json!("pak01_dir.vpk"), &json!([])));
         }

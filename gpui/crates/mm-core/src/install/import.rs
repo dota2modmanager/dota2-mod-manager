@@ -14,6 +14,7 @@ use crate::file_tx::{copy_into, write_into, FileTx};
 use crate::i18n::t;
 use crate::installer::Installer;
 use crate::installer_files::MERGE_SIZE_CAP;
+use crate::installer_write::{incomplete, refuse_incomplete};
 use crate::safe_zip::{safe_join, OpenedZip, Source};
 
 fn io(e: impl std::fmt::Display) -> String {
@@ -333,6 +334,7 @@ fn import_vpk_files(
             if set.single {
                 let pak = inst.allocate_pak(&mut used, set.priority)?;
                 copy_into(set.dir_file.as_ref().unwrap(), &lang.join(&pak), Some(tx)).map_err(io)?;
+                refuse_incomplete(&lang.join(&pak))?;
                 return Ok(
                     json!({ "source": set.source_label, "name": name, "files": [{ "root": "lang", "relPath": pak }] }),
                 );
@@ -379,6 +381,7 @@ fn import_vpk_files(
                 copy_into(&set.src_dir.join(f), &lang.join(&part), Some(tx)).map_err(io)?;
                 files.push(json!({ "root": "lang", "relPath": part }));
             }
+            refuse_incomplete(&lang.join(&pak_dir))?;
             Ok(json!({ "source": format!("{}_dir.vpk", set.base), "name": name, "files": files }))
         });
         results.push(r.unwrap_or_else(|e| json!({ "source": set.source_label, "error": e })));
@@ -407,6 +410,7 @@ pub fn install_vpk_buffer(inst: &Installer, buf: &[u8]) -> Result<Vec<Value>, St
     if crate::vpk::list_paths(buf).map_err(io)?.is_empty() {
         return Err(t("Пустой VPK", &[]));
     }
+    incomplete(crate::vpk::missing_volume(buf, |_| None))?;
     let lang = inst.lang_folder()?;
     inst.ensure_lang_folder()?;
     let pak = inst.allocate_pak(&mut inst.used_pak_names()?, false)?;
