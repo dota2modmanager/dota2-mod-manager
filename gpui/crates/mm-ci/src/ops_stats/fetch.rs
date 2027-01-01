@@ -12,7 +12,8 @@ use std::time::Duration;
 
 use serde_json::{json, Map, Value};
 
-use super::aggregate::{aggregate, load_rows, sync_pings, SyncOpts};
+use super::aggregate::{sync_pings, SyncOpts};
+use super::prep::THIN;
 use crate::dota_watch::http::Http;
 use crate::js::{day_of_ms, slice_utf16};
 use crate::Out;
@@ -38,6 +39,7 @@ const ALLOWED_FILES: &[&str] = &[
     "site_human.json",
     "d1.json",
     "history.json",
+    "thin.json",
     "rerr.json",
     "rum_date.json",
     "rum_countryName.json",
@@ -48,15 +50,8 @@ const ALLOWED_FILES: &[&str] = &[
     "rum_requestPath.json",
 ];
 
-const RUM_DIMS: &[&str] = &[
-    "date",
-    "countryName",
-    "refererHost",
-    "userAgentOS",
-    "userAgentBrowser",
-    "deviceType",
-    "requestPath",
-];
+const RUM_DIMS: &[&str] =
+    &["date", "countryName", "refererHost", "userAgentOS", "userAgentBrowser", "deviceType", "requestPath"];
 
 const REPORTS_SQL: &str = "select id, at, kind, version, os, lang, channel, country, shots, size, signature, status, fixed_in, discord is not null hasDiscord, substr(note,1,140) note from reports order by at";
 
@@ -119,11 +114,8 @@ fn gh_api(runner: &dyn CmdRunner, args: &[&str]) -> Result<Value, String> {
     full.extend_from_slice(args);
     let res = runner.run("gh", &full, &[])?;
     if !res.success {
-        let msg = if !res.stderr.trim().is_empty() {
-            res.stderr.trim().to_string()
-        } else {
-            res.stdout.trim().to_string()
-        };
+        let msg =
+            if !res.stderr.trim().is_empty() { res.stderr.trim().to_string() } else { res.stdout.trim().to_string() };
         return Err(format!("gh api failed: {msg}"));
     }
     serde_json::from_str(&res.stdout).map_err(|e| format!("gh api invalid JSON: {e}"))
@@ -194,15 +186,7 @@ fn run_d1(
         let res = run_wrangler(
             runner,
             wrangler_js,
-            &[
-                "d1",
-                "execute",
-                "d2mm-reports-2",
-                "--remote",
-                "--json",
-                "--command",
-                sql,
-            ],
+            &["d1", "execute", "d2mm-reports-2", "--remote", "--json", "--command", sql],
         );
         match res {
             Ok(r) if r.success => {
@@ -252,13 +236,7 @@ fn run_d1(
 
 pub fn run_fetch(opts: &FetchOpts, http: &dyn Http, runner: &dyn CmdRunner, out: Out) -> Result<u8, String> {
     fs::create_dir_all(&opts.raw).map_err(|e| format!("{}: {e}", opts.raw.display()))?;
-    let wrangler_js = opts
-        .root
-        .join("site")
-        .join("node_modules")
-        .join("wrangler")
-        .join("bin")
-        .join("wrangler.js");
+    let wrangler_js = opts.root.join("site").join("node_modules").join("wrangler").join("bin").join("wrangler.js");
 
     let mut ok_list: Vec<&str> = Vec::new();
     let mut failed_list: Vec<&str> = Vec::new();
@@ -334,47 +312,20 @@ pub fn run_fetch(opts: &FetchOpts, http: &dyn Http, runner: &dyn CmdRunner, out:
 
     // ---- public JSON ----
     run_source("counts", &mut |_| {
-        let data = get_json(
-            http,
-            "counts",
-            "https://d2pfx-api.hrdq.workers.dev/api/counts",
-            "GET",
-            &[],
-            None,
-        )?;
+        let data = get_json(http, "counts", "https://d2pfx-api.hrdq.workers.dev/api/counts", "GET", &[], None)?;
         save_raw(&opts.raw, "counts.json", &data)
     })?;
     run_source("presets", &mut |_| {
-        let data = get_json(
-            http,
-            "presets",
-            "https://d2pfx-api.hrdq.workers.dev/api/presets",
-            "GET",
-            &[],
-            None,
-        )?;
+        let data = get_json(http, "presets", "https://d2pfx-api.hrdq.workers.dev/api/presets", "GET", &[], None)?;
         save_raw(&opts.raw, "presets.json", &data)
     })?;
     run_source("downloads", &mut |_| {
-        let data = get_json(
-            http,
-            "downloads",
-            "https://d2pfx-counter.hrdqfck.workers.dev/downloads.json",
-            "GET",
-            &[],
-            None,
-        )?;
+        let data =
+            get_json(http, "downloads", "https://d2pfx-counter.hrdqfck.workers.dev/downloads.json", "GET", &[], None)?;
         save_raw(&opts.raw, "downloads.json", &data)
     })?;
     run_source("pubstats", &mut |_| {
-        let data = get_json(
-            http,
-            "pubstats",
-            "https://report.dota2modmanager.com/stats",
-            "GET",
-            &[],
-            None,
-        )?;
+        let data = get_json(http, "pubstats", "https://report.dota2modmanager.com/stats", "GET", &[], None)?;
         save_raw(&opts.raw, "pubstats.json", &data)
     })?;
     run_source("discord", &mut |_| {
@@ -386,11 +337,7 @@ pub fn run_fetch(opts: &FetchOpts, http: &dyn Http, runner: &dyn CmdRunner, out:
             &[],
             None,
         )?;
-        let name = d
-            .pointer("/guild/name")
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-            .unwrap_or("Discord");
+        let name = d.pointer("/guild/name").and_then(Value::as_str).filter(|s| !s.is_empty()).unwrap_or("Discord");
         let out_arr = json!([{
             "name": name,
             "members": d.get("approximate_member_count").cloned().unwrap_or(Value::Null),
@@ -408,10 +355,7 @@ pub fn run_fetch(opts: &FetchOpts, http: &dyn Http, runner: &dyn CmdRunner, out:
                 if !res.success {
                     return Err("wrangler auth token failed".into());
                 }
-                let idx = res
-                    .stdout
-                    .find('{')
-                    .ok_or_else(|| "wrangler auth token: no JSON".to_string())?;
+                let idx = res.stdout.find('{').ok_or_else(|| "wrangler auth token: no JSON".to_string())?;
                 let parsed: Value = serde_json::from_str(&res.stdout[idx..])
                     .map_err(|_| "wrangler auth token: invalid JSON".to_string())?;
                 let t = parsed
@@ -462,11 +406,7 @@ pub fn run_fetch(opts: &FetchOpts, http: &dyn Http, runner: &dyn CmdRunner, out:
     })?;
 
     run_source("cloudflare web analytics", &mut |_| {
-        let f = format!(
-            "{{ siteTag: \"{SITE_TAG}\", date_geq: \"{}\", date_leq: \"{}\" }}",
-            day(-89),
-            day(0)
-        );
+        let f = format!("{{ siteTag: \"{SITE_TAG}\", date_geq: \"{}\", date_leq: \"{}\" }}", day(-89), day(0));
         for &dim in RUM_DIMS {
             let lim = if dim == "date" { 100 } else { 400 };
             let q = format!(
@@ -481,11 +421,7 @@ pub fn run_fetch(opts: &FetchOpts, http: &dyn Http, runner: &dyn CmdRunner, out:
     // ---- D1 ----
     run_source("d1 pings and reports", &mut |out| {
         let pings_dir = opts.raw.join("pings");
-        let sync_opts = SyncOpts {
-            now_ms: opts.now_ms,
-            force: opts.force,
-            raw_days: 7,
-        };
+        let sync_opts = SyncOpts { now_ms: opts.now_ms, force: opts.force, raw_days: 7 };
         let mut logs: Vec<String> = Vec::new();
         let estimate = |since: &str, _today: &str| -> Result<Option<u64>, String> {
             let sql = format!(
@@ -496,15 +432,8 @@ pub fn run_fetch(opts: &FetchOpts, http: &dyn Http, runner: &dyn CmdRunner, out:
             if known.is_empty() {
                 return Ok(None);
             }
-            let last = known
-                .last()
-                .and_then(|r| r.get("value"))
-                .and_then(Value::as_u64)
-                .unwrap_or(0);
-            let sum: u64 = known
-                .iter()
-                .filter_map(|r| r.get("value").and_then(Value::as_u64))
-                .sum();
+            let last = known.last().and_then(|r| r.get("value")).and_then(Value::as_u64).unwrap_or(0);
+            let sum: u64 = known.iter().filter_map(|r| r.get("value").and_then(Value::as_u64)).sum();
             Ok(Some(sum + 2 * last))
         };
         sync_pings(
@@ -520,13 +449,9 @@ pub fn run_fetch(opts: &FetchOpts, http: &dyn Http, runner: &dyn CmdRunner, out:
         for line in logs {
             tell!(out, "{line}");
         }
-        let mut res = aggregate(&load_rows(&pings_dir)?);
         let reports = run_d1(runner, &wrangler_js, REPORTS_SQL, opts.sleep_enabled, out)?;
         tell!(out, "  d1 reports {}", reports.len());
-        if let Some(obj) = res.as_object_mut() {
-            obj.insert("reports".into(), Value::Array(reports));
-        }
-        save_raw(&opts.raw, "d1.json", &res)
+        save_raw(&opts.raw, "d1.json", &json!({ "reports": reports }))
     })?;
 
     run_source("d1 history", &mut |out| {
@@ -547,17 +472,17 @@ pub fn run_fetch(opts: &FetchOpts, http: &dyn Http, runner: &dyn CmdRunner, out:
         save_raw(&opts.raw, "rerr.json", &Value::Array(rows))
     })?;
 
-    let failed_suffix = if failed_list.is_empty() {
-        String::new()
-    } else {
-        format!(" ({})", failed_list.join(", "))
-    };
-    tell!(
-        out,
-        "fetch: {} ok, {} failed{failed_suffix}",
-        ok_list.len(),
-        failed_list.len()
-    );
+    run_source("d1 thin days", &mut |out| {
+        let sql = format!(
+            "select day, metric, key, value from daily where day in ('{}') and metric in ('usage', 'version') order by day",
+            THIN.join("', '")
+        );
+        let rows = run_d1(runner, &wrangler_js, &sql, opts.sleep_enabled, out)?;
+        save_raw(&opts.raw, "thin.json", &Value::Array(rows))
+    })?;
+
+    let failed_suffix = if failed_list.is_empty() { String::new() } else { format!(" ({})", failed_list.join(", ")) };
+    tell!(out, "fetch: {} ok, {} failed{failed_suffix}", ok_list.len(), failed_list.len());
     if !failed_list.is_empty() && !opts.raw.exists() {
         Ok(1)
     } else {

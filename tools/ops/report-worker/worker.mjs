@@ -241,7 +241,7 @@ export const AUTOMATIC = new Set([
   'app:notes', 'app:notesSeen', 'app:stars', 'app:version',
   'arcana:state', 'background:state', 'catalog:changed', 'catalog:downloadCounts',
   'catalog:load', 'catalog:patchImpact', 'config:state', 'cosmetics:heroFaces',
-  'cosmetics:heroNames', 'cosmetics:heroPortraits', 'cosmetics:heroPortraitsByName', 'cosmetics:icons',
+  'cosmetics:heroNames', 'cosmetics:heroPortraits', 'cosmetics:heroPortraitsByName', 'cosmetics:icons', 'cosmetics:worn',
   'crash:unseen', 'decor:state', 'event:rewardsManifest', 'event:road',
   'event:state', 'game:bisectState', 'grid:state', 'hud:state',
   'icons:pictures', 'map:state', 'match:state', 'menupanels:state',
@@ -249,7 +249,7 @@ export const AUTOMATIC = new Set([
   'patch:repairState', 'patch:state', 'people:get', 'portraits:state',
   'presence:view', 'presets:list', 'rank:pictures', 'rank:state',
   'settings:get', 'shuffle:state', 'social:state', 'support:state',
-  'telemetry:preview', 'win:isMaximized',
+  'telemetry:preview', 'update:idleInstall', 'win:isMaximized',
 ]);
 
 const dayOf = (ms) => new Date(ms).toISOString().slice(0, 10);
