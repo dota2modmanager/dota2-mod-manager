@@ -40,6 +40,30 @@ fn load() -> Result<Entry> {
     unsafe { Entry::load() }.map_err(|e| Error::NoVulkan(e.to_string()))
 }
 
+/// Overlays that put themselves into every Vulkan program, each with the variable its own manifest
+/// gives for staying out. Nothing here is shown by Vulkan, so there is no picture to draw over, and
+/// they close the app: RivaTuner's (MSI Afterburner) calls into Vulkan from the window's messages and
+/// ends at address zero (reports 76F6JM, 7ETNCP, DMPJHU and seven more).
+#[cfg(windows)]
+const OVERLAYS: [&str; 2] = ["DISABLE_RTSS_LAYER", "DISABLE_VULKAN_OBS_CAPTURE"];
+
+/// Runs `f` with the overlays told to stay out. The loader reads the variables while it makes an
+/// instance; after that they go, or Steam and Dota started from the app would have them too.
+#[cfg(windows)]
+fn without_overlays<T>(f: impl FnOnce() -> T) -> T {
+    let ours: Vec<_> = OVERLAYS.into_iter().filter(|name| std::env::var_os(name).is_none()).collect();
+    // Windows lets the environment change with other threads running; elsewhere this would not do
+    ours.iter().for_each(|name| std::env::set_var(name, "1"));
+    let out = f();
+    ours.iter().for_each(|name| std::env::remove_var(name));
+    out
+}
+
+#[cfg(not(windows))]
+fn without_overlays<T>(f: impl FnOnce() -> T) -> T {
+    f()
+}
+
 impl Gpu {
     /// The fastest device that can run the game's shaders.
     pub fn open() -> Result<Gpu> {
@@ -51,7 +75,7 @@ impl Gpu {
             }
             // a graphics card or a driver changed since: another instance sees it
         }
-        let (entry, instance) = Self::instance()?;
+        let (entry, instance) = without_overlays(Self::instance)?;
         // SAFETY: the instance is live, and destroyed only when nothing was made of it.
         let gpu = unsafe { Self::on(&instance).inspect_err(|_| instance.destroy_instance(None)) }?;
         if let Some(old) = kept.replace((entry, instance)) {
@@ -257,5 +281,18 @@ mod tests {
         drop(gpu);
         assert!(KEPT.lock().unwrap().is_some());
         assert_eq!(Gpu::open().map(|g| g.name.clone()).ok(), Some(name));
+        // on a computer with the overlays installed: neither came in, and nobody started from here
+        // is told to do without them
+        #[cfg(windows)]
+        {
+            extern "system" {
+                fn GetModuleHandleA(name: *const u8) -> *const std::ffi::c_void;
+            }
+            for overlay in [b"RTSSVkLayer64.dll\0".as_slice(), b"graphics-hook64.dll\0"] {
+                // SAFETY: the name ends in a zero and outlives the call.
+                assert!(unsafe { GetModuleHandleA(overlay.as_ptr()) }.is_null(), "{}", String::from_utf8_lossy(overlay));
+            }
+            assert!(super::OVERLAYS.iter().all(|name| std::env::var_os(name).is_none()));
+        }
     }
 }
