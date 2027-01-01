@@ -273,7 +273,9 @@ which is why you should look at it before sending it to anyone.
   it off (`report`), and the app then says to save the report as a file instead.
 - **After a crash.** When the app itself crashed, the next start sends a short crash report on
   its own and a notice gives its number, with a button to add words to it. The short report holds
-  `CRASH.json` (the error and the line of our code), `facts.json` (the day's statistics without
+  `CRASH.json` (the error, the line of our code, the maker and version of the graphics driver, how
+  long the app had been up and the computer asleep, whether the window was on the screen and whether
+  Dota was running), `facts.json` (the day's statistics without
   the install number and the function counts, so a crash is not tied to your pings: version,
   system, language, which catalog mods are on) and
   the last 50 lines of the app's log with every full path and the names of your own mods replaced

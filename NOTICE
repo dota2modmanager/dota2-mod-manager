@@ -185,7 +185,9 @@ Its MIT terms are those printed in full below, with this copyright line.
 GPUI, the UI framework of the window, by Zed Industries, Apache License 2.0:
 https://gpui.rs
 The window's text field (gpui/app/src/text_input.rs) is GPUI's own example,
-changed here.
+changed here. gpui/crates/gpui_renderer_d3d11 is GPUI's Direct3D renderer, with
+one change marked in its src/directx_devices.rs; it stays under the Apache
+License 2.0, whose text is beside it.
 
 The other Rust crates the program is built from are listed, with their
 versions, in gpui/Cargo.lock, each under its own license. Their licenses are in

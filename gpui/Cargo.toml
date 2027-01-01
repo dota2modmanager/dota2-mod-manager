@@ -4,7 +4,11 @@
 resolver = "2"
 members = ["app", "crates/mm-ci", "crates/mm-core", "crates/mm-render"]
 # libFuzzer targets with a lockfile and a nightly toolchain of their own (.github/workflows/fuzz.yml)
-exclude = ["fuzz"]
+# GPUI's own crate with one change of ours is no member: our lints are not for it
+exclude = ["fuzz", "crates/gpui_renderer_d3d11"]
+
+[patch.crates-io]
+gpui_renderer_d3d11 = { path = "crates/gpui_renderer_d3d11" }
 
 [workspace.package]
 edition = "2021"

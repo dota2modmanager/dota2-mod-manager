@@ -72,8 +72,8 @@ fn reopen_args(argv: &[String], hidden: bool) -> Vec<String> {
     jail.chain(hidden.then(|| mm_core::tray::BACKGROUND_ARG.to_string())).collect()
 }
 
-/// Starts the app again in place of this one, which ends. Comes back if it may not or cannot.
-fn reopen() {
+/// Starts the app again in place of this one, which ends by `leave`. Comes back if it may not or cannot.
+fn reopen(leave: fn()) {
     let mark = std::env::temp_dir().join("Dota 2 Mod Manager - reopened.txt");
     let last = std::fs::metadata(&mark).and_then(|m| m.modified()).ok();
     // without the mark nothing would stop the next one
@@ -84,7 +84,16 @@ fn reopen() {
     let Ok(exe) = std::env::current_exe() else { return };
     if std::process::Command::new(exe).args(reopen_args(&argv, !crate::tray::on_screen())).spawn().is_ok() {
         // at once: the new copy waits five seconds for this one's lock (single.rs)
-        std::process::exit(1);
+        leave();
+    }
+}
+
+/// The graphics driver fell inside this process (crash_log.rs): the app opens again, as it does when
+/// the driver goes away. Runs on the thread that fell.
+pub fn driver_fell() {
+    if STARTED.load(Ordering::Relaxed) && !QUIET.load(Ordering::Relaxed) {
+        // without the goodbyes of `exit`: they wait for a driver that is in pieces
+        reopen(crate::crash_context::end_now);
     }
 }
 
@@ -108,7 +117,7 @@ pub fn install(quiet: bool) {
         if std::thread::current().name() == Some("main") {
             let reason = reason_of(info);
             if STARTED.load(Ordering::Relaxed) && !quiet && device_lost(&reason) {
-                reopen();
+                reopen(|| std::process::exit(1));
             }
             say(&reason);
         }

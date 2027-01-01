@@ -10,6 +10,7 @@ mod catalog_watch;
 mod chrome;
 mod command_line;
 mod crash;
+mod crash_context;
 mod crash_hunt;
 mod data;
 mod dialog;
@@ -737,6 +738,7 @@ impl Shell {
             }
             "game:running" => {
                 self.dota_running = first.as_bool().unwrap_or(false);
+                crash_context::dota(self.dota_running);
                 if !self.dota_running {
                     self.queue_dota_closed(cx);
                     self.read_worn(cx);
@@ -1507,6 +1509,7 @@ fn main() {
     // kept for the next start, which reports it (crash.rs); a checkout's own panics are for its terminal
     if !place::dev() {
         mm_core::crash_log::install(user_data.clone(), place::version());
+        crash_context::install();
     }
     startup_failure::install(tray::started_hidden() || command_line::asked(&argv).is_some() || hands::on());
     if let Some(code) = command_line::run(&argv) {
@@ -1584,6 +1587,7 @@ fn main() {
                 ..Default::default()
             },
             move |window, cx| {
+                crash_context::graphics(window);
                 let shell = cx.new(Shell::new);
                 if let Some(zoom) = chosen {
                     shell.update(cx, |shell, cx| shell.save_zoom(zoom, cx));
