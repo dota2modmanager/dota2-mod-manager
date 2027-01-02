@@ -96,6 +96,11 @@ impl CatalogIndex {
         CatalogIndex { map }
     }
 
+    /// Every mod, each style on its own, in no order.
+    pub fn all(&self) -> impl Iterator<Item = &Value> {
+        self.map.values()
+    }
+
     pub fn lookup(&self, c: Option<&Value>, n: Option<&Value>, s: Option<&Value>) -> Option<&Value> {
         self.map.get(&key(c, n, s))
     }
