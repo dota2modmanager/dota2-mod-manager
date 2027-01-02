@@ -46,7 +46,8 @@ with `-condebug` and read the `[Filesystem]` section of `game/dota/console.log`.
 `<hero>` is the game's internal name, which differs from the display name for many heroes:
 necrolyte (Necrophos), nevermore (Shadow Fiend), zuus (Zeus), furion (Nature's Prophet),
 skeleton_king (Wraith King), queenofpain, rattletrap (Clockwerk), wisp (Io). `modkit
-find <word>` finds the real paths.
+find <word>` finds the real paths. A model's folder can differ once more: Shadow Fiend's effects lie under `hero_nevermore`, his
+model under `models/heroes/shadow_fiend`. `modkit look --hero <hero> --out a.png` prints the model in use.
 
 The slot names come from the hero's default items: `modkit find models/heroes/<hero>/
 vmdl_c` lists them. A slot item is a model with the hero's skeleton (or a subset), so a new model

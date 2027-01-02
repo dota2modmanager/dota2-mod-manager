@@ -70,4 +70,9 @@ first, and the last one wins.
   arcana's chest glow sat on the right eye.
 - Name the stock path, never the paid one: a match loads what the server's item table names, and
   after a reconnect a paid model path shows as an ERROR model.
+- The plain item goes on working under an item of yours: its effects play although its model is replaced. `modkit empty` those you
+  do not want.
+- An effect finds its points by name. A model of a set without `attach_static` or the like gets that effect at the hero's
+  feet: add the point (`points`, [animations.md](animations.md)).
+- Items with cloth or clips of their own stop moving when they are sewn into the body.
 - Check the plain hero first: Terrorblade's Metamorphosis glitched without any mod too.

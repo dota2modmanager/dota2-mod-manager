@@ -16,10 +16,14 @@ Three finished models to read and copy from: [tractor.py](../examples/tractor.py
 [rifle.py](../examples/rifle.py) (its picture is drawn by `rifle_art.py`), [reaper.py](../examples/reaper.py), sculpted on the
 hero's own body.
 
+A whole set for a hero: read [hero-skins.md](hero-skins.md) first.
+
 ## 1. Pick the slot and measure it
 
 `modkit find models/heroes/<hero>/ vmdl_c` lists the body and the default items. Your part takes the place
-of one of them. The body itself is `<hero>.vmdl`. Then measure; x is forward, y left, z up, a hero is
+of one of them. The body itself is `<hero>.vmdl`; a few heroes have an old model beside the one in use, and
+`modkit look --hero <hero>` prints the right one. `scripts/measure.py weights <glb>...` tells which bones each part hangs on:
+the second weapon of a pair may lie in another slot's model. Then measure; x is forward, y left, z up, a hero is
 120 to 250 high:
 
 ```
@@ -96,7 +100,8 @@ build for the slots that hide or show the body: the skeleton has its skull in th
 in the body. Open the hands: a fist has to close round the weapon where `hands` says it is. The face's
 morphs go with the old mesh; the hero then talks with a still face.
 
-To add to a slot and keep what is there, pass `--keep`. To empty a slot, `modkit empty <slot path>`.
+To add to a slot and keep what is there, pass `--keep`. To empty a slot, `modkit empty <slot path>`. Never empty
+the body: its meshes carry the hitboxes, and a hero without them cannot be clicked. `mesh` keeps them.
 
 ## 5. Materials
 
@@ -134,5 +139,6 @@ These took the longest on a full Necrophos set:
 
 ## What does not work
 
-Jiggle bones and cloth physics on bones of your own. Move such a part with a clip ([animations.md](animations.md)) or
-hang it on one of the hero's cloth bones.
+Jiggle bones and cloth physics on bones of your own, with `modkit` alone. Move such a part with a clip
+([animations.md](animations.md)), hang it on one of the hero's cloth bones, or build that one slot with Valve's compiler
+([workshop-tools.md](workshop-tools.md)).

@@ -34,6 +34,10 @@ the mod done (for Necrophos: the Ghost Shroud ring and the status effect's colou
   modkit find colorwarp --ext vtex_c
   modkit warp particles/status_fx/status_effect_necrolyte_spirit.vpcf_c materials/models/heroes/statuseffects/colorwarp_rupture.vtex --out work/mod
   ```
+- **White particles over a coloured picture.** The effect sets no colour, so the recolour passes it by: `modkit open` its
+  texture and `paint` that, under a name of your own when others use it.
+- **The light an effect throws on the ground** (`C_OP_RenderDeferredLight`), often in an attack's root file. Look at
+  the attack at night.
 - **Gem colours** of arcanas, which the game sets at play time ([items-from-game.md](items-from-game.md)).
 
 What the recolour can make worse, seen on red:
@@ -60,11 +64,12 @@ the game starts only effects it knows.
   and put your own files beside it under any name. A child gets the parent's control points: an
   ability's effect may put the hero on CP1, not CP0; read the parent's operators for the number.
 - **Write them the way Valve's current files are written.** Open one of Valve's recent effects
-  (`m_nBehaviorVersion = 12`) and copy its operators. `C_INIT_CreateWithinSphere` is the old class:
-  `make` still writes it, and in the game every effect using it is
-  `Attempting to use invalid particle definition` in `console.log`. Use
-  `C_INIT_CreateWithinSphereTransform` with `m_TransformInput = { m_nControlPoint = N }` and the
-  radius and speed as float inputs (`{ m_nType = "PF_TYPE_LITERAL" m_flLiteralValue = 40.0 }`).
+  (`m_nBehaviorVersion = 12`) and copy its operators. Old and new forms live side by side there:
+  `C_INIT_CreateWithinSphere` with `m_nControlPointNumber`, and `C_INIT_CreateWithinSphereTransform` with
+  `m_TransformInput = { m_nType = "PT_TYPE_CONTROL_POINT" m_nControlPoint = N }` and float inputs
+  (`{ m_nType = "PF_TYPE_LITERAL" m_flLiteralValue = 40.0 }`). `make` keeps either as you wrote it. Do not mix the fields of
+  one with the class of the other. A class the game has dropped (`C_INIT_RandomLifeTime`) makes the whole effect an
+  `invalid particle definition`. Valve's own compiler is stricter: [workshop-tools.md](workshop-tools.md).
   `C_INIT_CreateOnModel` with `m_HitboxSetName` (a hero's sets: `default`, `hands`, `head`,
   `feet`...) spawns on the hero's body or hands.
 - **Check every new effect in the game's log.** `console.log` names each one the game refused.
@@ -110,12 +115,23 @@ The `F_` switches choose a shader and cannot be turned on in a compiled material
 another material of the game that has them (`--as <your path>`).
 
 **Gold, ice, jade.** A tint alone looks like paint. Raise the contrast, lift the metal mask and give the
-material a cube map. `--tint` keeps light and shadow; look at the result and push `--contrast` until the highlights
+material a cube map: full metal with nothing to mirror is black (a crown was, until its gold became a colour with a
+highlight and no metal). `--tint` keeps light and shadow; look at the result and push `--contrast` until the highlights
 separate.
 
 **Hiding the default item of a slot:** `modkit empty <the slot's model>`. **Hiding part of the body** (the head
 under your mask): black out, in the body's translucency map, the texels of the triangles that belong to that
-part (`scripts/uv_cut.py`), or replace the body's mesh ([custom-models.md](custom-models.md)).
+part (`scripts/uv_cut.py`), or replace the body's mesh ([custom-models.md](custom-models.md)). The cut shows only when `modkit
+material <the body's vmat>` lists `F_ALPHA_TEST = 1`, and it stays a hole when the player wears another set.
+
+**A surface that flows** (lava, a night sky, electricity): `F_DETAIL = 2` with a picture that creeps by itself,
+`g_vDetailTexCoordOffset` driven by `time()`, shown where the detail mask lets it. Take a material of the game that has it
+as the start; no bone or clip is needed. Some heroes have one already, and then a new mask moves it where you want it.
+Materials to start from, with their speeds: [living-surfaces.md](living-surfaces.md).
+
+**A body that turns pink or black under an effect** wears a material with a detail layer that the status effect
+uses too. A material of your own without that layer cured it. It still needs `F_USE_HERO_EFFECTS_PROXY` and
+`F_USE_STATUS_EFFECTS_PROXY`, or the ultimate's tint does not reach the hero at all.
 
 ## Ability icons
 
