@@ -13,7 +13,7 @@ use crate::item_builder_slots::stock_models;
 use crate::item_sounds::{SoundSwap, VoiceCue};
 use crate::kv::{self, KvError};
 use crate::model_attachments::attached_as;
-use crate::model_cloth::{without_cloth, ClothDragger};
+use crate::model_cloth::{torn_when_sewn, without_cloth, ClothDragger};
 use crate::model_sequences::{numbered_as, walks};
 use crate::model_skin::with_skin;
 use crate::schema::items_of;
@@ -614,7 +614,7 @@ pub fn game_asset_entries(
                 })
             }
             AssetCopy::Path { form, .. } => {
-                let drags = to.ends_with(".vmdl_c") && form != &Some(true) && dragger.drags(&to);
+                let drags = to.ends_with(".vmdl_c") && form != &Some(true) && (torn_when_sewn(&from) || dragger.drags(&to));
                 let worn = worn.map(|w| if drags { without_cloth(&w) } else { w });
                 // Terrorblade's demon form is an item's model, and the hero himself while it lasts
                 let plain = if to.ends_with(".vmdl_c") { read(&to).filter(|p| walks(p)) } else { None };
@@ -660,6 +660,27 @@ mod missing_file_tests {
         assert_eq!(crate::model_loadout::included_models(file(plain)), [clips]);
         assert!(crate::resource::references(file(plain)).unwrap().iter().any(|r| r == clips));
         assert_eq!(*file(&format!("{clips}_c")), read(plain).unwrap(), "the game's own model, untouched");
+    }
+
+    /// WS8Z52, 2026-12-31: the plates of Heaven-Piercing Pauldrons stretched behind Invoker.
+    #[test]
+    fn pauldrons_torn_by_sewing_go_in_without_their_cloth() {
+        let Some(game) = std::env::var_os("MM_TEST_GAME") else { return };
+        let index = crate::vpk::Index::open(&std::path::Path::new(&game).join("dota/pak01_dir.vpk")).unwrap();
+        let read = |p: &str| index.read(p).ok().flatten();
+        let worn = |from: &str| {
+            let copy = AssetCopy::Path {
+                from: from.into(),
+                to: "models/heroes/invoker/invoker_shoulder.vmdl".into(),
+                optional: None,
+                skin: None,
+                form: None,
+            };
+            assert!(crate::model_cloth::has_cloth(&read(&format!("{from}_c")).unwrap()));
+            crate::model_cloth::has_cloth(&game_asset_entries(&read, &[copy], &|_| false).unwrap()[0].1)
+        };
+        assert!(!worn("models/items/invoker/immortal_armor/immortal_armor.vmdl"));
+        assert!(worn("models/items/invoker/steampowered_magic_arms/steampowered_magic_arms.vmdl"));
     }
 
     /// Stoneback Sovereign, 2026-12-25: the table names Tiny's bodies by form, and without the table
