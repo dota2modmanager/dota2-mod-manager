@@ -10,6 +10,7 @@
 //! or it moves by itself: the game leaves that skeleton behind. The others stay under their stock path.
 
 use crate::kv3::{Node, Value};
+use crate::model_hitboxes::SurfaceBox;
 use std::collections::{HashMap, HashSet};
 
 use crate::particle_snapshot::Moved;
@@ -238,6 +239,84 @@ fn hung_as_worn(body: &[u8], item: &[u8]) -> Result<Option<Vec<u8>>, String> {
     kv.root = root;
     let data = kv.encode().map_err(e)?;
     crate::resource::replace(item, "DATA", 0, &data).map(Some).map_err(|e| e.to_string())
+}
+
+/// The body and the files that `over_item` made.
+pub type Over = (Vec<u8>, Vec<(String, Vec<u8>)>);
+
+/// `systems`, effects the person added, spread over an item that keeps its own model, and played by
+/// the hero's body. Dota finds no boxes on a worn item, and there an effect spread over them falls
+/// into a single point (Sniper's Muh Keen Gun and Frostbloom, 2027-01-01); on the body it does find
+/// them. None where the item has no surface or hangs on no bone of the body.
+pub fn over_item(
+    body: &[u8],
+    item: &[u8],
+    systems: &[String],
+    token: &str,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> Result<Option<Over>, String> {
+    let Ok(boxes) = crate::model_hitboxes::surface_boxes(item) else { return Ok(None) };
+    let boxes = on_bones_of(body, item, boxes);
+    if boxes.is_empty() {
+        return Ok(None);
+    }
+    let scope = item_scope(token);
+    let (mut roots, mut files) = (Vec::new(), Vec::new());
+    for s in systems {
+        match crate::particle_surface::surface_system_in(&mut |p: &str| read(p), s, &scope)? {
+            Some((root, made)) => {
+                files.extend(made);
+                roots.push(root);
+            }
+            // it hangs on the item's own points, not on its surface
+            None => return Ok(None),
+        }
+    }
+    let Some(boxed) = crate::model_hitboxes::with_hitbox_set(body, &scope.set, &boxes) else { return Ok(None) };
+    let refs: Vec<&str> = roots.iter().map(String::as_str).collect();
+    Ok(crate::model_particles::with_more_particles(&boxed, &refs).map(|b| (b, files)))
+}
+
+/// An item's boxes on the bones it shares with the body: one on a bone of the item's alone (the
+/// drum of a gun) goes to the nearest bone above it that the body has.
+fn on_bones_of(body: &[u8], item: &[u8], boxes: Vec<SurfaceBox>) -> Vec<SurfaceBox> {
+    use crate::source2::model::bind_bones;
+    let on_body: HashMap<String, String> =
+        bind_bones(body).into_iter().map(|b| (b.bone.name.to_lowercase(), b.bone.name)).collect();
+    let its = bind_bones(item);
+    let mut out = Vec::new();
+    for b in boxes {
+        let Some(own) = its.iter().position(|i| i.bone.name.eq_ignore_ascii_case(&b.bone)) else { continue };
+        let mut at = own;
+        let shared = loop {
+            if let Some(name) = on_body.get(&its[at].bone.name.to_lowercase()) {
+                break Some(name.clone());
+            }
+            match its[at].bone.parent.filter(|p| *p < its.len() && *p != at) {
+                Some(p) => at = p,
+                None => break None,
+            }
+        };
+        let Some(bone) = shared else { continue };
+        if at == own {
+            out.push(SurfaceBox { bone, ..b });
+            continue;
+        }
+        let (from, to) = (&its[own], &its[at]);
+        let back = [-to.turn[0], -to.turn[1], -to.turn[2], to.turn[3]];
+        let (mut min, mut max) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        for corner in 0..8 {
+            let c = [0, 1, 2].map(|k| if corner >> k & 1 == 0 { b.min[k] } else { b.max[k] } as f32);
+            let world = turned(from.turn, c);
+            let c = turned(back, [0, 1, 2].map(|k| world[k] + from.place[k] - to.place[k]));
+            for k in 0..3 {
+                min[k] = min[k].min(f64::from(c[k]));
+                max[k] = max[k].max(f64::from(c[k]));
+            }
+        }
+        out.push(SurfaceBox { bone, min, max });
+    }
+    out
 }
 
 /// The activity a hero stands in.
@@ -745,5 +824,35 @@ mod tests {
         let read = |_: &str| None;
         let made = sewn_into_body(b"body", b"item", 0.0, &[], &HashSet::new(), "ab12", &read).unwrap();
         assert_eq!(made, None);
+    }
+}
+
+#[cfg(test)]
+mod over_item_tests {
+    use super::*;
+
+    /// Discord, 2027-01-01: Frostbloom on a gun with a drum of its own sat in one point by the hero's beard.
+    #[test]
+    fn an_effect_on_a_gun_that_moves_by_itself_is_played_by_the_body_over_the_whole_gun() {
+        let Some(game) = std::env::var_os("MM_TEST_GAME") else { return };
+        let index = crate::vpk::Index::open(&std::path::Path::new(&game).join("dota/pak01_dir.vpk")).unwrap();
+        let read = |p: &str| index.read(p).ok().flatten();
+        let gun = read("models/items/sniper/machine_gun_charlie/machine_gun_charlie.vmdl_c").unwrap();
+        let body = read("models/heroes/sniper/sniper.vmdl_c").unwrap();
+        assert!(moves_by_itself(&gun));
+        let effect = "particles/econ/seasonal/seasonal_ambient_silver.vpcf".to_string();
+        let (made, files) = over_item(&body, &gun, &[effect], "t", &read).unwrap().unwrap();
+        let played = crate::model_particles::model_particle_entries(Some(&made));
+        assert!(played.iter().any(|l| l.path.starts_with("particles/mm_fx/t/")));
+        assert!(!files.is_empty());
+
+        let boxes = crate::model_hitboxes::surface_boxes(&gun).unwrap();
+        assert!(boxes.iter().any(|b| b.bone == "barrel"), "the drum is a bone of the gun's alone");
+        let on_body = on_bones_of(&body, &gun, boxes.clone());
+        assert_eq!(on_body.len(), boxes.len(), "no part of the gun is left without the effect");
+        assert!(on_body.iter().all(|b| b.bone.eq_ignore_ascii_case("weaponroot_0")));
+        // moved to the bone above, the drum is where it was: inside the gun
+        let reach = |list: &[SurfaceBox]| list.iter().flat_map(|b| b.min.into_iter().chain(b.max)).fold(0.0, |m: f64, v| m.max(v.abs()));
+        assert!(reach(&on_body) < reach(&boxes) * 1.3);
     }
 }

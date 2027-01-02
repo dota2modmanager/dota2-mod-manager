@@ -467,6 +467,31 @@ fn sew_in(
     Ok(sewn.map(|s| (body_at, s)))
 }
 
+/// The effects the person added to an item that stays a model of its own, played by the hero's body
+/// over that item (`item_in_body::over_item`): the body's path, the body and the effects' copies.
+fn over_in_body(
+    block: &[u8],
+    token: &str,
+    item: &[u8],
+    systems: &[String],
+    entries: &IndexMap<String, Entry>,
+    under: &HashMap<String, Vec<u8>>,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> Result<Option<(String, crate::item_in_body::Over)>, String> {
+    let heroes = crate::item_builder_slots::item_heroes(block, 0).map_err(|e| e.to_string())?;
+    let [hero] = heroes.as_slice() else { return Ok(None) };
+    if systems.is_empty() || LISTED_ELSEWHERE.iter().any(|(h, _)| h == hero) {
+        return Ok(None);
+    }
+    let Ok(body_at) = body_path(read, hero) else { return Ok(None) };
+    let made = |p: &str| {
+        let at = p.to_lowercase();
+        entries.get(&at).map(|en| en.data.to_vec()).or_else(|| under.get(&at).cloned()).or_else(|| read(p))
+    };
+    let Some(body) = made(&body_at) else { return Ok(None) };
+    Ok(crate::item_in_body::over_item(&body, item, systems, token, &made)?.map(|o| (body_at, o)))
+}
+
 /// A pick whose slot's stock item has no model, kept for after the other picks (`item_files`).
 pub(crate) struct Unplaced {
     pub block: Vec<u8>,
@@ -1041,7 +1066,18 @@ pub fn item_files(
             } else if let Some(entry) = entry {
                 let mut roots = Vec::new();
                 // a set of this pick alone, as one sewn into the body has: a moving item keeps its own model
-                let scope = crate::particle_surface::item_scope(&crate::item_in_body::pick_token(&patch.id, &at));
+                let token = crate::item_in_body::pick_token(&patch.id, &at);
+                let scope = crate::particle_surface::item_scope(&token);
+                let spread: Vec<String> = systems.iter().filter(|s| added.contains(&s.to_lowercase())).cloned().collect();
+                if let Some((body_at, (body, files))) =
+                    over_in_body(&patch.block, &token, &entry.data, &spread, &entries, &under, read)?
+                {
+                    for (p, d) in files {
+                        entries.insert(p.to_lowercase(), entry_at(&p, d.into()));
+                    }
+                    entries.insert(body_at.clone(), entry_at(&body_at, body.into()));
+                    systems.retain(|s| !added.contains(&s.to_lowercase()));
+                }
                 // the stock item the game goes on wearing plays it itself: in the model as well, it
                 // shows nowhere (the glow of Kunkka's swords)
                 if table.is_none() {
