@@ -36,9 +36,13 @@ pub const SCHEMA_REL: &str = "scripts/items/items_game.txt";
 
 /// Whether a pick of this slot works with the item table off, as files: a hero's items, the
 /// announcers, whose lines are heard from the soundevents files alone (announcer_voice.rs), and the
-/// couriers and wards, whose models go under the plain ones' paths (unit_look_files.rs).
+/// units (couriers, wards, creeps, Roshan), whose models go under the plain ones' paths
+/// (unit_look_files.rs).
 pub fn goes_as_files(slot: &str) -> bool {
-    slot == "items" || slot.starts_with("item:") || matches!(slot, "announcer" | "mega_kills" | "courier" | "ward")
+    slot == "items"
+        || slot.starts_with("item:")
+        || matches!(slot, "announcer" | "mega_kills")
+        || crate::unit_look_files::is_unit_slot(slot)
 }
 
 /// The slots with no free item of their own. Roshan is one of them: Default Roshan names "weapon"

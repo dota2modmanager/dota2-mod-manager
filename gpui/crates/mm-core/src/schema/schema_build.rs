@@ -871,6 +871,10 @@ impl TableBuild {
                                 item_id: look.item_id.to_string(),
                                 style,
                             });
+                            if let Some(unit) = &unit {
+                                let own = crate::courier_models::unit_sounds(vanilla, unit)?;
+                                sounds.extend(own.into_iter().map(|s| (s, false)));
+                            }
                             out.push(TablePatch {
                                 id: p.id,
                                 block: p.block,
