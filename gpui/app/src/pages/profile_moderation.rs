@@ -2,6 +2,8 @@
 //! ProfileModeration.tsx, give.ts): the author claims waiting for an answer, giving and taking
 //! badges back, and the awards and events: the list and the form that makes or changes one.
 
+use std::time::Duration;
+
 use gpui::{div, prelude::*, px, AnyElement, Context, Entity, FontWeight, SharedString};
 use serde_json::{json, Value};
 
@@ -134,6 +136,38 @@ pub fn give_tier(names: Option<&Vec<String>>, picked: usize) -> Option<u64> {
     Some(picked.clamp(1, names.len()) as u64)
 }
 
+/// The first ask, once the start's own requests are through.
+const FIRST_ASK: Duration = Duration::from_secs(20);
+const ASK_EVERY: Duration = Duration::from_secs(30 * 60);
+
+/// Whether the account's role may moderate. The highest role gives the frame, and no role below
+/// these moderates; the service itself says who does.
+pub fn may_moderate(account: &Value) -> bool {
+    matches!(account["frame"].as_str(), Some("owner" | "moderator" | "minify" | "modmanager"))
+}
+
+/// authors:pending's answer: the claims, or why there are none to show.
+pub fn waiting_of(r: Result<Value, String>) -> Result<Vec<Value>, String> {
+    let v = r?;
+    match v["error"].as_str() {
+        Some(e) => Err(account_error_text(v["code"].as_str(), e)),
+        None => Ok(v["claims"].as_array().cloned().unwrap_or_default()),
+    }
+}
+
+/// The number of waiting claims, on the tab, in the account menu and on the title bar's chip.
+pub fn waiting_pill(n: usize) -> gpui::Div {
+    div()
+        .flex_none()
+        .px(px(6.))
+        .rounded_full()
+        .bg(alpha(warning(), 0.18))
+        .text_size(px(TEXT_XS))
+        .font_weight(FontWeight::BOLD)
+        .text_color(warning())
+        .child(n.to_string())
+}
+
 /// server.ts accountErrorText: a refusal in plain words.
 pub fn account_error_text(code: Option<&str>, fallback: &str) -> String {
     match code {
@@ -255,27 +289,66 @@ impl Shell {
         });
     }
 
+    /// Asks for the waiting claims. A failure stands in the panel, beside the list last answered:
+    /// "no new requests" would be a lie, and behind another page nobody asked for a message.
     fn load_mod_claims(&mut self, cx: &mut Context<Self>) {
-        self.call_raw("authors:pending", vec![], cx, |this, r, cx| match r {
-            Ok(v) if v["error"].is_string() => {
-                this.toast(account_error_text(v["code"].as_str(), v["error"].as_str().unwrap_or("")), crate::chrome::ToastKind::Error, cx);
-                this.profile.mod_claims = Some(vec![]);
+        self.call_raw("authors:pending", vec![], cx, |this, r, _| match waiting_of(r) {
+            Ok(claims) => {
+                this.profile.mod_claims = Some(claims);
+                this.profile.mod_claims_error = None;
             }
-            Ok(v) => this.profile.mod_claims = Some(v["claims"].as_array().cloned().unwrap_or_default()),
-            Err(e) => {
-                this.toast(e, crate::chrome::ToastKind::Error, cx);
-                this.profile.mod_claims = Some(vec![]);
-            }
+            Err(e) => this.profile.mod_claims_error = Some(e),
         });
+    }
+
+    /// The person's own claims and whether they moderate; a moderator's waiting claims after that.
+    pub(super) fn ask_my_claims(&mut self, cx: &mut Context<Self>, then: impl FnOnce(&mut Self, &mut Context<Self>) + 'static) {
+        self.call_raw("authors:mine", vec![], cx, move |this, r, cx| {
+            if let Ok(v) = r && !v["error"].is_string() {
+                this.profile.claims = Some(v);
+                if this.moderates() {
+                    this.load_mod_claims(cx);
+                }
+            }
+            then(this, cx);
+        });
+    }
+
+    fn moderates(&self) -> bool {
+        self.profile.claims.as_ref().is_some_and(|c| c["moderator"].as_bool() == Some(true))
+    }
+
+    /// How many author claims wait for this moderator; nothing for anybody else.
+    pub fn claims_waiting(&self) -> usize {
+        if self.moderates() { self.profile.mod_claims.as_ref().map_or(0, Vec::len) } else { 0 }
+    }
+
+    /// Asks at the start and every half an hour whether somebody waits. Only for an account whose
+    /// role may moderate: nobody else's window asks the service for this.
+    pub fn watch_claims(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(FIRST_ASK).await;
+            loop {
+                let asked = this.update(cx, |this, cx| {
+                    this.call("settings:get", vec![], cx, |this, r, cx| {
+                        if r.is_ok_and(|v| may_moderate(&v["account"])) {
+                            this.ask_my_claims(cx, |_, _| {});
+                        }
+                    })
+                });
+                if asked.is_err() {
+                    break;
+                }
+                cx.background_executor().timer(ASK_EVERY).await;
+            }
+        })
+        .detach();
     }
 
     /// ProfileModeration.tsx ModerationTab: claims, giving, and the list of what can be given.
     pub(super) fn moderation_tab(&mut self, content_w: f32, cx: &mut Context<Self>) -> AnyElement {
         if self.profile.mod_events.is_none() && !self.profile.mod_loading {
             self.load_mod_events(cx);
-            if self.profile.mod_claims.is_none() {
-                self.load_mod_claims(cx);
-            }
         }
         let cols = grid_cols_fit(content_w, 340., 12., 3);
         div()
@@ -310,11 +383,20 @@ impl Shell {
     fn mod_claims_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let claims = self.profile.mod_claims.clone();
         let panel = self.mod_panel("profileClaimsH", L!("Заявки авторов"));
+        let failed = self.profile.mod_claims_error.clone();
+        let panel = panel.when_some(failed.clone(), |d, e| {
+            d.child(div().text_color(danger()).child(L!("Не удалось загрузить заявки: {0}", e)))
+                .child(btn("claimsAgain", Btn::Plain, Size::Sm, Some("refresh"), L!("Повторить")).on_click(cx.listener(|this, _, _, cx| {
+                    this.profile.mod_claims_error = None;
+                    this.load_mod_claims(cx);
+                    cx.notify();
+                })))
+        });
         let Some(claims) = claims else {
-            return panel.child(div().text_color(muted()).child(L!("Загружаю…"))).into_any_element();
+            return panel.when(failed.is_none(), |d| d.child(div().text_color(muted()).child(L!("Загружаю…")))).into_any_element();
         };
         if claims.is_empty() {
-            return panel.child(div().text_color(muted()).child(L!("Новых заявок нет."))).into_any_element();
+            return panel.when(failed.is_none(), |d| d.child(div().text_color(muted()).child(L!("Новых заявок нет.")))).into_any_element();
         }
         let rows: Vec<AnyElement> = claims
             .iter()
@@ -366,11 +448,15 @@ impl Shell {
         self.call_raw("authors:decide", vec![json!(author), json!(approve), json!(reason)], cx, move |this, r, cx| match r {
             Ok(v) if v["error"].is_string() => {
                 this.toast(account_error_text(v["code"].as_str(), v["error"].as_str().unwrap_or("")), crate::chrome::ToastKind::Error, cx);
+                // another moderator may have answered it, or the person took it back
+                this.load_mod_claims(cx);
             }
             Ok(_) => {
                 this.toast(if approve { L!("Подтверждено: {0}", name) } else { L!("Отклонено: {0}", name) }, crate::chrome::ToastKind::Ok, cx);
-                this.profile.mod_claims = None;
-                this.load_mod_claims(cx);
+                // answered: gone from the list and the count before the service is asked again
+                if let Some(list) = this.profile.mod_claims.as_mut() {
+                    list.retain(|c| c["author"].as_str() != Some(name.as_str()));
+                }
                 this.profile.server_stale = true;
                 this.profile_load_server(cx);
             }
@@ -748,6 +834,24 @@ mod tests {
         assert_eq!(EventFields { role: "123456789012345678".into(), ..fields() }.to_args().unwrap()["roleId"], "123456789012345678");
         assert!(EventFields { name: String::new(), ..fields() }.to_args().is_err());
         assert_eq!(parse_tiers("1,2,3,4,5,6,7").len(), 6);
+    }
+
+    #[test]
+    fn a_failed_ask_is_not_an_empty_list() {
+        assert_eq!(waiting_of(Ok(json!({ "claims": [{ "author": "A" }] }))).unwrap().len(), 1);
+        assert!(waiting_of(Ok(json!({ "claims": [] }))).unwrap().is_empty());
+        assert_eq!(waiting_of(Ok(json!({ "error": "HTTP 503" }))), Err("HTTP 503".to_string()));
+        assert_eq!(waiting_of(Err("offline".into())), Err("offline".to_string()));
+    }
+
+    #[test]
+    fn only_a_role_that_may_moderate_asks_behind_the_page() {
+        for frame in ["owner", "moderator", "minify", "modmanager"] {
+            assert!(may_moderate(&json!({ "frame": frame })));
+        }
+        for account in [json!({ "frame": "contributor" }), json!({ "frame": null }), json!(null)] {
+            assert!(!may_moderate(&account));
+        }
     }
 
     #[test]

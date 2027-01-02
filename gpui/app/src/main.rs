@@ -575,6 +575,7 @@ impl Shell {
         }
         me.load_catalog(false, cx);
         me.watch_catalog(cx);
+        me.watch_claims(cx);
         me.ask_news(cx);
         me.load_settings(cx);
         me.start_themes(cx);
@@ -1153,6 +1154,7 @@ impl Shell {
         }
         if page == Page::Profile {
             self.profile.person = None;
+            self.profile.tab_asked = None;
             self.profile_visit(cx);
         }
         if page == Page::Event {

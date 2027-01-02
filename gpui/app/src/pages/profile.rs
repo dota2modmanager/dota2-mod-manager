@@ -208,6 +208,26 @@ pub fn claim_view(claims: &[Value]) -> (Vec<String>, Vec<Value>, Vec<Value>) {
     (confirmed, pending, rejected)
 }
 
+/// Whether the service refuses this account a claim for want of a role: nothing linked or waiting.
+pub fn needs_role(claims: &Value) -> bool {
+    let (confirmed, pending, _) = claim_view(claims["claims"].as_array().map(Vec::as_slice).unwrap_or(&[]));
+    claims["canClaim"].as_bool() == Some(false) && confirmed.is_empty() && pending.is_empty()
+}
+
+/// Why there is no "Link to a catalog author" button: the service lets only the server's mod makers
+/// claim, and reads the roles at sign-in.
+pub(super) fn claim_role_hint() -> AnyElement {
+    div()
+        .flex()
+        .items_start()
+        .gap(px(6.))
+        .text_size(px(TEXT_SM))
+        .text_color(muted())
+        .child(icon("info", 16.))
+        .child(div().flex_1().min_w_0().child(L!("Связать имя автора с аккаунтом можно с ролью Contributor или выше на сервере Discord. Роль уже есть? Нажми «Обновить роли» в профиле.")))
+        .into_any_element()
+}
+
 /// server.ts pickable: the authors nobody has taken and that are not mine, matching the query.
 pub fn pickable(catalog: &[(String, usize)], taken: &[String], mine: &[String], query: &str, max: usize) -> Vec<(String, usize)> {
     let out: Vec<String> = taken.iter().chain(mine.iter()).map(|n| n.trim().to_lowercase()).collect();
@@ -258,7 +278,12 @@ pub struct ProfileState {
     pub claim_taken: Option<Vec<String>>,
     pub claim_input: Option<Entity<TextInput>>,
     pub mod_events: Option<Vec<Value>>,
+    /// the claims waiting for a moderator, as last answered: kept while they are asked again
     pub mod_claims: Option<Vec<Value>>,
+    /// why the last ask for them failed
+    pub mod_claims_error: Option<String>,
+    /// the tab to open once the page has it (the account menu's "Author requests")
+    pub tab_asked: Option<ProfileTab>,
     pub mod_loading: bool,
     pub give_value: String,
     pub give_tier: usize,
@@ -304,6 +329,8 @@ impl Default for ProfileState {
             claim_input: None,
             mod_events: None,
             mod_claims: None,
+            mod_claims_error: None,
+            tab_asked: None,
             mod_loading: false,
             event_form: Default::default(),
             give_value: String::new(),
@@ -319,6 +346,10 @@ impl Default for ProfileState {
 impl Shell {
     pub fn profile_cloud(&self) -> bool {
         self.profile.social["enabled"].as_bool() == Some(true) && self.profile.social["signedIn"].as_bool() == Some(true)
+    }
+
+    pub(super) fn claim_needs_role(&self) -> bool {
+        self.profile.claims.as_ref().is_some_and(needs_role)
     }
 
     pub fn profile_role_colour(&self) -> Rgba {
@@ -478,7 +509,6 @@ impl Shell {
     pub fn profile_visit(&mut self, cx: &mut Context<Self>) {
         self.profile.server_stale = true;
         self.profile.mod_events = None;
-        self.profile.mod_claims = None;
         self.profile.mod_loading = false;
         self.call("settings:get", vec![], cx, |this, r, _| {
             if let Ok(v) = r {
@@ -506,6 +536,8 @@ impl Shell {
             if !this.profile_cloud() {
                 this.profile.mine = None;
                 this.profile.claims = None;
+                this.profile.mod_claims = None;
+                this.profile.mod_claims_error = None;
                 this.profile.community = None;
                 this.profile.submissions = None;
             }
@@ -527,12 +559,7 @@ impl Shell {
                 this.profile_sync_choice(cx);
             }
         });
-        self.call_raw("authors:mine", vec![], cx, |this, r, cx| {
-            if let Ok(v) = r && !v["error"].is_string() {
-                this.profile.claims = Some(v);
-            }
-            this.profile_load_submissions(cx);
-        });
+        self.ask_my_claims(cx, |this, cx| this.profile_load_submissions(cx));
         // with an error beside it, the list is the last one kept
         self.call_raw("community:list", vec![json!(true)], cx, |this, r, _| {
             if let Ok(v) = r && v["presets"].is_array() {
@@ -690,6 +717,8 @@ impl Shell {
         if self.profile.settings_raw["account"]["id"] != account["id"] {
             self.profile.mine = None;
             self.profile.claims = None;
+            self.profile.mod_claims = None;
+            self.profile.mod_claims_error = None;
             self.profile.community = None;
             self.profile.submissions = None;
         }
@@ -732,7 +761,11 @@ impl Shell {
             self.profile.tab = tabs[0];
         }
         self.profile.tabs_were = joined;
+        if let Some(asked) = self.profile.tab_asked.take_if(|t| tabs.contains(t)) {
+            self.profile.tab = asked;
+        }
         let tab = self.profile.tab;
+        let waiting = self.claims_waiting();
         let badges = self.profile_badges_now();
         let events = self.profile_events();
         let featured = featured_items(&badges, &events, &self.profile.pinned_badges);
@@ -768,6 +801,7 @@ impl Shell {
                     .hover(|s| s.text_color(text()))
                     .child(icon(ic, 16.))
                     .child(label)
+                    .when(key == ProfileTab::Moderation && waiting > 0, |d| d.child(super::profile_moderation::waiting_pill(waiting)))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.profile.tab = key;
                         cx.notify();
@@ -1080,7 +1114,10 @@ impl Shell {
             None => return None,
         };
         if !can_claim && confirmed.is_empty() && pending.is_empty() {
-            return None;
+            // only somebody the catalog knows by this name: to a player the words mean nothing
+            let name = self.profile.settings_raw["account"]["username"].as_str().unwrap_or("").to_string();
+            let known = !name.is_empty() && self.catalog.categories.iter().flat_map(|c| &c.mods).any(|m| m.authors.iter().any(|a| super::person::same_name(a, &name)));
+            return (known && self.claim_needs_role()).then(claim_role_hint);
         }
         let mut chips: Vec<AnyElement> = vec![];
         for name in &confirmed {
@@ -1307,6 +1344,17 @@ mod tests {
         assert_eq!(*modr.last().unwrap(), ProfileTab::Moderation);
         assert_eq!(safe_frame(&json!("owner")), Some("owner"));
         assert_eq!(safe_frame(&json!("nope")), None);
+    }
+
+    #[test]
+    fn only_an_account_with_nothing_linked_is_told_of_the_role() {
+        assert!(needs_role(&json!({ "claims": [], "canClaim": false })));
+        assert!(needs_role(&json!({ "claims": [{ "author": "A", "status": "rejected" }], "canClaim": false })));
+        assert!(!needs_role(&json!({ "claims": [{ "author": "A", "status": "pending" }], "canClaim": false })));
+        assert!(!needs_role(&json!({ "claims": [{ "author": "A", "status": "approved" }], "canClaim": false })));
+        assert!(!needs_role(&json!({ "claims": [], "canClaim": true })));
+        // an answer without the field says nothing about the role
+        assert!(!needs_role(&json!({ "claims": [] })));
     }
 
     #[test]

@@ -15,6 +15,7 @@ use crate::hands::{Mark, Named};
 use crate::icons::icon;
 use crate::feel::Comes;
 use crate::pages::widgets::Part;
+use crate::pages::waiting_pill;
 use crate::theme::*;
 use crate::pages::widgets::{btn, Btn, Size};
 use crate::toast_help::{self, Act};
@@ -588,6 +589,7 @@ impl Shell {
     /// `.tb-user` signed in, `.tb-login` signed out.
     fn account_chip(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let acc = self.account.as_ref()?;
+        let waiting = self.claims_waiting();
         let chip = div()
             .id("tbAccount")
             .h(px(32.))
@@ -609,6 +611,7 @@ impl Shell {
             Some(name) => chip
                 .children(acc.avatar.clone().map(|a| img(a).size(px(20.)).rounded_full()))
                 .child(div().max_w(px(96.)).truncate().child(name.clone()))
+                .when(waiting > 0, |d| d.child(waiting_pill(waiting)))
                 .on_click(cx.listener(|this, _, _, cx| {
                     // the press that shut the menu (a press outside it) is this same click
                     let just_shut = this.profile.menu_shut.is_some_and(|t| t.elapsed().as_millis() < 250);
@@ -646,6 +649,7 @@ impl Shell {
                 .child(label)
         };
         let live = |d: gpui::Stateful<Div>| d.cursor_pointer().hover(|s| s.text_color(text())).lit(state_hover(), None);
+        let waiting = self.claims_waiting();
         let panel = div()
             .id("accountMenu")
             .comes("accountMenu")
@@ -670,6 +674,14 @@ impl Shell {
                 this.profile.menu_open = false;
                 this.go(Page::Profile, cx);
             })))
+            // a moderator's waiting author claims, straight to them
+            .when(waiting > 0, |d| {
+                d.child(live(item("accountClaims", "shield_person", L!("Заявки авторов")).child(waiting_pill(waiting))).on_click(cx.listener(|this, _, _, cx| {
+                    this.profile.menu_open = false;
+                    this.go(Page::Profile, cx);
+                    this.profile.tab_asked = Some(crate::pages::ProfileTab::Moderation);
+                })))
+            })
             // renderer/shell/titlebar.ts: the author's desk
             .child(live(item("accountCreator", "edit_note", L!("Кабинет автора"))).on_click(cx.listener(|this, _, _, cx| {
                 this.profile.menu_open = false;
