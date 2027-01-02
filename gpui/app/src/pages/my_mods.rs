@@ -988,6 +988,15 @@ impl Shell {
                 t.title = stale_terrain_text(self.row_stale_fix(&m.id));
             }
         }
+        if !m.turns.is_empty() {
+            let others: Vec<&str> = self.installed.iter().filter(|x| m.turns.contains(&x.id)).map(|x| x.name.as_ref()).collect();
+            tags.push(Tag {
+                kind: TagKind::Plain,
+                icon: Some("shuffle"),
+                text: L!("по очереди"),
+                title: L!("Чередуется с: {0}. Каждый раз, когда закрываешь Доту, включается другой.", others.join(", ")),
+            });
+        }
         let file_ref = e.and_then(|e| e.file_ref.as_deref());
         if let Some((revoked, title)) = self.config_issue(i) {
             tags.push(Tag {
@@ -1583,6 +1592,11 @@ impl Shell {
         let combinable = records.iter().filter(|m| m.packable || m.pack).count();
         let adoptable = records.iter().filter(|m| m.matched).count();
         let members = self.lib.sel.iter().filter(|k| k.contains(member_key_sep())).count();
+        // the hero builder's looks have a shuffle of their own (pages/shuffle.rs)
+        let taking: Vec<&&Installed> = records.iter().filter(|m| !m.cosmetic && !m.font).collect();
+        let whole = taking.len() == count;
+        let taken = whole && taking.iter().all(|m| !m.turns.is_empty());
+        let can_turn = whole && count >= 2 && !taken;
         let master_off = self.master_off;
         let bar: Stateful<Div> = div()
             .id("bulkBar")
@@ -1628,6 +1642,12 @@ impl Shell {
                             ))
                             .when(combinable >= 2, |d| {
                                 d.child(btn("bulkCombine", Btn::Primary, Size::Sm, Some("merge"), L!("Объединить в пак")).on_click(cx.listener(|this, _, window, cx| this.combine(window, cx))))
+                            })
+                            .when(can_turn, |d| {
+                                d.child(btn("bulkTurns", Btn::Plain, Size::Sm, Some("shuffle"), L!("Чередовать")).on_click(cx.listener(|this, _, _, cx| this.bulk_turns(true, cx))))
+                            })
+                            .when(taken, |d| {
+                                d.child(btn("bulkTurnsOff", Btn::Plain, Size::Sm, Some("shuffle"), L!("Не чередовать")).on_click(cx.listener(|this, _, _, cx| this.bulk_turns(false, cx))))
                             })
                             .when(members > 0, |d| {
                                 d.child(btn("bulkExtract", Btn::Plain, Size::Sm, Some("unarchive"), L!("Вытащить из пака")).on_click(cx.listener(|this, _, _, cx| this.extract(cx))))
@@ -1704,6 +1724,28 @@ impl Shell {
             return;
         }
         self.bulk_enable_step(jobs, on, 0, None, cx);
+    }
+
+    /// The ticked mods take turns from now on, or stop: one of them is on at a time, and a close of
+    /// Dota puts another on (owner_turns.rs).
+    fn bulk_turns(&mut self, on: bool, cx: &mut Context<Self>) {
+        let ids: Vec<&String> = self.installed.iter().filter(|m| self.lib.sel.contains(&m.id)).map(|m| &m.id).collect();
+        let channel = if on { "turns:set" } else { "turns:drop" };
+        self.call(channel, vec![json!(ids)], cx, move |this, r, cx| {
+            match r {
+                Ok(_) => {
+                    let done = if on {
+                        L!("Моды чередуются: включён один, после каждого закрытия Доты другой")
+                    } else {
+                        L!("Моды больше не чередуются")
+                    };
+                    this.toast(done, ToastKind::Ok, cx);
+                    this.lib.sel.clear();
+                }
+                Err(e) => this.toast(e, ToastKind::Error, cx),
+            }
+            this.load_library(cx);
+        });
     }
 
     fn bulk_enable_step(

@@ -54,6 +54,7 @@ mod owner_rebuild_tests;
 pub mod owner_report;
 pub mod owner_settings;
 pub mod owner_shuffle;
+pub mod owner_turns;
 pub mod owner_social;
 pub mod owner_rest;
 pub mod owner_start;
@@ -254,6 +255,7 @@ const GROUPS: &[Group] = &[
     (crate::owner_match::CHANNELS, crate::owner_match::handle),
     (crate::owner_match::notify::CHANNELS, crate::owner_match::notify::handle),
     (crate::owner::owner_shuffle::CHANNELS, crate::owner::owner_shuffle::handle),
+    (crate::owner::owner_turns::CHANNELS, crate::owner::owner_turns::handle),
     (crate::owner_pictures::CHANNELS, crate::owner_pictures::handle),
     (crate::owner::owner_portraits::CHANNELS, crate::owner::owner_portraits::handle),
     (crate::owner::owner_item_icons::CHANNELS, crate::owner::owner_item_icons::handle),
