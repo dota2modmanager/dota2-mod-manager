@@ -253,7 +253,7 @@ mod tests {
         // MPHV4B: the same of a file named with no quotes
         let content = "FATAL ERROR: Content file d:\\steamlibrary\\steamapps\\common\\dota 2 beta\\game\\dota\\pak01.vpk is corrupt. Verify integrity of game files.";
         assert_eq!(named(content), Some(Named::Pak("dota".into(), "pak01_dir.vpk".into())));
-        assert_eq!(explain(content, None, &mods)["broken"], json!("pak01_dir.vpk"));
+        assert_eq!(explain(content, None, &mods, &nowhere)["broken"], json!("pak01_dir.vpk"));
     }
 
     /// A real message box, read the way Dota's is.
