@@ -47,12 +47,13 @@ const MAP_SHADER: &str = "materials/dev/deferred_post_process.vmat";
 
 /// Whether the slot's looks go in this way.
 pub fn is_unit_slot(slot: &str) -> bool {
-    matches!(slot, "courier" | "ward" | "map_effect" | "music" | "versus_screen") || BY_UNIT.contains(&slot)
+    matches!(slot, "courier" | "ward" | "map_effect" | "music" | "versus_screen" | "loading_screen")
+        || BY_UNIT.contains(&slot)
 }
 
 /// Whether the slot has to have a free item that names the plain models.
 pub fn has_plain_item(slot: &str) -> bool {
-    matches!(slot, "courier" | "ward" | "music" | "versus_screen")
+    matches!(slot, "courier" | "ward" | "music" | "versus_screen" | "loading_screen")
 }
 
 /// The sounds of the game the item plays as its own: a hit on the Tormentor, a music pack's tunes.
@@ -153,6 +154,31 @@ fn versus_screen(plain: &[Fields], own: &[Fields], read: &dyn Fn(&str) -> Option
     out
 }
 
+/// The screen Dota loads under, as Valve's own layout shows a screen of an item
+/// (loading_screen_background_image.xml): the picture as high as the window, in the plain screen's place.
+fn loading_screen(own: &[Fields], read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<LookFiles, String> {
+    const PLAIN: &str = "panorama/layout/loading_screen_default.vxml";
+    let mut out = LookFiles::default();
+    let named = own.iter().filter(|f| is(f, "loading_screen")).map(|f| field(f, "asset").to_lowercase().replace('\\', "/"));
+    let picture = named
+        .flat_map(|at| {
+            let at = at.trim_end_matches(".vtex").to_string();
+            ["", "_tga", "_png", "_jpg", "_psd"].map(|made_of| format!("panorama/images/{at}{made_of}.vtex"))
+        })
+        .find(|at| read(&format!("{at}_c")).is_some());
+    let Some(picture) = picture else {
+        out.left.push("its picture".into());
+        return Ok(out);
+    };
+    // a background, not an Image: Dota had not loaded an Image's picture when the match began
+    let xml = format!(
+        r#"<root><Panel><Panel style="horizontal-align: center; width: height-percentage( 177.778% ); height: 100%; background-image: url('s2r://{picture}'); background-size: 100% 100%;" /></Panel></root>"#
+    );
+    let made = crate::own_compiler::layout(PLAIN, "dota", xml.as_bytes(), &[])?;
+    out.entries.push(entry_at(&format!("{PLAIN}_c"), made.into()));
+    Ok(out)
+}
+
 /// The look `source` (an item block in the style worn) puts on the unit `plain` dresses. Two units
 /// with one model (the observer and the sentry ward) wear what the item gives the first of them.
 pub fn look_files(
@@ -164,6 +190,9 @@ pub fn look_files(
     let own = modifiers(source).map_err(|e| e.to_string())?;
     if slot == "map_effect" {
         return Ok(map_effect(&own, read));
+    }
+    if slot == "loading_screen" {
+        return loading_screen(&own, read);
     }
     if slot == "versus_screen" {
         return Ok(versus_screen(&modifiers(plain).map_err(|e| e.to_string())?, &own, read));
@@ -344,6 +373,13 @@ mod tests {
             paths == [format!("{plain}.vxml_c"), format!("{plain}_dire.vxml_c")]
         });
         assert!(screens.len() > 8 && whole.count() + 1 >= screens.len());
+
+        // and every loading screen shows its picture, but for the ones the app knows it cannot
+        let screens: Vec<_> = items.iter().filter(|i| i.prefab == "loading_screen" && !i.baseitem).collect();
+        let shown = |i: &crate::schema::SchemaItem| look("loading_screen", &i.id, 0).entries.len() == 1;
+        let goes = |i: &crate::schema::SchemaItem| crate::schema::item_goes_as_files("loading_screen", &i.name);
+        let wrong: Vec<&str> = screens.par_iter().filter(|i| shown(i) != goes(i)).map(|i| i.name.as_str()).collect();
+        assert!(screens.len() > 2000 && wrong.len() < 3, "{} {:?}", wrong.len(), &wrong[..wrong.len().min(9)]);
 
         // Cluckles has an effect for the flight and one for both: the walking model has one of them
         let made = look("courier", "10147", 0);
