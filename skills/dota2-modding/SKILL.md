@@ -34,6 +34,7 @@ look ("blood red", "like the TI arcana", "Ghostface"), so translate:
 | "here is a picture, make me this" | [from-a-picture.md](references/from-a-picture.md) | Dota, perhaps Blender |
 | "a tractor / a mask / a new weapon" | [custom-models.md](references/custom-models.md) | + Blender |
 | "a whole new skin", "a set in this style" | [hero-skins.md](references/hero-skins.md) first | + Blender, Python |
+| "make it flow / shimmer / glow like lava", "a ring that spins" | [living-surfaces.md](references/living-surfaces.md) | Dota |
 | "another body / armour / a creature / a scythe" | [sculpting.md](references/sculpting.md) | + Blender |
 | "sparks on the cast / another projectile / smoke" | [effects.md](references/effects.md) | + Python |
 | "make his spells red", "gold weapon", "hide the shoulders" | [recolor.md](references/recolor.md) | Dota |
@@ -95,6 +96,7 @@ first, then effects, sound and pictures, and show each step.
 - [hero-skins.md](references/hero-skins.md): a full set for a hero: what people sent back and what passed.
 - [sculpting.md](references/sculpting.md): bodies, armour and blades sculpted on the hero and baked.
 - [custom-models.md](references/custom-models.md): your own models on a hero's bones; slots, weights, materials.
+- [living-surfaces.md](references/living-surfaces.md): pictures that flow over a model, shine, parts that turn.
 - [recolor.md](references/recolor.md): effects, materials, textures in another colour.
 - [effects.md](references/effects.md): particle effects of your own.
 - [items-from-game.md](references/items-from-game.md): arcanas, immortals and sets the player does not own.

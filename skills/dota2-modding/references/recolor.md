@@ -127,6 +127,7 @@ material <the body's vmat>` lists `F_ALPHA_TEST = 1`, and it stays a hole when t
 **A surface that flows** (lava, a night sky, electricity): `F_DETAIL = 2` with a picture that creeps by itself,
 `g_vDetailTexCoordOffset` driven by `time()`, shown where the detail mask lets it. Take a material of the game that has it
 as the start; no bone or clip is needed. Some heroes have one already, and then a new mask moves it where you want it.
+Materials to start from, with their speeds: [living-surfaces.md](living-surfaces.md).
 
 **A body that turns pink or black under an effect** wears a material with a detail layer that the status effect
 uses too. A material of your own without that layer cured it. It still needs `F_USE_HERO_EFFECTS_PROXY` and
