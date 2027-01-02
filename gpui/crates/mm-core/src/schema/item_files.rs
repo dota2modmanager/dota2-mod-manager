@@ -717,6 +717,9 @@ fn played(systems: impl Iterator<Item = String>, read: &dyn Fn(&str) -> Option<V
 /// or the bought one the pick was told to go over (Span of Sorrow's wisps behind other wings), with the pick's model under its path, and the item played its effects there: the blue glow
 /// of Skywrath Mage's staff on every other staff, Shadow Shaman's lamp at his feet. One the pick
 /// plays too stays, and so does one that another stock item plays or that `made` has a file for.
+/// A pick sewn into the hero plays a copy of its own there, and its stock item is empty: the same
+/// effect played on by that one burned at his feet (the smoke of Chaos Knight's hounds). So did the file
+/// such a pick puts in the stock effect's place without playing it (the staff of the Eyriebound Imperator).
 /// A stock item with no model of its own goes as quiet: a persona's piece takes the place of Pudge's
 /// flies and chain, and they hung on the Toy Butcher. So does one in the list as itself, which says
 /// what is left of it: a persona takes Pugna's ambient off.
@@ -734,23 +737,37 @@ fn quieted(
         let made = modifiers(block).map_err(e)?;
         Ok(of_type(&made, "particle_create").filter_map(|f| truthy(f.get("modifier")).cloned()).collect())
     };
-    let (mut gone, mut kept) = (Vec::new(), Vec::new());
+    let copied = |pick: &TablePatch, system: &str| {
+        let token = crate::item_in_body::pick_token(&pick.id, pick.own.as_deref().unwrap_or_default());
+        let folder = crate::particle_surface::item_scope(&token).folder;
+        made(&compiled(&crate::particle_surface::copy_of(&normalize_asset_path(system), &folder)))
+    };
+    let mut sewn: HashSet<&str> = HashSet::new();
+    for pick in picks.iter().filter(|p| in_place.contains(p.id.as_str())) {
+        if systems(&pick.block)?.iter().any(|s| copied(pick, s)) {
+            sewn.insert(&pick.id);
+        }
+    }
+    let (mut gone, mut kept, mut empty) = (Vec::new(), Vec::new(), HashSet::new());
     for item in crate::schema::items_of(table).map_err(e)?.iter() {
         let stock = item.baseitem || item.prefab.eq_ignore_ascii_case("default_item");
         if !(stock || in_place.contains(item.id.as_str())) || !item.has_visuals {
             continue;
         }
         let own = systems(&table[item.start..item.end])?;
+        if sewn.contains(item.id.as_str()) {
+            empty.extend(own.iter().map(|s| compiled(&normalize_asset_path(s)).to_lowercase()));
+        }
         if in_place.contains(item.id.as_str()) { &mut gone } else { &mut kept }.extend(own);
     }
     for pick in picks {
-        kept.extend(systems(&pick.block)?);
+        kept.extend(systems(&pick.block)?.into_iter().filter(|s| !copied(pick, s)));
         kept.extend(pick.added.iter().flatten().cloned());
     }
     let kept = played(kept.into_iter(), read);
     let mut out: Vec<(String, Vec<u8>)> = Vec::new();
     for at in unique(gone.iter().map(|s| compiled(&normalize_asset_path(s)).to_lowercase())) {
-        if kept.contains(&at) || made(&at) {
+        if kept.contains(&at) || (made(&at) && !empty.contains(&at)) {
             continue;
         }
         if let Some(silent) = read(&at).and_then(|f| crate::map_optimize::silent_particle(&f).ok()) {
@@ -1800,7 +1817,8 @@ mod tests {
     }
 
     /// On the game's own files (MM_TEST_PAK01): a staff over Skywrath Mage's silences the glow of the
-    /// stock one; a staff that asks for that glow keeps it, in its own shape and played once.
+    /// stock one; a staff that asks for that glow plays a copy of it on the hero, in its own shape, and
+    /// the stock one is silent there too.
     #[test]
     fn a_stock_items_effects_go_unless_the_pick_plays_them() {
         let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
@@ -1824,15 +1842,52 @@ mod tests {
             pick.item = Some(true);
             let made = item_files(&[pick], &[], &read, None).unwrap().entries;
             let file = |p: &str| made.iter().find(|e| e.path() == p).map(|e| e.data.to_vec());
-            (file(&compiled(glow)), file(&own).unwrap(), made.iter().any(|e| e.path().ends_with(".vsnap_c")))
+            let copy = glow.strip_prefix("particles/").unwrap();
+            let copies = made
+                .iter()
+                .filter(|e| e.path().ends_with(".vmdl_c"))
+                .flat_map(|e| crate::resource::references(&e.data).unwrap())
+                .filter(|r| r.starts_with("particles/mm_fx/") && r.ends_with(copy))
+                .count();
+            (file(&compiled(glow)), file(&own).unwrap(), copies, made.iter().any(|e| e.path().ends_with(".vsnap_c")))
         };
-        let (silent, _, _) = dressed("4447");
+        let (silent, _, copies, _) = dressed("4447");
+        assert_eq!(copies, 0);
         let silent = silent.expect("the stock glow is silent");
         assert_eq!(crate::particle_check::classes_in(&silent), Some(vec![]));
-        let (kept, model, shaped) = dressed("12524");
-        assert_eq!(kept, None);
+        let (stocks, model, copies, shaped) = dressed("12524");
+        assert_eq!(copies, 1, "its own glow plays once");
+        assert_eq!(crate::particle_check::classes_in(&stocks.expect("the stock glow is silent")), Some(vec![]));
         assert!(!crate::resource::references(&model).unwrap().iter().any(|r| r == glow), "listed twice");
         assert!(shaped);
+    }
+
+    /// Seen in Dota on 2027-01-02: the head of the Hounds of Chaos smoked at the rider's feet as well, and
+    /// Underlord's green orb hung under his belly. On the game's own files (MM_TEST_PAK01).
+    #[test]
+    fn an_effect_of_a_sewn_item_plays_once() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let table = read(crate::schema::SCHEMA_REL).unwrap();
+        let model = |id: &str| compiled(&crate::schema::items_of(&table).unwrap().iter().find(|i| i.id == id).unwrap().model);
+        for (stock, item, effect) in [
+            ("181", "6267", "particles/units/heroes/hero_chaos_knight/chaos_knight_horse_ambient.vpcf_c"),
+            ("620", "12293", "particles/units/heroes/heroes_underlord/underlord_ambient.vpcf_c"),
+        ] {
+            let (start, end) = crate::schema::find_item(&table, item, None).unwrap().unwrap();
+            let mut pick =
+                TablePatch::of(&table[start..end], vec![entry_at(&model(stock), read(&model(item)).unwrap().into())]);
+            pick.id = stock.into();
+            pick.item_id = Some(item.into());
+            pick.own = Some(model(stock));
+            pick.item = Some(true);
+            let made = item_files(&[pick], &[], &read, None).unwrap().entries;
+            let rest = effect.strip_prefix("particles/").unwrap();
+            assert!(made.iter().any(|e| e.path().starts_with("particles/mm_fx/") && e.path().ends_with(rest)), "{item}");
+            let stocks = made.iter().find(|e| e.path() == effect).unwrap_or_else(|| panic!("{item} plays it twice"));
+            assert_eq!(crate::particle_check::classes_in(&stocks.data), Some(vec![]), "{item}");
+        }
     }
 
     /// YSXAF8, 2027-01-01: Foulfell wings put over the Span of Sorrow a player wears, and the Span's
