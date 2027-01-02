@@ -9,6 +9,8 @@ use serde_json::{json, Map, Value};
 /// catalog/prefs.ts: the toolbar's sort and author, which every category starts from.
 pub const SORT: &str = "catalogSort";
 pub const AUTHOR: &str = "catalogAuthor";
+/// pages/my_mods.rs: the order My mods is shown in.
+pub const LIBRARY_SORT: &str = "librarySort";
 /// views/hero-grid.ts: Heroes as a list rather than the grid.
 pub const HERO_LIST: &str = "heroList";
 /// catalog/follow-news.ts: the last start that looked for followed authors' mods, in seconds.

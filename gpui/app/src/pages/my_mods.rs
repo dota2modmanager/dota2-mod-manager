@@ -16,7 +16,7 @@ use super::lib_folder::{check_folder_lines, check_minify, check_no_matchmaking, 
 use super::lib_info::pre_patch_title;
 use super::lib_thumbs::{Pic, Want};
 use super::lib_menu::{file_label_key, order_places, rec_label_key, DragGhost, DragMod};
-use super::widgets::{btn, check_box, nothing_found, toggle_sw, view_title, Btn, Size};
+use super::widgets::{btn, check_box, nothing_found, toggle_sw, view_title, Btn, Choice, Size};
 use crate::feel::Lit;
 use crate::motion::{CardIn, Enters};
 use crate::chrome::ToastKind;
@@ -25,6 +25,7 @@ use crate::dialog::{Body, Dialog, Level};
 use crate::i18n::plural;
 use crate::hands::{Mark, Named};
 use crate::icons::icon;
+use crate::kept;
 use crate::theme::*;
 use crate::words::cat_icon;
 use crate::{Shell, L};
@@ -212,7 +213,22 @@ impl Shell {
             .collect();
         let mut mods: Vec<usize> = shown.iter().copied().filter(|&i| !self.installed[i].cosmetic).collect();
         mods.sort_by_key(|&i| self.installed[i].pak_no.unwrap_or(u32::MAX));
-        let cos = shown.into_iter().filter(|&i| self.installed[i].cosmetic).collect();
+        let mut cos: Vec<usize> = shown.into_iter().filter(|&i| self.installed[i].cosmetic).collect();
+        let by = self.kept.text(kept::LIBRARY_SORT);
+        if !by.is_empty() {
+            // the name the row leads with: the user's own before the mod's
+            let name = |i: usize| {
+                let m = &self.installed[i];
+                self.lib.labels.get(&rec_label_key(&m.id)).filter(|l| !l.is_empty()).map_or(m.name.as_ref(), String::as_str).to_lowercase()
+            };
+            for list in [&mut mods, &mut cos] {
+                match by {
+                    "date" => list.sort_by_key(|&i| std::cmp::Reverse(self.installed[i].installed_at)),
+                    "category" => list.sort_by_cached_key(|&i| (self.installed[i].sub.to_lowercase(), name(i))),
+                    _ => list.sort_by_cached_key(|&i| name(i)),
+                }
+            }
+        }
         (mods, cos)
     }
 
@@ -255,7 +271,7 @@ impl Shell {
             self.lib.rewards.gift_busy,
             self.account.as_ref().is_some_and(|a| a.name.is_some()),
             self.event_on,
-            self.library_query.as_str(),
+            (self.library_query.as_str(), self.kept.text(kept::LIBRARY_SORT)),
             self.lib.banners.rev,
             self.lib.banner_busy,
             self.lib.import_url_busy,
@@ -339,6 +355,23 @@ impl Shell {
             plural(ceil as i64, "слота", "слотов", "слотов")
         );
         let has_query = !self.library_query.is_empty();
+        let sort = self.dropdown(
+            "librarySort",
+            "sort",
+            self.kept.text(kept::LIBRARY_SORT),
+            None,
+            None,
+            [
+                ("", L!("В порядке загрузки")),
+                ("name", L!("По имени А-Я")),
+                ("date", L!("Сначала новые")),
+                ("category", L!("По категории")),
+            ]
+            .map(|(v, label)| Choice { value: v.into(), label })
+            .into(),
+            |this, v, _| this.kept.set(kept::LIBRARY_SORT, json!(v)),
+            cx,
+        );
         let toolbar = div()
             .flex()
             .flex_wrap()
@@ -372,6 +405,7 @@ impl Shell {
                         )
                     }),
             )
+            .child(sort)
             .child(div().mr_auto().text_size(px(13.)).text_color(muted()).child(stats))
             .child(btn("installCheckBtn", Btn::Plain, Size::Sm, Some("fact_check"), L!("Проверить установку")).on_click(cx.listener(|this, _, window, cx| this.install_check(window, cx))))
             .child(btn("importVpkBtn", Btn::Plain, Size::Sm, Some("upload_file"), L!("Импорт VPK")).on_click(cx.listener(|this, _, _, cx| this.import("mods:importDialog", cx))))
@@ -708,7 +742,8 @@ impl Shell {
         let n = m.members.len();
         // rows.ts: the user's own name leads, the one the mod came with goes under it
         let label = self.lib.labels.get(&rec_label_key(&id)).cloned();
-        let place = self.lib.order.get(&id).map(|p| p.0);
+        // a row is carried to another place in the load order, which another order does not show
+        let place = self.lib.order.get(&id).map(|p| p.0).filter(|_| self.kept.text(kept::LIBRARY_SORT).is_empty());
         let mut name_line = div()
             .flex()
             .flex_wrap()

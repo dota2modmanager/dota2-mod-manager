@@ -625,6 +625,8 @@ pub struct Installed {
     pub tags: Vec<Tag>,
     /// slot_zones.rs: the part of the load order the mod keeps to (mods:list "zone")
     pub zone_priority: bool,
+    /// when it was put in, ms (record.installedAt)
+    pub installed_at: u64,
     /// the author published a newer version (mods:list updateAvailable)
     pub update_available: bool,
     /// the mods this one takes turns with (mods:list "turns")
@@ -863,6 +865,7 @@ pub fn installed_from(list: &Value, catalog: &CatalogData) -> (Vec<Installed>, V
                 source: m["source"].as_str().map(str::to_string),
                 tags: record_tags(m, enabled),
                 zone_priority: m["zone"] == "priority",
+                installed_at: m["installedAt"].as_f64().unwrap_or(0.) as u64,
                 update_available: m["updateAvailable"] == true,
                 turns: m["turns"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_string)).collect(),
                 pre_patch: m["prePatch"].is_object(),
