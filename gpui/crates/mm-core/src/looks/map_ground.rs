@@ -104,3 +104,25 @@ pub fn weather_items(text: &[u8]) -> WeatherItems {
     }
     (out, default)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// "Своя карта" offers every terrain of the game: each has its map, with its world
+    /// where the 3D map looks for it.
+    #[test]
+    fn every_terrain_of_the_game_has_a_map_of_its_own() {
+        let Some(game) = std::env::var_os("MM_TEST_GAME").map(std::path::PathBuf::from) else { return };
+        let (text, _) = crate::schema::read_game_schema(&game).unwrap();
+        let named = terrain_items(&text);
+        let all = crate::schema::items_of(&text).unwrap();
+        let worn = all.iter().filter(|i| i.prefab == "terrain" && !i.baseitem).count();
+        assert!(worn > 8 && named.len() >= worn, "{} of {worn}", named.len());
+        for (_, name, word) in &named {
+            let at = crate::map_base::base_file(&game, &game, Some(&crate::map_base::Base::Game(word.clone())));
+            let map = Index::open(&at.unwrap_or_else(|| panic!("no map for {name} ({word})"))).unwrap();
+            assert!(map.has(crate::map_scene::WORLD_NODE), "{name}");
+        }
+    }
+}

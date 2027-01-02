@@ -40,6 +40,7 @@ const FLAGS: [&str; 10] = [
 ];
 const MOD: &str = "mod:";
 const CATALOG: &str = "catalog:";
+const GAME: &str = "game:";
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub enum MapKind {
@@ -84,6 +85,8 @@ pub struct MapUi {
     installed_weather: Option<String>,
     /// the game's weather item picked before the window opened: chosen once the list is read
     asked_weather: Option<String>,
+    asked_terrain: Option<String>,
+    game_terrain: Option<String>,
     for_weather: bool,
     facets: Option<String>,
     installed_facets: Option<String>,
@@ -313,15 +316,22 @@ fn weather_key(weathers: &Value, id: &str) -> Option<String> {
     one["key"].as_str().map(str::to_string)
 }
 
+/// The base of a map built on a terrain item of the game: its map's word, as the record keeps it.
+fn terrain_base(terrains: &Value, id: &str) -> Option<String> {
+    let one = terrains.as_array()?.iter().find(|t| t["id"] == id)?;
+    one["map"].as_str().filter(|w| !w.is_empty()).map(|w| format!("{GAME}{w}"))
+}
+
 impl Shell {
-    /// "Своя карта" with this weather item chosen: where a weather picked without the item table goes.
-    pub(super) fn map_with_weather(&mut self, id: String, cx: &mut Context<Self>) {
+    /// "Своя карта" with this weather or terrain item chosen: where one picked without the item table goes.
+    pub(super) fn map_with(&mut self, terrain: bool, id: String, cx: &mut Context<Self>) {
         if !self.studio.loaded {
             self.studio_load(cx);
         }
         self.studio_open(StudioTool::Map, cx);
-        self.studio.map.asked_weather = Some(id);
-        self.studio.map.for_weather = true;
+        let m = &mut self.studio.map;
+        (m.asked_weather, m.asked_terrain) = if terrain { (None, Some(id)) } else { (Some(id), None) };
+        m.for_weather = !terrain;
     }
 
     fn map_read(&mut self, cx: &mut Context<Self>) {
@@ -413,7 +423,11 @@ impl Shell {
         m.weathers = r["weathers"].as_array().into_iter().flatten().filter_map(|w| Some((w["key"].as_str()?.to_string(), w["name"].as_str().unwrap_or("").to_string()))).collect();
         m.catalog_trees = catalog_trees;
         m.catalog_terrains = terrains;
-        m.terrain = base.clone();
+        m.terrain = match m.asked_terrain.take() {
+            Some(id) => terrain_base(&r["terrains"], &id).or_else(|| base.clone()),
+            None => base.clone(),
+        };
+        m.game_terrain = m.terrain.clone().filter(|t| t.starts_with(GAME));
         m.installed_terrain = base;
         m.weather = match m.asked_weather.take() {
             Some(id) => weather_key(&r["weathers"], &id),
@@ -867,11 +881,15 @@ impl Shell {
         let m = &self.studio.map;
         let value = m.terrain.clone();
         let active = m.terrain.is_some() || m.any_mark();
-        let tiles: Vec<Tile> = m
+        // a terrain of the game's own, when the map is asked for or stands on one: the catalog has
+        // nearly all of them, and the whole list would show each twice
+        let game = m.game_terrain.as_ref().and_then(|id| m.game_terrains.iter().find(|(_, map)| id.strip_prefix(GAME) == Some(map.as_str())));
+        let game = game.map(|(name, map)| Tile { item: Some(name.clone()), ..Tile::new(Some(format!("{GAME}{map}")), name.clone()) });
+        let catalog = m
             .catalog_terrains
             .iter()
-            .map(|t| Tile { picture: t.preview.clone(), ..Tile::new(Some(format!("{CATALOG}{}", t.file)), t.name.clone()) })
-            .collect();
+            .map(|t| Tile { picture: t.preview.clone(), ..Tile::new(Some(format!("{CATALOG}{}", t.file)), t.name.clone()) });
+        let tiles: Vec<Tile> = game.into_iter().chain(catalog).collect();
         let has_terrains = !tiles.is_empty();
         let mut el = block(active, L!("Ландшафт"), None);
         if has_terrains {

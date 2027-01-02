@@ -149,6 +149,8 @@ fn the_winter_map_with_snow() {
     let built = Index::open(&tmp).unwrap();
     assert!(built.has("maps/dota.vmap_c"));
     assert!(built.paths().all(|p| !p.starts_with("maps/dota_winter")));
+    // the grid Dota walks by and the heights, which the winter map itself does not carry
+    assert!(!winter.has("maps/dota.gnv") && built.has("maps/dota.gnv") && built.has("maps/dota.vhcg"));
     let world = built.read("maps/dota/world.vwrld_c").unwrap().unwrap();
     assert!(crate::resource::references(&world).unwrap().iter().all(|r| !r.contains("dota_winter")));
     assert!(!String::from_utf8_lossy(&world).contains("maps/dota_winter/"));
