@@ -60,6 +60,13 @@ composited the same way, encoded as WebM VP9 with Blender's FFmpeg output (Blend
 output's media type to video first; view transform "Standard" so the frames are not tone-mapped).
 The game takes the `.webm` as it is; `modkit pictures` copies it into the mod.
 
+## The hero page's backdrop
+
+`panorama/styles/hero_loadout_background_images.vcss_c` holds it for every hero. `open` it, add a rule for yours
+(`.<hero> #HeroLoadoutBackgroundImageContainer #HeroLoadoutBackgroundImage`) with your picture, `make`. The container blurs by
+6 pixels: set `blur: gaussian( 0px )` for a sharp one. Leave the other rules, and tell the user that a second mod
+with this file replaces yours.
+
 ## The catalog card
 
 For sharing: a 1280x720 picture of the mod, the hero large, readable at thumbnail size. Show the

@@ -7,7 +7,7 @@ Each says how to run it in its first lines. Blender scripts run with `blender -b
 |---|---|---|
 | `kit.py` | Blender | models in the game's units from a script, painted and baked into one texture ([custom-models.md](../references/custom-models.md)) |
 | `sculpt.py` | Blender | solids that melt into one another, armour grown out of the hero's body, baked into a light mesh ([sculpting.md](../references/sculpting.md)) |
-| `measure.py` | Blender, or Python with numpy | where bones stand and move, where hands hold a weapon, a plain picture of a glb |
+| `measure.py` | Blender, or Python with numpy | where bones stand and move, which bones each part hangs on, where hands hold a weapon, a plain picture of a glb |
 | `icon.py` | Blender | item icons, ability icons and portraits out of your models ([ui-pictures.md](../references/ui-pictures.md)) |
 | `fx.py` | Python | particle effects of your own ([effects.md](../references/effects.md)) |
 | `synth.py` | Python with numpy | sounds from numbers ([sounds.md](../references/sounds.md)) |

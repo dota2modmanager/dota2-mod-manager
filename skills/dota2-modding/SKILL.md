@@ -20,8 +20,9 @@ this way too and seen or heard in the game itself, except ranks and the versus s
    a download of one file. `modkit help` lists the commands.
 2. **Work in a folder per mod**: `work/<mod>/src` for sources, `work/<mod>/mod` for what the game
    reads. Never write into `dota 2 beta/game` by hand.
-3. **Nothing here writes into the game.** Two old commands for people with Valve's Workshop Tools do: `compile`, and
-   `sounds` or `pictures` given `--addon`. No recipe needs them.
+3. **Almost nothing here writes into the game.** The exceptions ask the user first: `lab.py`, which puts the mod into the
+   game's folder while it films ([testing.md](references/testing.md)), and two old commands for people with Valve's Workshop
+   Tools, `compile`, and `sounds` or `pictures` given `--addon` ([workshop-tools.md](references/workshop-tools.md)).
 
 ## Find out what they want
 
@@ -32,6 +33,7 @@ look ("blood red", "like the TI arcana", "Ghostface"), so translate:
 |---|---|---|
 | "here is a picture, make me this" | [from-a-picture.md](references/from-a-picture.md) | Dota, perhaps Blender |
 | "a tractor / a mask / a new weapon" | [custom-models.md](references/custom-models.md) | + Blender |
+| "a whole new skin", "a set in this style" | [hero-skins.md](references/hero-skins.md) first | + Blender, Python |
 | "another body / armour / a creature / a scythe" | [sculpting.md](references/sculpting.md) | + Blender |
 | "sparks on the cast / another projectile / smoke" | [effects.md](references/effects.md) | + Python |
 | "make his spells red", "gold weapon", "hide the shoulders" | [recolor.md](references/recolor.md) | Dota |
@@ -75,6 +77,8 @@ first, then effects, sound and pictures, and show each step.
 - **Ship what you changed.** A copy of a shared texture in your VPK replaces it for every hero.
 - **Whole before detailed.** A hero reads as one body with mass, or as a heap of parts. Grow armour out of his own
   body, check the silhouette without textures, and only then go into detail.
+- **The game is the judge.** Moving cloth and effects on the hero are proven only there. A mod that is clean in the doctor and in pictures is
+  "not checked in the game" until somebody saw it there, and you say so.
 - **Finish the set.** Model, effects, sounds, icon. A new weapon with the old sparks looks unfinished.
 - **Measure.** `scripts/measure.py` tells where a bone stands, how far a clip moves it and where the hands
   are beside a weapon. A model built on guessed numbers floats.
@@ -88,6 +92,7 @@ first, then effects, sound and pictures, and show each step.
 
 - [from-a-picture.md](references/from-a-picture.md): from a screenshot to the mod.
 - [recipes.md](references/recipes.md): every category of the catalog, which files it changes and how.
+- [hero-skins.md](references/hero-skins.md): a full set for a hero: what people sent back and what passed.
 - [sculpting.md](references/sculpting.md): bodies, armour and blades sculpted on the hero and baked.
 - [custom-models.md](references/custom-models.md): your own models on a hero's bones; slots, weights, materials.
 - [recolor.md](references/recolor.md): effects, materials, textures in another colour.
@@ -97,6 +102,7 @@ first, then effects, sound and pictures, and show each step.
   [cursors-fonts.md](references/cursors-fonts.md).
 - [how-mods-work.md](references/how-mods-work.md): VPK, paths, what the game reads from where.
 - [tools.md](references/tools.md): every command with its options.
+- [workshop-tools.md](references/workshop-tools.md): cloth of your own, and the traps of Valve's compiler.
 - [testing.md](references/testing.md), [pitfalls.md](references/pitfalls.md), [sharing.md](references/sharing.md).
 - [scripts/](scripts/README.md): `sculpt.py` and `kit.py` for models, `fx.py` for effects, `synth.py` and `voice.py` for sounds,
   `icon.py`, `font.py`, `measure.py`.

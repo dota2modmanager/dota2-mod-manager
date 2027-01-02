@@ -3,7 +3,7 @@
     from fx import Fx
     fx = Fx("work/src", "particles/modkit/rifle")
     fx.sprites("flash", "materials/particle/particle_glow_05.vtex", count=1, life=0.12, size=90, color=(255, 190, 60))
-    fx.sprites("fire", FIRE, rate=70, life=(0.4, 0.7), size=(8, 14), at=3, drift=(20, 60))
+    fx.sprites("fire", FIRE, rate=70, during=0.25, life=(0.4, 0.7), size=(8, 14), at=3, drift=(20, 60))
     fx.group("impact", ["flash", "fire"])
     fx.save_as("particles/units/heroes/hero_sniper/sniper_base_attack_explosion.vpcf", "impact")
 
@@ -11,6 +11,8 @@ A number may be a pair (least, most), and each particle takes its own between th
 are effects of this folder; a path that starts with particles/ is taken as it is. `at` is the
 control point a layer is born at: 0 the unit that started the effect, 1 its target, 3 the bullet
 inside a `projectile`. Local directions: x the way that point looks, y to its left, z up.
+`rate` is a stream: give it `during` (seconds) unless the game ends the effect itself. `lock` holds a layer
+at a control point, `lock_turn=True` turns it with that point as well.
 """
 import os
 
@@ -82,6 +84,7 @@ def colors(c):
 class Fx:
     def __init__(self, src, folder):
         self.src, self.folder = src, folder.strip("/")
+        self.endless, self.kids = set(), {}
 
     def path(self, name):
         return name if name.startswith("particles/") else f"{self.folder}/{name}.vpcf"
@@ -91,6 +94,16 @@ class Fx:
         os.makedirs(os.path.dirname(file), exist_ok=True)
         with open(file, "w", encoding="utf-8", newline="\n") as f:
             f.write(HEAD + text({"_class": "CParticleSystemDefinition", **body, "m_nBehaviorVersion": 12}) + "\n")
+
+    def paths(self, names):
+        return [self.path(n[0] if isinstance(n, tuple) else n) for n in names or ()]
+
+    def streams(self, path, seen=()):
+        """The layers under an effect that have no end of their own."""
+        if path in seen:
+            return []
+        below = [s for k in self.kids.get(path, ()) for s in self.streams(k, (*seen, path))]
+        return ([path] if path in self.endless else []) + below
 
     def children(self, names):
         """Names; ("name", "end") plays when the effect is over, ("name", 0.2) after that many seconds."""
@@ -107,12 +120,15 @@ class Fx:
 
     def layer(self, name, renderers, *, count=None, rate=None, during=None, life=1.0, size=10, grow=None, from_size=None, bias=0.5,
               color=(255, 255, 255), fade_to=None, alpha=None, fade_in=0.0, fade_out=0.5, at=0, inside=0, speed=None, drift=None,
-              drift_to=None, offset=None, offset_to=None, gravity=(0, 0, 0), drag=0.0, turn=None, spin=None, lock=None, frames=None,
+              drift_to=None, offset=None, offset_to=None, gravity=(0, 0, 0), drag=0.0, turn=None, spin=None, lock=None, lock_turn=False, frames=None,
               noise=None, pull=None, still=False, most=None, children=(), ops=(), inits=(), body=None):
         if count is None and rate is None:
             count = 1
         longest = pair(life)[1]
         most = most or int((pair(count)[1] if count else 0) + (rate * min(longest, during or longest) * 1.3 if rate else 0)) + 2
+        self.kids[self.path(name)] = self.paths(children)
+        if rate and not during:
+            self.endless.add(self.path(name))
         c = colors(color)
         move = None if still else {"_class": "C_OP_BasicMovement", "m_Gravity": vec(gravity), "m_fDrag": float(drag)}
         radius = None
@@ -127,7 +143,8 @@ class Fx:
             {"_class": "C_OP_VectorNoise", "m_nFieldOutput": 0, "m_fl4NoiseScale": 0.5, "m_bAdditive": True,
              "m_vecOutputMin": [-float(noise)] * 3, "m_vecOutputMax": [float(noise)] * 3} if noise else None,
             {"_class": "C_OP_Spin", "m_nSpinRateDegrees": int(spin)} if spin else None,
-            {"_class": "C_OP_PositionLock", "m_nControlPointNumber": lock} if lock is not None else None, *ops]
+            {"_class": "C_OP_PositionLock", "m_nControlPointNumber": lock,
+             "m_bLockRot": True if lock_turn else None} if lock is not None else None, *ops]
         if still:  # held in place: it has to go when the game ends the effect, not when its own time is up
             end = "PARTICLE_ENDCAP_ENDCAP_ON"
             operators += [{"_class": "C_OP_RampScalarLinearSimple", "m_Rate": -9.0, "m_flEndTime": 9999.0, "m_nField": ALPHA2, "m_nOpEndCapState": end},
@@ -190,11 +207,13 @@ class Fx:
 
     def group(self, name, names):
         """Effects that start together under one name."""
+        self.kids[self.path(name)] = self.paths(names)
         self.write(self.path(name), {"m_nMaxParticles": 1, "m_Children": self.children(names)})
 
     def projectile(self, name, flying=(), hit=(), texture=SPARK, size=17, color=(255, 255, 255, 10), bright=3.0, length=384):
         """What the game sends from control point 0 to 1 at the speed in 2. `flying` starts with it
         and sees the bullet at control point 3, `hit` plays where it lands."""
+        self.kids[self.path(name)] = self.paths(hit)  # what flies ends with the bullet
         self.write(self.path(name), {
             "m_nMaxParticles": 1, "m_ConstantColor": colors(color)[0],
             "m_Renderers": [{"_class": "C_OP_RenderTrails", "m_flOverbrightFactor": float(bright), "m_flMaxLength": float(length),
@@ -214,6 +233,9 @@ class Fx:
 
     def save_as(self, path, name):
         """An effect of this folder under a path of the game's: that is what puts it into the game."""
+        for s in sorted(set(self.streams(self.path(name)))):
+            print(f"note: {path}: {s} streams without `during`: right for what the game ends (an ambient, a toggle), "
+                  "in a cast or a hit it never stops")
         with open(os.path.join(self.src, *self.path(name).split("/")), encoding="utf-8") as f:
             body = f.read()
         file = os.path.join(self.src, *path.split("/"))

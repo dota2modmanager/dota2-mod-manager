@@ -53,8 +53,10 @@ kit.finish("out/shoulders.glb", size=2048)
    cloth, a skin, one thing that glows. Dark colours, 0.01 to 0.04 in linear light; the shine comes from `rough` near 0.3.
 5. **Measure heads.** A hood is the skull plus 4 or 5 units on each side and no more.
 6. **Repeat a motif.** The skull is the head, the belt's buckle and the joint of the scythe.
-7. **Feathers, fur and hair** are many thin pieces: draw one in detail and one of thirty triangles and
+7. **Feathers and fur** are many thin pieces: draw one in detail and one of thirty triangles and
    pair them with `kit.stand_in(light, *fine)`.
+8. **Hair is not.** Thin strands read as ropes. Take hair of Valve's, or carve a few thick locks that melt into one
+   another ([hero-skins.md](hero-skins.md)).
 
 ## Numbers
 
