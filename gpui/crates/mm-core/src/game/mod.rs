@@ -20,6 +20,7 @@ pub mod patcher_gameinfo;
 pub mod patcher_signatures;
 pub mod stale_interface;
 pub mod steam;
+pub mod wallpaper_engine;
 pub mod steam_appstate;
 pub mod terrain_age;
 pub mod tree_hitboxes;

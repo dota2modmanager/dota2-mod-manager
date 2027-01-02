@@ -71,7 +71,7 @@ pub(crate) use game::{
     worn_in_dota,
 };
 pub use game::{
-    game_watch, gameinfo_convars, gamelang, hero_names, patcher, patcher_gameinfo, patcher_signatures, steam,
+    game_watch, gameinfo_convars, gamelang, hero_names, patcher, patcher_gameinfo, patcher_signatures, steam, wallpaper_engine,
 };
 pub(crate) use install::{
     adopt, atomic_file, generated_pak, import, import_url, installer_downloads, installer_files, installer_folder, installer_slots,
