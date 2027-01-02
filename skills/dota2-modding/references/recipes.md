@@ -41,6 +41,20 @@ how one is made. Paths change with patches, so confirm each with `modkit find` b
 | **Neutrals** | `models/creeps/neutral_creeps/**` | the same |
 | **Loadout pedestal** | `models/heroes/pedestal/loadout_pedestal_2023{,_large}.vmdl_c`, and the fog round it `particles/ui/dota_hud_loadout_pedestal_groundfog.vpcf_c` | `open` props of the game, join them in Blender with the disc's top at z 0, `mesh` with `--bone root` and `--material <name>=<the prop's vmat>`. Snow or sparks go in as a child of the fog |
 
+### Traps of the world and its units
+
+- **A sentry is the ward's second look.** Both share one model, and the game asks for the material group named `1`. Under any
+  other name the sentry looks like an observer. Parts that only one of them has are made clear in the other's materials.
+- **A courier is four models**, for both sides, walking and flying. With one missing it changes back in flight.
+- **The game's themed map is a layer**, without the grid heroes walk on, heights and physics. Alone it lets nobody walk and the
+  camera drifts. Begin with the full `dota.vpk` and put the themed files over it, or add its `.gnv`, `.trm` and `.vhcg` as above.
+- **The map lies in `maps/dota.vpk`**, not in a numbered pak. Look where an import put it.
+- **One tint and one tiling per ground picture** in all materials that use it, or a straight seam runs between two of them.
+- **Damaged towers are models of their own** (`models/props_structures/default/<side>_tower002_dest_lvl1`, `_lvl2`), and an attack
+  clip longer than the tower's interval leaves its top in the air for the whole fight.
+- **The pedestal is one for all heroes.** An arcana's comes from its item. `scripts/npc/portraits_full_body_loadout.txt` is also one file
+  for all: another mod with its own brings the plain floor back.
+
 ## Effects
 
 | What | Files | How |
@@ -91,7 +105,7 @@ Interface effects are drawn by panorama, so a stylesheet can do what a picture c
 | **Another hero's look on this hero** | the other body's mesh on this hero's bones: `open` it, move it onto the hero's pose in Blender, give it the hero's weights, `mesh`. A `copy` of the whole model brings the other hero's animations and breaks online |
 | **A new skin on the same shape** | `open` the textures, `paint` or draw, `material` ([recolor.md](recolor.md)) |
 | **A funny thing in the hand** | the easiest own model there is: one piece on one bone. Any prop of the game will do as its source (`sheet props`) |
-| **A whole new character** | body and each slot sculpted on the hero ([sculpting.md](sculpting.md)), then effects, sounds, voice, icons |
+| **A whole new character** | what to aim at: [hero-skins.md](hero-skins.md); body and each slot sculpted on the hero ([sculpting.md](sculpting.md)), then effects, sounds, voice, icons |
 | **An ability in an item's look** | `copy` the item's effects over the plain names, all files of that ability |
 | **New motion** | `modkit animate` ([animations.md](animations.md)) |
 

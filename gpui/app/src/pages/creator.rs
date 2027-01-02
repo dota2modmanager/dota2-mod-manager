@@ -339,12 +339,17 @@ impl Shell {
                 this.creator_fill(&d, cx);
             }
             let account = this.account.as_ref().and_then(|a| a.name.clone()).unwrap_or_default();
+            let account_signed = !account.is_empty();
             let listed = this.creator.opts.as_ref().map(|o| o.authors.clone()).unwrap_or_default();
             let start = starting_author(&this.creator.author, &account, &listed);
             this.creator_set_author(start, cx);
             this.creator.tab = if this.creator_published().is_empty() { Tab::Drafts } else { Tab::Mods };
             this.creator_load_extras(cx);
             this.creator_history(false, cx);
+            // whether this account may link the name (the head's hint)
+            if this.profile.claims.is_none() && account_signed {
+                this.ask_my_claims(cx, |_, _| {});
+            }
             cx.notify();
         });
     }
@@ -1095,7 +1100,7 @@ impl Shell {
                         None => icon("person", 26.).into_any_element(),
                     }),
             )
-            .child(div().flex_1().min_w_0().flex().flex_col().gap(px(8.)).child(identity).child(author_row))
+            .child(div().flex_1().min_w_0().flex().flex_col().gap(px(8.)).child(identity).child(author_row).when(known && account.is_some() && self.claim_needs_role(), |d| d.child(super::profile::claim_role_hint())))
             .child(stats)
             .into_any_element()
     }

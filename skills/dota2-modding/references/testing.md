@@ -62,9 +62,13 @@ work there. What we learnt by checking a mod of each category:
   creep's small effect is easy to miss, so cast on the hero and bring the camera to 650.
 - A Lua line to the console has room for about 500 letters. Keep the rest for the next one.
 
- Run a scene without `--mod` once, or Valve's own errors count as yours.
+Run a scene without `--mod` once, or Valve's own errors count as yours.
 A model drawn as orange "ERROR" is one the game refused to load; an effect with `invalid particle definition` in
 the log draws nothing.
+
+The hero page and the match are two tests: there is no cloth on the page, and a mod can be right in one and wrong in the
+other. In a demo the client may pick another run than a server does; before you hunt a fault of motion, look in a
+private lobby. Take the user's own items off the hero first, or you film those.
 
 ## 4. Find the cause
 

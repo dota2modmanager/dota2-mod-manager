@@ -2,6 +2,8 @@
 # Blender's own Python runs it, so nothing else has to be installed; python with numpy does too.
 #   blender -b --factory-startup --python measure.py -- bones <hero.glb> [clip...]
 #       every bone: its parent, where it stands, and how far each clip moves it
+#   blender -b --factory-startup --python measure.py -- weights <any.glb>...
+#       which bones each mesh hangs on, and its material: finds the file that holds a part
 #   blender -b --factory-startup --python measure.py -- hands <hero.glb> <weapon bone> <clip,clip> [<weapon.glb>]
 #       where the hands are beside a held thing, in the space the thing's own model is drawn in
 #   blender -b --factory-startup --python measure.py -- draw <any.glb> <out.png> [front|left|right|top|three] [texture]
@@ -74,6 +76,27 @@ def bones(path, *clips):
         print(line)
 
 
+def weights(*paths):
+    kind = {5121: '<u1', 5123: '<u2', 5126: '<f4'}
+    for path in paths:
+        g = Glb(path); j = g.j; print('==', path)
+
+        def four(i):
+            a = j['accessors'][i]; v = j['bufferViews'][a['bufferView']]; t = np.dtype(kind[a['componentType']])
+            return np.ndarray((a['count'], 4), t, g.b, v.get('byteOffset', 0) + a.get('byteOffset', 0), (v.get('byteStride', 4 * t.itemsize), t.itemsize))
+
+        for x in j['nodes']:
+            if 'mesh' not in x: continue
+            mesh = j['meshes'][x['mesh']]; names = [g.name(i) for i in j['skins'][x['skin']]['joints']] if 'skin' in x else []
+            for p in mesh['primitives']:
+                mat = j['materials'][p['material']].get('name', '?') if 'material' in p else 'no material'
+                print('  ', x.get('name', mesh.get('name', '?')), 'material:', mat)
+                if 'JOINTS_0' not in p['attributes'] or not names: print('       not on any bone'); continue
+                bone, w = four(p['attributes']['JOINTS_0']), four(p['attributes']['WEIGHTS_0']).astype(float)
+                most = bone[np.arange(len(bone)), w.argmax(1)]
+                for b, n in sorted(zip(*np.unique(most, return_counts=True)), key=lambda t: -t[1]): print(f'      {n:6}  {names[b]}')
+
+
 def hands(path, bone, clips, weapon=None):
     g = Glb(path); held = g.find(bone)
     if weapon:
@@ -110,6 +133,6 @@ def draw(path, out, side='three', texture=None):
 
 if __name__ == '__main__':
     args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
-    does = {'bones': bones, 'hands': hands, 'draw': draw}
-    if not args or args[0] not in does: sys.exit('bones, hands or draw: see the first lines of this file')
+    does = {'bones': bones, 'weights': weights, 'hands': hands, 'draw': draw}
+    if not args or args[0] not in does: sys.exit('bones, weights, hands or draw: see the first lines of this file')
     does[args[0]](*args[1:])

@@ -21,7 +21,7 @@ Invoke-WebRequest https://github.com/dota2modmanager/dota2-mod-manager/releases/
 Expand-Archive -Force "$to\modkit.zip" $to; & "$to\modkit.exe" check
 ```
 
-Linux and macOS:
+Linux, and macOS with its own file from the table in place of `modkit-linux-x64.tar.gz`:
 
 ```sh
 mkdir -p ~/.dota2-modding && cd ~/.dota2-modding
@@ -43,6 +43,9 @@ That version belongs to this copy of the skill. Nobody needs Rust or the source,
   claude plugin marketplace add dota2modmanager/dota2-mod-manager --sparse .claude-plugin skills
   claude plugin install dota2-modding@dota2modmanager
   ```
+
+  Someone who has version 1 types `claude plugin marketplace update dota2modmanager` and
+  `claude plugin update dota2-modding@dota2modmanager`, then starts a new session.
 
 - **Another agent that reads Agent Skills:** unpack `dota2-modding-skill.zip` from the same release into its skills folder.
 - **An agent without skills:** unpack it anywhere and put this line into the AGENTS.md of the folder you work in:

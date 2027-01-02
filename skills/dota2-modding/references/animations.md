@@ -21,6 +21,9 @@ The second command takes the mod's own model when `mesh` has already put one the
   spell fires. Keep the length and the moment of the hit, and change what the body does around it.
 - **Two clips can share an activity**, such as two attacks picked at random. Change both. A star does it: `"attack*"`.
 - **Items switch clips.** A hero in Necrophos' immortal shoulders runs `immosh_run_anim`. Ask what the player wears.
+- **Clips win over sequences.** When a clip has the sequence's own name, the game plays that clip, whatever the sequence refers to.
+- **Some models count differently.** An arcana's body numbers its clips in another order than the plain hero's. Put under the plain
+  path as it is, it plays the wrong ones online: keep the plain model's list and change what its clips hold.
 - **Cloth bones follow physics** (`beard_*`, `cape_*`, `skirt_*`) and ignore a clip.
 - **What a hero wears is sewn into his body in a match** and loses its own bones and clips. A part that moves
   by itself has to hang on a bone of the **body** that nobody else uses, and the body's clips move that bone.
@@ -79,6 +82,8 @@ through Blender and back unchanged, and the pictures matched.
 - Start from Valve's action of the clip you replace. Never rename, add or remove bones.
 - Turn a bone about the hero's axes, parents before children, and update the view layer in between.
 - Ease in and out over 5 to 10 frames and give the loop its first pose back at the end.
+- Fingers are bent in the bind pose already (the tips by 90 degrees on one hero). Set their angles outright and do not add to them.
+- In numpy `u*p@u` means `(u*p)@u`. Write a projection as `u*(p@u)`, or arm bones stretch.
 - The hand that holds the weapon carries it along. Move the free one, or turn the wrist against it.
 - Export with `export_animation_mode="ACTIONS"` and only your own action left in the file.
 

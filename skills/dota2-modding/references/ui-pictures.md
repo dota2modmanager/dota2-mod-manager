@@ -66,6 +66,13 @@ blender -b --factory-startup --python scripts/film.py -- work/frames work/src/pa
 `make` copies the `.webm` as it is. The game keeps its own videos as loose files beside the VPKs, and the one in your
 mod still wins. Look at a frame of the film before you pack it: at 256 pixels the head has to fill a third of it.
 
+## The hero page's backdrop
+
+`panorama/styles/hero_loadout_background_images.vcss_c` holds it for every hero. `open` it, add a rule for yours
+(`.<hero> #HeroLoadoutBackgroundImageContainer #HeroLoadoutBackgroundImage`) with your picture, `make`. The container blurs by
+6 pixels: set `blur: gaussian( 0px )` for a sharp one. Leave the other rules, and tell the user that a second mod
+with this file replaces yours.
+
 ## The catalog card
 
 For sharing: a 1280x720 picture of the mod, the hero large, readable at thumbnail size. Show the

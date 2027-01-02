@@ -11,7 +11,8 @@
 #   The margin never reaches into another triangle; the part's own texels go whatever the margin.
 #   (Where two UV islands lie a few texels apart their margins cancel out, and with the margin
 #   alone the Necrophos head left a dotted line across the throat in the game.)
-# Then set F_ALPHA_TEST 1 in the body's vmat, point TextureTranslucency at the new map, compile.
+# Then put the new map in the place of the png `modkit open` wrote, and `modkit make` it. The game cuts by it only when
+# `modkit material <the body's vmat>` lists F_ALPHA_TEST = 1; else replace the body's mesh.
 import json, sys
 
 
