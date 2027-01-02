@@ -304,7 +304,8 @@ site never counts a visit or a download into it.
 Both addresses are Cloudflare Email Routing, and a letter to either is handled in two steps, in
 this order. It is forwarded whole to the maintainer's own mailbox, so nothing is lost or
 rewritten on the way. Then a line about it is posted to a private channel the maintainer reads,
-so it is seen the same day rather than in a week.
+so it is seen the same day rather than in a week. A letter that passes neither SPF nor DKIM is
+refused instead: it is not forwarded and no line is posted.
 
 That line carries the headers and nothing else: who it is from, who it was addressed to, the
 subject, the size, and whether SPF and DKIM passed. Not the body, not attachments. The code is

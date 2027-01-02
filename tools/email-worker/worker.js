@@ -18,6 +18,10 @@
  * Authentication results ride along, so a message claiming to be from a company that fails SPF
  * or DKIM says so on the same line as its subject.
  *
+ * Cloudflare will not forward a letter that passes neither SPF nor DKIM. Such a letter is refused
+ * with a reason and rings nobody: nearly all of them are spam, and the refusal is what tells an
+ * honest sender with a misconfigured domain that the letter did not arrive.
+ *
  * Deploy:
  *   npx wrangler deploy                      # from this folder
  *   npx wrangler secret put DISCORD_WEBHOOK  # the private channel's webhook
@@ -39,7 +43,7 @@ async function ring(env, fields) {
         fields.size ? `**Size** ${fields.size}` : null,
         '',
         fields.forwarded === false
-          ? `**Not forwarded**: ${fields.forwardError || 'no reason given'}. The message is only here.`
+          ? `**Not forwarded**: ${fields.forwardError || 'no reason given'}. The letter itself was not kept.`
           : fields.forwardError
             ? `**Not every copy went**: ${fields.forwardError}. The others are in their mailboxes.`
             : 'The message itself is in the mailboxes it was forwarded to.',
@@ -67,11 +71,43 @@ export function recipientsOf(env) {
     .filter(Boolean);
 }
 
+/**
+ * A subject as its sender wrote it: RFC 2047 encoded words (`=?utf-8?q?...?=`) decoded.
+ *
+ * Neighbours are joined as bytes before decoding, since a mailer may cut a letter of the alphabet
+ * between two of them. Anything that does not decode is left the way it came.
+ */
+export function decodeSubject(raw) {
+  const word = /=\?([^?\s*]+)(?:\*[^?\s]*)?\?([bq])\?([^?\s]*)\?=/gi;
+  const run = /=\?[^?\s]+\?[bq]\?[^?\s]*\?=(?:\s*=\?[^?\s]+\?[bq]\?[^?\s]*\?=)*/gi;
+  return String(raw || '').replace(run, (whole) => {
+    try {
+      const parts = [];
+      for (const [, name, kind, text] of whole.matchAll(word)) {
+        const charset = name.toLowerCase();
+        const binary = kind.toLowerCase() === 'b'
+          ? atob(text)
+          : text.replace(/_/g, ' ').replace(/=([0-9a-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+        const bytes = [...binary].map((c) => c.charCodeAt(0));
+        const last = parts[parts.length - 1];
+        if (last && last.charset === charset) last.bytes.push(...bytes);
+        else parts.push({ charset, bytes });
+      }
+      return parts.map((p) => new TextDecoder(p.charset).decode(new Uint8Array(p.bytes))).join('');
+    } catch {
+      return whole;
+    }
+  });
+}
+
+/** Cloudflare's refusal to forward a letter that passed neither SPF nor DKIM. */
+const isUnauthenticated = (err) => /non-authenticated emails cannot be forwarded/i.test(errorText(err));
+
 const errorText = (err) => String(err && err.message ? err.message : err).slice(0, 200);
 
 export default {
   /**
-   * @param {{from: string, to: string, headers: Headers, rawSize: number, forward: Function}} message
+   * @param {{from: string, to: string, headers: Headers, rawSize: number, forward: Function, setReject: Function}} message
    * @param {{FORWARD_TO?: string, DISCORD_WEBHOOK?: string}} env
    */
   async email(message, env, ctx) {
@@ -79,9 +115,8 @@ export default {
     const suspect = /spf=fail|dkim=fail|dmarc=fail/i.test(auth);
 
     /* Forward first, then ring, so the line can say whether the letter actually went. A forward
-       that throws used to take the handler with it, which bounces the message back to whoever
-       wrote and tells us nothing. Now it is reported and the message is still in one place: the
-       channel.
+       that throws used to take the handler with it, which tells us nothing. Now the line names
+       what failed and who wrote, so they can be asked to send it again.
 
        One failure this cannot see: a copy sent from the same mailbox it forwards to arrives with
        a Message-ID that mailbox already has, and Gmail drops it without a word. The forward
@@ -91,6 +126,14 @@ export default {
     // forwards to one address per call, and every one has to be a verified destination.
     const recipients = [...new Set(recipientsOf(env))];
     const results = await Promise.allSettled(recipients.map((to) => message.forward(to)));
+
+    // The same letter is refused for every mailbox, so one answer covers them all. Permanent, so
+    // the sending server does not try again every few minutes.
+    if (results.length && results.every((r) => r.status === 'rejected' && isUnauthenticated(r.reason))) {
+      message.setReject('Message not accepted: it passed neither SPF nor DKIM. Fix the sending domain and send it again.');
+      return;
+    }
+
     const failures = results
       .map((r, i) => (r.status === 'rejected' ? `${recipients[i]}: ${errorText(r.reason)}` : null))
       .filter(Boolean);
@@ -102,7 +145,7 @@ export default {
     ctx.waitUntil(ring(env, {
       from: message.from,
       to: message.to,
-      subject: head(message, 'subject'),
+      subject: decodeSubject(head(message, 'subject', 2000)).slice(0, 200),
       auth: auth ? auth.split(';')[0] : '',
       size: message.rawSize ? `${Math.round(message.rawSize / 1024)} KB` : '',
       suspect: suspect || !!forwardError,

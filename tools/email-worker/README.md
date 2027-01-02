@@ -31,6 +31,9 @@ and a worker that handles a few messages a day stays inside the free plan.
    ```
 
    A copy that could not be sent is named on the Discord line, and the others still go.
+
+   A message that passes neither SPF nor DKIM is refused with a permanent error and does not ring:
+   Cloudflare will not forward it, and almost all of it is spam.
 3. **Email Routing, Routes, Create address.** Two of them, `hello` and `security`, each with the
    action *Send to a Worker* and this worker as the destination.
 4. **Catch-all: Drop.** Everything else at the domain goes nowhere, which keeps the address list
