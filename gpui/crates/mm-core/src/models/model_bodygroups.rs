@@ -192,37 +192,35 @@ fn last_choice(kv: &Block, group: &str) -> Option<f64> {
 }
 
 /// The model with nothing to draw: a stock item's second model comes from the table whatever goes
-/// under the item's path, so a pick without one leaves that file empty. None: not a model this reads.
+/// under the item's path, so a pick without one leaves that file empty. Its lists of meshes are left
+/// with nothing in them, as in a model Valve made without any: with the groups' masks alone at nought
+/// a match that sews the item into the hero drew it all the same, and a second laser gun lay under
+/// Tinker's feet. None: not a model this reads.
 pub fn without_meshes(model: &[u8]) -> Result<Option<Vec<u8>>, String> {
+    const LISTS: [&str; 5] =
+        ["m_refMeshes", "m_refMeshGroupMasks", "m_refLODGroupMasks", "m_remappingTable", "m_remappingTableStarts"];
     let e = |e: &dyn std::fmt::Display| e.to_string();
     let mut kv = kv3::read(crate::resource::data_block(model).map_err(|x| e(&x))?).map_err(|x| e(&x))?;
-    let is_num = |n: Option<&Node>| n.is_some_and(|n| matches!(n.value, Value::Number { .. }));
-    let masks_ok = matches!(kv.root.get("m_refMeshGroupMasks").map(|n| &n.value), Some(Value::Array { .. }));
-    if !masks_ok || !is_num(kv.root.get("m_nDefaultMeshGroupMask")) {
+    if !matches!(kv.root.get("m_refMeshGroupMasks").map(|n| &n.value), Some(Value::Array { .. })) {
         return Ok(None);
     }
-    let mut root = std::mem::replace(&mut kv.root, placeholder());
-    let mut ok = true;
-    if let Some(held) = root.get_mut("m_nDefaultMeshGroupMask") {
-        ok &= kv.set_number(held, 0.0).map_err(|x| e(&x))?;
+    for list in LISTS {
+        empty_list(&mut kv.root, list);
     }
-    if ok {
-        if let Some(Node { value: Value::Array { items, .. }, .. }) = root.get_mut("m_refMeshGroupMasks") {
-            for n in items.iter_mut() {
-                // every one a number set to 0, as `all.every(...)` stops at the first that is not
-                if !matches!(n.value, Value::Number { .. }) || !kv.set_number(n, 0.0).map_err(|x| e(&x))? {
-                    ok = false;
-                    break;
-                }
-            }
-        }
+    let out = crate::resource::replace(model, "DATA", 0, &kv3::write(&kv).map_err(|x| e(&x))?).map_err(|x| e(&x))?;
+    if !crate::resource::blocks(&out).map_err(|x| e(&x))?.iter().any(|b| b.name == "CTRL") {
+        return Ok(Some(out));
     }
-    kv.root = root;
-    if !ok {
-        return Ok(None);
+    let mut ctrl = kv3::read(crate::resource::data(&out, "CTRL", 0).map_err(|x| e(&x))?).map_err(|x| e(&x))?;
+    empty_list(&mut ctrl.root, "embedded_meshes");
+    let next = kv3::write(&ctrl).map_err(|x| e(&x))?;
+    Ok(Some(crate::resource::replace(&out, "CTRL", 0, &next).map_err(|x| e(&x))?))
+}
+
+fn empty_list(root: &mut Node, key: &str) {
+    if let Some(Node { value: Value::Array { items, .. }, .. }) = root.get_mut(key) {
+        items.clear();
     }
-    let next = kv3::write(&kv).map_err(|x| e(&x))?;
-    Ok(Some(crate::resource::replace(model, "DATA", 0, &next).map_err(|x| e(&x))?))
 }
 
 /// The names of the meshes these groups turn off: the toolchain exports every mesh of a model

@@ -207,6 +207,7 @@ fn hung_as_worn(body: &[u8], item: &[u8]) -> Result<Option<Vec<u8>>, String> {
     let its = bind_bones(item);
     let far = |a: [f32; 3], b: [f32; 3]| (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f32>().sqrt();
     let mut anew = Vec::new();
+    let mut hosts: HashMap<String, ([f32; 3], [f32; 4])> = HashMap::new();
     for (i, b) in its.iter().enumerate() {
         let name = b.bone.name.to_lowercase();
         let parent = b.bone.parent.and_then(|p| its.get(p)).and_then(|p| on_body.get(&p.bone.name.to_lowercase()));
@@ -217,6 +218,7 @@ fn hung_as_worn(body: &[u8], item: &[u8]) -> Result<Option<Vec<u8>>, String> {
         let place = turned(back, [0, 1, 2].map(|k| b.place[k] - parent.place[k]));
         if far(place, *worn) + 10.0 < far(b.bone.position, *worn) {
             anew.push((i, place, after(back, b.turn)));
+            hosts.insert(parent.bone.name.to_lowercase(), (parent.place, parent.turn));
         }
     }
     if anew.is_empty() {
@@ -238,7 +240,37 @@ fn hung_as_worn(body: &[u8], item: &[u8]) -> Result<Option<Vec<u8>>, String> {
     }
     kv.root = root;
     let data = kv.encode().map_err(e)?;
-    crate::resource::replace(item, "DATA", 0, &data).map(Some).map_err(|e| e.to_string())
+    let out = crate::resource::replace(item, "DATA", 0, &data).map_err(|e| e.to_string())?;
+    with_binds(out, &hosts).map(Some)
+}
+
+/// The meshes of a model with `bones` (by lowercased name) bound at these places. A mesh keeps the
+/// bind pose of its own bones, and the game puts a bone no clip moves where the mesh has it to its
+/// parent: with the skeleton alone hung anew, Tinker's gun still lay under his feet.
+fn with_binds(model: Vec<u8>, bones: &HashMap<String, ([f32; 3], [f32; 4])>) -> Result<Vec<u8>, String> {
+    let e = |e: crate::kv3::Kv3Error| e.to_string();
+    let count = crate::resource::blocks(&model).map_err(|e| e.to_string())?.iter().filter(|b| b.name == "MDAT").count();
+    let mut out = model;
+    for k in 0..count {
+        let mut kv = crate::kv3::read(crate::resource::data(&out, "MDAT", k).map_err(|e| e.to_string())?).map_err(e)?;
+        let mut root = std::mem::replace(&mut kv.root, Node::new(Value::Blob(0)));
+        for bone in root.get_mut("m_skeleton").and_then(|s| s.get_mut("m_bones")).and_then(items_mut).into_iter().flatten() {
+            let Some((place, turn)) = bones.get(&text(bone.get("m_boneName")).to_lowercase()) else { continue };
+            let back = [-turn[0], -turn[1], -turn[2], turn[3]];
+            let axes = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(|a| turned(back, a));
+            let shift = turned(back, place.map(|v| -v));
+            let rows = (0..3).flat_map(|r| [axes[0][r], axes[1][r], axes[2][r], shift[r]]);
+            let Some(own) = bone.get_mut("m_invBindPose").and_then(items_mut) else { continue };
+            for (n, v) in own.iter_mut().zip(rows) {
+                if !kv.set_number(n, f64::from(v)).map_err(e)? {
+                    return Err("a bind pose that takes no number".into());
+                }
+            }
+        }
+        kv.root = root;
+        out = crate::resource::replace(&out, "MDAT", k, &kv.encode().map_err(e)?).map_err(|e| e.to_string())?;
+    }
+    Ok(out)
 }
 
 /// The body and the files that `over_item` made.
@@ -651,9 +683,7 @@ mod tests {
                 .iter()
                 .any(|op| op.get("m_HitboxSetName").and_then(crate::kv3::Node::as_str) == Some(set.as_str()));
             assert!(reads, "the copy reads the pick's own set");
-            let data = crate::kv3::read(crate::resource::data_block(&sewn.empty_item).unwrap()).unwrap();
-            let mask = data.root.get("m_nDefaultMeshGroupMask").and_then(|n| data.number_of(n));
-            assert_eq!(mask, Some(0.0), "the item's own path draws nothing");
+            assert!(no_meshes(&sewn.empty_item), "the item's own path draws nothing");
             eprintln!("sewn {} into {model} after {tried} tried", item.model);
             return;
         }
@@ -854,5 +884,39 @@ mod over_item_tests {
         // moved to the bone above, the drum is where it was: inside the gun
         let reach = |list: &[SurfaceBox]| list.iter().flat_map(|b| b.min.into_iter().chain(b.max)).fold(0.0, |m: f64, v| m.max(v.abs()));
         assert!(reach(&on_body) < reach(&boxes) * 1.3);
+    }
+}
+
+#[cfg(test)]
+mod laser_tests {
+    use super::*;
+
+    /// CB888X and HKAQEC, 2026-12-29: no laser on Tinker's arm and its glow by his feet. The game sews
+    /// the emptied item in by its lists of meshes, and hangs the gun's bones by its mesh's bind pose.
+    #[test]
+    fn tinkers_laser_is_bound_to_his_own_shoulder_and_drawn_once() {
+        let Some(game) = std::env::var_os("MM_TEST_GAME") else { return };
+        let index = crate::vpk::Index::open(&std::path::Path::new(&game).join("dota/pak01_dir.vpk")).unwrap();
+        let read = |p: &str| index.read(p).ok().flatten();
+        let gun = read("models/items/tinker/tinker_ti10_immortal_laser/tinker_ti10_immortal_laser.vmdl_c").unwrap();
+        let body = read("models/heroes/tinker/tinker.vmdl_c").unwrap();
+        let sewn = sewn_anyway(&body, &gun, 0.0, &[], &HashSet::new(), "t", &read).unwrap().unwrap();
+        assert!(no_meshes(&sewn.empty_item) && !no_meshes(&gun));
+
+        let hung = hung_as_worn(&body, &gun).unwrap().unwrap();
+        let shoulder = |model: &[u8], k: usize| -> Option<Vec<f64>> {
+            let kv = crate::kv3::read(crate::resource::data(model, "MDAT", k).ok()?).ok()?;
+            let bones = list(kv.root.get("m_skeleton")?, "m_bones");
+            let bone = bones.iter().find(|b| text(b.get("m_boneName")).eq_ignore_ascii_case("clavicle_a_r"))?;
+            list(bone, "m_invBindPose").iter().map(|n| kv.number_of(n)).collect()
+        };
+        let places = crate::source2::model::bind_places(&body);
+        let at = places.iter().find(|(n, _)| n.eq_ignore_ascii_case("clavicle_a_r")).unwrap().1;
+        let bound = (0..8).filter_map(|k| shoulder(&hung, k)).next().expect("the gun's mesh has his shoulder");
+        // the shoulder's own place goes to nought by its inverse bind pose
+        for row in bound.chunks(4) {
+            let sum = row[3] + (0..3).map(|i| row[i] * f64::from(at[i])).sum::<f64>();
+            assert!(sum.abs() < 0.1, "{bound:?} at {at:?}");
+        }
     }
 }
