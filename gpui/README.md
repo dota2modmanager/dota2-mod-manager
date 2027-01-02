@@ -42,6 +42,7 @@ cargo run -p mm-gpui
   library, writes into the game held to that folder, and no search for the game Steam has. Give it a
   copy of the game's files, not a link to them: autoexec, the language and GSI files are written
   without asking the jail.
+- `MM_TEST_DOTA_OPEN=<file>` in such a run stands for the running game: Dota is open while the file is there.
 - `RUST_LOG=debug` shows what GPUI says. Without a logger it says nothing at all.
 
 It runs mm-core's Owner on the app's own user data and the real game folder, the same ones a 5.x

@@ -195,7 +195,11 @@ pub fn options(user_data: PathBuf, uninstall: bool) -> Options {
         find_game: Box::new(|| {
             if mm_core::write_jail::roots().is_empty() { mm_core::steam::find_dota_game_path() } else { None }
         }),
-        dota_running: Box::new(mm_core::game_watch::dota_is_running),
+        // a jailed run is told of an open game by a file, `MM_TEST_DOTA_OPEN`, for as long as it is there
+        dota_running: match std::env::var_os("MM_TEST_DOTA_OPEN").filter(|_| !mm_core::write_jail::roots().is_empty()) {
+            Some(file) => Box::new(move || std::path::Path::new(&file).exists()),
+            None => Box::new(mm_core::game_watch::dota_is_running),
+        },
         now: mm_core::net_fetch::now_ms,
     }
 }
@@ -276,11 +280,15 @@ impl Backend {
     /// `window.api.<group>.<name>(...args)`: blocks until the owner has started and answered, so
     /// it is called off the window's thread. An answer `{ error }` comes back as Err.
     pub fn call(&self, channel: &str, args: Vec<Value>) -> Result<Value, String> {
-        let v = self.call_raw(channel, args)?;
-        match v.get("error").and_then(Value::as_str) {
-            Some(e) => Err(e.to_string()),
-            None => Ok(v),
-        }
+        self.call_raw(channel, args).and_then(error_out)
+    }
+}
+
+/// An answer `{ error }` as the error it is.
+pub fn error_out(v: Value) -> Result<Value, String> {
+    match v.get("error").and_then(Value::as_str) {
+        Some(e) => Err(e.to_string()),
+        None => Ok(v),
     }
 }
 

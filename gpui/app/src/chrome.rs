@@ -783,6 +783,7 @@ impl Shell {
     /// The status bar's words on Dota, and the colour of the dot before them.
     pub fn dota_says(&self) -> (gpui::Rgba, String) {
         match (&self.dota_path, self.dota_running) {
+            (Some(_), true) if self.after_dota.len() > 0 => (warning(), L!("Dota 2 открыта, ждёт изменений: {0}", self.after_dota.len())),
             (Some(_), true) => (warning(), L!("Dota 2 открыта: закрой её, чтобы ставить моды")),
             (Some(_), false) => (success(), L!("Dota 2 найдена")),
             (None, _) => (danger(), L!("Dota 2 не найдена — укажи путь в настройках")),
@@ -844,7 +845,7 @@ impl Shell {
                 d.shadow(vec![shadow_of(gpui::rgba(0x34d39980), 0., 0., 8.)])
             }))
             .child(div().id("statusWords").min_w_0().opacity(words).truncate().child(label).when(self.dota_running, |d| {
-                d.tooltip(crate::pages::tip(L!("Пока игра открыта, она держит свои файлы, и моды не ставятся и не переключаются. Каталог, избранное и пресеты работают.")))
+                d.tooltip(crate::pages::tip(L!("Пока игра открыта, она держит свои файлы. Ставь, переключай и удаляй моды как обычно: приложение сделает это само, когда игра закроется.")))
                     .cursor_pointer()
                     .on_click(cx.listener(|this, _, _, cx| this.ask_left_over(true, cx)))
             })))
@@ -1037,6 +1038,9 @@ impl Shell {
     /// The same with buttons of its own; an error without any gets the ones every error has.
     pub fn toast_with(&mut self, text: impl Into<SharedString>, kind: ToastKind, ms: u64, acts: Vec<Act>, cx: &mut Context<Self>) {
         let text = text.into();
+        // the screen that asked says it as an error, and it is only put off (after_dota.rs)
+        let put_off = kind == ToastKind::Error && self.after_dota.is_news(&text);
+        let (text, kind, ms) = if put_off { (self.after_dota.news().to_string().into(), ToastKind::Info, 6000) } else { (text, kind, ms) };
         let (acts, ms) = if kind == ToastKind::Error && acts.is_empty() { toast_help::for_error(&text, ms) } else { (acts, ms) };
         self.toast_kept(kind, &text, cx);
         self.toast_id += 1;
