@@ -656,6 +656,7 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
                 return stop;
             }
             let keep_worn = arg(args, 0) != Value::Bool(false);
+            let any = arg(args, 1) == Value::Bool(true);
             let seed = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_nanos() as u64)
@@ -668,7 +669,7 @@ fn answer(o: &Owner, channel: &str, args: &[Value]) -> Value {
                     Some(g) => c.schema.vanilla(&g).and_then(|b| {
                         let text = &b.0;
                         c.library
-                            .batch(|lib| crate::schema_cosmetics::dress_all(lib, text, keep_worn, seed))
+                            .batch(|lib| crate::schema_cosmetics::dress_all(lib, text, keep_worn, any, seed))
                             .map_err(|e| e.to_string())
                             .and_then(|r| r)
                     }),

@@ -58,7 +58,7 @@ fn slot_of(hero: &str, equip: &str) -> String {
 #[test]
 fn every_hero_gets_one_of_its_own_sets_whole() {
     let (_dir, mut lib) = library("all");
-    let d = dress_all(&mut lib, TABLE, true, 42).unwrap();
+    let d = dress_all(&mut lib, TABLE, true, false, 42).unwrap();
     assert_eq!(d, Dressed { heroes: 2, kept: 0, arcanas: 0, immortals: 0 });
     let on = worn(&lib);
     let items: Vec<&str> = on.iter().map(|(_, i)| i.as_str()).collect();
@@ -75,11 +75,11 @@ fn a_hero_already_wearing_a_pick_keeps_it_unless_told_otherwise() {
     let (_dir, mut lib) = library("keep");
     let helm = slot_of("axe", "head");
     pick_cosmetic(&mut lib, &helm, "200", Some("Horned Helm"), None, "").unwrap();
-    let d = dress_all(&mut lib, TABLE, true, 7).unwrap();
+    let d = dress_all(&mut lib, TABLE, true, false, 7).unwrap();
     assert_eq!(d, Dressed { heroes: 1, kept: 1, arcanas: 0, immortals: 0 });
     assert!(!worn(&lib).iter().any(|(_, i)| i == "300"), "Axe got his set over the pick he chose");
 
-    let d = dress_all(&mut lib, TABLE, false, 7).unwrap();
+    let d = dress_all(&mut lib, TABLE, false, false, 7).unwrap();
     assert_eq!(d, Dressed { heroes: 2, kept: 0, arcanas: 0, immortals: 0 });
     assert!(worn(&lib).iter().any(|(_, i)| i == "300"), "Axe was not dressed with keep_worn off");
 }
@@ -90,7 +90,7 @@ fn a_batch_writes_the_manifest_once_at_its_end() {
     let file = lib.file.clone();
     let d = lib
         .batch(|lib| {
-            let d = dress_all(lib, TABLE, true, 1).unwrap();
+            let d = dress_all(lib, TABLE, true, false, 1).unwrap();
             assert!(!file.exists(), "the manifest was written inside the batch");
             d
         })
@@ -105,7 +105,7 @@ fn undressing_takes_off_what_the_button_put_on_and_nothing_the_player_chose() {
     let (_dir, mut lib) = library("undress");
     let helm = slot_of("axe", "head");
     pick_cosmetic(&mut lib, &helm, "200", Some("Horned Helm"), None, "").unwrap();
-    let d = dress_all(&mut lib, TABLE, true, 3).unwrap();
+    let d = dress_all(&mut lib, TABLE, true, false, 3).unwrap();
     assert_eq!((d.heroes, d.kept), (1, 1));
     // the player changes one of Lina's pieces by hand afterwards: that one is theirs now
     let crown = slot_of("lina", "head");
@@ -115,7 +115,7 @@ fn undressing_takes_off_what_the_button_put_on_and_nothing_the_player_chose() {
     assert_eq!(undress_all(&mut lib).unwrap(), 0, "Lina's only piece from the button was replaced by hand");
     assert_eq!(worn(&lib), [(helm.clone(), "200".into()), (crown.clone(), "120".into())]);
 
-    let d = dress_all(&mut lib, TABLE, false, 3).unwrap();
+    let d = dress_all(&mut lib, TABLE, false, false, 3).unwrap();
     assert_eq!(d.heroes, 2);
     assert_eq!(undress_all(&mut lib).unwrap(), 2);
     // the helm was the player's before either press: it stays
@@ -167,7 +167,7 @@ fn looks_on_the_real_table() {
     let sets = crate::item_builder_sets::item_sets(&text, &slots).unwrap();
     let drops = worth::drops(&text).unwrap();
     eprintln!("cache {} bonus {} treasure {}", drops.cache.len(), drops.bonus.len(), drops.treasure.len());
-    let looks = worth::best_looks(&slots, &sets, &drops, &mut worth::Rng::new(7));
+    let looks = worth::best_looks(&slots, &sets, &drops, false, &mut worth::Rng::new(7));
     let only = std::env::var("MM_HEROES").unwrap_or_default();
     for (hero, look) in &looks {
         if !only.is_empty() && !only.split(',').any(|h| hero.contains(h)) {
@@ -203,7 +203,7 @@ const OVER: &[u8] = br#""items_game"
 #[test]
 fn a_set_piece_an_immortal_covers_is_not_left_in_my_mods() {
     let (_dir, mut lib) = library("over");
-    let d = dress_all(&mut lib, OVER, true, 5).unwrap();
+    let d = dress_all(&mut lib, OVER, true, false, 5).unwrap();
     assert_eq!(d.immortals, 1);
     let rows: Vec<String> = lib
         .list()
@@ -230,4 +230,21 @@ fn a_look_of_the_world_keeps_one_row_whatever_style_it_is_in() {
     assert_eq!(style, "style-1");
     // back in its first style, and an effect of a hero's item is none of a HUD's
     assert_eq!(pick("fire"), (id, Value::Null, 1));
+}
+
+#[test]
+fn a_random_draw_leaves_the_players_own_and_another_press_draws_again() {
+    let (_dir, mut lib) = library("random");
+    let helm = slot_of("axe", "head");
+    pick_cosmetic(&mut lib, &helm, "200", Some("Horned Helm"), None, "").unwrap();
+    for seed in [1, 2] {
+        let d = dress_all(&mut lib, TABLE, true, true, seed).unwrap();
+        assert_eq!(d, Dressed { heroes: 1, kept: 1, arcanas: 0, immortals: 0 }, "press {seed}");
+        let crown = lib.list().iter().filter(|r| str_of(r, "slot").is_some_and(|s| s.contains("lina"))).count();
+        assert_eq!(crown, 1, "the last press left its rows behind");
+    }
+    // nothing goes over the set drawn
+    let (_dir, mut lib) = library("random-over");
+    let d = dress_all(&mut lib, OVER, true, true, 5).unwrap();
+    assert!(d.heroes > 0 && d.arcanas + d.immortals == 0, "{d:?}");
 }

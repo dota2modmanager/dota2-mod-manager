@@ -420,14 +420,18 @@ pub struct Dressed {
 /// on whole, then the hero's arcana and immortals over it, golden and in pairs where the game has
 /// them. One reading of the table for all of them. With `keep_worn`, a hero with any pick of the
 /// player's on keeps it. `seed` draws among sets of about the same worth; the same seed, the same
-/// looks.
-pub fn dress_all(lib: &mut Library, text: &[u8], keep_worn: bool, seed: u64) -> Result<Dressed, String> {
+/// looks. With `any`, each gets one of all their sets instead, and what an earlier press put on is
+/// taken off first, so another press draws again.
+pub fn dress_all(lib: &mut Library, text: &[u8], keep_worn: bool, any: bool, seed: u64) -> Result<Dressed, String> {
     use crate::item_builder_worth as worth;
     let kv = |e: crate::kv::KvError| e.to_string();
     let slots = crate::item_builder_slots::item_slots(text).map_err(kv)?;
     let sets = crate::item_builder_sets::item_sets(text, &slots).map_err(kv)?;
     let drops = worth::drops(text).map_err(kv)?;
-    let looks = worth::best_looks(&slots, &sets, &drops, &mut worth::Rng::new(seed));
+    let looks = worth::best_looks(&slots, &sets, &drops, any, &mut worth::Rng::new(seed));
+    if any {
+        undress_all(lib)?;
+    }
     let mut done = Dressed { heroes: 0, kept: 0, arcanas: 0, immortals: 0 };
     for (hero, look) in looks {
         if look.set.is_none() && look.over.is_empty() {

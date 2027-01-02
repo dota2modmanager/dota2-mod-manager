@@ -734,7 +734,7 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
                 ],
             ),
             ("cosmetics:pickSet", vec![str_or_num(100, 1), optional(num(0.0, 64.0))]),
-            ("cosmetics:dressAll", vec![optional(bool_())]),
+            ("cosmetics:dressAll", vec![optional(bool_()), optional(bool_())]),
             ("cosmetics:wearLook", vec![str_(200, 1), list(look_pick(), 40)]),
             ("cosmetics:pickMany", vec![str_(200, 1), list(slot_pick(), 40), optional(list(slot_pick(), 40))]),
             ("media:background", vec![str_(1000, 1)]),

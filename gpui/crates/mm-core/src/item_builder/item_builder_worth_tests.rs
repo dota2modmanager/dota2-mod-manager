@@ -90,7 +90,7 @@ fn the_cache_set_goes_on_before_the_store_set_whatever_the_draw() {
     let sets = item_sets(TABLE, &slots).unwrap();
     let d = drops(TABLE).unwrap();
     for seed in 1..20 {
-        let looks = best_looks(&slots, &sets, &d, &mut Rng::new(seed));
+        let looks = best_looks(&slots, &sets, &d, false, &mut Rng::new(seed));
         assert_eq!(looks["antimage"].set.map(|s| s.name.as_str()), Some("Cache Set"), "seed {seed}");
     }
 }
@@ -99,7 +99,7 @@ fn the_cache_set_goes_on_before_the_store_set_whatever_the_draw() {
 fn the_immortals_go_on_over_it_golden_and_as_a_pair() {
     let slots = item_slots(TABLE).unwrap();
     let sets = item_sets(TABLE, &slots).unwrap();
-    let looks = best_looks(&slots, &sets, &drops(TABLE).unwrap(), &mut Rng::new(3));
+    let looks = best_looks(&slots, &sets, &drops(TABLE).unwrap(), false, &mut Rng::new(3));
     let over: Vec<(String, String)> = looks["antimage"]
         .over
         .iter()
