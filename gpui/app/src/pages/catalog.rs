@@ -1784,6 +1784,11 @@ impl Shell {
         let choosing = self.match_ui.choosing;
         let mut groups: Vec<AnyElement> = vec![];
         let mut other: Option<AnyElement> = None;
+        let size = window.viewport_size();
+        let rows = |attr: &str, across: usize| tiles.iter().filter(|t| t.attr == attr).count().div_ceil(across);
+        let most = rows("str", 6).max(rows("agi", 6)).max(rows("int", 6)).max(rows("all", 4));
+        let page_w = f32::from(size.width) - crate::panels::rail_w() - 6. - 52. - 9.;
+        let page_w = if wide { page_w.min(wall_width(f32::from(size.height), most)) } else { page_w };
         for (attr, title, sign) in names {
             let group: Vec<&HeroTile> = tiles.iter().filter(|t| t.attr == attr).collect();
             if group.is_empty() {
@@ -1792,7 +1797,6 @@ impl Shell {
             // the game's own line: six heroes across and four of the last kind, in one row of kinds
             let across: usize = if wide && attr == "all" { 4 } else { 6 };
             let span = (across as f32) * HERO_W + (across as f32 - 1.) * HERO_GAP;
-            let page_w = f32::from(window.viewport_size().width) - crate::panels::rail_w() - 6. - 52. - 9.;
             let tile_w = page_w * if wide { HERO_W / LINE } else { 0.48 * HERO_W / span };
             let sign = (!sign.is_empty()).then(|| self.interface_picture(&format!("primary_attribute_icons/primary_attribute_icon_{sign}_psd.vtex"), cx)).flatten();
             let cells: Vec<AnyElement> = group
@@ -1875,6 +1879,8 @@ impl Shell {
             }
         }
         div()
+            .w_full()
+            .when(wide, |d| d.max_w(px(page_w)).mx_auto())
             .flex()
             .flex_col()
             .gap(px(24.))
@@ -1888,6 +1894,18 @@ impl Shell {
         let title = L!("Поиск: «{0}»", self.query);
         self.list_screen("search", title, None, found, true, false, None, window, cx)
     }
+}
+
+/// What stands over and under the wall of heroes: the bars of the window, the search, the kinds' names.
+const WALL_AROUND: f32 = 300.;
+/// Up to this width the portraits fill the page whatever its height: smaller ones are hard to tell apart.
+const WALL_LEAST: f32 = 1200.;
+
+/// How wide the wall may be in a window this high: a wide screen gets every row at once, not
+/// portraits so large that the last rows are under its edge (Discord, 2026-12-30).
+fn wall_width(window_h: f32, rows: usize) -> f32 {
+    let row = (HERO_H + HERO_GAP) / LINE;
+    ((window_h - WALL_AROUND) / (rows.max(1) as f32 * row)).max(WALL_LEAST)
 }
 
 /// The game's grid of heroes (Dota's Heroes page at 1440 lines): a portrait, what is between two of
@@ -1975,6 +1993,15 @@ fn installed_c() -> gpui::Rgba {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wide_low_window_gets_every_row_of_heroes() {
+        let fits = |w: f32, rows: usize| rows as f32 * (HERO_H + HERO_GAP) * w / LINE;
+        let wall = wall_width(1392., 6);
+        assert!(wall < 3300., "narrower than a 3440 window's page: {wall}");
+        assert!(fits(wall, 6) <= 1392. - WALL_AROUND + 1.);
+        assert!(wall_width(1032., 6) > 1613., "a Full HD window keeps its portraits");
+    }
 
     #[test]
     fn recent_bar_hides_when_content_fits_and_tracks_scroll_offset() {
