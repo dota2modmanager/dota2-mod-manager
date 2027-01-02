@@ -5,7 +5,7 @@
 //! process is opened or read. Windows only: elsewhere there is no such box, and the watch falls back
 //! to what it can tell from the time.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use regex::Regex;
@@ -61,9 +61,24 @@ fn holder(lang: &Path, path: &str) -> Option<String> {
     })
 }
 
-/// What the window is told of the message: the words, and the mod (`suspects`), the file of another
-/// program (`foreignPaks`) or the file of the game (`broken`) they lead to.
-pub fn explain(message: &str, lang: Option<&Path>, mods: &[Value]) -> Value {
+/// The mod of a pack whose copy of `path` the pack was built with: of several, the first one's.
+fn member_with<'a>(pack: &'a Value, path: &str, file_of: &dyn Fn(&str, &str) -> PathBuf) -> Option<&'a Value> {
+    let id = crate::js::string(&pack["id"]);
+    pack["members"].as_array()?.iter().filter(|m| m.get("enabled").is_some_and(crate::js::truthy)).find(|m| {
+        crate::vpk_shared::shared_index(&file_of(&id, &crate::js::string(&m["id"])))
+            .is_ok_and(|ix| ix.paths().any(|p| p.eq_ignore_ascii_case(path)))
+    })
+}
+
+/// What the window is told of the message: the words, and the mod (`suspects`, with the pack it is
+/// in as its id and its own as `member`), the file of another program (`foreignPaks`) or the file of
+/// the game (`broken`) they lead to. `file_of` is where a pack keeps a mod of it: pack, mod.
+pub fn explain(
+    message: &str,
+    lang: Option<&Path>,
+    mods: &[Value],
+    file_of: &dyn Fn(&str, &str) -> PathBuf,
+) -> Value {
     let mut out = json!({ "text": message, "broken": null, "suspects": [], "foreignPaks": [] });
     let named = named(message);
     match &named {
@@ -91,7 +106,16 @@ pub fn explain(message: &str, lang: Option<&Path>, mods: &[Value]) -> Value {
                     .any(|f| f.root == "lang" && f.rel_path.eq_ignore_ascii_case(&pak))
             };
             match mods.iter().find(of) {
-                Some(r) => out["suspects"] = json!([{ "id": r["id"], "name": r["name"] }]),
+                Some(r) => {
+                    let member = match &named {
+                        Some(Named::Layout(path)) => member_with(r, path, file_of),
+                        _ => None,
+                    };
+                    out["suspects"] = match member {
+                        Some(m) => json!([{ "id": r["id"], "name": m["name"], "member": m["id"] }]),
+                        None => json!([{ "id": r["id"], "name": r["name"] }]),
+                    };
+                }
                 None => out["foreignPaks"] = json!([pak]),
             }
         }
@@ -184,6 +208,10 @@ pub(crate) static WINDOWS: std::sync::Mutex<()> = std::sync::Mutex::new(());
 mod tests {
     use super::*;
 
+    fn nowhere(_: &str, _: &str) -> PathBuf {
+        PathBuf::new()
+    }
+
     const CHILD: &str = "FATAL ERROR: Unable to find child 'LeftTopBarPostGame' in layout file 'panorama\\layout\\dashboard.xml'";
     const SHOWCASE: &str = "FATAL ERROR: Unable to load layout file 'file://{resources}/layout/showcase/dashboard_page_showcase.xml'. This may indicate a problem with your local install files and validating your install through the Steam client may resolve the issue.";
     const LIBRARY: &str = "FATAL ERROR: Failed to load rendersystemdx11.dll, which is the default rendersystem and should not fail to load. Please verify the game install in Steam.";
@@ -212,11 +240,11 @@ mod tests {
         let data = read.replace("_dir.vpk", "_000.vpk");
         assert_eq!(named(&data), named(read));
         let mods = [json!({ "id": "a", "name": "A", "files": [{ "root": "lang", "relPath": "pak48_dir.vpk" }] })];
-        assert_eq!(explain(read, None, &mods)["suspects"], json!([{ "id": "a", "name": "A" }]));
-        let told = explain(&corrupt("dota_russian\\pak07"), None, &mods);
+        assert_eq!(explain(read, None, &mods, &nowhere)["suspects"], json!([{ "id": "a", "name": "A" }]));
+        let told = explain(&corrupt("dota_russian\\pak07"), None, &mods, &nowhere);
         assert_eq!((&told["suspects"], &told["foreignPaks"]), (&json!([]), &json!(["pak07_dir.vpk"])));
         for own in ["dota\\pak01", "dota_russian\\pak01", "dota_russian\\pak01_002"] {
-            let told = explain(&corrupt(own), None, &mods);
+            let told = explain(&corrupt(own), None, &mods, &nowhere);
             assert_eq!((&told["broken"], &told["foreignPaks"]), (&json!("pak01_dir.vpk"), &json!([])));
         }
     }
@@ -264,18 +292,27 @@ mod tests {
         pak("pak32_dir.vpk", "panorama/layout/dashboard.vxml_c");
         let rec = |id: &str, file: &str| json!({ "id": id, "name": id, "files": [{ "root": "lang", "relPath": file }] });
         let mods = [rec("play", "pak30_dir.vpk"), rec("late", "pak32_dir.vpk"), rec("first", "pak31_dir.vpk")];
-        let told = explain(CHILD, Some(&lang), &mods);
+        let told = explain(CHILD, Some(&lang), &mods, &nowhere);
         assert_eq!(told["suspects"], json!([{ "id": "first", "name": "first" }]));
         assert_eq!(told["foreignPaks"], json!([]));
         assert_eq!(told["text"], json!(CHILD));
+        // a pack keeps its mods apart: the one that brought the file is named, not the pack
+        for (name, path) in [("a", "dashboard"), ("b", "play"), ("c", "dashboard"), ("off", "dashboard")] {
+            pak(&format!("{name}.vpk"), &format!("panorama/layout/{path}.vxml_c"));
+        }
+        let member = |id: &str| json!({ "id": id, "name": id.to_uppercase(), "enabled": id != "off" });
+        let mut pack = rec("pack", "pak31_dir.vpk");
+        pack["members"] = json!([member("off"), member("b"), member("a"), member("c")]);
+        let told = explain(CHILD, Some(&lang), &[pack], &|_, m| lang.join(format!("{m}.vpk")));
+        assert_eq!(told["suspects"], json!([{ "id": "pack", "name": "A", "member": "a" }]));
         // the same file in a pak the app did not put there
         pak("pak02_dir.vpk", "panorama/layout/dashboard.vxml_c");
-        let told = explain(CHILD, Some(&lang), &mods);
+        let told = explain(CHILD, Some(&lang), &mods, &nowhere);
         assert_eq!((&told["suspects"], &told["foreignPaks"]), (&json!([]), &json!(["pak02_dir.vpk"])));
-        let told = explain(LIBRARY, Some(&lang), &mods);
+        let told = explain(LIBRARY, Some(&lang), &mods, &nowhere);
         assert_eq!((&told["broken"], &told["suspects"]), (&json!("rendersystemdx11.dll"), &json!([])));
         // QE5A5R: no mod has the layout, so the game's own is out of date, and no mod is hunted for
-        let told = explain(SHOWCASE, Some(&lang), &mods);
+        let told = explain(SHOWCASE, Some(&lang), &mods, &nowhere);
         assert_eq!((&told["broken"], &told["suspects"]), (&json!("dashboard_page_showcase.vxml_c"), &json!([])));
         let _ = std::fs::remove_dir_all(lang);
     }
