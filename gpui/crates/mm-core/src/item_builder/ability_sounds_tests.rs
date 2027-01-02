@@ -222,3 +222,19 @@ fn every_hero_event_has_a_game_file_to_take() {
     assert!(events_n > 1000);
     assert!(odd.len() * 100 < events_n, "odd paths are rare: {odd:?}");
 }
+
+/// Asked for in Discord: a sound of one's own louder than its file. The quiet parts go up by all of
+/// it, the loud ones stay in their order under the ceiling.
+#[test]
+fn a_sound_above_its_own_volume_is_pressed_and_never_cut() {
+    let head = b"RIFF\0\0\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x44\xac\0\0\x88\x58\x01\0\x02\0\x10\0data\x0a\0\0\0";
+    let mut wav = head.to_vec();
+    for s in [1000i16, -2000, 20000, 30000, -32768] {
+        wav.extend(s.to_le_bytes());
+    }
+    let loud = wav_at_volume(&wav, 3.0, 1.0);
+    let got: Vec<i16> = loud[44..].as_chunks::<2>().0.iter().map(|s| i16::from_le_bytes(*s)).collect();
+    assert_eq!(got[..2], [3000, -6000]);
+    assert!(got[2] > 20000 && got[2] < got[3] && got[3] <= 30934, "{got:?}");
+    assert!(got[4] < -20000 && got[4] >= -30934, "{got:?}");
+}

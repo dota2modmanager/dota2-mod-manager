@@ -109,7 +109,12 @@ impl AbilitySoundsService {
             for sound in ours {
                 let p = sound_path(hero, sound);
                 let stem = p.strip_suffix(".vsnd").unwrap_or(&p).to_string();
-                files.push(SourceFile { path: format!("{stem}.wav"), data: wav(sound)? });
+                let same = plan.events.iter().filter(|e| e.sound == sound).map(|e| e.volume);
+                let data = match same.fold(0.0, f64::max) {
+                    loud if loud > 1.0 => wav_at_volume(&wav(sound)?, loud, 1.0),
+                    _ => wav(sound)?,
+                };
+                files.push(SourceFile { path: format!("{stem}.wav"), data });
                 want.push(format!("{stem}.vsnd_c"));
             }
             let ev = events_file(hero);

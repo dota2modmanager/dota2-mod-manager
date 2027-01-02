@@ -756,7 +756,7 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
                     str_(60, 1),
                     str_(200, 1),
                     one_of(&[Some("replace"), Some("layer")]),
-                    num(0.05, 1.0),
+                    num(0.05, crate::ability_sounds::LOUDEST),
                     bytes(8.0 * MB),
                     str_(200, 0),
                 ],
