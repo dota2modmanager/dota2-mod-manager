@@ -4,6 +4,7 @@
 // no console window behind the app in a release build (system.rs takes the terminal's when asked)
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod after_dota;
 mod assets;
 mod backend;
 mod catalog_watch;
@@ -186,6 +187,8 @@ pub struct Shell {
     hero_faces: pages::hero_face::HeroFaces,
     settings_loaded: bool,
     dota_running: bool,
+    /// presses the open game refused, done once it closes (after_dota.rs)
+    after_dota: after_dota::AfterDota,
     /// all mods switched off at once (mods:setMaster)
     master_off: bool,
     progress: Option<Progress>,
@@ -441,6 +444,7 @@ impl Shell {
             hero_faces: Default::default(),
             settings_loaded: false,
             dota_running: false,
+            after_dota: Default::default(),
             master_off: false,
             progress: None,
             modal: None,
@@ -633,9 +637,15 @@ impl Shell {
         then: impl FnOnce(&mut Self, Result<Value, String>, &mut Context<Self>) + 'static,
     ) {
         let backend = self.backend.clone();
+        // an open game refuses what writes its files: such a call is kept for when it closes
+        let again = after_dota::AfterDota::waits(channel).then(|| args.clone());
         cx.spawn(async move |this, cx| {
-            let answer = cx.background_executor().spawn(async move { backend.call(channel, args) }).await;
+            let answer = cx.background_executor().spawn(async move { backend.call_raw(channel, args) }).await;
             let _ = this.update(cx, |this, cx| {
+                let answer = match (answer, again) {
+                    (Ok(v), Some(args)) if v["gameOpen"] == true => Err(this.wait_for_dota(channel, args, cx)),
+                    (answer, _) => answer.and_then(backend::error_out),
+                };
                 match &answer {
                     Err(e) => log::warn!("{channel}: {e}"),
                     // whichever screen asked first: the core gives this out once
@@ -741,7 +751,7 @@ impl Shell {
                 self.dota_running = first.as_bool().unwrap_or(false);
                 crash_context::dota(self.dota_running);
                 if !self.dota_running {
-                    self.queue_dota_closed(cx);
+                    self.dota_closed(cx);
                     self.read_worn(cx);
                 }
                 self.follow_shuffle(cx);
