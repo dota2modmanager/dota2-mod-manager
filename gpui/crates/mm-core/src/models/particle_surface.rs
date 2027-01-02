@@ -83,7 +83,8 @@ fn class_of(n: &Node) -> &str {
 }
 
 /// The path of a system's copy.
-fn copy_of(system: &str, folder: &str) -> String {
+/// Where a scope keeps its copy of a system.
+pub(crate) fn copy_of(system: &str, folder: &str) -> String {
     let lower = system.to_lowercase();
     let rest = lower.strip_prefix("particles/").unwrap_or(&lower);
     let rest = rest.strip_suffix("_c").unwrap_or(rest);
