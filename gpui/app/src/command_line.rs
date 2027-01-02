@@ -1,4 +1,4 @@
-//! `--apply`, `--list` and `--disable-all` (mm-core's cli): run to an exit code before any window or
+//! The commands of mm-core's cli (`--list`, `--install` and the rest): run to an exit code before any window or
 //! tray exists. The data folder is held meanwhile, as a window holds it, so neither writes the
 //! library under the other.
 

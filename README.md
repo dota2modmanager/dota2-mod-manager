@@ -85,6 +85,26 @@ for everyone else. Dota 2 Mod Manager is one free, open-source app for all of th
 
 </details>
 
+<details>
+<summary><b>Commands for scripts</b></summary>
+<br>
+
+The app runs these without opening a window, when no other copy of it is open:
+
+<table>
+<tr><td width="310"><code>--list</code></td><td>My mods, each on or off</td></tr>
+<tr><td width="310"><code>--search "clean hud"</code></td><td>catalog mods with these words in the name</td></tr>
+<tr><td width="310"><code>--install "Tinker Blueprint"</code></td><td>a catalog mod; a path to a <code>.vpk</code> or an archive, or a link to one, works too</td></tr>
+<tr><td width="310"><code>--enable "Tinker Blueprint"</code></td><td>switches the mod on; <code>--disable</code> switches it off, <code>--remove</code> deletes it</td></tr>
+<tr><td width="310"><code>--disable-all</code></td><td>switches every mod off and keeps them in My mods</td></tr>
+<tr><td width="310"><code>--presets</code></td><td>your saved presets</td></tr>
+<tr><td width="310"><code>--apply "My preset"</code></td><td>puts a preset on, by its name or its <code>d2mm://preset/</code> link</td></tr>
+</table>
+
+Where two categories have a mod of the same name, write the category too: <code>hud/Clean</code>. Exit codes: 0 done, 1 failed, 2 done in part, 3 the app is open, 64 wrong command.
+
+</details>
+
 > [!NOTE]
 > Not affiliated with Valve. Every mod is client-side: only you see it, and no other player's game is
 > touched. VPK mods and hero items never change Dota's own files. Looks for default items, item size and

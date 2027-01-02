@@ -50,7 +50,7 @@ fn clip(v: Option<&Value>, n: usize) -> String {
 /// The catalog by the names presets remember mods under; empty when it cannot be loaded. Read
 /// before the state's lock is taken: the catalog is parsed whole each time, and fetched when
 /// there is no copy on disk.
-fn catalog_index(o: &Owner) -> CatalogIndex {
+pub(crate) fn catalog_index(o: &Owner) -> CatalogIndex {
     let (catalog, net) = {
         let c = o.core();
         (c.catalog.clone(), c.net.clone())

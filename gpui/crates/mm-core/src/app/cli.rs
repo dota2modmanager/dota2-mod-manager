@@ -1,9 +1,19 @@
-//! The command line (issue #436): put a preset on, list the mods, or switch them all
-//! off, with no window. For scripts, LAN setups and Steam Deck desktop mode.
+//! The command line (issue #436): the mods and presets with no window. For scripts, LAN setups and
+//! Steam Deck desktop mode.
 //!
-//!   dota2-mod-manager --apply "d2mm://preset/..."   install the preset's mods and put it on
 //!   dota2-mod-manager --list                        every mod in My mods, on or off
+//!   dota2-mod-manager --search "<words>"            the catalog's mods with those words in the name
+//!   dota2-mod-manager --install "<mod>"             a catalog mod, a file on the disk or a link to one
+//!   dota2-mod-manager --enable "<mod>"              a mod of My mods on
+//!   dota2-mod-manager --disable "<mod>"             off, kept in My mods
+//!   dota2-mod-manager --remove "<mod>"              out of My mods and of the game
 //!   dota2-mod-manager --disable-all                 every mod and look off, kept in My mods
+//!   dota2-mod-manager --presets                     the saved presets
+//!   dota2-mod-manager --apply "<preset>"            a saved preset by its name, or a d2mm://preset/ link
+//!
+//! A mod is named as --list and --search print it: "Name", "Name (Style)", or "category/Name" where
+//! two categories have one of that name. Capitals do not matter. A name that fits several mods
+//! touches none of them.
 //!
 //! `--headless` may go along with any of them and changes nothing: none of them opens a window.
 //! The run goes through the owner the window talks to (owner_presets' flow, the installer, the
@@ -35,7 +45,7 @@ pub const BUSY: i32 = 3;
 /// Exit code: a command line it does not understand.
 pub const USAGE: i32 = 64;
 
-const USAGE_LINE: &str = "usage: --apply <d2mm://preset/... link> | --list | --disable-all [--headless]";
+const USAGE_LINE: &str = "usage: --list | --search <words> | --install <mod, file or link> | --enable <mod> | --disable <mod> | --remove <mod> | --disable-all | --presets | --apply <preset or d2mm://preset/... link> [--headless]";
 
 /// What a second copy started with a command says before it goes.
 pub const BUSY_LINE: &str = "Dota 2 Mod Manager is already open: close it, then run the command again";
@@ -46,6 +56,28 @@ pub enum Command {
     Apply(String),
     List,
     DisableAll,
+    Presets,
+    Search(String),
+    Install(String),
+    /// a mod of My mods, on or off
+    Switch(String, bool),
+    Remove(String),
+}
+
+/// How a command is made of the word after it.
+type Make = fn(String) -> Command;
+
+/// A command that takes a word after it, and what it says when the word is missing.
+fn with_word(flag: &str) -> Option<(Make, &'static str)> {
+    Some(match flag {
+        "--apply" => (Command::Apply, "a preset link or name"),
+        "--search" => (Command::Search, "words to look for"),
+        "--install" => (Command::Install, "a mod's name, a file or a link"),
+        "--enable" => (|w| Command::Switch(w, true), "a mod's name"),
+        "--disable" => (|w| Command::Switch(w, false), "a mod's name"),
+        "--remove" => (Command::Remove, "a mod's name"),
+        _ => return None,
+    })
 }
 
 /// A command line read: a command to run, or why it cannot be run.
@@ -64,23 +96,27 @@ pub fn command(argv: &[String]) -> Option<Parsed> {
     let mut i = 0;
     while i < argv.len() {
         let a = argv[i].as_str();
-        if a == "--list" {
+        if a == "--help" {
+            return Some(Parsed::Usage(USAGE_LINE.into()));
+        } else if a == "--list" {
             found.push(Command::List);
         } else if a == "--disable-all" {
             found.push(Command::DisableAll);
+        } else if a == "--presets" {
+            found.push(Command::Presets);
         } else if a == "--headless" {
             headless = true;
-        } else if a == "--apply" || a.starts_with("--apply=") {
-            let link = match a.strip_prefix("--apply=") {
-                Some(l) => Some(l),
-                None => {
+        } else {
+            let (flag, glued) = a.split_once('=').map_or((a, None), |(f, w)| (f, Some(w)));
+            if let Some((make, needs)) = with_word(flag) {
+                if glued.is_none() {
                     i += 1;
-                    argv.get(i).map(String::as_str)
                 }
-            };
-            match link.filter(|l| !l.is_empty() && !l.starts_with("--")) {
-                Some(l) => found.push(Command::Apply(l.to_string())),
-                None => return Some(Parsed::Usage(format!("--apply needs a preset link. {USAGE_LINE}"))),
+                let word = glued.or_else(|| argv.get(i).map(String::as_str)).map(str::trim);
+                match word.filter(|w| !w.is_empty() && !w.starts_with("--")) {
+                    Some(w) => found.push(make(w.to_string())),
+                    None => return Some(Parsed::Usage(format!("{flag} needs {needs}. {USAGE_LINE}"))),
+                }
             }
         }
         i += 1;
@@ -155,6 +191,63 @@ fn error_of(v: &Value) -> Option<String> {
     v.get("error").filter(|e| truthy(e)).map(|e| text(Some(e)))
 }
 
+/// A mod as the lists name it: "Name" or "Name (Style)".
+fn label(m: &Value) -> String {
+    let style = m.get("styleLabel").filter(|s| truthy(s)).map(|s| format!(" ({})", text(Some(s))));
+    format!("{}{}", text(m.get("name")), style.unwrap_or_default())
+}
+
+/// The one mod a word names among these, or why there is none to take.
+fn named<'a>(mods: impl Iterator<Item = &'a Value>, word: &str) -> Result<&'a Value, String> {
+    let want = word.trim().to_lowercase();
+    let full = |m: &Value| format!("{}/{}", text(m.get("categoryId")), label(m));
+    let mut hits: Vec<&Value> =
+        mods.filter(|m| label(m).to_lowercase() == want || full(m).to_lowercase() == want).collect();
+    match hits.len() {
+        0 => Err(format!("no mod is named \"{word}\"")),
+        1 => Ok(hits.remove(0)),
+        _ => {
+            let mut names: Vec<String> = hits.iter().map(|m| full(m)).collect();
+            names.sort();
+            names.dedup();
+            Err(format!("\"{word}\" fits {} mods: {}", hits.len(), names.join(", ")))
+        }
+    }
+}
+
+/// A channel of the owner asked as the window asks it: its answer, or its error's first line.
+fn ask(o: &Owner, channel: &str, args: &[Value]) -> Result<Value, String> {
+    let v = o.invoke(channel, args).unwrap_or_else(|| Err(format!("no channel {channel}")))?;
+    match error_of(&v) {
+        Some(e) => Err(first_line(&e).to_string()),
+        None => Ok(v),
+    }
+}
+
+/// A mod put in from wherever the word leads: a link, a file on the disk, or the catalog.
+fn install(o: &Owner, word: &str) -> Result<(String, Vec<String>), String> {
+    let taken = if word.starts_with("https://") || word.starts_with("http://") {
+        ask(o, "mods:importUrl", &[json!(word)])?
+    } else if std::path::Path::new(word).exists() {
+        // the owner runs in a folder of its own: a path of the caller's folder is made whole here
+        let path = std::path::absolute(word).map_err(|e| e.to_string())?;
+        ask(o, "mods:importPaths", &[json!([path.to_string_lossy()])])?
+    } else {
+        let catalog = crate::owner_presets::catalog_index(o);
+        let hit = named(catalog.all(), word)?;
+        ask(o, "mods:install", std::slice::from_ref(hit))?;
+        return Ok((label(hit), vec![]));
+    };
+    let all = |key: &str| taken.get(key).and_then(Value::as_array).cloned().unwrap_or_default();
+    let errors: Vec<String> =
+        all("errors").iter().map(|e| format!("{}: {}", text(e.get("name")), text(e.get("error")))).collect();
+    let names: Vec<String> = all("imported").iter().map(label).collect();
+    if names.is_empty() {
+        return Err(errors.first().cloned().unwrap_or_else(|| "no mod was found there".into()));
+    }
+    Ok((names.join(", "), errors))
+}
+
 /// Run one command to the end over a started owner, the item table included.
 /// Returns the exit code.
 pub fn run(o: &Owner, cmd: &Command, io: &dyn Io) -> i32 {
@@ -169,20 +262,83 @@ pub fn run(o: &Owner, cmd: &Command, io: &dyn Io) -> i32 {
             PARTLY
         }
     };
+    let applied = |name: &str, r: &Value| {
+        io.out(&format!("applied \"{name}\": {} mods", text(r.get("installed"))));
+        let errors = r.get("errors").and_then(Value::as_array);
+        finish(&errors.map(|a| a.iter().map(|e| text(Some(e))).collect::<Vec<_>>()).unwrap_or_default())
+    };
     match cmd {
         Command::List => {
             let c = o.core();
             for r in c.library.list() {
-                let style = r.get("styleLabel").filter(|s| truthy(s)).map(|s| format!(" ({})", text(Some(s))));
                 let on = if r.get("enabled") == Some(&Value::Bool(false)) { "off" } else { "on " };
-                io.out(&format!(
-                    "{on}\t{}\t{}{}",
-                    text(r.get("categoryId")),
-                    text(r.get("name")),
-                    style.unwrap_or_default()
-                ));
+                io.out(&format!("{on}\t{}\t{}", text(r.get("categoryId")), label(r)));
             }
             OK
+        }
+        Command::Presets => {
+            for p in o.core().library.list_presets() {
+                io.out(&text(p.get("name")));
+            }
+            OK
+        }
+        Command::Search(words) => {
+            let words: Vec<String> = words.to_lowercase().split_whitespace().map(String::from).collect();
+            let catalog = crate::owner_presets::catalog_index(o);
+            let mut found: Vec<String> = catalog
+                .all()
+                .map(|m| format!("{}\t{}", text(m.get("categoryId")), label(m)))
+                .filter(|l| {
+                    let l = l.to_lowercase();
+                    words.iter().all(|w| l.contains(w.as_str()))
+                })
+                .collect();
+            found.sort();
+            for l in &found {
+                io.out(l);
+            }
+            if found.is_empty() {
+                io.err("nothing in the catalog has those words");
+                return FAILED;
+            }
+            OK
+        }
+        Command::Install(word) => match install(o, word) {
+            Ok((what, errors)) => {
+                io.out(&format!("installed: {what}"));
+                finish(&errors)
+            }
+            Err(e) => {
+                io.err(&e);
+                FAILED
+            }
+        },
+        Command::Switch(word, _) | Command::Remove(word) => {
+            let hit = named(o.core().library.list().iter(), word).cloned();
+            let done = hit.and_then(|m| {
+                let id = m.get("id").cloned().unwrap_or(Value::Null);
+                let verb = match cmd {
+                    Command::Switch(_, on) => {
+                        ask(o, "mods:setEnabled", &[id, json!(on)])?;
+                        if *on { "switched on" } else { "switched off" }
+                    }
+                    _ => {
+                        ask(o, "mods:remove", &[id])?;
+                        "removed"
+                    }
+                };
+                Ok(format!("{verb}: {}", label(&m)))
+            });
+            match done {
+                Ok(line) => {
+                    io.out(&line);
+                    finish(&[])
+                }
+                Err(e) => {
+                    io.err(&e);
+                    FAILED
+                }
+            }
         }
         Command::DisableAll => {
             let (mut errors, mut changed, mut schema) = (Vec::new(), 0, false);
@@ -215,6 +371,27 @@ pub fn run(o: &Owner, cmd: &Command, io: &dyn Io) -> i32 {
             io.out(&format!("switched off: {changed}"));
             finish(&errors)
         }
+        Command::Apply(word) if !word.contains("://") => {
+            let want = word.to_lowercase();
+            let saved = o
+                .core()
+                .library
+                .list_presets()
+                .iter()
+                .find(|p| text(p.get("name")).trim().to_lowercase() == want)
+                .map(|p| (text(p.get("name")), p.get("id").cloned().unwrap_or(Value::Null)));
+            let Some((name, id)) = saved else {
+                io.err(&format!("no preset is named \"{word}\""));
+                return FAILED;
+            };
+            match ask(o, "presets:apply", &[id]) {
+                Ok(r) => applied(&name, &r),
+                Err(e) => {
+                    io.err(&e);
+                    FAILED
+                }
+            }
+        }
         Command::Apply(link) => {
             // the remote switch alone: there is no game watch here, as there was none under Electron
             let stop = {
@@ -237,13 +414,7 @@ pub fn run(o: &Owner, cmd: &Command, io: &dyn Io) -> i32 {
                 io.err(first_line(&e));
                 return FAILED;
             }
-            io.out(&format!("applied \"{}\": {} mods", text(preset.get("name")), text(r.get("installed"))));
-            let errors: Vec<String> = r
-                .get("errors")
-                .and_then(Value::as_array)
-                .map(|a| a.iter().map(|e| text(Some(e))).collect())
-                .unwrap_or_default();
-            finish(&errors)
+            applied(&text(preset.get("name")), &r)
         }
     }
 }
@@ -314,12 +485,25 @@ mod tests {
             [&["--apply"][..], &["--apply", "--list"], &["--apply="], &["--list", "--disable-all"], &["--headless"]]
         {
             match command(&argv(a)) {
-                Some(Parsed::Usage(why)) => assert!(why.contains("usage: --apply"), "{a:?}: {why}"),
+                Some(Parsed::Usage(why)) => assert!(why.contains("usage: --list"), "{a:?}: {why}"),
                 other => panic!("{a:?}: {other:?}"),
             }
         }
         let Some(Parsed::Usage(why)) = command(&argv(&["--apply"])) else { unreachable!() };
-        assert_eq!(why, format!("--apply needs a preset link. {USAGE_LINE}"));
+        assert_eq!(why, format!("--apply needs a preset link or name. {USAGE_LINE}"));
+    }
+
+    #[test]
+    fn a_command_with_a_word_takes_it_either_way() {
+        let run = |a: &[&str]| match command(&argv(a)) {
+            Some(Parsed::Run(c)) => c,
+            other => panic!("{a:?}: {other:?}"),
+        };
+        assert_eq!(run(&["--install", "Clean HUD"]), Command::Install("Clean HUD".into()));
+        assert_eq!(run(&["--enable=Juggernaut (Red)"]), Command::Switch("Juggernaut (Red)".into(), true));
+        assert_eq!(run(&["--disable", "hud/Clean HUD", "--headless"]), Command::Switch("hud/Clean HUD".into(), false));
+        assert_eq!(run(&["--install", "https://a.b/c?d=1"]), Command::Install("https://a.b/c?d=1".into()));
+        assert!(matches!(command(&argv(&["--remove"])), Some(Parsed::Usage(w)) if w.starts_with("--remove needs a mod's name")));
     }
 
     #[derive(Default)]
@@ -394,6 +578,34 @@ mod tests {
         // nothing left on: nothing to do, and still done
         assert_eq!(main(Parsed::Run(Command::DisableAll), opts(&ud), io.clone()), OK);
         assert_eq!(io.take().0, ["switched off: 0"]);
+        let _ = std::fs::remove_dir_all(ud);
+    }
+
+    #[test]
+    fn a_mod_is_switched_and_removed_by_the_name_the_list_gives() {
+        let ud = temp();
+        {
+            let mut lib = crate::library::Library::new(&ud);
+            for (cat, name, style) in
+                [("heroes", "Juggernaut", json!("Red")), ("hud", "Clean", Value::Null), ("fonts", "Clean", Value::Null)]
+            {
+                lib.add(&json!({ "categoryId": cat, "name": name, "styleLabel": style, "files": [] }), None).unwrap();
+            }
+        }
+        let io = Arc::new(Lines::default());
+        let go = |c: Command| {
+            let code = main(Parsed::Run(c), opts(&ud), io.clone());
+            (code, io.take())
+        };
+        let said = |s: &str| (vec![s.to_string()], vec![]);
+        assert_eq!(go(Command::Switch("juggernaut (red)".into(), false)), (OK, said("switched off: Juggernaut (Red)")));
+        assert_eq!(crate::library::Library::new(&ud).list()[0]["enabled"], json!(false));
+        let two = "\"Clean\" fits 2 mods: fonts/Clean, hud/Clean".to_string();
+        assert_eq!(go(Command::Remove("Clean".into())), (FAILED, (vec![], vec![two])), "never a guess");
+        assert_eq!(go(Command::Remove("hud/Clean".into())), (OK, said("removed: Clean")));
+        assert_eq!(crate::library::Library::new(&ud).list().len(), 2);
+        let none = "no mod is named \"Ghost\"".to_string();
+        assert_eq!(go(Command::Switch("Ghost".into(), true)), (FAILED, (vec![], vec![none])));
         let _ = std::fs::remove_dir_all(ud);
     }
 
