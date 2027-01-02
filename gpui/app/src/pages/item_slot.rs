@@ -8,7 +8,7 @@ use std::sync::Arc;
 use gpui::{AnyElement, Context, FontWeight, Image, SharedString, div, hsla, prelude::*, px};
 
 use super::items::{GRID_GAP, ITEM_MIN, LitRoom, Worn, count_pill, item_card, pane_title, ward_foot};
-use super::widgets::{Btn, Size, btn, toggle_sw};
+use super::widgets::{Btn, Size, btn, fchip, toggle_sw};
 use crate::feel::Lit;
 use crate::motion::Enters;
 use crate::data::matches;
@@ -18,6 +18,9 @@ use crate::item_choice::{Choice, SHELVES, option_of, shelf};
 use crate::items_data::ItemOption;
 use crate::theme::*;
 use crate::{L, Shell};
+
+/// What a filter of the items asks of one.
+type Has = fn(&ItemOption) -> bool;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum SlotTab {
@@ -80,6 +83,7 @@ impl Shell {
         let donors: Vec<ItemOption> = slot.options.iter().filter(|o| o.fx && o.id != choice.item).cloned().collect();
         let title = slot.label.to_string();
         let items = slot.options.len();
+        let listed = slot.options.clone();
         let can_replace = slot.persona.is_none() && !slot.ability_fx && !choice.item.is_empty();
         let name_of = |id: &str| option_of(slot, id).map(|o| o.name.to_string());
         let target_name = name_of(&choice.target).unwrap_or_else(|| L!("Стандартный предмет"));
@@ -127,9 +131,21 @@ impl Shell {
         let bar = self.slot_tabs(tabs, tab, width, cx);
 
         let grid_w = width - 8.;
+        // the filters of the items: one that would leave all of them, or none, is not offered
+        let has: [(&str, &str, String, Has); 2] = [
+            ("itemsWithFx", "auto_awesome", L!("С эффектами"), |o| o.fx),
+            ("itemsWithSound", "volume_up", L!("Со звуками"), |o| o.sound),
+        ];
+        let kinds: Vec<_> = has
+            .into_iter()
+            .enumerate()
+            .filter(|(_, (.., has))| tab == SlotTab::Items && (1..items).contains(&listed.iter().filter(|o| has(o)).count()))
+            .map(|(ix, (id, ic, label, has))| (ix, (id, ic), label, has, self.items_ui.only[ix]))
+            .collect();
         let grid = match tab {
             SlotTab::Items => {
-                let options = self.slot_options(slot_ix, &q);
+                let mut options = self.slot_options(slot_ix, &q);
+                options.retain(|o| kinds.iter().all(|(_, _, _, has, on)| !on || has(o)));
                 self.card_rows(slot_ix, tab, options, grid_w, ITEM_MIN, cx)
             }
             SlotTab::Replacement => {
@@ -208,7 +224,19 @@ impl Shell {
                 .when(!ready, |d| d.opacity(0.45))
                 .when(ready, |d| d.on_click(cx.listener(move |this, _, _, cx| this.wear_all(&hero, cx)))),
         );
+        let filters: Vec<_> = kinds
+            .iter()
+            .map(|(ix, (id, ic), label, _, on)| {
+                let ix = *ix;
+                fchip(*id, Some(ic), label.clone(), *on).flex_none().whitespace_nowrap().on_click(cx.listener(move |this, _, _, cx| {
+                    this.items_ui.only[ix] ^= true;
+                    cx.notify();
+                }))
+            })
+            .collect();
         let search = (!matches!(tab, SlotTab::Styles | SlotTab::Gems)).then(|| self.search_field(self.ward_input.clone(), 220.));
+        // with filters there is no room for it by the tabs: they share a row of their own
+        let (beside, under) = if filters.is_empty() { (search, None) } else { (None, search) };
         div()
             .flex_1()
             .min_h_0()
@@ -224,8 +252,11 @@ impl Shell {
                     .child(pane_title(title))
                     .child(bar)
                     .child(div().flex_1())
-                    .children(search),
+                    .children(beside),
             )
+            .when(!filters.is_empty(), |d| {
+                d.child(div().flex().flex_wrap().items_center().gap_2().children(under).children(filters))
+            })
             .when(tab == SlotTab::Replacement, |d| {
                 let flow = div().flex().items_center().gap_2().font_weight(FontWeight::BOLD);
                 let words = L!("Этот вид увидишь только ты; он будет у всех, кто носит заменяемый предмет.");

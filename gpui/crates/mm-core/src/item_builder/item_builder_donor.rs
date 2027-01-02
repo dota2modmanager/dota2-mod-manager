@@ -87,6 +87,12 @@ pub fn has_own_effect(block: &[u8], visuals: Option<&[u8]>) -> Result<bool, kv::
     Ok(effect_modifiers(v)?.iter().any(is_particle))
 }
 
+/// Whether an item changes what is heard: a sound of the hero's, or his voice.
+pub fn has_own_sound(block: &[u8]) -> bool {
+    static SOUND: OnceLock<Regex> = OnceLock::new();
+    SOUND.get_or_init(|| Regex::new(r#"(?i)"type"\s*"(?:sound|response_criteria)""#).unwrap()).is_match(block)
+}
+
 /// The donor's modifiers the worn item takes, each as its text: each particle it does not create
 /// already, and each stock effect, ability icon and sound it leaves alone. An error when the donor
 /// is not in the table or has no particle to give.
@@ -128,4 +134,18 @@ pub fn with_modifiers(visuals: &[u8], add: &[Vec<u8>]) -> Vec<u8> {
         head = rest;
     }
     [head, b"\r\n\t", &add.join(&b"\r\n\t"[..]), b"\r\n", &visuals[close..]].concat()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::has_own_sound;
+
+    #[test]
+    fn a_sound_or_a_voice_is_heard_and_an_effect_is_not() {
+        let item = |ty: &str| format!("\"visuals\"\n{{\n\t\"asset_modifier\"\n\t{{\n\t\t\"type\"\t\t\"{ty}\"\n\t}}\n}}");
+        assert!(has_own_sound(item("sound").as_bytes()));
+        assert!(has_own_sound(item("response_criteria").as_bytes()));
+        assert!(!has_own_sound(item("particle").as_bytes()));
+        assert!(!has_own_sound(item("soundless").as_bytes()));
+    }
 }
