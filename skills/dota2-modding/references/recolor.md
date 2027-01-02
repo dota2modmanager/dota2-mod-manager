@@ -3,16 +3,16 @@
 ## A hero's effects
 
 ```
-mm-ci modkit recolor necrolyte 190,6,6 --out work/mod
-mm-ci modkit pack work/mod --out necro_red.vpk
-mm-ci doctor necro_red.vpk
+modkit recolor necrolyte 190,6,6 --out work/mod
+modkit pack work/mod --out necro_red.vpk
+modkit doctor necro_red.vpk
 ```
 
-Work in `work/` at the repo root: git ignores it. This rewrites the colours written in the hero's particles (`particles/units/heroes/hero_<hero>/`
+This rewrites the colours written in the hero's particles (`particles/units/heroes/hero_<hero>/`
 and `particles/status_fx/status_effect_<hero>*`). Add an item's folder with
 `--include particles/econ/items/<hero>/<item>/`.
 
-It works in two passes (`gpui/crates/mm-core/src/looks/recolor.rs`). The first gives every colour the target's hue
+It works in two passes. The first gives every colour the target's hue
 and keeps its own saturation and brightness; the second scales saturation and brightness toward
 the target. A single pass that rotates hues by one angle fails on heroes whose effects span
 several hues: Necrophos' greens run from yellow-green to teal and came out purple and orange.
@@ -23,18 +23,16 @@ Colours the recolour cannot reach. Tell the person which of these their hero has
 the mod done (for Necrophos: the Ghost Shroud ring and the status effect's colour warp):
 
 - **Colours drawn in a texture.** A projected material (Necrophos' Ghost Shroud ring on the
-  ground, `materials/particle/projected_spirit`) is a picture. Recolour the decompiled PNG (keep
-  the brightness, change the hue) and compile it under the texture's own name through a `.vtex`
-  source with DXT5 and all four channels (below). A `.vmat` of your own pointing at a PNG loses the
-  alpha, and the ring becomes a square on the ground.
+  ground, `materials/particle/projected_spirit`) is a picture. `modkit open` the texture, `paint` it, `make` it:
+  it goes back under its own name with its alpha and format kept.
 - **Colour warps.** A status effect may colour the model through a shared 3D lookup texture
   (`colorwarp_morphling1` serves eleven effects). Do not repaint the shared one: point the status
   effect at a lookup that already has your colour (Bloodseeker's `colorwarp_rupture` is red).
-  `modkit warp` does it in the compiled file, with no compile and nothing written into the game:
+  `modkit warp` does it:
 
   ```
-  mm-ci modkit find colorwarp --ext vtex_c
-  mm-ci modkit warp particles/status_fx/status_effect_necrolyte_spirit.vpcf_c materials/models/heroes/statuseffects/colorwarp_rupture.vtex --out work/mod
+  modkit find colorwarp --ext vtex_c
+  modkit warp particles/status_fx/status_effect_necrolyte_spirit.vpcf_c materials/models/heroes/statuseffects/colorwarp_rupture.vtex --out work/mod
   ```
 - **Gem colours** of arcanas, which the game sets at play time ([items-from-game.md](items-from-game.md)).
 
@@ -53,30 +51,28 @@ What the recolour can make worse, seen on red:
 ## Effects of your own: new particles, an immortal's version, other models in an effect
 
 A recolour keeps Valve's shapes. For new ones (sparks on a cast, lights round a weapon, other
-objects in a vortex) you write or swap particles, and the same rule holds as for files: the game
-starts only effects it knows.
+objects in a vortex) you write or swap particles. `modkit open <effect>.vpcf_c` gives the text, `modkit make`
+turns it back. Effects written from nothing are easier with a script: [effects.md](effects.md). The same rule holds as for files:
+the game starts only effects it knows.
 
-- **Hang yours as children of an effect the game starts.** An ability's own top-level effect (find
-  them: decompile `particles/units/heroes/hero_<hero>/` and keep the ones no other file names), or
-  the hero's ambient, which always runs. Copy the top-level file, add your `m_ChildRef`s to its
-  `m_Children`, compile it under its own name. A child gets the parent's control points: an
+- **Hang yours as children of an effect the game starts.** An ability's own top-level effect, or the
+  hero's ambient, which always runs. Open the top-level file, add your `m_ChildRef`s to its `m_Children`,
+  and put your own files beside it under any name. A child gets the parent's control points: an
   ability's effect may put the hero on CP1, not CP0; read the parent's operators for the number.
-- **Write them the way Valve's current files are written.** Decompile one of Valve's recent effects
+- **Write them the way Valve's current files are written.** Open one of Valve's recent effects
   (`m_nBehaviorVersion = 12`) and copy its operators. `C_INIT_CreateWithinSphere` is the old class:
-  it still compiles, with no word from the compiler, and in the game every effect using it is
+  `make` still writes it, and in the game every effect using it is
   `Attempting to use invalid particle definition` in `console.log`. Use
   `C_INIT_CreateWithinSphereTransform` with `m_TransformInput = { m_nControlPoint = N }` and the
   radius and speed as float inputs (`{ m_nType = "PF_TYPE_LITERAL" m_flLiteralValue = 40.0 }`).
   `C_INIT_CreateOnModel` with `m_HitboxSetName` (a hero's sets: `default`, `hands`, `head`,
   `feet`...) spawns on the hero's body or hands.
-- **Check every new effect in the game's log.** A decompile of your compiled file that still shows
-  unknown fields (`m_nOpEndCapState = ""` and the rest of an operator's defaults spelled out) means
-  the compiler did not know the class. The game's `console.log` is the proof either way.
+- **Check every new effect in the game's log.** `console.log` names each one the game refused.
 - **Bursts for a cast, not a stream.** A continuous emitter in a child of an ability's charge effect
   runs as long as that effect does, and left particles lying round the hero after the cast. Give a cast
   an instantaneous emitter, short lives and few particles.
-- **An item's version for every player.** Decompile the immortal's top-level effect for the ability
-  and compile it under the plain effect's name; its children stay at their own paths. Recolour them
+- **An item's version for every player.** `modkit copy` the immortal's top-level effect for the ability
+  to the plain effect's name; its children stay at their own paths. Recolour them
   with `--include particles/econ/items/<hero>/<item>/` and ship them too. Items' top-level files often
   hold no colour of their own, so the recolour skips them: take those from pak01.
 - **Other objects in an effect.** A `C_OP_RenderModels` child draws `m_ModelList`'s models: swap
@@ -85,70 +81,42 @@ starts only effects it knows.
   named in `m_ActivityName`, and scale it with the particle radius (`C_INIT_InitFloat`,
   `m_nOutputField = 3`): a model drawn at the old model's size and number can hide the hero and the
   effect that says which ability it is.
-- **A model in an effect that has its own skeleton and clips** (a chain that tightens and breaks):
-  decompile it, build your mesh on its armature, and write the vmdl with `scripts/make_vmdl.py` in
-  slot mode from that decompile. It keeps the skeleton and the AnimationList; copy the clips' DMX
-  files to the paths the list names in your addon.
+- **A model in an effect that has its own skeleton and clips** (a chain that tightens and breaks): `mesh` your
+  model into that file and its clips stay.
 
 ## Materials: body, weapon, hiding a part
 
-Decompile the hero's materials (`Source2Viewer-CLI ... -f materials/models/heroes/<hero>/ -d`).
-A `.vmat` is text. Copy it into your addon at the **same path**, change what you need, compile.
-Useful keys of `hero.vfx`:
+```
+modkit material materials/models/heroes/axe/axe_body_color.vmat         # its textures and numbers
+modkit open materials/models/heroes/axe/axe_body_color_psd_dc021791.vtex_c --out work/src
+modkit paint work/src --tint 255,190,0 --out work/src                 # or edit the png
+modkit make work/src --out work/mod
+```
 
-| Key | Use |
+A texture put back under its own name changes every material that uses it. When others share it, give it
+a name of your own and point one material at it: `modkit material <vmat> --texture g_tColor=materials/mine/gold.vtex
+--out work/mod`. `modkit repoint` gives a model another material.
+
+| In `hero.vfx` | Use |
 |---|---|
-| `TextureColor` | the colour map; point it at your PNG |
-| `TextureSelfIllumMask`, `g_flSelfIllumScale` | glow |
-| `g_vBloomColor`, `g_flBloomScale` | the glow's bloom colour; `[0 0 0 0]` turns a hero's bloom off |
+| `g_tColor` | the colour map |
+| `g_tNormal` | relief |
+| `g_tMasks1` | red: detail, green: diffuse warp, blue: metalness, alpha: self-illumination |
+| `g_tMasks2` | red: specular, green: rim light, blue: how far the base colour tints the specular, alpha: exponent |
 | `g_flSpecularExponent`, `g_flSpecularScale`, `g_flRimLightScale`, `g_vRimLightColor` | shine and rim light |
-| `TextureTranslucency` + `F_ALPHA_TEST 1` | cut parts away: black texels are not drawn |
-| `F_DETAIL 0` | switches off an animated detail layer (Necrophos' robe pattern) |
-| `F_MASKS_1 1` with `TextureDetailMask`, `TextureDiffuseWarpMask`, `TextureMetalnessMask` | the packed masks; give the ones you do not paint a black PNG |
+| `g_tCubeMap`, `g_flCubeMapScalar` with `F_SPECULAR_CUBE_MAP` | what metal mirrors, and how much |
 
-Remove the `"Compiled Textures"` block of a decompiled vmat before compiling it, and copy every
-PNG it names into the addon. With `F_MASKS_1` on and a mask missing, the game took a mask for
-metal and drew it black.
+The `F_` switches choose a shader and cannot be turned on in a compiled material that lacks them: start from
+another material of the game that has them (`--as <your path>`).
 
-**Hiding the default item of a slot:** its material with a black `TextureTranslucency` and
-`F_ALPHA_TEST 1`. **Hiding part of the body** (the head under your own mask): black out, in the
-body's translucency map, the texels of the triangles that belong to that part, and leave texels
-other triangles share. `scripts/uv_cut.py` does it from the UV triangles: it cuts every texel
-inside the part's triangles plus a margin into the empty space around them. A margin alone is not
-enough: where two UV islands lie close, their margins cancel out and leave stray texels of the
-hidden part, which showed in the game as a dotted line across the throat
-([pitfalls.md](pitfalls.md)).
+**Gold, ice, jade.** A tint alone looks like paint. Raise the contrast, lift the metal mask and give the
+material a cube map. `--tint` keeps light and shadow; look at the result and push `--contrast` until the highlights
+separate.
 
-## Textures
-
-Recolour a texture with Pillow: convert to HSV, set the hue of coloured pixels, keep value, push
-saturation; leave greys. Keep the size and format. Write it into the addon at the path the vmat
-names and compile. Do not ship textures you did not change.
-
-The `.vtex` for rebuilding a game texture under its own name with alpha:
-
-```
-<!-- dmx encoding keyvalues2_noids 1 format vtex 1 -->
-"CDmeVtex"
-{
-    "m_inputTextureArray" "element_array"
-    [ "CDmeInputTexture" { "m_name" "string" "InputTexture0"  "m_fileName" "string" "<png path in the addon>"
-        "m_colorSpace" "string" "srgb"  "m_typeString" "string" "2D" } ]
-    "m_outputTypeString" "string" "2D"
-    "m_outputFormat" "string" "DXT5"
-    "m_textureOutputChannelArray" "element_array"
-    [ "CDmeTextureOutputChannel" { "m_inputTextureArray" "string_array" [ "InputTexture0" ]
-        "m_srcChannels" "string" "rgba"  "m_dstChannels" "string" "rgba"
-        "m_mipAlgorithm" "CDmeImageProcessor" { "m_algorithm" "string" "Box" }
-        "m_outputColorSpace" "string" "srgb" } ]
-}
-```
-
-Save it as `<the game's texture path without _c>` (for example
-`materials/particle/projected_spirit_psd_b02c45b.vtex`), compile, and pack with
-`--keep <that path>_c`.
+**Hiding the default item of a slot:** `modkit empty <the slot's model>`. **Hiding part of the body** (the head
+under your mask): black out, in the body's translucency map, the texels of the triangles that belong to that
+part (`scripts/uv_cut.py`), or replace the body's mesh ([custom-models.md](custom-models.md)).
 
 ## Ability icons
 
-Icons are pictures in `panorama/images/spellicons/`. Extract and decompile them, change the hue,
-and compile through a stylesheet ([ui-pictures.md](ui-pictures.md)).
+Icons are pictures in `panorama/images/spellicons/`: `open`, `paint`, `make` ([ui-pictures.md](ui-pictures.md)).

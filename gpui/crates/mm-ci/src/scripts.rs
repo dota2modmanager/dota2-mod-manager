@@ -11,7 +11,7 @@ use mm_core::{
 };
 use serde_json::{json, Value};
 
-use crate::game::{latin1, read_file, write_file};
+use modkit::game::{latin1, read_file, write_file};
 
 /// The items whose files the sandbox carries, so the builder can be run there: a whole set
 /// (Blightfall, so "Equip the whole set" builds every piece) and one more wearable.
@@ -91,7 +91,7 @@ fn own_effects() -> impl Iterator<Item = Vec<String>> {
 /// from. A few dozen MB; the real archive is tens of gigabytes.
 pub fn sandbox_pak(real: &Path, out: &Path) -> Result<Value, String> {
     let index = Index::open(&real.join("dota").join("pak01_dir.vpk")).map_err(|e| e.to_string())?;
-    let table = crate::game::items_game(&index)?;
+    let table = modkit::game::items_game(&index)?;
     let mut want = Wanted::default();
     for slot in item_builder_slots::item_slots(&table).map_err(|e| e.to_string())? {
         for id in &slot.hero_ids {
@@ -141,7 +141,7 @@ fn arcana_files(index: &Index, set: &str, hero: &str, want: &mut Wanted) {
 /// to the sandbox's pack, for building them in the app with any effect it offers.
 pub fn sandbox_item(pak: &Path, real: &Path, names: &[&str]) -> Result<Value, String> {
     let own = Index::open(pak).map_err(|e| e.to_string())?;
-    let table = crate::game::items_game(&own)?;
+    let table = modkit::game::items_game(&own)?;
     let mut effects = vec![vec![]];
     effects.extend(own_effects());
     let offered = unusual_effects::offered_unusual(&table, |_| true).map_err(|e| e.to_string())?;

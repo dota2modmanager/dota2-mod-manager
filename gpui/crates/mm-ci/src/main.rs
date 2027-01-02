@@ -4,6 +4,11 @@
 use std::io::Write;
 use std::process::ExitCode;
 
+use modkit::{dress, hear, tools};
+
+/// How these commands are started from the repository.
+pub const RUN: &str = "cargo run --release --manifest-path gpui/Cargo.toml -p mm-ci --";
+
 /// Where a command prints.
 type Out<'a> = &'a mut dyn Write;
 
@@ -20,19 +25,15 @@ mod cla;
 mod clean_bases;
 mod credentials;
 mod dota_watch;
-mod dress;
 mod e2e;
 mod edge_refresh;
 mod fingerprints;
 mod fuzz;
-mod game;
 mod game_check;
 mod google_auth;
-mod hear;
 mod jc;
 mod js;
 mod labels;
-mod modkit;
 mod ops_stats;
 mod package;
 mod pick_audit;
@@ -55,7 +56,6 @@ mod site_previews;
 mod tests;
 #[cfg(test)]
 mod tools_tests;
-mod tools;
 
 const USAGE: &str = "usage: mm-ci <command>
 for a person, answers in text:

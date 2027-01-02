@@ -178,4 +178,4 @@ The app puts both in the plain hero's order (`numbered_as` in
 slid in a frozen attack pose with only the name list in order, and ran once both were. The
 "Scream" Necrophos model lost a clip in a recompile and numbered every sequence from 30 on one
 lower than the game. The doctor compares the name list now (`sequence_numbers_of` in
-`mod_doctor.rs`), and `mm-ci modkit clips` puts Valve's names and numbers back.
+`mod_doctor.rs`), and `modkit clips` puts Valve's names and numbers back.

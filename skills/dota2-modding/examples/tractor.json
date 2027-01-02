@@ -1,0 +1,43 @@
+{
+ "points": {"attach_exhaust": {"bone": "neck1", "at": [35.2, 14, 261.4]},
+            "attach_dust": {"bone": "Root_0", "at": [-92, 0, 8]}},
+ "clips": {
+  "*": {
+   "bones": {
+    "thigh_L1": {"hold": true},
+    "thigh_R1": {"hold": true},
+    "knee_L1": {"hold": true},
+    "neck1": {"hold": "Root_0"}
+   }
+  },
+  "*run*": {
+   "bones": {
+    "thigh_L1": {"hold": true, "spin": [0, 1, 0], "around": [-56, 0, 52]},
+    "thigh_R1": {"hold": true, "spin": [0, 2, 0], "around": [86, 0, 27]},
+    "neck1": {"hold": "Root_0", "even": true, "move": [[0.0, 0, 0.0, 0.0], [0.1, 0, 0.75, 1.5], [0.2, 0, -0.6, 0.0], [0.3, 0, 0.45, 1.2], [0.4, 0, 0.0, 0.0], [0.5, 0, -0.75, 1.5], [0.6, 0, 0.6, 0.0], [0.7, 0, 0.0, 1.2], [0.8, 0, 0.45, 0.0], [0.9, 0, -0.45, 1.5], [1.0, 0, 0.0, 0.0], [1.1, 0, 0.75, 1.5], [1.2, 0, -0.6, 0.0], [1.3, 0, 0.45, 1.2], [1.4, 0, 0.0, 0.0], [1.5, 0, -0.75, 1.5], [1.6, 0, 0.6, 0.0], [1.7, 0, 0.0, 1.2], [1.8, 0, 0.45, 0.0], [1.9, 0, -0.45, 1.5], [2.0, 0, 0.0, 0.0], [2.1, 0, 0.75, 1.5], [2.2, 0, -0.6, 0.0], [2.3, 0, 0.45, 1.2], [2.4, 0, 0.0, 0.0], [2.5, 0, -0.75, 1.5], [2.6, 0, 0.6, 0.0], [2.7, 0, 0.0, 1.2], [2.8, 0, 0.45, 0.0], [2.9, 0, -0.45, 1.5], [3.0, 0, 0.0, 0.0], [3.1, 0, 0.75, 1.5], [3.2, 0, -0.6, 0.0], [3.3, 0, 0.45, 1.2], [3.4, 0, 0.0, 0.0], [3.5, 0, -0.75, 1.5], [3.6, 0, 0.6, 0.0], [3.7, 0, 0.0, 1.2], [3.8, 0, 0.45, 0.0], [3.9, 0, -0.45, 1.5], [4.0, 0, 0.0, 0.0]]}
+   },
+   "events": [
+    {"at": 0.05, "particle": "particles/modkit/tractor/exhaust.vpcf", "attachment": "attach_exhaust"},
+    {"at": 0.28, "particle": "particles/modkit/tractor/exhaust.vpcf", "attachment": "attach_exhaust"},
+    {"at": 0.5, "particle": "particles/modkit/tractor/exhaust.vpcf", "attachment": "attach_exhaust"},
+    {"at": 0.72, "particle": "particles/modkit/tractor/exhaust.vpcf", "attachment": "attach_exhaust"},
+    {"at": 0.1, "particle": "particles/modkit/tractor/dust.vpcf", "attachment": "attach_dust"},
+    {"at": 0.35, "particle": "particles/modkit/tractor/dust.vpcf", "attachment": "attach_dust"},
+    {"at": 0.6, "particle": "particles/modkit/tractor/dust.vpcf", "attachment": "attach_dust"}
+   ]
+  },
+  "idle*": {
+   "events": [
+    {"at": 0.1, "particle": "particles/modkit/tractor/exhaust.vpcf", "attachment": "attach_exhaust"},
+    {"at": 1.1, "particle": "particles/modkit/tractor/exhaust.vpcf", "attachment": "attach_exhaust"},
+    {"at": 0.1, "sound": "Hero_Disruptor.Footsteps"},
+    {"at": 0.6, "sound": "Hero_Disruptor.Footsteps"},
+    {"at": 1.1, "sound": "Hero_Disruptor.Footsteps"},
+    {"at": 1.6, "sound": "Hero_Disruptor.Footsteps"}
+   ],
+   "bones": {
+    "neck1": {"hold": "Root_0", "even": true, "move": [[0.0, 0, 0, 0], [0.1, 0, 0.5, 1], [0.2, 0, -0.4, 0], [0.3, 0, 0.3, 0.8], [0.4, 0, 0, 0], [0.5, 0, -0.5, 1], [0.6, 0, 0.4, 0], [0.7, 0, 0, 0.8], [0.8, 0, 0.3, 0], [0.9, 0, -0.3, 1], [1.0, 0, 0, 0], [1.1, 0, 0.5, 1], [1.2, 0, -0.4, 0], [1.3, 0, 0.3, 0.8], [1.4, 0, 0, 0], [1.5, 0, -0.5, 1], [1.6, 0, 0.4, 0], [1.7, 0, 0, 0.8], [1.8, 0, 0.3, 0], [1.9, 0, -0.3, 1], [2.0, 0, 0, 0], [2.1, 0, 0.5, 1], [2.2, 0, -0.4, 0], [2.3, 0, 0.3, 0.8], [2.4, 0, 0, 0], [2.5, 0, -0.5, 1], [2.6, 0, 0.4, 0], [2.7, 0, 0, 0.8], [2.8, 0, 0.3, 0], [2.9, 0, -0.3, 1], [3.0, 0, 0, 0], [3.1, 0, 0.5, 1], [3.2, 0, -0.4, 0], [3.3, 0, 0.3, 0.8], [3.4, 0, 0, 0], [3.5, 0, -0.5, 1], [3.6, 0, 0.4, 0], [3.7, 0, 0, 0.8], [3.8, 0, 0.3, 0], [3.9, 0, -0.3, 1], [4.0, 0, 0, 0]]}
+   }
+  }
+ }
+}

@@ -1,20 +1,19 @@
 # Items from the game's own files
 
 A player who does not own an item can still see it: its models, particles and pictures already sit
-in their `pak01`. The mod puts them under the names the plain hero uses. The full mechanics, with
-Terrorblade's arcana as the worked example, are in the repo's `docs/item-mods.md`; read it before
-the first item. This page is the order of work.
+in their `pak01`. The mod puts them under the names the plain hero uses. `modkit dress out.vpk "<item or set>[@style][+effect]"` builds
+most of them in one call; this page is for what it leaves. The mechanics in full, with Terrorblade's
+arcana as the worked example: https://github.com/dota2modmanager/dota2-mod-manager/blob/main/docs/item-mods.md
 
 ## Before you start
 
 Dota 2 Mod Manager already installs arcanas and item sets from its own builder in the app, with
-hand-rebuilt bases for the arcanas that broke when built from the game's files
-(`gpui/crates/mm-core/src/arcana/arcana_bases.rs`). Ask the user to check the app first, and build by hand only what it does
+hand-rebuilt bases for the arcanas that broke when built from the game's files. Ask the user to check the app first, and build by hand only what it does
 not offer.
 
 ## Order of work
 
-1. **Plan, a minute:** `mm-ci item-plan "<item name>"`. It reads the item's `visuals` from
+1. **Plan, a minute:** `modkit item-plan "<item name>"`. It reads the item's `visuals` from
    `items_game` and prints every change, how a build gives it, and what a mod cannot give (kill
    effects, voice lines, chat wheel). Do not read `items_game` by hand.
 2. **Build.** Each visual becomes a file at a stock path:
@@ -28,14 +27,8 @@ not offer.
    | `activity` (an activity modifier, e.g. `abysm`) | keep Valve's activities on every sequence the server can pick and make the plain one play the item's clips ([below](#an-immortal-or-set-without-the-item)); take the modifier off only where no plain twin exists |
    | `ability_icon`, `icon_replacement_hero*` | the pictures under the plain names in `panorama/images` |
 
-   In the repo an item is a set in `gpui/crates/mm-core/data/arcana-sets.json` with helpers for each row:
-   `withChildren` (hang created particles on a host, each on its own control point), `asModel`
-   (drops the item's modifier and also takes the activity off the plain animations: the old way,
-   right in demo mode, not checked in a lobby; do not copy it for a new item, follow the
-   `activity` row), `bakeTint` (gem colours written in).
-3. **Doctor:** `mm-ci doctor <mod.vpk>`. Nothing may be reported.
-4. **In the game:** `gpui/tools/live/dota/lab.py --mod <mod.vpk> attack <hero>`
-   ([testing.md](testing.md)): the attack plays when its number is well above the one for standing still.
+3. **Doctor:** `modkit doctor <mod.vpk>`. Nothing may be reported.
+4. **In the game:** [testing.md](testing.md).
 
 ## An immortal or set without the item
 
@@ -64,8 +57,7 @@ hero their behaviour:
 The game gives a gem's colour to particles as control point 15 (`C_INIT_RemapCPtoVector` /
 `C_OP_RemapCPtoVector` into the colour field) and to materials as `$GemColor` in a VfxEval
 expression. For a player without the item the gem is absent: bake the colour into the particles'
-starting colours (`bakeTint`) and replace the material's read with a constant
-(`gpui/crates/mm-core/src/formats/material.rs`). A particle can carry several tints; all of them apply in order, initializers
+starting colours (`bakeTint`) and replace the material's read with a constant. A particle can carry several tints; all of them apply in order, initializers
 first, and the last one wins.
 
 ## Traps met on items

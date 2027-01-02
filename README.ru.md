@@ -193,27 +193,27 @@ sha256sum --check --ignore-missing SHA256SUMS
 Настрой мне моддинг Доты 2: https://dota2modmanager.com/ai/setup.md
 ```
 
-Дальше проси: «сделай спеллы Некрофоса кроваво-красными», «дай мне аркану Террорблейда», «пусть на спавне
-достаёт нож». Ассистент прочитает файлы игры, соберёт мод в Workshop Tools от Valve, проверит результат и
+Дальше проси: «сделай спеллы Некрофоса кроваво-красными», «дай мне аркану Террорблейда», «посади
+Дизраптора на трактор». Ассистент прочитает файлы игры, соберёт мод, проверит его, покажет картинку и
 отдаст VPK, который ты перетащишь в программу.
 
 <details>
 <summary><b>Что ставится, и плагин</b></summary>
 <br>
 
-Ассистент склонирует этот репозиторий, поставит скилл, проверит, какие инструменты у тебя есть, и
-спросит, прежде чем ставить остальное.
+Ассистент скачает `modkit`, одну программу без установщика, и скилл, проверит, какие инструменты у тебя
+есть, и спросит, прежде чем ставить что-то ещё. Для своих моделей нужен Blender, для остального хватит Доты.
 
 В Claude Code он ставится ещё и плагином:
 
 ```
-/plugin marketplace add dota2modmanager/dota2-mod-manager
-/plugin install dota2-modding@dota2modmanager
+claude plugin marketplace add dota2modmanager/dota2-mod-manager --sparse .claude-plugin skills
+claude plugin install dota2-modding@dota2modmanager
 ```
 
 Скилл лежит в [skills/dota2-modding](skills/dota2-modding): `SKILL.md`, справка по каждому виду
-модов, скрипты для Blender и Python и команды `mm-ci` (Rust), которые он запускает. Мы записали
-его, пока так же собирали полный кастомный сет на Некрофоса. Гайд для людей:
+модов, скрипты для Blender и Python и готовые примеры. Сама программа лежит в
+[gpui/crates/modkit](gpui/crates/modkit). Гайд для людей:
 [Моды для Доты 2 с помощью ИИ](https://dota2modmanager.com/ru/docs/ai-mods/).
 
 </details>

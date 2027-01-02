@@ -8,7 +8,7 @@ use std::time::Duration;
 use sha1::{Digest as _, Sha1};
 use sha2::Sha256;
 
-use crate::game::write_file;
+use modkit::game::write_file;
 
 pub const SCHEMA_REL: &str = "scripts/items/items_game.txt";
 

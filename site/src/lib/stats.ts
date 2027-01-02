@@ -106,9 +106,10 @@ async function releaseCounts() {
     if (some.length < 100) break;
   }
   if (!list.length) throw new Error('releases: empty');
-  const downloads = buildDownloads(list);
+  const downloads = buildDownloads(list.filter((r: any) => !String(r?.tag_name ?? '').startsWith('modkit-')));
   // the Mac images are a release of their own ("mac-v6.4.0"), out some time after the version's other files
-  const versions = list.filter((r: any) => !String(r?.tag_name ?? '').startsWith('mac-'));
+  // and so is the program for making mods ("modkit-v2.0.0"), which is not the app at all
+  const versions = list.filter((r: any) => !/^(?:mac|modkit)-/.test(String(r?.tag_name ?? '')));
   const mac = list.find((r: any) => String(r?.tag_name ?? '').startsWith('mac-'));
   // the newest release is the one whose assets describe what people get today
   const platforms = platformsOf([...(versions[0]?.assets ?? []), ...(mac?.assets ?? [])]);

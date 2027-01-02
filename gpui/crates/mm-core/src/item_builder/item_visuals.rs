@@ -132,6 +132,18 @@ pub fn find_items(text: &[u8], query: &str) -> Result<Vec<(String, String)>, KvE
         });
     }
     let q = query.to_lowercase();
+    // a file of the game, as a picture of its models names it: the items that wear or show it
+    if q.contains('/') {
+        let path = q.trim_end_matches("_c").as_bytes();
+        let named = |i: &schema::SchemaItem| {
+            text.get(i.start..i.end).is_some_and(|t| t.windows(path.len()).any(|w| w.eq_ignore_ascii_case(path)))
+        };
+        return Ok(schema::items_of(text)?
+            .iter()
+            .filter(|i| named(i))
+            .map(|i| (i.id.clone(), to_utf8(&i.name)))
+            .collect());
+    }
     Ok(schema::items_of(text)?
         .iter()
         .map(|i| (i.id.clone(), to_utf8(&i.name)))

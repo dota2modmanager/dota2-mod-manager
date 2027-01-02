@@ -20,6 +20,21 @@ pub fn decode_rgba(png: &[u8]) -> Result<(Vec<u8>, u32, u32), String> {
     Ok((rgba, info.width, info.height))
 }
 
+/// A picture of any kind the program reads (PNG, JPEG, WebP), as pixels.
+pub fn decode_any(file: &[u8]) -> Result<(Vec<u8>, u32, u32), String> {
+    let p = image::load_from_memory(file).map_err(|e| e.to_string())?.into_rgba8();
+    let (w, h) = p.dimensions();
+    Ok((p.into_raw(), w, h))
+}
+
+/// Pixels at another size.
+pub fn resized(px: &[u8], w: u32, h: u32, to_w: u32, to_h: u32) -> Vec<u8> {
+    match image::RgbaImage::from_raw(w, h, px.to_vec()) {
+        Some(p) => image::imageops::resize(&p, to_w, to_h, image::imageops::FilterType::CatmullRom).into_raw(),
+        None => vec![0; (to_w * to_h * 4) as usize],
+    }
+}
+
 pub fn encode_rgba(rgba: &[u8], width: u32, height: u32) -> Result<Vec<u8>, String> {
     let mut out = Vec::new();
     {

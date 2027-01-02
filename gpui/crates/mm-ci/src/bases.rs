@@ -13,8 +13,9 @@ use mm_core::{catalog_signature, data, game_base, js, resource, schema, vpk};
 use serde_json::{json, Map, Value};
 use sha1::{Digest, Sha1};
 
-use crate::game::{items_game, pak01, read_file, read_game, write_file, RUN};
-use crate::modkit::parts::parse_args;
+use modkit::game::{items_game, pak01, read_file, read_game, write_file};
+use crate::RUN;
+use modkit::parts::parse_args;
 use crate::Out;
 
 fn compiled(model: &str) -> String {

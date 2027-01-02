@@ -523,7 +523,7 @@ fn command_line_names_files_and_update_may_move_app() {
     let argv = |s: &[&str]| s.iter().map(|x| (*x).to_string()).collect::<Vec<_>>();
     assert_eq!(
         path_after(&argv(&["--app", "x"]), "--app").unwrap(),
-        Some(PathBuf::from(crate::game::resolve("x")))
+        Some(PathBuf::from(modkit::game::resolve("x")))
     );
     assert_eq!(
         path_after(&argv(&["--app", "x"]), "--upgrade").unwrap(),

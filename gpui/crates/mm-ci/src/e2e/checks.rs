@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use super::launch::{LaunchOptions, LaunchOutcome};
 use super::sandbox::MOD_CATEGORY_ID;
 use super::steps::{answering_steps, mod_key, seeding_steps};
-use crate::game::resolve;
+use modkit::game::resolve;
 use crate::sandbox::tree::sha256_hex;
 
 /// The app's notes in the language folder: they say what is the app's, and change on every write.

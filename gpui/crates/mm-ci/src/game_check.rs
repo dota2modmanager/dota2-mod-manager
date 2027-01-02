@@ -27,8 +27,9 @@ use mm_core::vpk::{self, Index};
 use mm_core::{gamelang, js, patcher};
 use serde_json::{json, Value};
 
-use crate::game::{latin1, RUN};
-use crate::modkit::parts::parse_args;
+use modkit::game::{latin1};
+use crate::RUN;
+use modkit::parts::parse_args;
 use crate::Out;
 
 const SCHEMA: &str = "scripts/items/items_game.txt";

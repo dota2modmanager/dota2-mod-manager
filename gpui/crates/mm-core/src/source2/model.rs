@@ -564,10 +564,14 @@ pub fn pack_frame(bytes: [u8; 4]) -> u32 {
         let signed = |v: f32, minus: bool| if minus { -v / length } else { v / length };
         ([signed(x, x_minus), signed(y, y_minus), signed(z, z_minus)], spare)
     };
-    let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     let (n, _) = direction(bytes[0], bytes[1]);
     let (tangent, left) = direction(bytes[2], bytes[3]);
+    pack_normal(n, tangent, !left)
+}
 
+/// A normal, a tangent and its sign in the 32 bits the shaders take (`pack_frame`).
+pub fn pack_normal(n: [f32; 3], tangent: [f32; 3], sign: bool) -> u32 {
+    let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     let sum = n[0].abs() + n[1].abs() + n[2].abs();
     let (mut x, mut y) = (n[0] / sum, n[1] / sum);
     if n[2] < 0.0 {
@@ -594,7 +598,7 @@ pub fn pack_frame(bytes: [u8; 4]) -> u32 {
         angle = std::f32::consts::TAU - angle;
     }
     let turn = ((angle / std::f32::consts::TAU * 2047.0 + 0.5) as u32).min(2047);
-    u32::from(!left) | turn << 1 | x << 12 | y << 22
+    u32::from(sign) | turn << 1 | x << 12 | y << 22
 }
 
 impl VertexBuffer {

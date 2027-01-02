@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use crate::game::write_file;
+use modkit::game::write_file;
 use crate::sandbox::tree::{
     encode_uri_component, lang_gameinfo, remove_tree_retry, seed_steam_account, sha1_hex,
     sha256_hex, signatures_for, vpk_bytes, zip_of, APPMANIFEST, BOOT_VCFG, BRANCHSPECIFIC,

@@ -3290,6 +3290,7 @@ dependencies = [
  "indexmap",
  "md-5",
  "mm-core",
+ "modkit",
  "regex",
  "ring",
  "serde_json",
@@ -3377,6 +3378,19 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.24",
+]
+
+[[package]]
+name = "modkit"
+version = "2.0.0"
+dependencies = [
+ "crc32fast",
+ "indexmap",
+ "mm-core",
+ "mm-render",
+ "png",
+ "serde_json",
+ "sha1",
 ]
 
 [[package]]

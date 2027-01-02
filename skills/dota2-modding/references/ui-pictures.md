@@ -18,19 +18,15 @@ Draw at double size and scale down for sharper edges; keep the alpha of the orig
 ## Out and back in
 
 ```
-mm-ci modkit pictures <hero> --out work/pics
-# edit the PNGs in place, add work/pics/minimap.png (32x32) and the .webm if you have them
-mm-ci modkit pictures <hero> --from work/pics --addon my_mod --out work/mod
+modkit open panorama/images/spellicons/necrolyte_death_pulse_png.vtex_c --out work/src
+modkit pictures necrolyte --out work/pics        # all of a hero's pictures at once, to look at
+# edit the png
+modkit make work/src --out work/mod
 ```
 
-The first command writes every picture as PNG under its game path, plus the whole minimap sheet
-and a list of fingerprints; the second compiles only the PNGs you changed. Most interface pictures
-are block-compressed and need Source2Viewer to come out.
-
-How it works, for when you do it by hand: panorama's compiler builds a picture only when a
-stylesheet names it. The command writes a stylesheet with a `background-image:
-url("file://{images}/...")` line per picture, compiles it with `resourcecompiler -r`, and keeps
-only the compiled pictures. The stylesheet itself stays out of the mod.
+A picture of your own may lie in the sources under its plain name:
+`panorama/images/heroes/npc_dota_hero_axe.png` becomes `npc_dota_hero_axe_png.vtex_c`. Interface textures have no
+smaller copies of themselves, so draw them at the size of the table. `make` copies a `.webm` as it is.
 
 ## Recolour icons
 
@@ -42,16 +38,17 @@ plain names.
 
 ## The minimap
 
-The minimap cuts every hero out of one sheet. `scripts/mod_textures.txt` gives the cell
-(Necrophos: 0,64, 32x32). A material of your own on `ui.vfx` did not work: the compiler ignored
-`TextureColor`. What works: Valve's sheet with your icon pasted into the cell, compiled and packed
-under the name of Valve's texture (`minimap_hero_sheet_psd_3529892a.vtex_c`). `modkit pictures`
-does exactly that. Two mods that both change minimap icons conflict: the last one wins.
+The minimap cuts every hero out of one sheet. The game's `scripts/mod_textures.txt` gives the cell (Necrophos:
+0,64, 32x32). Open the sheet (`modkit find minimap_hero_sheet`), paste your icon into the cell, `make`. Two mods
+that both change minimap icons conflict: the last one wins.
 
 ## Portraits and the video
 
-Render the hero in Blender, not a screenshot: a transparent background, a key light from the
-front, a rim light in the mod's colour, then composite on a background. Crop like Valve's (top of
+`scripts/icon.py` draws an item icon, a portrait or an ability's picture out of your glb files, lit and on a plate or a
+backdrop; [reaper_icons.py](../examples/reaper_icons.py) makes a whole hero's set with it.
+
+`modkit look` gives the hero in the game's own light; cut it out and put it on a background, or render it in
+Blender with a key light from the front and a rim light in the mod's colour. Crop like Valve's (top of
 the head cut off on the card, shoulders up on the top bar). The card's lower edge is covered by the
 name plate and its sides are cut.
 

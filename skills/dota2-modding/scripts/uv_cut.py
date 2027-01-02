@@ -4,7 +4,7 @@
 # Step 1, in Blender: which UV triangles belong to the part.
 #   blender -b --python uv_cut.py -- tris <hero.glb or .blend> <tris.json> Head_0,Head_1 [--mesh NAME] [--min 0.5]
 #   A triangle is the part's when every one of its vertices has more than --min of its weight on
-#   the bones listed. The .glb is Source2Viewer's export of the hero's model.
+#   the bones listed. The .glb is what `modkit open` writes of the hero's model.
 # Step 2, in Python with Pillow and numpy: the new translucency map.
 #   python uv_cut.py cut <tris.json> <valve_trans.png> <out_trans.png> [--grow 1]
 #   Cuts every texel inside the part's triangles, plus a margin of --grow texels into empty space.

@@ -23,7 +23,7 @@ use std::process::{Command, Stdio};
 use serde_json::json;
 
 use crate::dota_watch::http::UreqHttp;
-use crate::game::{resolve, write_file};
+use modkit::game::{resolve, write_file};
 use crate::Out;
 use pin::{is_game, pin_game_path};
 use tree::{

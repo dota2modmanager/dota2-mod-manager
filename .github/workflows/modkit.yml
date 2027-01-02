@@ -1,0 +1,107 @@
+# modkit, the program for making mods, and the skill an AI assistant uses it by, as a release of their own.
+#
+# It is not a version of the app: the tag is modkit-vX.Y.Z, which the app's updater passes over, and the
+# release is never the latest. The program and the skill come from one commit, so the commands the skill
+# names are the ones the program has (gpui/crates/modkit/src/skill_tests.rs).
+name: modkit
+
+on:
+  push:
+    tags: ['modkit-v*']
+  # everything but the release, to see that it still builds
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# The whole-program pass is the app's release's alone (gpui/Cargo.toml): here it would save a few megabytes.
+env:
+  CARGO_PROFILE_RELEASE_LTO: 'off'
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+
+concurrency:
+  group: modkit-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build modkit for ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-latest, name: windows-x64, file: modkit.exe, target: x86_64-pc-windows-msvc }
+          - { runner: ubuntu-22.04, name: linux-x64, file: modkit, target: x86_64-unknown-linux-gnu }
+          - { runner: macos-26, name: macos-arm64, file: modkit, target: aarch64-apple-darwin }
+          - { runner: macos-26, name: macos-x64, file: modkit, target: x86_64-apple-darwin }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      NAME: ${{ matrix.name }}
+      FILE: ${{ matrix.file }}
+      TARGET: ${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Build
+        shell: bash
+        working-directory: gpui
+        run: |
+          rustup target add "$TARGET"
+          cargo build --release --locked -p modkit --target "$TARGET"
+          mkdir ../out
+          cp "target/$TARGET/release/$FILE" ../LICENSE ../out/
+      - name: Run it, and hold the tag to its version
+        if: matrix.name != 'macos-x64'
+        shell: bash
+        run: |
+          said=$("./out/$FILE" version)
+          echo "$said"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "modkit ${GITHUB_REF_NAME#modkit-v}" != "$said" ]; then
+            echo "::error::the tag is $GITHUB_REF_NAME and the program says $said"
+            exit 1
+          fi
+      - name: Pack
+        shell: bash
+        working-directory: out
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then 7z a "../modkit-$NAME.zip" . ; else tar czf "../modkit-$NAME.tar.gz" -- * ; fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: modkit-${{ matrix.name }}
+          path: modkit-*.*
+          if-no-files-found: error
+
+  publish:
+    name: Publish the release
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          path: repo
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          path: files
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          (cd repo/skills && zip -qr ../../files/dota2-modding-skill.zip dota2-modding)
+          cd files
+          sha256sum -- * > SHA256SUMS
+          {
+            echo "The program for making Dota 2 mods, and the skill an AI assistant uses it by. This is not the app."
+            echo
+            echo "Start here: https://github.com/$REPO/blob/$TAG/skills/dota2-modding/SETUP.md"
+          } > ../notes.md
+          gh release create "$TAG" --repo "$REPO" --verify-tag --latest=false --title "modkit ${TAG#modkit-v}" --notes-file ../notes.md -- *
