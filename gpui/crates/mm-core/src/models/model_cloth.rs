@@ -33,6 +33,17 @@ pub fn without_cloth(model: &[u8]) -> Vec<u8> {
     take().unwrap_or_else(|| model.to_vec())
 }
 
+/// The models whose cloth holds only while the game draws the item apart from the hero. Under a stock
+/// path the game sews them into him, and the plates of Invoker's Heaven-Piercing Pauldrons stretched
+/// behind him as he walked (report WS8Z52). Filmed in Dota: six other items with cloth as loose
+/// hold, so these are named and not told by a rule.
+const TORN_WHEN_SEWN: [&str; 1] = ["models/items/invoker/immortal_armor/immortal_armor.vmdl_c"];
+
+/// Whether the cloth of the model at the compiled path `from` comes off a hero under a stock path.
+pub fn torn_when_sewn(from: &str) -> bool {
+    TORN_WHEN_SEWN.iter().any(|m| m.eq_ignore_ascii_case(from))
+}
+
 /// Whether a hero's body drags the cloth of the wearables under its stock paths: its own cloth's
 /// local force is not 1.
 pub fn drags_cloth(body: Option<&[u8]>) -> bool {
