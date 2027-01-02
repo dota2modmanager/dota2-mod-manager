@@ -6,9 +6,11 @@
 
 use base64::Engine;
 use gpui::{div, img, prelude::*, px, AnyElement, Context, ObjectFit};
+use mm_core::wallpaper_engine;
 use serde_json::{json, Value};
 
 use super::widgets::{btn, Btn, Size};
+use crate::text_input::TextInput;
 use crate::chrome::ToastKind;
 use crate::icons::icon;
 use crate::theme::*;
@@ -37,11 +39,13 @@ pub struct BackgroundUi {
     preview: Option<std::path::PathBuf>,
     /// the picked file is a video: its glyph and name stand for it
     video: bool,
+    /// the field a Wallpaper Engine link goes into
+    link: Option<gpui::Entity<TextInput>>,
 }
 
 impl Default for BackgroundUi {
     fn default() -> Self {
-        BackgroundUi { read: false, epoch: 0, file: None, installed: None, dim: 0.2, blur: 0, busy: false, encoding: false, percent: 0, preview: None, video: false }
+        BackgroundUi { read: false, epoch: 0, file: None, installed: None, dim: 0.2, blur: 0, busy: false, encoding: false, percent: 0, preview: None, video: false, link: None }
     }
 }
 
@@ -59,6 +63,15 @@ const PICK_EXTS: &[&str] = &["png", "jpg", "jpeg", "bmp", "webp", "avif", "gif",
 enum Picked {
     Ready(String, usize, String, bool),
     Encode(std::path::PathBuf, String),
+}
+
+/// Why a link gave no wallpaper, and what to do about it.
+fn no_wallpaper(why: &wallpaper_engine::Missing) -> String {
+    match why {
+        wallpaper_engine::Missing::Link => L!("Это не ссылка на обои: скопируй её со страницы обоев в Мастерской Steam"),
+        wallpaper_engine::Missing::NotHere => L!("Этих обоев нет на компьютере. Подпишись на них в Steam, дождись загрузки и нажми ещё раз."),
+        wallpaper_engine::Missing::Nothing => L!("В этих обоях нет ни ролика, ни картинки"),
+    }
 }
 
 fn ext_of(name: &str) -> String {
@@ -178,6 +191,40 @@ impl Shell {
         .detach();
     }
 
+    /// A wallpaper of Wallpaper Engine by its link, from what Steam keeps on this computer: a movie,
+    /// or the preview picture of a wallpaper that is drawn and not filmed.
+    fn studio_bg_wallpaper(&mut self, cx: &mut Context<Self>) {
+        let ui = &self.studio.bg;
+        let Some(link) = ui.link.as_ref().map(|i| i.read(cx).text().trim().to_string()) else { return };
+        if ui.busy || ui.encoding || link.is_empty() {
+            return;
+        }
+        let epoch = ui.epoch;
+        cx.spawn(async move |this, cx| {
+            let found = cx.background_executor().spawn(async move { wallpaper_engine::find(&link) }).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.studio.bg.epoch != epoch {
+                    return;
+                }
+                let paper = match found {
+                    Ok(p) => p,
+                    Err(why) => return this.toast(no_wallpaper(&why), ToastKind::Info, cx),
+                };
+                if paper.preview {
+                    this.toast(L!("Эти обои рисует сам Wallpaper Engine, ролика в них нет. Взята картинка с их страницы."), ToastKind::Info, cx);
+                }
+                let ext = ext_of(&paper.file.to_string_lossy());
+                let name = if paper.title.is_empty() { format!("Wallpaper Engine.{ext}") } else { format!("{}.{ext}", paper.title) };
+                this.with_ffmpeg(cx, Box::new(move |this, cx| {
+                    if this.studio.bg.epoch == epoch {
+                        this.studio_bg_encode(paper.file, name, cx);
+                    }
+                }));
+            });
+        })
+        .detach();
+    }
+
     /// encode.ts encodeBackground, by ffmpeg: the clip comes back as a WebM to send to background:install.
     fn studio_bg_encode(&mut self, path: std::path::PathBuf, name: String, cx: &mut Context<Self>) {
         let ui = &mut self.studio.bg;
@@ -248,6 +295,7 @@ impl Shell {
         if !self.studio.bg.read {
             self.studio_bg_read(cx);
         }
+        let link = self.studio.bg.link.get_or_insert_with(|| cx.new(|cx| TextInput::new(L!("Ссылка на обои Wallpaper Engine"), cx).with_size(13.))).clone();
         let ui = &self.studio.bg;
         let (dim, blur, busy) = (ui.dim, ui.blur, ui.busy);
         let (encoding, percent, video, picture) = (ui.encoding, ui.percent, ui.video, ui.preview.clone());
@@ -289,6 +337,24 @@ impl Shell {
             .gap(px(12.))
             .child(pick)
             .when_some(name, |d, n| d.child(div().flex_1().min_w_0().truncate().text_size(px(TEXT_SM)).text_color(muted()).child(n)));
+        let link_row = div().flex().items_center().gap(px(12.)).child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .h(px(37.))
+                .px(px(14.))
+                .flex()
+                .items_center()
+                .rounded_full()
+                .bg(surface())
+                .border_1()
+                .border_color(border())
+                .child(div().flex_1().min_w_0().child(link)),
+        ).child(
+            btn("backgroundLinkBtn", Btn::Plain, Size::Md, Some("link"), L!("Взять обои"))
+                .when(encoding || busy, |d| d.opacity(0.45))
+                .on_click(cx.listener(|this, _, _, cx| this.studio_bg_wallpaper(cx))),
+        );
         let slide = |label: String, id: &'static str, part: f32, cx: &mut Context<Self>, on: fn(&mut Shell, f32)| {
             div().flex().flex_col().gap(px(4.)).child(div().text_size(px(TEXT_SM)).text_color(muted()).child(label)).child(self.slider(id, part, busy, cx, move |this, x, _, cx| {
                 on(this, x);
@@ -314,6 +380,7 @@ impl Shell {
             .gap(px(12.))
             .child(preview)
             .child(file_row)
+            .child(link_row)
             .child(look_grid)
             .child(Shell::studio_actions().child(install))
             .child(Shell::studio_note(L!("Картинка, GIF или видео до 30 секунд. Ролик повторяется по кругу. Видео готовится в реальном времени: ролик на 30 секунд займёт 30 секунд.")))

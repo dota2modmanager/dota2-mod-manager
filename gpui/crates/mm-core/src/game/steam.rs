@@ -151,17 +151,24 @@ pub fn fallback_libraries(windows: bool, home: &str, xdg_data_home: Option<&str>
         .collect()
 }
 
+/// Steam's own root and the libraries its libraryfolders.vdf lists.
+fn libraries_of(windows: bool, steam_root: Option<&str>) -> Vec<String> {
+    let Some(root) = steam_root.filter(|r| !r.is_empty()) else { return vec![] };
+    let vdf = join(windows, &[&steamapps_dir(windows, root), "libraryfolders.vdf"]);
+    let listed = std::fs::read_to_string(&vdf).map(|text| parse_library_folders(&text)).unwrap_or_default();
+    std::iter::once(root.to_string()).chain(listed).collect()
+}
+
+/// The steamapps folder of every Steam library on this computer.
+pub fn steamapps() -> Vec<std::path::PathBuf> {
+    let root = steam_install_root();
+    libraries_of(cfg!(windows), root.as_deref()).iter().map(|l| steamapps_dir(cfg!(windows), l).into()).collect()
+}
+
 /// The game folder of the first library that holds a real install: Steam's own root, the
 /// libraries its libraryfolders.vdf lists, then the fallbacks, each looked at once.
 pub fn find_dota_in(windows: bool, steam_root: Option<&str>, fallbacks: &[String]) -> Option<String> {
-    let mut libs: Vec<String> = Vec::new();
-    if let Some(root) = steam_root.filter(|r| !r.is_empty()) {
-        libs.push(root.to_string());
-        let vdf = join(windows, &[&steamapps_dir(windows, root), "libraryfolders.vdf"]);
-        if let Ok(text) = std::fs::read_to_string(&vdf) {
-            libs.extend(parse_library_folders(&text));
-        }
-    }
+    let mut libs = libraries_of(windows, steam_root);
     libs.extend(fallbacks.iter().cloned());
     let mut seen = std::collections::HashSet::new();
     for lib in libs {
