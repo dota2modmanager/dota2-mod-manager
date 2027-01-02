@@ -13,6 +13,7 @@ use indexmap::{IndexMap, IndexSet};
 
 use crate::item_builder_assets::{hero_model_path, normalize_asset_path};
 use crate::kv::{self, latin1, KvError};
+use crate::model_sequences::numbered_as;
 use crate::particle_points::{points_of, with_points, Point};
 use crate::schema_build::{FilesShared, TablePatch};
 use crate::vpk::{entry_at, Entry};
@@ -897,6 +898,8 @@ pub fn item_files(
             let to = compiled(&plain);
             match read(&compiled(&hex)) {
                 Some(data) => {
+                    // the server sends a motion by its number in the plain model
+                    let data = read(&to).and_then(|p| numbered_as(&data, &p)).unwrap_or(data);
                     let made = Entry { data: data.into(), ..entry_at(&to, crate::vpk::empty()) };
                     entries.entry(to.to_lowercase()).or_insert(made);
                 }
@@ -1604,6 +1607,26 @@ mod tests {
         assert_eq!(made("shadow_shaman", "hex", fish), at("models/props_gameplay/chicken.vmdl"));
         assert_eq!(made("lion", frog, fish), at(frog));
         assert_eq!(made("lion", "hex", "models/items/hex/gone.vmdl"), (vec![], true));
+    }
+
+    /// Every hex of the game moves by the plain hex's numbers: a fish sent "run" swam on the spot.
+    #[test]
+    fn a_hex_moves_by_the_plain_ones_numbers() {
+        let Some(pak) = std::env::var_os("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let text = read("scripts/items/items_game.txt").unwrap();
+        let (mut seen, mut off) = (0, vec![]);
+        for item in crate::schema::items_of(&text).unwrap().iter() {
+            for (plain, hex) in hexes_of(&text[item.start..item.end]).unwrap() {
+                let (Some(model), Some(plain)) = (read(&compiled(&hex)), read(&compiled(&plain))) else { continue };
+                seen += 1;
+                if numbered_as(&model, &plain).is_none() {
+                    off.push(format!("{} {hex}", item.id));
+                }
+            }
+        }
+        assert!(seen >= 6 && off.is_empty(), "{seen}: {off:?}");
     }
 
     /// Asked of Dota on 2027-01-02: Visage's familiar, 0.66 of its model, is 0.7 with Tolling Shadows on.
