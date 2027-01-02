@@ -289,13 +289,27 @@ pub fn replace_gain(slider: f64, ev: f64, peak: u16) -> f64 {
     slider * (1.0 / ev).min(headroom.max(1.0))
 }
 
-/// A WAV played at `volume` (0..1) of its own loudness, for a sound that takes a game file's place
-/// and so has no event of ours to carry a volume. The game's event applies `event_volume` on top,
-/// so the samples are boosted to compensate, never past PEAK_CEILING (`replace_gain`). 16-bit PCM
-/// only, as wav_problem asks.
+/// The loudest the user may make a sound: three times what its file is.
+pub const LOUDEST: f64 = 3.0;
+
+/// A sample made `gain` times louder. What goes past the knee is pressed together under
+/// PEAK_CEILING: cut off there, a loud sound would crackle.
+fn pressed(sample: i16, gain: f64) -> i16 {
+    const KNEE: f64 = 0.7;
+    let v = f64::from(sample) * gain / PEAK_CEILING;
+    let over = (v.abs() - KNEE).max(0.0) / (1.0 - KNEE);
+    let v = v.clamp(-KNEE, KNEE) + v.signum() * over.tanh() * (1.0 - KNEE);
+    (v * PEAK_CEILING).round() as i16
+}
+
+/// A WAV played at `volume` (0..LOUDEST) of its own loudness, for a sound that takes a game file's
+/// place and so has no event of ours to carry a volume. The game's event applies `event_volume` on
+/// top, so the samples are boosted to compensate, never past PEAK_CEILING (`replace_gain`). Above 1
+/// its quiet parts go up by all of it and its loud ones are pressed (`pressed`). 16-bit PCM only, as
+/// wav_problem asks.
 pub fn wav_at_volume(wav: &[u8], volume: f64, event_volume: f64) -> Vec<u8> {
     let mut out = wav.to_vec();
-    if !(0.0..=1.0).contains(&volume) || wav.len() < 12 {
+    if !(0.0..=LOUDEST).contains(&volume) || wav.len() < 12 {
         return out;
     }
     let mut at = 12usize;
@@ -305,7 +319,13 @@ pub fn wav_at_volume(wav: &[u8], volume: f64, event_volume: f64) -> Vec<u8> {
             let end = (at + 8 + size).min(out.len());
             let data = &mut out[at + 8..end];
             let peak = data.as_chunks::<2>().0.iter().map(|s| i16::from_le_bytes(*s).unsigned_abs()).max().unwrap_or(0);
-            let gain = replace_gain(volume, event_volume, peak);
+            let gain = replace_gain(volume.min(1.0), event_volume, peak);
+            if volume > 1.0 {
+                for s in data.as_chunks_mut::<2>().0 {
+                    *s = pressed(i16::from_le_bytes(*s), gain * volume).to_le_bytes();
+                }
+                break;
+            }
             // the cap keeps every sample within i16, so the cast below cannot saturate
             if gain != 1.0 {
                 for s in data.as_chunks_mut::<2>().0 {
@@ -326,7 +346,8 @@ fn event_for(template: &IndexMap<String, T>, vsnd: &str, volume: f64) -> T {
     let single = m.get("vsnd_files").is_some_and(|f| f.as_str().is_some());
     m.insert("vsnd_files".into(), if single { T::Str(vsnd.into()) } else { T::Arr(vec![T::Str(vsnd.into())]) });
     m.retain(|k, _| k != "vsnd_duration" && !k.starts_with("soundevent_layer"));
-    m.insert("volume".into(), T::Lit(to_fixed(volume, 2)));
+    // what is above 1 is in the file's samples
+    m.insert("volume".into(), T::Lit(to_fixed(volume.min(1.0), 2)));
     T::Obj(m)
 }
 

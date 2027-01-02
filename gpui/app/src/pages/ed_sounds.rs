@@ -139,9 +139,14 @@ fn event_label(name: &str) -> String {
     name.to_string()
 }
 
-/// The volume slider: 5 to 100 percent in steps of 5.
+/// The volume slider: 5 to 300 percent in steps of 5.
 fn volume_at(x: f32) -> f32 {
-    (5 + (x.clamp(0., 1.) * 19.).round() as u32 * 5) as f32 / 100.
+    (5 + (x.clamp(0., 1.) * 59.).round() as u32 * 5) as f32 / 100.
+}
+
+/// Where the slider stands at a volume.
+fn part_of(volume: f32) -> f32 {
+    (volume - 0.05) / (mm_core::LOUDEST_SOUND as f32 - 0.05)
 }
 
 struct SoundHero {
@@ -473,7 +478,7 @@ impl Shell {
                             .flex_col()
                             .gap(px(4.))
                             .child(div().text_size(px(TEXT_SM)).text_color(muted()).child(format!("{} {}%", L!("Громкость"), (volume * 100.).round() as u32)))
-                            .child(self.slider("soundVolume", (volume - 0.05) / 0.95, busy, cx, |this, x, _, cx| {
+                            .child(self.slider("soundVolume", part_of(volume), busy, cx, |this, x, _, cx| {
                                 this.studio.sounds.volume = volume_at(x);
                                 cx.notify();
                             })),
@@ -575,9 +580,10 @@ mod tests {
     }
 
     #[test]
-    fn the_volume_runs_from_5_to_100_in_fives() {
+    fn the_volume_runs_from_5_to_300_in_fives() {
         assert_eq!(volume_at(0.), 0.05);
-        assert_eq!(volume_at(1.), 1.);
-        assert_eq!(volume_at(0.5), 0.55);
+        assert_eq!(volume_at(1.), 3.);
+        assert_eq!(volume_at(part_of(1.)), 1.);
+        assert_eq!(volume_at(0.5), 1.55);
     }
 }
