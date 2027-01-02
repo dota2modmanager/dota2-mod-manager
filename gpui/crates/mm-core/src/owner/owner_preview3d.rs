@@ -23,7 +23,7 @@ pub fn handle(o: &Owner, channel: &str, args: &[Value]) -> Option<R> {
 /// What the 3D map shows besides the game's own map.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MapLook {
-    /// The terrain by its name in the record (map_base.rs): "catalog:LowPoly.zip".
+    /// The terrain by its name in the record (map_base.rs): "catalog:LowPoly.zip", "game:winter".
     pub terrain: Option<String>,
     /// The archive of the catalog's trees.
     pub trees: Option<String>,

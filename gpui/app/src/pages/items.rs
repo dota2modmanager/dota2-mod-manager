@@ -625,9 +625,11 @@ impl Shell {
             return;
         }
         let Some(option) = slot.options.iter().find(|o| o.id == id).cloned() else { return };
-        // no file stands for the weather: a map built with it does, or the item table, as the player likes
-        if !self.settings.schema_patch && slot.slot == "weather" {
-            return self.ask_weather(WeatherAsk { slot_ix, id, style }, cx);
+        // no file stands for the weather or the terrain: a map built with it does, or the item table,
+        // as the player likes
+        if !self.settings.schema_patch && matches!(slot.slot.as_str(), "weather" | "terrain") {
+            let terrain = slot.slot == "terrain";
+            return self.ask_weather(WeatherAsk { slot_ix, id, style, terrain }, cx);
         }
         // terrain and the like are read from the item table: with it off, "equipped" on
         // the card would be all there is, so the question comes first and a refusal puts on nothing

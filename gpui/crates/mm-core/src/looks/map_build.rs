@@ -892,6 +892,18 @@ pub fn build_map(base: &Index, default_map: &Index, look: &MapLook) -> Result<(V
         }
         entries.push(crate::vpk::entry_at(&name, data.into()));
     }
+    // the walking grid and the heights (dota.gnv, .trm, .vhcg): a terrain of the game has none, Dota
+    // reads the default map's beside it, and the map built stands in the default one's place
+    let missing = |p: &&str| {
+        let own = p.strip_prefix("maps/dota.").is_some_and(|ext| !ext.ends_with("_c"));
+        own && !entries.iter().any(|e| e.path() == **p)
+    };
+    let kept: Vec<String> = default_map.paths().filter(missing).map(str::to_string).collect();
+    for p in kept {
+        if let Some(d) = default_map.read(&p).map_err(|e| e.to_string())? {
+            entries.push(crate::vpk::entry_at(&p, d.into()));
+        }
+    }
     if look.weather.is_some() && zones == 0 {
         return Err("no lighting zone of this map takes a weather".into());
     }

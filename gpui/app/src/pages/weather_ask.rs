@@ -1,4 +1,4 @@
-//! A weather picked with the item table off. No file of a mod can bring one: it goes on with a map
+//! A weather or a terrain picked with the item table off. No file of a mod can bring one: it goes on with a map
 //! built for it ("Своя карта") or through the item table. The window says what each way takes, and
 //! the player picks.
 
@@ -9,12 +9,13 @@ use crate::icons::icon;
 use crate::theme::*;
 use crate::{L, Shell};
 
-/// The card pressed under "Погода": its place in the items, the weather and its style.
+/// The card pressed under "Погода" or "Ландшафт": its place in the items, the item and its style.
 #[derive(Clone)]
 pub struct WeatherAsk {
     pub slot_ix: usize,
     pub id: String,
     pub style: usize,
+    pub terrain: bool,
 }
 
 impl Shell {
@@ -30,7 +31,7 @@ impl Shell {
 
     fn weather_by_map(&mut self, cx: &mut Context<Self>) {
         let Some(ask) = self.preset_ui.weather_ask.take() else { return };
-        self.map_with_weather(ask.id, cx);
+        self.map_with(ask.terrain, ask.id, cx);
     }
 
     /// The table has a question of its own, with what it changes in the game's files.
@@ -45,7 +46,7 @@ impl Shell {
     }
 
     pub fn weather_ask_layer(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        self.preset_ui.weather_ask.as_ref()?;
+        let terrain = self.preset_ui.weather_ask.as_ref()?.terrain;
         let way = |id: &'static str, ic: &'static str, title: String, text: String| {
             div()
                 .id(id)
@@ -81,7 +82,11 @@ impl Shell {
             "weatherMap",
             "landscape",
             L!("Собрать свою карту"),
-            L!("Приложение соберёт карту с этой погодой и поставит её модом. Файлы самой игры не меняются."),
+            if terrain {
+                L!("Приложение соберёт карту с этим ландшафтом и поставит её модом. Файлы самой игры не меняются.")
+            } else {
+                L!("Приложение соберёт карту с этой погодой и поставит её модом. Файлы самой игры не меняются.")
+            },
         );
         let by_table = way(
             "weatherTable",
@@ -119,7 +124,7 @@ impl Shell {
                                 .font_family(HEAD)
                                 .text_size(px(TEXT_LG))
                                 .font_weight(FontWeight::BOLD)
-                                .child(L!("Как поставить погоду")),
+                                .child(if terrain { L!("Как поставить ландшафт") } else { L!("Как поставить погоду") }),
                         )
                         .child(
                             div()
@@ -128,7 +133,11 @@ impl Shell {
                                 .text_size(px(TEXT_SM))
                                 .line_height(gpui::relative(1.65))
                                 .text_color(muted())
-                                .child(L!("Погода живёт в самой карте, поэтому обычным модом её не поставить. Есть два способа:")),
+                                .child(if terrain {
+                                    L!("Ландшафт это целая карта, поэтому обычным модом его не поставить. Есть два способа:")
+                                } else {
+                                    L!("Погода живёт в самой карте, поэтому обычным модом её не поставить. Есть два способа:")
+                                }),
                         )
                         .child(
                             div()
