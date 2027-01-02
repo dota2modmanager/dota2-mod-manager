@@ -14,6 +14,7 @@ mod crash;
 mod crash_context;
 mod crash_hunt;
 mod data;
+mod catalog_i18n;
 mod dialog;
 mod game_pictures;
 mod hands;

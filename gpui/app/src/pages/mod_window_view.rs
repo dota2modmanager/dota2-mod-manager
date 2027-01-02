@@ -144,7 +144,7 @@ impl Shell {
         // the head (Head): the category's glyph, the name and where it sits, credits with curator links
         let mut chips = div().flex().flex_wrap().items_center().gap_2().child(chip(card.cat_label.clone(), None));
         if let Some(g) = &card.group {
-            chips = chips.child(chip(g.clone(), None));
+            chips = chips.child(chip(crate::words::catalog_label(g), None));
         }
         if card.custom {
             chips = chips.child(chip(L!("свой пак"), None));
@@ -229,7 +229,7 @@ impl Shell {
                     .line_height(px(27.6))
                     .font_weight(FontWeight::BOLD)
                     .truncate()
-                    .child(card.name.clone()),
+                    .child(crate::words::catalog_name(&card.name)),
             )
             .child(chips);
         let head_icon = div()
@@ -400,7 +400,7 @@ impl Shell {
                         Some(p) => div().w(px(72.)).h(px(44.)).flex_none().relative().rounded(px(RADIUS_SM)).overflow_hidden().child(self.cover_in(Some(p), RADIUS_SM, cx)),
                         None => div().w(px(72.)).h(px(44.)).flex_none().rounded(px(RADIUS_SM)).bg(tone),
                     };
-                    let label = if st.label.is_empty() { crate::i18n::tr("Обычный") } else { st.label.clone() };
+                    let label = if st.label.is_empty() { crate::i18n::tr("Обычный") } else { crate::words::catalog_label(&st.label) };
                     list = list.child(
                         div()
                             .id(("style", ix))
@@ -923,7 +923,7 @@ impl Shell {
         }
         facts = facts.child(fact("category", L!("Категория"), card.cat_label.clone()));
         if let Some(g) = &card.group {
-            facts = facts.child(fact("folder", L!("Группа"), g.clone()));
+            facts = facts.child(fact("folder", L!("Группа"), crate::words::catalog_label(g)));
         }
         if has_styles {
             facts = facts.child(fact("palette", L!("Стили"), card.styles.len().to_string()));

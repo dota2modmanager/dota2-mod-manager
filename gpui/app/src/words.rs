@@ -1,6 +1,22 @@
 //! The catalog's words in the window's language: renderer/core/constants.ts (CAT_RU, CAT_ICON,
 //! RAIL_SECTIONS) and renderer/catalog/tags.ts (TAG_WORD), Russian as the source.
 
+fn catalog_language() -> &'static str {
+    match crate::i18n::lang() {
+        crate::i18n::Lang::Zh => "zh-CN",
+        crate::i18n::Lang::Ru => "ru",
+        crate::i18n::Lang::En => "en",
+    }
+}
+
+pub fn catalog_name(name: &str) -> String {
+    crate::catalog_i18n::name(name, catalog_language())
+}
+
+pub fn catalog_label(label: &str) -> String {
+    crate::catalog_i18n::label(label, catalog_language())
+}
+
 pub const CAT_RU: &[(&str, &str)] = &[
     ("heroes", "Герои"), ("item-effects", "Эффекты предметов"), ("hero-items", "Предметы героев"),
     ("backgrounds", "Фоны меню"), ("cursors", "Курсоры"), ("mega-kill", "Мега-килл"), ("shaders", "Шейдеры"),
