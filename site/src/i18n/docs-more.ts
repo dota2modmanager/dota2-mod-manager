@@ -36,8 +36,8 @@ type Slug = 'uninstall' | 'terrain' | 'announcer' | 'language' | 'own-mods' | 'a
  */
 const SETUP_PROMPT = 'Set up Dota 2 modding for me: https://dota2modmanager.com/ai/setup.md';
 const SETUP_PROMPT_RU = 'Настрой мне моддинг Доты 2: https://dota2modmanager.com/ai/setup.md';
-const PLUGIN_ADD = '/plugin marketplace add dota2modmanager/dota2-mod-manager';
-const PLUGIN_INSTALL = '/plugin install dota2-modding@dota2modmanager';
+const PLUGIN_ADD = 'claude plugin marketplace add dota2modmanager/dota2-mod-manager --sparse .claude-plugin skills';
+const PLUGIN_INSTALL = 'claude plugin install dota2-modding@dota2modmanager';
 
 /* The item-mods page (November 2026) is docs/item-mods.md for mod authors: the commands of
  * tools/modkit and the item plan, with output copied from a run against the game of 2026-11-03. */
@@ -487,10 +487,10 @@ const en: Record<Slug, Doc> = {
     title: 'Make Dota 2 mods with AI: skins, effects, models, animations',
     h1: 'Make Dota 2 mods with AI',
     description:
-      'Describe the skin you want and an AI assistant builds it: recoloured spells, arcanas from the game files, new models, animations, sounds and icons, packed into a VPK. One line sets it up.',
-    lead: 'Tell an AI assistant what your hero should look like and it builds the mod: it reads the game\'s files, runs Valve\'s compiler, checks the result and hands you a VPK to drag into the app. The knowledge it works from is a skill in our repository, written down while we built a full custom Necrophos set this way.',
+      'Describe the skin you want and an AI assistant builds it: new models, recoloured spells, arcanas from the game files, animations, sounds and HUDs, packed into a VPK. One line sets it up.',
+    lead: 'Tell an AI assistant what your hero should look like and it builds the mod: it reads the game\'s files, builds yours, checks the result and hands you a VPK to drag into the app. It works from a skill in our repository. We wrote it while taking apart mods of each catalog category and building our own from pictures.',
     card: 'Describe a skin in words; Claude Code or another assistant builds the VPK. One line sets it up.',
-    updated: '2026-10-26',
+    updated: '2027-01-02',
     blocks: [
       { k: 'h2', t: 'Set it up with one line', id: 'setup' },
       {
@@ -500,11 +500,11 @@ const en: Record<Slug, Doc> = {
       { k: 'prompt', t: SETUP_PROMPT },
       {
         k: 'p',
-        t: 'The link is a page of instructions written for the assistant, not for you. It clones the repository, installs the skill, checks which tools your computer has and asks before it installs anything. When it finishes it tells you what works and what you can ask for.',
+        t: 'The link is a page of instructions written for the assistant, not for you. It downloads one small program, installs the skill, checks which tools your computer has and asks before it installs anything. When it finishes it tells you what works and what you can ask for.',
       },
       {
         k: 'p',
-        t: 'In Claude Code the skill also installs as a plugin, which keeps it updated. Run these two in a session:',
+        t: 'In Claude Code the skill also installs as a plugin, which keeps it updated. Run these two in a terminal:',
       },
       { k: 'prompt', t: PLUGIN_ADD },
       { k: 'prompt', t: PLUGIN_INSTALL },
@@ -513,12 +513,12 @@ const en: Record<Slug, Doc> = {
       {
         k: 'cards',
         items: [
-          ['Effects in any colour', '"Make Necrophos\' spells blood red." Every particle and status effect of a hero, recoloured and compiled. Needs only Dota and Node.js.'],
+          ['Effects in any colour', '"Make Necrophos\' spells blood red." Every particle and status effect of a hero in your colour, or new effects of your own.'],
           ['Items you do not own', '"Give me Terrorblade\'s arcana." Arcanas, immortals and sets taken from the game\'s own files, with their effects and animations.'],
-          ['New models', '"A Ghostface mask and a hooded cloak." The assistant models in Blender, fits the mesh to the hero\'s skeleton and compiles it into the slot it replaces.'],
-          ['Animations', '"He should pull a knife on spawn." New idle, attack, run, cast and spawn clips, swapped into the hero\'s model so the game plays them.'],
-          ['Sounds and voice', '"Scream when he casts." Replace a sound, layer one on top, or add lines to the voice.'],
-          ['Icons and portraits', 'Ability icons, the portrait, the minimap icon and the hero-picker video, edited as pictures and compiled back.'],
+          ['New models', '"Skywrath Mage as an armoured skeleton." "Disruptor on a tractor." The assistant sculpts in Blender on the hero\'s own body and puts the model into the slot it replaces.'],
+          ['Animations', '"Make the wheels turn." "He should raise his fist." New movement in the hero\'s own clips, without Valve\'s tools.'],
+          ['Sounds and voice', '"Scream when he casts." Replace a sound, layer one on top, give the hero another voice, or swap the announcer and the music.'],
+          ['The rest of the game', 'Icons, HUD, menu background, cursors, fonts, wards, couriers, towers, creeps, Roshan, trees, the river and terrain.'],
         ],
       },
       {
@@ -532,9 +532,9 @@ const en: Record<Slug, Doc> = {
         items: [
           ['It asks', 'Which hero, every change as a list you confirm, pictures of what you mean, where it has to look right. A big set goes in stages, each one shown before the next.'],
           ['It plans from the game\'s data', 'It reads the item table, the hero\'s model, its sound events and icons from your game files instead of guessing paths.'],
-          ['It builds', 'Recolours, decompiles, models, compiles with Valve\'s Workshop Tools, all in a work folder outside the game.'],
+          ['It builds', 'Opens the game\'s files, changes or models what you asked for and packs it, all in a work folder outside the game.'],
           ['It checks', 'The mod doctor reads the finished VPK against the game in seconds: animations that need an item turned on, sequence numbers that differ from the game\'s, effects on the wrong attachment.'],
-          ['It shows you', 'Renders from Blender, and with your permission a short film from the game itself: Dota runs on a hidden desktop, away from your screen and mouse.'],
+          ['It shows you', 'Pictures of the finished mod, drawn from the VPK itself before you install anything.'],
           ['You install it', 'Drag the VPK into Dota 2 Mod Manager. It switches off in one click and survives patches like any other mod.'],
         ],
       },
@@ -543,9 +543,9 @@ const en: Record<Slug, Doc> = {
       {
         k: 'list',
         items: [
-          '<b>Dota 2 and Node.js 24.</b> Enough for recolours and items from the game\'s files, on any system.',
-          '<b>Dota 2 Workshop Tools</b> for anything compiled: models, textures, animations, sounds, icons. Steam, Dota 2, Properties, DLC. Windows only.',
-          '<b>Source2Viewer</b> to decompile the game\'s files, <b>Blender</b> for models and animations, <b>Python</b> with Pillow and numpy for textures.',
+          '<b>Dota 2 and <code>modkit</code></b>, our program for making mods: one file, no installer, for Windows, Linux and macOS. Enough for recolours, items, pictures, sounds and HUDs.',
+          '<b>Blender</b>, the current version, for models of your own.',
+          '<b>Python</b> with Pillow and numpy for pictures, effects and sounds made by a script.',
         ],
       },
       {
@@ -556,7 +556,7 @@ const en: Record<Slug, Doc> = {
       { k: 'h2', t: 'Where it comes from', id: 'source' },
       {
         k: 'p',
-        t: 'Everything in the skill was learned on real mods: Terrorblade\'s arcana built from the game\'s files, and "Scream", a Necrophos set with a new mask, hood, cloak, scythe and knife, red effects, new animations, sounds, icons and a hero-picker scene. Each mistake that cost a day there is a line in its pitfalls table now. The skill, its scripts and the <code>modkit</code> commands are open source in <a href="https://github.com/dota2modmanager/dota2-mod-manager/tree/main/skills/dota2-modding">skills/dota2-modding</a>.',
+        t: 'We learned what is in the skill on real mods: Terrorblade\'s arcana from the game\'s files, a tractor for Disruptor, a dragon rifle for Sniper, Skywrath Mage as a skeleton, and one mod per catalog category, looked at in Dota itself. The mistakes we made on the way are in its pitfalls table. The skill, its scripts and the <code>modkit</code> commands are open source in <a href="https://github.com/dota2modmanager/dota2-mod-manager/tree/main/skills/dota2-modding">skills/dota2-modding</a>.',
       },
 
       { k: 'h2', t: 'Questions', id: 'faq' },
@@ -1541,10 +1541,10 @@ const ru: Record<Slug, Doc> = {
     title: 'Моды для Доты 2 с помощью ИИ: скины, эффекты, модели',
     h1: 'Моды для Доты 2 с помощью ИИ',
     description:
-      'Опиши скин словами, и ИИ-ассистент соберёт его: перекрашенные спеллы, арканы из файлов игры, новые модели, анимации, звуки и иконки, упакованные в VPK. Настраивается одной строкой.',
-    lead: 'Расскажи ИИ-ассистенту, как должен выглядеть твой герой, и он соберёт мод: прочитает файлы игры, прогонит компилятор Valve, проверит результат и отдаст VPK, который ты перетащишь в программу. Всё, что он для этого знает, лежит скиллом в нашем репозитории. Мы записали его, пока так же собирали полный кастомный сет на Некрофоса.',
+      'Опиши скин словами, и ИИ-ассистент соберёт его: новые модели, перекрашенные спеллы, арканы из файлов игры, анимации, звуки и худы, упакованные в VPK. Настраивается одной строкой.',
+    lead: 'Расскажи ИИ-ассистенту, как должен выглядеть твой герой, и он соберёт мод: прочитает файлы игры, соберёт твои, проверит результат и отдаст VPK, который ты перетащишь в программу. Всё, что он для этого знает, лежит скиллом в нашем репозитории. Мы писали его, пока разбирали моды из каждой категории каталога и собирали свои по картинкам.',
     card: 'Опиши скин словами, а Claude Code или другой ассистент соберёт VPK. Настройка одной строкой.',
-    updated: '2026-10-26',
+    updated: '2027-01-02',
     blocks: [
       { k: 'h2', t: 'Настройка одной строкой', id: 'setup' },
       {
@@ -1554,11 +1554,11 @@ const ru: Record<Slug, Doc> = {
       { k: 'prompt', t: SETUP_PROMPT_RU },
       {
         k: 'p',
-        t: 'По ссылке лежит инструкция для ассистента, не для тебя. Он склонирует репозиторий, поставит скилл, проверит, какие инструменты есть на компьютере, и спросит, прежде чем что-то устанавливать. В конце скажет, что уже работает и что можно у него просить.',
+        t: 'По ссылке лежит инструкция для ассистента, не для тебя. Он скачает одну небольшую программу, поставит скилл, проверит, какие инструменты есть на компьютере, и спросит, прежде чем что-то устанавливать. В конце скажет, что уже работает и что можно у него просить.',
       },
       {
         k: 'p',
-        t: 'В Claude Code скилл ставится ещё и плагином, тогда он сам обновляется. Запусти в сессии эти две команды:',
+        t: 'В Claude Code скилл ставится ещё и плагином, тогда он сам обновляется. Запусти в терминале эти две команды:',
       },
       { k: 'prompt', t: PLUGIN_ADD },
       { k: 'prompt', t: PLUGIN_INSTALL },
@@ -1567,12 +1567,12 @@ const ru: Record<Slug, Doc> = {
       {
         k: 'cards',
         items: [
-          ['Эффекты в любом цвете', '«Сделай спеллы Некрофоса кроваво-красными». Все партиклы и статус-эффекты героя, перекрашенные и скомпилированные. Хватит Доты и Node.js.'],
+          ['Эффекты в любом цвете', '«Сделай спеллы Некрофоса кроваво-красными». Все партиклы и статус-эффекты героя в твоём цвете или совсем новые эффекты.'],
           ['Предметы, которых у тебя нет', '«Дай мне аркану Террорблейда». Арканы, иммортал-предметы и сеты из файлов самой игры, вместе с эффектами и анимациями.'],
-          ['Новые модели', '«Маску Гостфейса и плащ с капюшоном». Ассистент моделит в Blender, сажает меш на скелет героя и компилирует в слот, который тот заменяет.'],
-          ['Анимации', '«Пусть на спавне достаёт нож». Новые клипы стойки, атаки, бега, каста и спавна, подменённые в модели героя, чтобы игра их играла.'],
-          ['Звуки и голос', '«Пусть кричит, когда кастует». Заменить звук, наложить свой поверх или добавить реплики в озвучку.'],
-          ['Иконки и портреты', 'Иконки способностей, портрет, значок на миникарте и видео в пике героя: правятся как картинки и компилируются обратно.'],
+          ['Новые модели', '«Скай мага скелетом в броне». «Дизраптора на тракторе». Ассистент лепит модель в Blender прямо по телу героя и ставит её в слот, который она заменяет.'],
+          ['Анимации', '«Пусть колёса крутятся». «Пусть поднимает кулак». Новые движения в клипах самого героя, без инструментов Valve.'],
+          ['Звуки и голос', '«Пусть кричит, когда кастует». Заменить звук, наложить свой поверх, дать герою другой голос или сменить анонсера и музыку.'],
+          ['Всё остальное в игре', 'Иконки, худ, фон меню, курсоры, шрифты, варды, курьеры, башни, крипы, Рошан, деревья, река и ландшафт.'],
         ],
       },
       {
@@ -1586,9 +1586,9 @@ const ru: Record<Slug, Doc> = {
         items: [
           ['Расспрашивает', 'Какой герой, все правки списком, который ты подтверждаешь, картинки того, что имеешь в виду, где должно смотреться. Большой сет идёт этапами, каждый показывается до следующего.'],
           ['Планирует по данным игры', 'Читает таблицу предметов, модель героя, его звуковые события и иконки прямо из файлов игры, а не угадывает пути.'],
-          ['Собирает', 'Перекрашивает, декомпилирует, моделит, компилирует через Workshop Tools от Valve, всё в рабочей папке вне игры.'],
+          ['Собирает', 'Открывает файлы игры, меняет или моделит то, что ты просил, и упаковывает, всё в рабочей папке вне игры.'],
           ['Проверяет', 'Доктор модов за секунды сверяет готовый VPK с игрой: анимации, которым нужен включённый предмет, номера анимаций, разошедшиеся с игровыми, эффекты не на той точке крепления.'],
-          ['Показывает', 'Рендеры из Blender, а с твоего разрешения и короткое видео из самой игры: Дота идёт на скрытом рабочем столе и не трогает твои экран и мышь.'],
+          ['Показывает', 'Картинки готового мода, нарисованные прямо из VPK, ещё до установки.'],
           ['Ты ставишь', 'Перетащи VPK в Dota 2 Mod Manager. Выключается в один клик и переживает патчи, как любой другой мод.'],
         ],
       },
@@ -1597,9 +1597,9 @@ const ru: Record<Slug, Doc> = {
       {
         k: 'list',
         items: [
-          '<b>Дота 2 и Node.js 24.</b> Этого хватит на перекраску и предметы из файлов игры, на любой системе.',
-          '<b>Dota 2 Workshop Tools</b> для всего, что компилируется: моделей, текстур, анимаций, звуков, иконок. Steam, Dota 2, Свойства, Дополнительный контент. Только Windows.',
-          '<b>Source2Viewer</b>, чтобы декомпилировать файлы игры, <b>Blender</b> для моделей и анимаций, <b>Python</b> с Pillow и numpy для текстур.',
+          '<b>Дота 2 и <code>modkit</code></b>, наша программа для создания модов: один файл без установщика, для Windows, Linux и macOS. Этого хватит на перекраску, предметы, картинки, звуки и худы.',
+          '<b>Blender</b> текущей версии для своих моделей.',
+          '<b>Python</b> с Pillow и numpy для картинок, эффектов и звуков, которые делает скрипт.',
         ],
       },
       {
@@ -1610,7 +1610,7 @@ const ru: Record<Slug, Doc> = {
       { k: 'h2', t: 'Откуда это', id: 'source' },
       {
         k: 'p',
-        t: 'Всё в скилле выучено на настоящих модах: аркана Террорблейда из файлов игры и «Крик», сет на Некрофоса с новой маской, капюшоном, плащом, косой и ножом, красными эффектами, новыми анимациями, звуками, иконками и сценой в пике героя. Каждая ошибка, на которую там ушёл день, теперь строчка в таблице ловушек. Скилл, его скрипты и команды <code>modkit</code> открыты в <a href="https://github.com/dota2modmanager/dota2-mod-manager/tree/main/skills/dota2-modding">skills/dota2-modding</a>.',
+        t: 'Всё в скилле выучено на настоящих модах: аркана Террорблейда из файлов игры, трактор для Дизраптора, винтовка с драконом для Снайпера, Скай маг скелетом и по одному моду на каждую категорию каталога, проверенные в самой Доте. Ошибки, на которых мы споткнулись, собраны в таблице ловушек. Скилл, его скрипты и команды <code>modkit</code> открыты в <a href="https://github.com/dota2modmanager/dota2-mod-manager/tree/main/skills/dota2-modding">skills/dota2-modding</a>.',
       },
 
       { k: 'h2', t: 'Вопросы', id: 'faq' },

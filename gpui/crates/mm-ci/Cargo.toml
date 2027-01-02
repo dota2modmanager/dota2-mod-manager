@@ -9,6 +9,7 @@ repository.workspace = true
 
 [dependencies]
 mm-core.workspace = true
+modkit.workspace = true
 serde_json.workspace = true
 crc32fast.workspace = true
 # signing the list of the arcana bases, and git's hash of a file

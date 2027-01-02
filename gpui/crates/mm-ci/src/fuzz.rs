@@ -22,8 +22,8 @@ use mm_core::kv;
 use mm_core::safe_zip::{write_zip, OpenedZip, Source};
 use mm_core::vpk;
 
-use crate::game::write_file;
-use crate::modkit::parts::parse_args;
+use modkit::game::write_file;
+use modkit::parts::parse_args;
 use crate::Out;
 
 /// xorshift, so a seed means the same bytes on every machine.

@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 
 use super::tree::{encode_uri_component, format_mb, sha256_hex};
 use crate::dota_watch::http::Http;
-use crate::game::write_file;
+use modkit::game::write_file;
 use crate::Out;
 
 // How many mods to pull per category. Small on purpose: the point is one real file of each

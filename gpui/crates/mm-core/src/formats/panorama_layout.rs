@@ -183,7 +183,6 @@ fn unescape(v: &str) -> String {
     out
 }
 
-#[cfg(test)]
 fn escape(v: &str) -> String {
     v.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;").replace('>', "&gt;")
 }
@@ -220,8 +219,12 @@ pub fn compiled_path(path: &str) -> Option<String> {
 
 pub fn reference(v: &str) -> Reference {
     if let Some(p) = v.strip_prefix("s2r://") {
-        let p = p.strip_suffix("_c").unwrap_or(p);
-        return Reference::Compiled(p.to_lowercase());
+        let bare = p.strip_suffix("_c").unwrap_or(p);
+        // a movie is not compiled: with "_c" behind its name the game looks for a file nobody has
+        if bare == p && compiled_path(p).is_none() {
+            return Reference::Passthrough(v.to_string());
+        }
+        return Reference::Compiled(bare.to_lowercase());
     }
     for (prefix, root) in [("file://{images}/", "panorama/images/"), ("file://{resources}/", "panorama/")] {
         if let Some(rest) = v.strip_prefix(prefix) {
@@ -334,8 +337,7 @@ pub fn tree(root: &Element) -> Result<(Node, Vec<String>), String> {
     Ok((Node::new(Value::Object(top.into())), refs))
 }
 
-/// A compiled layout's tree written back as XML, for the round trip of the tests.
-#[cfg(test)]
+/// A compiled layout's tree written back as XML.
 pub fn to_xml(kv: &crate::kv3::Block) -> Result<String, String> {
     fn kids(n: &Node) -> Vec<&Node> {
         if let Some(c) = n.get("child") {

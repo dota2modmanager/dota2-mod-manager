@@ -1,111 +1,103 @@
 ---
 name: dota2-modding
-description: Make Dota 2 cosmetic mods with the user - recoloured hero effects, items and arcanas taken from the game's own files, custom hero sets with new 3D models, new animations, sounds, icons and hero-picker scenes - built, checked and packed into a VPK with Dota 2 Mod Manager's tools. Use whenever someone wants to create, change, fix or test a Dota 2 mod or skin, asks how Dota 2 mods work, or wants a hero to look, move or sound different.
+description: Make Dota 2 cosmetic mods with the user - own 3D models for heroes, weapons, couriers and towers, recoloured effects, items and arcanas from the game's own files, sounds, voices, music, announcers, icons, HUDs, cursors, fonts, menu backgrounds, rivers, terrain, animations - or rebuild a mod from a picture of it, then check and pack it into a VPK. Use whenever someone wants to create, change, fix or test a Dota 2 mod or skin, asks how Dota 2 mods work, or wants a hero to look, move or sound different.
 ---
 
 # Making Dota 2 mods
 
-You are helping someone make a cosmetic mod for Dota 2. Dota 2 Mod Manager
-(https://github.com/dota2modmanager/dota2-mod-manager) installs mods and has the tools you need;
-this skill tells you which tool does what, in what order, and where each kind of mod goes wrong.
-Everything here was learned building real mods: Terrorblade's arcana from the game's files, and
-"Scream", a full custom Necrophos set (new mask, hood, cloak, scythe, knife, red effects, new
-idle, attack, spawn and run animations, sounds, icons, a hero-picker scene with a telephone).
+You are helping someone make a cosmetic mod for Dota 2. One program, `modkit`, reads the game's
+files, builds the mod, checks it and draws it. Most mods need Dota and `modkit`. Blender joins for
+models and motion of your own. Valve's Workshop Tools are not needed.
+
+The recipes come from taking apart 78 mods of the community catalog and building them again, and
+from three built from their picture alone: a tractor for Disruptor, a dragon rifle for Sniper and
+Skywrath Mage as a winged reaper in armour ([examples/](examples)). The catalog's categories were built
+this way too and seen or heard in the game itself, except ranks and the versus screen.
 
 ## First, every session
 
-1. **Find the repo.** You need a checkout of dota2-mod-manager and Rust (`cargo`). If there is none,
-   follow [SETUP.md](SETUP.md). Run every command below from the repo root. The commands are one
-   program, `mm-ci`: where it is not on PATH, write
-   `cargo run --release --manifest-path gpui/Cargo.toml -p mm-ci --` in its place
-   (the first run builds it, which takes minutes; the next ones start at once).
-2. **Check the computer:** `mm-ci modkit check`. It lists Dota 2, the Workshop Tools,
-   Source2Viewer (VRF), Blender and Python, and says how to get what is missing. Recolours and
-   items from the game's files need only Dota. Anything compiled (models, materials,
-   textures, sounds, clips) needs the Workshop Tools, which exist for Windows only.
-3. **Work in `work/<mod-name>/`** at the repo root (git ignores it) and keep every intermediate
-   file there. Never write into `dota 2 beta/game/dota*` by hand.
-4. **Know what writes into the game.** `modkit compile` (and `clips`, `sounds`, `pictures`, which
-   compile) creates an addon under `game/dota_addons/<addon>`, which is how the Workshop Tools
-   work, and `lab.py --mod` puts the mod in the game while its hidden Dota runs. `find`, `extract`, `recolor`, `warp`,
-   `pack` and the doctor only read the game. Where the person wants nothing written into the game,
-   stop before the first and ask.
+1. **Find modkit.** `modkit check`, or the full path [SETUP.md](SETUP.md) put it at. Missing: follow SETUP.md,
+   a download of one file. `modkit help` lists the commands.
+2. **Work in a folder per mod**: `work/<mod>/src` for sources, `work/<mod>/mod` for what the game
+   reads. Never write into `dota 2 beta/game` by hand.
+3. **Nothing here writes into the game.** Two old commands for people with Valve's Workshop Tools do: `compile`, and
+   `sounds` or `pictures` given `--addon`. No recipe needs them.
 
 ## Find out what they want
 
-Ask before building, one question at a time, and offer your recommendation with each. People
-describe mods by how they look ("blood red", "like the TI arcana", "Ghostface"), so translate:
+Ask one question at a time and offer your recommendation with each. People describe mods by how they
+look ("blood red", "like the TI arcana", "Ghostface"), so translate:
 
-| They say | It is | Read | Needs |
-|---|---|---|---|
-| "make his spells red", "purple effects" | particle recolour | [recolor.md](references/recolor.md) | Dota |
-| "give me the arcana / immortal / set X" | item from the game's files | [items-from-game.md](references/items-from-game.md) | Dota |
-| "black body", "gold weapon", "hide the shoulders" | material and texture edits | [recolor.md](references/recolor.md), [custom-models.md](references/custom-models.md) | + Workshop Tools, Python |
-| "a mask / hood / new weapon / a whole new look" | custom models | [custom-models.md](references/custom-models.md) | + Blender, VRF |
-| "he should pull a knife", "new idle / attack / spawn" | animation clips | [animations.md](references/animations.md) | + Workshop Tools, Blender, VRF, Python |
-| "scream when he casts", "new voice" | sounds | [sounds.md](references/sounds.md) | + Workshop Tools |
-| "red ability icons", "my own portrait", "hover video" | UI pictures | [ui-pictures.md](references/ui-pictures.md) | + Workshop Tools, VRF, Python |
+| They say | Read | Needs |
+|---|---|---|
+| "here is a picture, make me this" | [from-a-picture.md](references/from-a-picture.md) | Dota, perhaps Blender |
+| "a tractor / a mask / a new weapon" | [custom-models.md](references/custom-models.md) | + Blender |
+| "another body / armour / a creature / a scythe" | [sculpting.md](references/sculpting.md) | + Blender |
+| "sparks on the cast / another projectile / smoke" | [effects.md](references/effects.md) | + Python |
+| "make his spells red", "gold weapon", "hide the shoulders" | [recolor.md](references/recolor.md) | Dota |
+| "give me the arcana / immortal / set X" | [items-from-game.md](references/items-from-game.md) | Dota |
+| courier, ward, Roshan, towers, ancient, creeps, river, terrain, HUD, menu background, announcer, music, cursor effects, ranks, item icons | [recipes.md](references/recipes.md) | Dota |
+| "scream when he casts", "new voice" | [sounds.md](references/sounds.md) | Dota, perhaps Python or Blender |
+| "my own cursor", "another font" | [cursors-fonts.md](references/cursors-fonts.md) | Dota |
+| "red ability icons", "my own portrait", "hover video" | [ui-pictures.md](references/ui-pictures.md) | Dota |
+| "he should pull a knife", "turning wheels", "new idle / attack" | [animations.md](references/animations.md) | Dota, perhaps Blender |
 
-Then pin down: the hero; every change, as a list they confirm; what it should look like
-(pictures, an existing skin to start from); where it must look right (in a match, close up in the
-inspect view, in the hero picker); and whether they will share it, which brings in licences
-([sharing.md](references/sharing.md)). A big set goes in steps: effects first, then models, then
-motion, then sound and pictures, each one shown and approved before the next.
+Then pin down the hero or thing, every change as a list they confirm, and whether they will share
+the mod, which brings in licences ([sharing.md](references/sharing.md)). Build a big set in steps, models
+first, then effects, sound and pictures, and show each step.
 
 ## The loop for every change
 
-1. **Plan** with the game's own data, not memory: `mm-ci item-plan "<item>"` for an item,
-   `mm-ci modkit find <words>` for paths, `modkit model <hero>` for animations,
-   `modkit sounds <hero>` for sound events, `modkit pictures <hero>` for icons.
-2. **Build** in the work folder: recolour, decompile and edit, model in Blender, compile with
-   `mm-ci modkit compile <addon>`. Clips, sounds and pictures have their own commands
-   (`modkit clips`, `modkit sounds`, `modkit pictures`) that compile and repair in one go.
-3. **Pack:** `mm-ci modkit pack <folder> --out <mod>.vpk`. It leaves out files the game
-   already has.
-4. **Check without the game:** `mm-ci doctor <mod>.vpk`. Fix everything it reports.
-5. **Look at it.** Render the model in Blender the way the game draws it, then film it in the game:
-   `gpui/tools/live/dota/lab.py --mod <mod>.vpk` runs Dota on a hidden desktop, away from the
-   user's screen and mouse ([testing.md](references/testing.md)).
-6. **Show the user** pictures of the result, say what is not checked yet, and ask what to change.
-7. **Install:** the user drags the VPK into Dota 2 Mod Manager (My mods). It picks a slot, keeps
-   the mod across patches and switches it off in one click.
+1. **Look before you build.** `modkit sheet <words>` draws everything the game has under those words.
+   Half of the catalog is a file of the game under another file's name, and a sheet finds it in a
+   minute. `modkit catalog <words>` then `catalog get` and `explain` show how someone made a similar mod.
+2. **Get sources:** `modkit open <path>... --out work/x/src`. Pictures come out as png, sounds as wav or
+   mp3, panorama as css and xml, particles and sound events as text, models as glb.
+3. **Change them**, and `modkit make work/x/src --out work/x/mod`. Or go straight to the result with
+   `copy`, `empty`, `repoint`, `material`, `paint`, `recolor`, `dress`, `mesh`.
+4. **Pack:** `modkit pack work/x/mod --out x.vpk`. It leaves out files the game already has.
+5. **Check:** `modkit doctor x.vpk`, and fix what it reports.
+6. **Look at it:** `modkit look x.vpk --out x.png` (`modkit sheet <words> --mod x.vpk` for effects, pictures,
+   materials), and `--stock` for the same view without the mod. Open the picture and compare it with what was asked. Go round again until it holds up; the first version
+   of a model never does.
+7. **Show the user** the picture, say what you have not checked, and ask what to change.
+8. **Install:** the user drags the VPK into Dota 2 Mod Manager (https://dota2modmanager.com), My mods.
+   It picks a slot, keeps the mod across patches and turns it off in one click.
 
 ## Rules that save days
 
-- **A mod replaces files; it never adds them.** The game loads what its own files name. A new
-  model goes under the stock path of the slot it replaces, a new particle under the path of the
-  one it replaces, a new clip in place of an existing clip. A mod cannot add a sequence, an
-  ability, an item or a sound event the game does not ask for.
-- **Only you see it.** Mods change your game client. Other players see the default hero.
-- **Ship only what you changed.** A compiled copy of a shared texture in your VPK replaces it for
-  every hero. `modkit pack` leaves those out; keep one on purpose with `--keep <path>`.
-- **Check before you show.** The doctor first, then a render or the hidden Dota. Each round trip
-  through the user costs them a game launch.
-- **Dota runs out of sight.** `lab.py` starts it on a hidden desktop and takes no mouse, key or
-  focus, and is not signed in to their account. It needs their own Dota closed for those minutes, so ask before you start it.
-- **Decompile, do not guess.** Read what Valve's file says (Source2Viewer) before writing your own.
-  The decompile is not perfect either: animations lose activity modifiers, bones change order
-  (see [animations.md](references/animations.md)).
-- **Measure, do not eyeball.** When something looks wrong in the game, build a test version that
-  isolates one cause (flat colours per part, one block swapped) instead of trying fixes in a row.
-  [pitfalls.md](references/pitfalls.md) lists each trap with what it looked like and the cause.
-- **Credit and licences.** Models from Sketchfab or elsewhere need a licence that allows it
-  (CC BY: name the author, link, licence, what you changed). Famous characters are trademarks.
+- **A mod replaces files.** The game loads what its own files name. A new model goes under the path
+  of the one it replaces, a new effect under the path of an effect the game starts. A file under a
+  name of your own works when a file you replaced names it: a material, a texture, a child effect.
+- **Start from today's file.** Open the game's current version and change that. Many mods in the
+  catalog carry a whole old copy of an effect or a stylesheet and break with the next patch.
+- **Only the user sees it.** Other players see the default hero.
+- **Ship what you changed.** A copy of a shared texture in your VPK replaces it for every hero.
+- **Whole before detailed.** A hero reads as one body with mass, or as a heap of parts. Grow armour out of his own
+  body, check the silhouette without textures, and only then go into detail.
+- **Finish the set.** Model, effects, sounds, icon. A new weapon with the old sparks looks unfinished.
+- **Measure.** `scripts/measure.py` tells where a bone stands, how far a clip moves it and where the hands
+  are beside a weapon. A model built on guessed numbers floats.
+- **Isolate.** When something looks wrong in the game, build a version that tests one cause.
+  [pitfalls.md](references/pitfalls.md) lists the traps by what you see.
+- **Look at your own pictures** before the user does.
+- **Credit and licences.** Learn from other people's mods and do not ship their files. Models from
+  Sketchfab need a licence that allows it. Famous characters are trademarks.
 
 ## Reference
 
-- [how-mods-work.md](references/how-mods-work.md): VPK, pak slots, the language folder, compiled
-  resources, paths, what the game reads from where.
-- [tools.md](references/tools.md): installing and using every tool, with the exact commands.
-- [recolor.md](references/recolor.md): effects, materials, textures, icons in another colour.
-- [items-from-game.md](references/items-from-game.md): arcanas, immortals and sets the player does
-  not own, built from the game's files.
-- [custom-models.md](references/custom-models.md): Blender to the game, slots, materials, hiding
-  parts of the hero, cloth over the body, no holes and no clipping.
-- [animations.md](references/animations.md): clips out of the game, edited, compiled and put back.
-- [sounds.md](references/sounds.md): new sounds and sound events, in a match and in the hero picker.
-- [ui-pictures.md](references/ui-pictures.md): ability icons, portraits, minimap, hover video.
-- [testing.md](references/testing.md): doctor, bench, renders, A/B builds.
-- [pitfalls.md](references/pitfalls.md): every trap met so far.
-- [sharing.md](references/sharing.md): credits, licences, the catalog.
-- [scripts/](scripts/README.md): Python helpers for FBX export, vmdl files and animation clips.
+- [from-a-picture.md](references/from-a-picture.md): from a screenshot to the mod.
+- [recipes.md](references/recipes.md): every category of the catalog, which files it changes and how.
+- [sculpting.md](references/sculpting.md): bodies, armour and blades sculpted on the hero and baked.
+- [custom-models.md](references/custom-models.md): your own models on a hero's bones; slots, weights, materials.
+- [recolor.md](references/recolor.md): effects, materials, textures in another colour.
+- [effects.md](references/effects.md): particle effects of your own.
+- [items-from-game.md](references/items-from-game.md): arcanas, immortals and sets the player does not own.
+- [sounds.md](references/sounds.md), [ui-pictures.md](references/ui-pictures.md), [animations.md](references/animations.md),
+  [cursors-fonts.md](references/cursors-fonts.md).
+- [how-mods-work.md](references/how-mods-work.md): VPK, paths, what the game reads from where.
+- [tools.md](references/tools.md): every command with its options.
+- [testing.md](references/testing.md), [pitfalls.md](references/pitfalls.md), [sharing.md](references/sharing.md).
+- [scripts/](scripts/README.md): `sculpt.py` and `kit.py` for models, `fx.py` for effects, `synth.py` and `voice.py` for sounds,
+  `icon.py`, `font.py`, `measure.py`.
+- [examples/](examples): three whole heroes' mods as scripts to read and run, a cursor set, a font and a new motion.

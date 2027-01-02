@@ -55,7 +55,7 @@ pub fn is_own_font(rec: &Value) -> bool {
 
 /// The game's font files a part covers, by name: the text's lighter and bolder ones, the titles'.
 /// With no bold font picked the text font is all of Radiance.
-pub(crate) fn part_of(name: &str, weight: u16, bold_picked: bool) -> Option<&'static str> {
+pub fn part_of(name: &str, weight: u16, bold_picked: bool) -> Option<&'static str> {
     let name = name.to_lowercase();
     // a change under way keeps its undo copies in the same folder, named after the file they are of
     if !name.ends_with(".otf") && !name.ends_with(".ttf") {
@@ -72,7 +72,7 @@ pub(crate) fn part_of(name: &str, weight: u16, bold_picked: bool) -> Option<&'st
 }
 
 /// Whether a font goes over this file of the game's.
-pub(crate) fn covers(font: &FontFile, name: &str) -> bool {
+pub fn covers(font: &FontFile, name: &str) -> bool {
     let name = name.to_lowercase();
     if name.starts_with("radiancem-") && !('0'..='9').all(|c| font.has(c)) {
         return false;

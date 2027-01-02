@@ -1,88 +1,66 @@
 # Testing a mod
 
-Check in this order, cheapest first. Each step catches what the one before cannot, and each round
-trip through the user costs them a game launch.
+Cheapest first. Each launch of the game costs the user a minute, so find what you can before it.
 
-## 1. The doctor (seconds, no game)
+## 1. The doctor
 
-```
-mm-ci doctor my_mod.vpk
-```
+`modkit doctor x.vpk` reads the mod against the game: animations that need an item's modifier, sequence numbers
+that differ from the game's (online, each animation after that is wrong), particle children on the wrong
+control point, files named by nobody. Fix what it reports. A swapped ward always gets the
+warning about sequence names, and so do the catalog's own ward mods; on a hero take it seriously.
 
-It reads the mod against the game's files and reports, with what the player would see:
-
-- a model whose animation plays only with an activity modifier an item turns on (the hero stands
-  still or plays the wrong clip without the item);
-- a model whose sequence numbers differ from the game's model at that path (online, every
-  animation after that number is wrong);
-- a particle that hangs more children on itself than it hands control points to (the extra ones
-  draw at the hero's feet or its first attachment);
-- a particle child that neither the mod nor the game has, or that the file's reference list
-  leaves out.
-
-Fix every error and warning. It exits with 1 on an error, so scripts can stop on it.
-
-## 2. A render (minutes, no game)
-
-Blender with the compiled parts and the hero's armature, posed on the clips that matter, lit and
-filmed the way the game does: EEVEE, the camera high behind the hero looking down steeply (the
-game's sits 1134 units away), no back faces drawn (the game does not draw the inside of a hood), and the
-body's translucency applied (parts you hid must be gone). A render like that found the hole under
-the Scream mask before the game did. Render the front too: the game camera never shows the face.
-
-Machine checks beat eyes for geometry: pose the model on a dozen clips and shoot rays
-([custom-models.md](custom-models.md): clipping and holes).
-
-## 3. In the game (about a minute, out of sight)
+## 2. A picture
 
 ```
-python gpui/tools/live/dota/lab.py stand juggernaut                      # the game as it is, to compare
-python gpui/tools/live/dota/lab.py --mod my_mod.vpk stand juggernaut
-python gpui/tools/live/dota/lab.py --mod my_mod.vpk attack juggernaut
-python gpui/tools/live/dota/lab.py down
+modkit look x.vpk --out a.png
+modkit look x.vpk --out b.png --stock                     # the same view without the mod
+modkit look x.vpk --out c.png --hero sniper --clip attack_anim --turn 90
 ```
 
-It starts Dota with that mod and no other on a Windows desktop that no monitor shows, cut off from the
-user's Steam account. Dota stays up between commands, so the next one takes seconds; `down` closes it
-and takes the mod out. It takes no mouse, key or focus, so the user can keep working. Steam has to run,
-their own Dota has to be closed, and the first start needs clang or gcc.
+`look` draws with the game's own shaders. Open the picture. For a hero look from the front, the side and the
+back, and at three or four clips: idle, run, attack, a cast. A weapon out of the hand, a skull without an eye
+or a wing seen from its missing back shows here. What is not a hero needs `--category`, such as `wards`; a long weapon
+that leaves the picture needs `--zoom 0.6`.
 
-| Command | For |
-|---|---|
-| `stand <hero>` | the hero from four sides, alone on an empty map |
-| `walk <hero>` | he runs in a circle and the camera stays on him |
-| `attack <hero>` | he hits something unseen: a sheet of the swings and two numbers, the swing and standing still |
-| `cast <hero> 0` | his first ability, three seconds |
-| `loadout <hero>` | his page under Heroes in the menu |
-| `fps` | the game's own frame rate over seven places of the map |
-| `log [word]` | the whole console, each kind of line once |
+From the game's camera everything is small and seen from above: shrink the picture to 200 pixels and ask
+whether you still know what it is.
 
-Each command answers one picture and `new errors`: what the console says with the mod and does not say
-without it. Run the command once without `--mod` first. The whole list is at the top of `lab.py`.
+## 3. The game
 
-Read the results:
+The user imports the VPK in Dota 2 Mod Manager and looks at the hero's page and a demo match. Ask for two
+things by name ("does the blade glow, do the wheels stay on the ground") and for a screenshot.
 
-- `attack`: an attack that plays moves the picture well more than standing still does. When the
-  two numbers are close, look at the sheet before you call it broken;
-- compare with a run without `--mod` before calling anything broken;
-- `new errors` and `lab.py log`: complaints about your files' paths, sounds and materials,
-  and `Attempting to use invalid particle definition "<your effect>"`, the only sign of an effect
-  the game rejected: it draws nothing and the pictures cannot tell you why.
+On Windows you can do it out of their sight. The app's repository has `gpui/tools/live/dota/lab.py`, which runs Dota on
+a hidden desktop, signed out of Steam, films the hero and prints new errors of the console:
 
-## 4. Find the cause, not a fix
+```
+git clone --depth 1 https://github.com/dota2modmanager/dota2-mod-manager
+python dota2-mod-manager/gpui/tools/live/dota/lab.py --mod x.vpk stand sniper      # walk, attack, cast, loadout
+python dota2-mod-manager/gpui/tools/live/dota/lab.py down
+```
 
-When something looks wrong in the game, build test versions that each isolate one cause:
+It puts the mod into the game's folder while it runs, needs Steam running and their own Dota closed, and a C
+compiler for its first start. Ask first.
 
-- **Flat colours per part** (`TAG` build): give every texture a flat, distinct colour. The Scream
-  "bluish dotted line on the throat" was the body's own texels showing through; nothing else
-  could have shown that.
-- **Swap one block or one file for Valve's** and see if the problem goes. The head that turned
-  backwards on the run was found by halving: Valve's whole ANIM fixed it, Valve's run clip alone
-  did not, so it was the turns layer.
-- **Compare with the plain hero** (the same command without `--mod`): Aghanim's blue sparks on Necrophos
-  came from Valve's shared Scepter effect, present on every hero.
+`lab.py steps` reads Python from its input, and `hero("axe", "dota")`, `lua("...")`, `shot("name")`, `film(2, sound="name")`
+work there. What we learnt by checking a mod of each category:
+
+- Several mods that share no file go into one VPK, and one start shows them all.
+- `fow_client_visibility 1` lifts the fog of war, and with it the shader mods, whose work is the fog's edge.
+- The Tormentor shows itself to a hero beside it: move him there.
+- Ranks need a signed-in account and the versus screen a real match. Leave those two to the user.
+- A Lua line to the console has room for about 500 letters. Keep the rest for the next one.
+
+ Run a scene without `--mod` once, or Valve's own errors count as yours.
+A model drawn as orange "ERROR" is one the game refused to load; an effect with `invalid particle definition` in
+the log draws nothing.
+
+## 4. Find the cause
+
+- **Flat colours per part** tell which part a stray pixel belongs to.
+- **Swap one file for the game's** and see whether the fault goes; halve until one is left.
+- **Look at the plain hero** before you call anything broken.
 
 ## 5. The user
 
-Show pictures of the final version with what is not checked yet, and ask what to change. A big
-set goes as one report at the end of each step, not one message per fix.
+Show the final pictures, say what you did not check, ask what to change.

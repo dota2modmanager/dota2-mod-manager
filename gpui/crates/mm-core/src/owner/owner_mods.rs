@@ -524,7 +524,57 @@ fn run_import(
 }
 
 fn import_paths(o: &Owner, paths: &[PathBuf]) -> Value {
-    run_import(o, |inst, step| crate::import::import_vpks(inst, paths, step))
+    let (loose, paths): (Vec<_>, Vec<_>) =
+        paths.iter().cloned().map(|p| (crate::import::loose_kind(&p), p)).partition(|p| p.0.is_some());
+    let paths: Vec<PathBuf> = paths.into_iter().map(|p| p.1).collect();
+    let (mut imported, mut errors) = (Vec::new(), Vec::new());
+    for (kind, path) in loose {
+        match import_loose(&mut o.core(), kind.unwrap_or_default(), &path) {
+            Ok(rec) => imported.push(json!({ "name": rec["name"], "relPath": rec["files"][0]["relPath"], "merged": 0 })),
+            Err(e) => errors.push(json!({ "source": path.file_name().map(|n| n.to_string_lossy()), "error": e })),
+        }
+    }
+    if paths.is_empty() && imported.len() + errors.len() > 0 {
+        return json!({ "imported": imported, "errors": errors, "schema": false });
+    }
+    let mut out = run_import(o, |inst, step| crate::import::import_vpks(inst, &paths, step));
+    for (key, rows) in [("imported", imported), ("errors", errors)] {
+        if let Some(list) = out.get_mut(key).and_then(Value::as_array_mut) {
+            list.splice(0..0, rows);
+        }
+    }
+    out
+}
+
+/// A font or a cursor set of the user's own, put in the way a catalog one is: the one that was on
+/// steps aside, and the game's own files are kept to come back.
+pub(crate) fn import_loose(c: &mut Core, kind: &str, path: &Path) -> Result<Value, String> {
+    let Core { installer, library, user_data, .. } = c;
+    installer.require_game_folder()?;
+    let name = path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    if kind == "cursors" {
+        crate::cursors::disable_other_cursors(installer, library, None);
+    }
+    let rec = FileTx::run(installer.journal_dir.as_deref(), installer.tx_log(), |tx| {
+        let job = crate::installer_write::InstallJob { category_id: kind, mod_name: &name, local: path };
+        let written = installer.install_into(tx, &job)?;
+        let new = json!({
+            "name": name, "categoryId": kind, "styleLabel": null, "fileRef": null, "preview": null,
+            "files": files_value(&written),
+        });
+        library.add(&new, Some(tx)).map_err(io)
+    })?;
+    if kind == "fonts" {
+        crate::own_font::take_over(installer, library, &rec)?;
+        crate::own_font::OwnFont::new(user_data).forget_if_gone(installer, library);
+    } else {
+        let _ = installer.ensure_cursor_store(rec["id"].as_str(), &files(&rec));
+    }
+    if installer.master_is_off().unwrap_or(false) {
+        let _ = installer.set_master_enabled(false);
+        crate::cursors::apply_master_to_cursors(installer, library, false);
+    }
+    Ok(rec)
 }
 
 /// Download a mod from a direct link without holding the core lock, then import it like a drop.

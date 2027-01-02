@@ -11,7 +11,7 @@
     {
       "name": "dota2-modding",
       "source": "./skills",
-      "description": "Make Dota 2 cosmetic mods with an AI assistant: recoloured effects, items and arcanas from the game's files, custom models, animations, sounds and icons, built, checked and packed into a VPK.",
+      "description": "Make Dota 2 cosmetic mods with an AI assistant: models of your own, items and arcanas from the game's files, effects, animations, sounds, voices, icons, HUDs, cursors and fonts, built, checked and packed into a VPK.",
       "homepage": "https://dota2modmanager.com/docs/ai-mods/",
       "repository": "https://github.com/dota2modmanager/dota2-mod-manager",
       "license": "GPL-3.0-or-later",

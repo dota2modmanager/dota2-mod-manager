@@ -268,8 +268,7 @@ pub fn renamed(file: &[u8], rename: &dyn Fn(&str) -> Option<String>) -> Vec<u8> 
     out
 }
 
-/// A compiled file made of these blocks, in this order: what a test reads in place of the game's.
-#[cfg(test)]
+/// A compiled file made of these blocks, in this order.
 pub fn made(blocks: &[(&str, Vec<u8>)]) -> Vec<u8> {
     let table = 16;
     let mut out = vec![0u8; table + blocks.len() * 12];

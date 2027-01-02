@@ -2,7 +2,7 @@
 # the 4.x Tauri build. gpui/README.md says how it is put together.
 [workspace]
 resolver = "2"
-members = ["app", "crates/mm-ci", "crates/mm-core", "crates/mm-render"]
+members = ["app", "crates/mm-ci", "crates/mm-core", "crates/mm-render", "crates/modkit"]
 # libFuzzer targets with a lockfile and a nightly toolchain of their own (.github/workflows/fuzz.yml)
 # GPUI's own crate with one change of ours is no member: our lints are not for it
 exclude = ["fuzz", "crates/gpui_renderer_d3d11"]
@@ -22,6 +22,7 @@ thiserror = "2"
 crc32fast = "1"
 hex = "0.4"
 mm-core = { path = "crates/mm-core" }
+modkit = { path = "crates/modkit", default-features = false }
 
 # What a release is built with: one whole-program pass over everything, for the fastest program. The pass
 # is slow (11.3 minutes on GitHub's Windows runner and 8.6 on Linux), so the checks of a pull request

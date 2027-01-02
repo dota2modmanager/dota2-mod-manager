@@ -203,7 +203,7 @@ fn half(bits: u16) -> f32 {
 
 /// Six bytes: the three smaller parts of a unit quaternion in 15 bits each, and in the top bits
 /// which part was left out and its sign.
-fn packed_turn(b: &[u8]) -> [f32; 4] {
+pub fn packed_turn(b: &[u8]) -> [f32; 4] {
     let raw = |i: usize| u16::from_le_bytes([b[i * 2], b[i * 2 + 1]]);
     let part = |i: usize| (f32::from(raw(i) & 0x7fff) - 16384.0) * std::f32::consts::FRAC_1_SQRT_2 / 16383.0;
     let top = |i: usize| raw(i) & 0x8000 != 0;

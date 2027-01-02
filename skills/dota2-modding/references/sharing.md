@@ -35,7 +35,7 @@ showing in the game. It survives in the PNG sources; texture compression may blu
 
 ## Before you share
 
-1. `mm-ci doctor <mod>.vpk` clean.
+1. `modkit doctor <mod>.vpk` clean.
 2. The hidden Dota (`lab.py`) or the user's own game check.
 3. A 1280x720 catalog picture ([ui-pictures.md](ui-pictures.md)).
 4. A short list of what the mod changes, and which other mods it conflicts with (two mods that

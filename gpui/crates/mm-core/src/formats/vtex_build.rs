@@ -23,6 +23,8 @@ pub enum Format {
     Rgba8888,
     Dxt1,
     Dxt5,
+    /// the picture's file itself in the pixels' place, as Valve's compiler keeps the interface's
+    Png,
 }
 
 impl Format {
@@ -31,13 +33,14 @@ impl Format {
             Format::Dxt1 => 1,
             Format::Dxt5 => 2,
             Format::Rgba8888 => 4,
+            Format::Png => 16,
         }
     }
     fn block(self) -> usize {
         match self {
             Format::Dxt1 => 8,
             Format::Dxt5 => 16,
-            Format::Rgba8888 => 0,
+            Format::Rgba8888 | Format::Png => 0,
         }
     }
 }
@@ -53,6 +56,8 @@ pub struct Options {
 
 const FALLBACK: usize = 32;
 const NO_LOD_FLAG: u16 = 8;
+/// On every texture of the game's that keeps its picture's file.
+const PNG_FLAG: u16 = 128;
 
 fn to_linear(c: u8) -> f32 {
     let c = c as f32 / 255.0;
@@ -283,7 +288,7 @@ fn f32_bytes(v: f32) -> [u8; 4] {
 fn data_block(w: usize, h: usize, o: &Options, refl: [f32; 4], mips: usize, fallback: &[u8]) -> Vec<u8> {
     let mut d = Vec::with_capacity(52 + fallback.len());
     d.extend_from_slice(&1u16.to_le_bytes());
-    d.extend_from_slice(&(if o.no_lod { NO_LOD_FLAG } else { 0 }).to_le_bytes());
+    d.extend_from_slice(&((if o.no_lod { NO_LOD_FLAG } else { 0 }) | (if o.format == Format::Png { PNG_FLAG } else { 0 })).to_le_bytes());
     for v in refl {
         d.extend_from_slice(&f32_bytes(v));
     }
@@ -369,6 +374,27 @@ pub fn edit_info(rel: &str, search: &str, png: &[u8], mips: bool) -> Node {
     ])
 }
 
+/// Whether a texture of this name is a normal map: the game's readers go by the name too.
+pub fn is_normal(path: &str) -> bool {
+    let p = path.to_lowercase();
+    ["_normal.", "_nrm.", "_normal_"].iter().any(|k| p.contains(k))
+}
+
+/// A normal map. The game's shaders take x from alpha and y from green and work the third axis out;
+/// one written as a plain picture leans every surface over, and its light turns with it.
+pub fn compile_normal(
+    rel: &str,
+    search: &str,
+    png: &[u8],
+    px: &[u8],
+    w: usize,
+    h: usize,
+    mips: bool,
+) -> Result<Vec<u8>, String> {
+    let packed: Vec<u8> = px.as_chunks::<4>().0.iter().flat_map(|p| [0, p[1], 0, p[0]]).collect();
+    compile_rgba(rel, search, png, &packed, w, h, &Options { format: Format::Dxt5, mips, no_lod: false })
+}
+
 /// The compiled file from RGBA pixels (rows from the top). `png` and `rel` only feed RED2.
 pub fn compile_rgba(
     rel: &str,
@@ -381,6 +407,9 @@ pub fn compile_rgba(
 ) -> Result<Vec<u8>, String> {
     if w == 0 || h == 0 || w > 16384 || h > 16384 || px.len() != w * h * 4 {
         return Err("a picture with no usable size".into());
+    }
+    if o.mips && o.format == Format::Png {
+        return Err("a picture kept as its file has no mips".into());
     }
     if o.mips && !(w.is_power_of_two() && h.is_power_of_two()) {
         return Err(format!("{w}x{h}: mips need sides that are powers of two"));
@@ -422,6 +451,11 @@ pub fn compile_rgba(
     out[at_red2..at_red2 + red2.len()].copy_from_slice(&red2);
     out.extend_from_slice(&data);
     out[0..4].copy_from_slice(&(end as u32).to_le_bytes());
+    if o.format == Format::Png {
+        // the pixels as they were given: the source may have been any size or depth
+        out.extend_from_slice(&crate::png_paint::encode_rgba(px, w as u32, h as u32)?);
+        return Ok(out);
+    }
     for k in (0..sizes.len()).rev() {
         out.extend_from_slice(&encode(o.format, &pyramid[k], sizes[k].0, sizes[k].1));
     }
@@ -451,6 +485,20 @@ mod tests {
 
     fn opts(format: Format, mips: bool) -> Options {
         Options { format, mips, no_lod: !mips }
+    }
+
+    #[test]
+    fn a_picture_of_the_interface_is_kept_as_its_file() {
+        let px = gradient(40, 12);
+        let png = crate::png_paint::encode_rgba(&px, 40, 12).unwrap();
+        let o = opts(Format::Png, false);
+        let made = compile("panorama/images/a.png", "dota_addons/x", &png, &o).unwrap();
+        let d = data_of(&made);
+        assert_eq!((u16::from_le_bytes([d[2], d[3]]), d[26]), (136, 16), "the flags and the format of the game's own");
+        assert!(crate::vtex::png_from_vtex(&made).is_some());
+        let back = crate::vtex_decode::rgba_of(&made).unwrap();
+        assert_eq!((back.width, back.height, back.pixels), (40, 12, px));
+        assert!(compile("a.png", "x", &png, &opts(Format::Png, true)).is_err());
     }
 
     fn data_of(file: &[u8]) -> Vec<u8> {

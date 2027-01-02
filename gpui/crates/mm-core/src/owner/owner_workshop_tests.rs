@@ -718,3 +718,40 @@ fn own_font_goes_over_the_games_and_comes_off() {
     assert!(r["record"].is_null());
     assert_eq!(std::fs::read(&file).unwrap(), theirs);
 }
+
+#[test]
+fn a_font_and_a_cursor_zip_go_in_by_import_and_come_off() {
+    use crate::font_file::{FontFile, tests::made};
+    let f = FakeGame::new("loose-import", &[]);
+    let fonts = f.game.join("dota").join("panorama").join("fonts");
+    let cursor = crate::installer_folder::CURSOR_SUBDIR.iter().fold(f.game.clone(), |p, s| p.join(s));
+    std::fs::create_dir_all(&fonts).unwrap();
+    std::fs::create_dir_all(&cursor).unwrap();
+    let (font, bmp) = (fonts.join("radiance-regular.otf"), cursor.join("cursor_buy.bmp"));
+    let theirs = made(1000, 400, "Radiance", 'A', &[]);
+    std::fs::write(&font, &theirs).unwrap();
+    std::fs::write(&bmp, b"valve").unwrap();
+    let zip = |name: &str, entries: &[(&str, Vec<u8>)]| {
+        let entries: Vec<_> = entries.iter().map(|(n, b)| (n.to_string(), b.clone())).collect();
+        let path = f.game.parent().unwrap().join(name);
+        std::fs::write(&path, crate::safe_zip::write_zip(&entries).unwrap()).unwrap();
+        path
+    };
+    let mine = made(1000, 400, "Radiance", 'Ж', &[]);
+    let set = zip("Tape.zip", &[("Tape/assets/custom/radiance-regular.otf", mine)]);
+    let demon = zip("Demon.zip", &[("Demon/cursor/cursor_buy.bmp", b"mine".to_vec())]);
+    // a program beside the pictures: no cursor set
+    let odd = zip("Odd.zip", &[("Odd/cursor/cursor_buy.bmp", b"x".to_vec()), ("Odd/cursor/run.exe", b"x".to_vec())]);
+    assert_eq!(crate::import::loose_kind(&odd), None);
+
+    let r = f.call("mods:importPaths", vec![json!([set, demon])]);
+    assert_eq!(r["imported"].as_array().map(Vec::len), Some(2), "{r}");
+    assert!(FontFile::read(&std::fs::read(&font).unwrap()).unwrap().has('Ж'));
+    assert_eq!(std::fs::read(&bmp).unwrap(), b"mine");
+    let ids: Vec<Value> = f.o.core().library.list().iter().map(|m| m["id"].clone()).collect();
+    for id in ids {
+        f.call("mods:remove", vec![id]);
+    }
+    assert_eq!(std::fs::read(&font).unwrap(), theirs);
+    assert_eq!(std::fs::read(&bmp).unwrap(), b"valve");
+}

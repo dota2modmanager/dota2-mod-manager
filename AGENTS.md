@@ -32,8 +32,9 @@ has no checkout yet, [`skills/dota2-modding/SETUP.md`](skills/dota2-modding/SETU
 https://dota2modmanager.com/ai/setup.md) sets everything up. The rest of this file is about
 changing the app, and none of it is needed to make a mod.
 
-If you change the skill: its commands are `mm-ci` (`gpui/crates/mm-ci`: `gpui/crates/mm-ci/src/modkit/`,
-`gpui/crates/mm-ci/src/tools.rs`), tested there by `cargo test -p mm-ci`; the skill folder is also a Claude Code plugin
+If you change the skill: its commands are `modkit` (`gpui/crates/modkit`), tested there by `cargo test -p modkit`, which also
+holds the commands and options the skill names to the ones the program has. Both go out together in a
+release of their own (`modkit-vX.Y.Z`, `.github/workflows/modkit.yml`). The skill folder is also a Claude Code plugin
 (`skills/.claude-plugin/plugin.json`, listed by `.claude-plugin/marketplace.json`), so keep
 the folder free of anything a user should not download.
 
@@ -47,6 +48,7 @@ logic that decides things in mm-core with tests, and the window only asks and dr
 gpui/app/              the window: screens in src/pages/, tray, updates, single instance
 gpui/crates/mm-core/   installer, VPK, schema, game language, catalog… and the Owner the window calls
 gpui/crates/mm-render/ the 3D preview through Vulkan
+gpui/crates/modkit/    the program for making mods, which the modding skill runs
 gpui/crates/mm-ci/     mm-core on a command line
 test/                  node:test for the scripts and documents, no framework, no mocks library
 tools/                 scripts that are not shipped: sandbox, release, mirror, signing

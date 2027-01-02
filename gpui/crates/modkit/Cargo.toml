@@ -1,0 +1,22 @@
+[package]
+name = "modkit"
+version = "2.0.0"
+description = "Making a Dota 2 mod from the command line: read the game's files, build, check and look at a mod"
+publish = false
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = ["look"]
+# pictures of a mod, drawn by the app's renderer: mm-ci, which CI builds, goes without
+look = ["dep:mm-render", "dep:png"]
+
+[dependencies]
+mm-core.workspace = true
+mm-render = { path = "../mm-render", optional = true }
+serde_json.workspace = true
+crc32fast.workspace = true
+indexmap = "2"
+sha1 = "0.11"
+png = { version = "0.18", optional = true }

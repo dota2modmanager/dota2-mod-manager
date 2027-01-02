@@ -58,9 +58,10 @@ pub(crate) use catalog::{
     submissions, wiki_icons,
 };
 pub use catalog::{Catalog, RAW_BASE};
-pub(crate) use formats::{cursor_files, font_file, panorama_files, panorama_layout, picture_shrink, png_strip};
+pub use formats::{cursor_files, font_file};
+pub(crate) use formats::{picture_shrink, png_strip};
 pub use formats::glb_embed;
-pub use formats::{png_paint, 
+pub use formats::{panorama_files, panorama_layout, png_paint, 
     kv, kv3, kv3_text, lz4, material, meshopt, ntro, pak_stamp, resource, safe_zip, vpk, vpk_analyze, vpk_pack, vpk_shared, vsnd, vsnd_build, vtex, vtex_build, vtex_decode,
 };
 pub use game::game_icons::looks_without_pictures;
@@ -92,15 +93,16 @@ pub use item_builder::{
     item_builder_styles, item_skin,
     item_visuals, unusual_effects,
 };
+pub use looks::{cursor_maker, own_font};
 pub(crate) use looks::{
-    ability_texts, background_fit, chat_wheel_fit, cursor_maker, cursors, effect_edit, effect_edit_service, effect_finder, fx_in_use, ground_build,
+    ability_texts, background_fit, chat_wheel_fit, cursors, effect_edit, effect_edit_service, effect_finder, fx_in_use, ground_build,
     ground_facets, hero_faces, hero_paint_parts, hero_portrait_service, highground, hud_repatch, hud_scale,
     hud_scale_service, icon_paint, item_icons, map_base, map_build, map_decor, map_grass, map_ground, map_layers, map_light, map_line_style,
     map_looks_service, map_make, map_marks, map_mod_trees, map_optimize, map_overlays, map_pose, map_scene, map_swaps,
-    menu_background, menu_background_service, menu_panels, own_font, own_music, own_music_service,
+    menu_background_service, menu_panels, own_music, own_music_service,
     pumpkin, recolor_layers, recolor_modes, shuffle_roll, shuffle_state, shuffle_undo,
 };
-pub use looks::menu_background::webm_problem;
+pub use looks::menu_background::{self, webm_problem};
 pub use looks::own_music::song_kind;
 pub use looks::own_music_service::MAX_SONG;
 pub use looks::{hero_paint_service, paint_art, paint_recipe, recolor, tower_looks, tree_sets, ward_rings};
@@ -110,22 +112,23 @@ pub use models::model_bodygroups::hidden_meshes;
 pub(crate) use models::{
     courier_models, hero_particle_styles, hero_preview_picks,
     loadout_pedestal, loadout_resources, mod_look, mod_props, model_attachments, model_bodygroups, model_combine,
-    map_world_native, model_cloth, model_glb, model_glb_native, model_merge, model_parts, model_scale, model_sequences, model_skin,
+    map_world_native, model_cloth, model_merge, model_parts, model_scale, model_sequences, model_skin,
     model_snapshot_fallback, model_style_meshes, particle_snapshot, razor_crest_preview, unit_look_files, worn_mods,
 };
 pub use models::mod_props::PROPS as MODEL_CATEGORIES;
+pub use models::{model_glb, model_glb_native};
 pub use models::{
     hero_abilities, hero_backdrop, hero_companions, hero_preview, hero_preview_fx, hero_preview_prefetch, hero_preview_staged, hero_showcase, loadout_material, loadout_sheet, model_hitboxes,
     model_loadout, model_particles, particle_spec, particle_points, particle_surface,
 };
 pub use owner::{
-    calls, channel_args, owner_links, owner_match, owner_presence, owner_preview3d, owner_rest, owner_start,
+    calls, channel_args, owner_links, owner_match, owner_mod_look, owner_presence, owner_preview3d, owner_rest, owner_start,
     owner_uninstall,
     owner_update, owner_watch,
 };
 pub(crate) use owner::{
     large_answer, owner_app, owner_bisect, owner_compiler, owner_creator, owner_event, owner_foreign, owner_game,
-    owner_library, owner_mod_look, owner_mod_sounds, owner_mods, owner_packs, owner_pictures, owner_presets,
+    owner_library, owner_mod_sounds, owner_mods, owner_packs, owner_pictures, owner_presets,
     owner_profile, owner_settings, owner_social, owner_studios, owner_support, owner_tools,
 };
 pub(crate) use presets::{community_presets, preset_install, preset_link, preset_plan, preset_share, presets_service, shuffle_preset};
@@ -136,7 +139,8 @@ pub(crate) use schema::{
 pub use schema::{item_files, item_files_service, schema_build, schema_deploy, schema_merge, schema_service};
 pub use tools::ffmpeg::wav_seconds;
 pub use tools::toolchain;
-pub(crate) use tools::{creator, own_compiler, resource_compiler, run_process, wine, workshop_tools};
+pub use tools::{own_compiler, resource_compiler};
+pub(crate) use tools::{creator, run_process, wine, workshop_tools};
 #[cfg(test)]
 pub(crate) use tools::vrf;
 pub(crate) use util::memo;

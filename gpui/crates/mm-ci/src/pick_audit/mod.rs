@@ -34,14 +34,16 @@ use indexmap::IndexMap;
 use mm_core::item_builder_assets::{compiled_asset_path, hero_model_path};
 use mm_core::item_builder_refits::{pick_models, refits_of};
 use mm_core::schema_build::{Built, TableBuild};
-use mm_core::vpk::{self, Entry, Index};
+use mm_core::vpk::{self, Index};
 use mm_core::{data, item_builder_sets, item_builder_slots, item_builder_styles, item_files, item_skin, js, kv, schema};
 use serde_json::Value;
 use sha1::{Digest, Sha1};
 
 use crate::bases::base_paths;
-use crate::game::{index_of, latin1, resolve, write_file, RUN};
-use crate::modkit::parts::{parse_args, Opts};
+use modkit::dress::table_entries;
+use modkit::game::{index_of, latin1, resolve, write_file};
+use crate::RUN;
+use modkit::parts::{parse_args, Opts};
 use crate::Out;
 
 mod checks;
@@ -166,13 +168,6 @@ fn wears(text: &[u8], pick: &Pick) -> Result<Option<Wears>, kv::KvError> {
         level: arcana_level(&styled, pick.style)?,
         heroes: item_builder_slots::item_heroes(text, start)?,
     }))
-}
-
-/// The table's pak as the app lays it: the first file of a path wins, every pick's ahead of the bases'.
-pub fn table_entries<'a>(assets: impl IntoIterator<Item = &'a [Entry]>, beneath: &'a [Entry]) -> Vec<Entry> {
-    let mut seen = HashSet::new();
-    let all = assets.into_iter().chain([beneath]).flatten();
-    all.filter(|e| seen.insert(e.path().to_lowercase())).cloned().collect()
 }
 
 /// A pak a mode wrote, read back from the audit's folder, and what of the picks it left out.
@@ -333,7 +328,7 @@ fn is_inside(path: &str, folder: &Path) -> bool {
 
 pub fn run(args: &[String], out: Out) -> Result<u8, String> {
     let opts = parse_args(args, &["no-combos", "sets", "keep"]);
-    let game = crate::game::game_folder(opts.text("game"))?;
+    let game = modkit::game::game_folder(opts.text("game"))?;
     let modes: &[&'static str] = match opts.text("mode").unwrap_or("both") {
         "files" => &["files"],
         "table" => &["table"],

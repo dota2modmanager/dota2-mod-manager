@@ -1,82 +1,70 @@
-# Setting up Dota 2 modding (instructions for an AI assistant)
+# Setting up (instructions for an AI assistant)
 
-A person asked you to set up Dota 2 modding from Dota 2 Mod Manager. Do these steps in order,
-tell them what you did after each, and ask before installing anything on their computer.
+Tell the person what you did after each step, and ask before you install anything.
 
-Dota 2 runs on Windows, Linux and macOS, but Valve's compiler (the Workshop Tools) is Windows
-only. On another system you can still do recolours and items from the game's files; say so if
-they ask for custom models, sounds or animations.
+## 1. modkit
 
-## 1. Get the toolkit
+One program, no installer. Download the file for their system from
+https://github.com/dota2modmanager/dota2-mod-manager/releases/tag/modkit-v2.0.0 :
 
-You need Rust 1.100 or newer (`cargo --version`) and git. If either is missing, ask before you
-install it (https://rustup.rs, https://git-scm.com). On Windows Rust also needs the C++ Build Tools,
-which its installer offers. Node.js 24 is optional: it only runs the short `npm run` names of the
-commands below.
+| System | File |
+|---|---|
+| Windows | `modkit-windows-x64.zip` |
+| Linux | `modkit-linux-x64.tar.gz` |
+| macOS (Apple and Intel) | `modkit-macos-arm64.tar.gz`, `modkit-macos-x64.tar.gz` |
 
-```
-git clone --depth 1 https://github.com/dota2modmanager/dota2-mod-manager.git
-cd dota2-mod-manager
-```
+Windows, in PowerShell:
 
-Clone it where the person keeps projects; ask if you do not know. Then build the modding commands
-once, which takes some minutes:
-
-```
-cargo install --locked --path gpui/crates/mm-ci
+```powershell
+$to = "$HOME\.dota2-modding"; New-Item -ItemType Directory -Force $to | Out-Null
+Invoke-WebRequest https://github.com/dota2modmanager/dota2-mod-manager/releases/download/modkit-v2.0.0/modkit-windows-x64.zip -OutFile "$to\modkit.zip"
+Expand-Archive -Force "$to\modkit.zip" $to; & "$to\modkit.exe" check
 ```
 
-That puts `mm-ci` on PATH, the program every command of the skill is part of. Run it again after
-`git pull`. To install nothing, write
-`cargo run --release --manifest-path gpui/Cargo.toml -p mm-ci --` wherever the skill says
-`mm-ci`; it is the same program.
+Linux and macOS:
 
-## 2. Install the skill
-
-The skill is the folder `skills/dota2-modding` in that checkout.
-
-- **Claude Code:** the person types these two in the session (an assistant cannot run a slash
-  command itself): `/plugin marketplace add dota2modmanager/dota2-mod-manager`, then
-  `/plugin install dota2-modding@dota2modmanager`. Or copy the folder to
-  `~/.claude/skills/dota2-modding` (all projects) or `.claude/skills/dota2-modding` (this one).
-- **Another agent that reads Agent Skills (a folder with SKILL.md):** copy the folder into that
-  agent's skills directory.
-- **An agent without skills:** add this line to the AGENTS.md (or rules file) of the folder you
-  work in: `For Dota 2 mods, read <checkout>/skills/dota2-modding/SKILL.md first and follow it.`
-
-Installing is a convenience, not a step the rest depends on: an assistant that cannot install it
-(or is not allowed to change the person's settings) reads `<checkout>/skills/dota2-modding/SKILL.md`
-straight from the clone and follows it.
-
-From now on, read `SKILL.md` at the start of any Dota 2 modding task.
-
-## 3. Check the computer
-
-```
-mm-ci modkit check
+```sh
+mkdir -p ~/.dota2-modding && cd ~/.dota2-modding
+curl -fL https://github.com/dota2modmanager/dota2-mod-manager/releases/download/modkit-v2.0.0/modkit-linux-x64.tar.gz | tar xz
+./modkit check
 ```
 
-It reports each tool as ok or MISSING with the fix. Go through the missing ones with the person:
+`SHA256SUMS` in the same release has the checksums. Write the full path (`~/.dota2-modding/modkit`)
+wherever the skill says `modkit`, or add the folder to PATH if the person wants that.
 
-| Tool | What for | How |
+That version belongs to this copy of the skill. Nobody needs Rust or the source, which is the folder
+`gpui/crates/modkit` of https://github.com/dota2modmanager/dota2-mod-manager.
+
+## 2. The skill
+
+- **Claude Code:** the person types these two lines. `--sparse` keeps the app's source out of the download:
+
+  ```
+  claude plugin marketplace add dota2modmanager/dota2-mod-manager --sparse .claude-plugin skills
+  claude plugin install dota2-modding@dota2modmanager
+  ```
+
+- **Another agent that reads Agent Skills:** unpack `dota2-modding-skill.zip` from the same release into its skills folder.
+- **An agent without skills:** unpack it anywhere and put this line into the AGENTS.md of the folder you work in:
+  `For Dota 2 mods, read <path>/dota2-modding/SKILL.md first and follow it.`
+
+An assistant that cannot install anything reads `SKILL.md` and follows it.
+
+## 3. What else a mod asks for
+
+`modkit check` lists what is there. Install what the mod in hand needs and no more.
+
+| Tool | For | How |
 |---|---|---|
-| Dota 2 | everything | Steam. If installed in an unusual place, pass `--game "<...>/dota 2 beta/game"` |
-| Workshop Tools | compiling models, materials, textures, sounds, clips | the person does it: Steam > Dota 2 > Properties > DLC > tick "Dota 2 Workshop Tools" |
-| Source2Viewer CLI (VRF) | decompiling the game's files | download from https://github.com/ValveResourceFormat/ValveResourceFormat/releases, unzip, put on PATH or set `VRF_CLI` |
-| Blender 4.2+ | models, animations, renders | https://www.blender.org (no add-ons: game models come in as glb from Source2Viewer) |
-| Python 3.11+ with Pillow and numpy | textures, the helper scripts | https://www.python.org, then `python -m pip install pillow numpy` |
-
-Only install what their mod needs. A recolour needs none of the last four.
+| Dota 2 | everything | Steam. In an unusual place: `--game "<...>/dota 2 beta/game"` |
+| Dota 2's Vulkan files | `look`, and `sheet` of models and effects | Steam > Dota 2 > Properties > DLC > "Dota 2 - Vulkan support" (free) |
+| Blender, current version | models and motion of your own, another voice | https://www.blender.org/download/ (5.2 LTS is what the scripts were tested on; no add-ons) |
+| Python with Pillow and numpy | pictures, effects and sounds made by a script | https://www.python.org, `python -m pip install pillow numpy` |
 
 ## 4. Tell them it is ready
 
-Say what works now and what is still missing, then offer examples of what they can ask for:
+Say what works now, then offer examples: "make Necrophos' spells blood red", "put Disruptor on a
+tractor", "here is a picture of a mod, build it", "replace Pudge's hook sound with my recording",
+"a purple river".
 
-- "Make Necrophos' spells blood red."
-- "Give me Terrorblade's arcana horns."
-- "Make a Ghostface mask and a black hooded cloak for Necrophos."
-- "Make Axe's idle animation flex his arms."
-- "Replace Pudge's hook sound with my recording."
-
-They install the finished mod by dragging the VPK into Dota 2 Mod Manager
-(https://dota2modmanager.com).
+They install a finished mod by dragging the VPK into Dota 2 Mod Manager (https://dota2modmanager.com).

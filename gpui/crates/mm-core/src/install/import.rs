@@ -30,6 +30,35 @@ fn is_vpk(name: &str) -> bool {
     name.to_lowercase().ends_with(".vpk") && !crate::installer_write::os_junk(name)
 }
 
+/// The category of a zip that is a font or a cursor set, which are no VPK: laid out as the catalog's
+/// (<Name>/assets/custom/<font>, <Name>/cursor/<file>) and holding nothing else in that folder.
+pub fn loose_kind(zip: &Path) -> Option<&'static str> {
+    if !zip.to_string_lossy().to_lowercase().ends_with(".zip") {
+        return None;
+    }
+    let z = OpenedZip::open(Source::File(zip), None, None).ok()?;
+    let names: Vec<String> = z
+        .files
+        .iter()
+        .map(|f| f.path.to_lowercase().replace('\\', "/"))
+        .filter(|n| !n.ends_with('/') && !crate::installer_write::os_junk(n.rsplit('/').next().unwrap_or(n)))
+        .collect();
+    if names.iter().any(|n| n.ends_with(".vpk")) {
+        return None;
+    }
+    let only = |folder: &str, endings: &[&str]| {
+        let mut inside = names.iter().filter_map(|n| format!("/{n}").split_once(folder).map(|p| p.1.to_string())).peekable();
+        inside.peek().is_some() && inside.all(|f| !f.contains('/') && endings.iter().any(|e| f.ends_with(e)))
+    };
+    if only("/assets/custom/", &[".otf", ".ttf", ".uifont"]) {
+        Some("fonts")
+    } else if only("/cursor/", &[".bmp", ".ani", ".cur", ".res"]) {
+        Some("cursors")
+    } else {
+        None
+    }
+}
+
 /// A temp folder of our own, removed when dropped.
 pub struct Staged(pub PathBuf);
 

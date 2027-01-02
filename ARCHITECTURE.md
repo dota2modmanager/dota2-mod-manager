@@ -12,6 +12,7 @@ One Rust program: a window drawn with GPUI over a core that does everything else
 gpui/app/              the window (binary mm-gpui): screens, dialogs, tray, single instance
 gpui/crates/mm-core/   everything that touches disk, network or the game folder
 gpui/crates/mm-render/ the hero preview drawn through Vulkan with the game's own shaders
+gpui/crates/modkit/    the program for making mods, which the modding skill runs
 gpui/crates/mm-ci/     mm-core on a command line, for people, for tools/ and for CI
 ```
 
@@ -525,7 +526,8 @@ The item builder was written by h6rd and is developed with TheFleece; see [NOTIC
 | Folder | Files | What is there |
 |---|---|---|
 | `gpui/crates/mm-render/src/` | 49 | Vulkan rendering of heroes and props with Valve's shaders read from the player's disk; particles in `particle/` |
-| `gpui/crates/mm-ci/src/` | 24 | `modkit`, the doctor, pick audit, fuzzing, arcana base tools, and what `tools/` ask in JSON |
+| `gpui/crates/modkit/src/` | 27 | `modkit`, the program for making mods: reads the game's files, builds, checks and draws a mod |
+| `gpui/crates/mm-ci/src/` | 24 | the doctor, pick audit, fuzzing, arcana base tools, and what `tools/` ask in JSON |
 
 ### Around the program
 

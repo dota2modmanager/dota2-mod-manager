@@ -148,6 +148,20 @@ fn check_model(path: &str, file: &[u8], game: Option<&[u8]>) -> Result<Vec<Findi
     }
     let seqs = sequences_of(file)?;
     let clips = clips_of(file)?;
+    // what the game's own model of this path does too is no fault of the mod
+    let valves: HashSet<(&str, String)> = match game {
+        Some(g) => [("clips", clips_of(g)?), ("sequences", sequences_of(g)?)]
+            .into_iter()
+            .flat_map(|(kind, list)| {
+                let acts = unique(list.iter().flat_map(|s| s.acts.clone()));
+                acts.into_iter()
+                    .filter(|a| list.iter().filter(|s| s.acts.contains(a)).all(|s| !s.mods.is_empty()))
+                    .map(|a| (kind, a))
+                    .collect::<Vec<_>>()
+            })
+            .collect(),
+        None => HashSet::new(),
+    };
     for (kind, list) in [("clips", &clips), ("sequences", &seqs)] {
         for act in unique(list.iter().flat_map(|s| s.acts.clone())) {
             let playing: Vec<&Playable> = list.iter().filter(|s| s.acts.contains(&act)).collect();
@@ -156,7 +170,7 @@ fn check_model(path: &str, file: &[u8], game: Option<&[u8]>) -> Result<Vec<Findi
                 continue;
             }
             let need = unique(playing.iter().flat_map(|s| s.mods.iter().filter(|m| !game_modifier(m)).cloned()));
-            if need.is_empty() {
+            if need.is_empty() || valves.contains(&(kind, act.clone())) {
                 continue;
             }
             let need: Vec<String> = need.iter().map(|m| format!("\"{m}\"")).collect();
@@ -285,6 +299,28 @@ fn check_particle(
     Ok(out)
 }
 
+/// What a model or a material names and nobody has: the game draws black and violet squares there.
+/// What the game's own file at that path names as well is Valve's slip and stays out.
+fn check_names(
+    path: &str,
+    file: &[u8],
+    stock: Option<&[u8]>,
+    exists: &dyn Fn(&str) -> bool,
+) -> Result<Vec<Finding>, String> {
+    let named = |f: &[u8]| crate::resource::references(f).map_err(|e| e.to_string());
+    let old: HashSet<String> = stock.map(named).transpose()?.unwrap_or_default().into_iter().collect();
+    Ok(unique(named(file)?)
+        .into_iter()
+        .filter(|n| [".vtex", ".vmat", ".vmesh"].iter().any(|e| n.ends_with(e)))
+        .filter(|n| !old.contains(n) && !exists(&format!("{}_c", n.to_lowercase())))
+        .map(|n| Finding {
+            file: path.into(),
+            level: "error",
+            what: format!("names {n}, which is in neither the mod nor the game"),
+        })
+        .collect())
+}
+
 /// Everything the doctor finds in a mod's VPK, against the game's pak01.
 pub fn examine(module: &Path, pak01: &Path) -> Result<Vec<Finding>, String> {
     let ours = crate::vpk::Index::open(module).map_err(|e| e.to_string())?;
@@ -292,7 +328,12 @@ pub fn examine(module: &Path, pak01: &Path) -> Result<Vec<Finding>, String> {
     let mine: Vec<String> = ours.paths().map(String::from).collect();
     let mine_set: HashSet<&str> = mine.iter().map(String::as_str).collect();
     let theirs: HashSet<&str> = game.paths().collect();
-    let exists = |p: &str| mine_set.contains(p) || theirs.contains(p);
+    // the engine's own files: the default textures many materials name
+    let core = pak01
+        .parent()
+        .and_then(Path::parent)
+        .and_then(|g| crate::vpk::Index::open(&g.join("core").join("pak01_dir.vpk")).ok());
+    let exists = |p: &str| mine_set.contains(p) || theirs.contains(p) || core.as_ref().is_some_and(|c| c.has(p));
     // the mod's copy first, as the game mounts it
     let read = |p: &str| -> Option<Vec<u8>> {
         if mine_set.contains(p) {
@@ -307,10 +348,20 @@ pub fn examine(module: &Path, pak01: &Path) -> Result<Vec<Finding>, String> {
     for p in &mine {
         let found = (|| -> Result<Vec<Finding>, String> {
             let file = ours.read(p).map_err(|e| e.to_string())?.unwrap_or_default();
+            let stock = || -> Result<Option<Vec<u8>>, String> {
+                if theirs.contains(p.as_str()) {
+                    game.read(p).map_err(|e| e.to_string())
+                } else {
+                    Ok(None)
+                }
+            };
             if p.ends_with(".vmdl_c") {
-                let theirs_file =
-                    if theirs.contains(p.as_str()) { game.read(p).map_err(|e| e.to_string())? } else { None };
-                check_model(p, &file, theirs_file.as_deref())
+                let stock = stock()?;
+                let mut found = check_model(p, &file, stock.as_deref())?;
+                found.extend(check_names(p, &file, stock.as_deref(), &exists)?);
+                Ok(found)
+            } else if p.ends_with(".vmat_c") {
+                check_names(p, &file, stock()?.as_deref(), &exists)
             } else if p.ends_with(".vpcf_c") {
                 check_particle(p, &file, &exists, &read)
             } else {
@@ -329,4 +380,31 @@ pub fn examine(module: &Path, pak01: &Path) -> Result<Vec<Finding>, String> {
     };
     out.sort_by(|a, b| rank(a.level).cmp(&rank(b.level)).then_with(|| crate::js::locale_compare(&a.file, &b.file)));
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_nobody_has_is_an_error_unless_the_game_names_it_too() {
+        // RERL: an offset to the list and its length, then each name's number and offset
+        let names = ["materials/mine.vtex", "materials/there.vtex", "materials/valves_slip.vtex"];
+        let file = |names: &[&str]| {
+            let mut list: Vec<u8> = [8u32, names.len() as u32].iter().flat_map(|n| n.to_le_bytes()).collect();
+            let mut text = Vec::new();
+            for (i, n) in names.iter().enumerate() {
+                list.extend((i as u64).to_le_bytes());
+                list.extend(((names.len() - i) as u64 * 16 - 8 + text.len() as u64).to_le_bytes());
+                text.extend(n.bytes().chain([0]));
+            }
+            list.extend(text);
+            crate::resource::made(&[("RERL", list)])
+        };
+        assert_eq!(crate::resource::references(&file(&names)).unwrap(), names);
+        let found =
+            check_names("materials/a.vmat_c", &file(&names), Some(&file(&names[2..])), &|p| p == "materials/there.vtex_c").unwrap();
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].level == "error" && found[0].what.contains("materials/mine.vtex"));
+    }
 }

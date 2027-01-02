@@ -191,27 +191,27 @@ builds the mod. Send it this line first:
 Set up Dota 2 modding for me: https://dota2modmanager.com/ai/setup.md
 ```
 
-Then ask: "make Necrophos' spells blood red", "give me Terrorblade's arcana", "he should pull a knife on
-spawn". The assistant reads the game's files, compiles with Valve's Workshop Tools, checks the result and
-hands you a VPK to drag into the app.
+Then ask: "make Necrophos' spells blood red", "give me Terrorblade's arcana", "put Disruptor on a
+tractor". The assistant reads the game's files, builds the mod, checks it, shows you a picture and hands
+you a VPK to drag into the app.
 
 <details>
 <summary><b>What it installs, and the plugin</b></summary>
 <br>
 
-The assistant clones this repository, installs the skill, checks which tools you have and asks before
-installing the rest.
+The assistant downloads `modkit`, one program without an installer, and the skill, checks which tools you
+have and asks before installing anything else. Models of your own need Blender; the rest needs Dota alone.
 
 In Claude Code it also installs as a plugin:
 
 ```
-/plugin marketplace add dota2modmanager/dota2-mod-manager
-/plugin install dota2-modding@dota2modmanager
+claude plugin marketplace add dota2modmanager/dota2-mod-manager --sparse .claude-plugin skills
+claude plugin install dota2-modding@dota2modmanager
 ```
 
 The skill lives in [skills/dota2-modding](skills/dota2-modding): `SKILL.md`, references for each
-kind of mod, helper scripts for Blender and Python, and the `mm-ci` commands (Rust) it drives.
-We wrote it down while building a full custom Necrophos set this way. The guide for people:
+kind of mod, helper scripts for Blender and Python, and finished examples. The program is
+[gpui/crates/modkit](gpui/crates/modkit). The guide for people:
 [Make Dota 2 mods with AI](https://dota2modmanager.com/docs/ai-mods/).
 
 If you use the skill, tell us how it went. A report on what your assistant got stuck on, or a
