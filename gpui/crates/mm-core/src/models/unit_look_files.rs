@@ -47,15 +47,15 @@ const MAP_SHADER: &str = "materials/dev/deferred_post_process.vmat";
 
 /// Whether the slot's looks go in this way.
 pub fn is_unit_slot(slot: &str) -> bool {
-    matches!(slot, "courier" | "ward" | "map_effect") || BY_UNIT.contains(&slot)
+    matches!(slot, "courier" | "ward" | "map_effect" | "music" | "versus_screen") || BY_UNIT.contains(&slot)
 }
 
 /// Whether the slot has to have a free item that names the plain models.
 pub fn has_plain_item(slot: &str) -> bool {
-    matches!(slot, "courier" | "ward")
+    matches!(slot, "courier" | "ward" | "music" | "versus_screen")
 }
 
-/// The sounds of the game the item plays as its own: a hit on the Tormentor.
+/// The sounds of the game the item plays as its own: a hit on the Tormentor, a music pack's tunes.
 pub fn look_sounds(source: &[u8]) -> Result<Vec<SoundSwap>, String> {
     let own = modifiers(source).map_err(|e| e.to_string())?;
     let swaps = own.iter().filter(|f| is(f, "sound_clientside") || is(f, "sound"));
@@ -130,6 +130,29 @@ fn map_effect(own: &[Fields], read: &dyn Fn(&str) -> Option<Vec<u8>>) -> LookFil
     out
 }
 
+/// The compiled path of a layout an item names: "file://{resources}/layout/hud/versus/a.xml".
+fn layout_path(named: &str) -> Option<String> {
+    let at = named.to_lowercase().replace('\\', "/");
+    Some(format!("panorama/{}.vxml_c", at.strip_prefix("file://{resources}/")?.strip_suffix(".xml")?))
+}
+
+/// The screen before a match, each side's layout under the plain one's path.
+fn versus_screen(plain: &[Fields], own: &[Fields], read: &dyn Fn(&str) -> Option<Vec<u8>>) -> LookFiles {
+    let mut out = LookFiles::default();
+    let layout = |mods: &[Fields], side: &str| {
+        let of = mods.iter().filter(|f| is(f, "versus_screen"));
+        of.filter(|f| field(f, "asset").eq_ignore_ascii_case(side)).find_map(|f| layout_path(field(f, "modifier")))
+    };
+    for side in ["versus_screen_radiant", "versus_screen_dire"] {
+        let Some(to) = layout(plain, side) else { continue };
+        match layout(own, side).and_then(|from| read(&from)) {
+            Some(d) => out.entries.push(entry_at(&to, d.into())),
+            None => out.left.push("one of its sides".into()),
+        }
+    }
+    out
+}
+
 /// The look `source` (an item block in the style worn) puts on the unit `plain` dresses. Two units
 /// with one model (the observer and the sentry ward) wear what the item gives the first of them.
 pub fn look_files(
@@ -141,6 +164,9 @@ pub fn look_files(
     let own = modifiers(source).map_err(|e| e.to_string())?;
     if slot == "map_effect" {
         return Ok(map_effect(&own, read));
+    }
+    if slot == "versus_screen" {
+        return Ok(versus_screen(&modifiers(plain).map_err(|e| e.to_string())?, &own, read));
     }
     let models = unit_models(&own, slot);
     let under = match has_plain_item(slot) {
@@ -239,6 +265,39 @@ mod tests {
         crate::model_particles::model_particle_entries(Some(model)).into_iter().map(|l| l.path).collect()
     }
 
+    /// On the game's own files: each music pack is heard from the plain pack's events.
+    #[test]
+    fn every_music_pack_plays_in_the_plain_ones_place() {
+        let Some(pak) = std::env::var_os("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk_shared::shared_index(std::path::Path::new(&pak)).unwrap();
+        let text = ix.read(crate::schema::SCHEMA_REL).unwrap().unwrap();
+        let items = crate::schema::list_items(&text).unwrap();
+        let packs: Vec<_> = items.iter().filter(|i| i.prefab == "music" && !i.baseitem).collect();
+        assert!(packs.len() > 15);
+        let home = "soundevents/music/valve_dota_001/soundevents_music.vsndevts_c";
+        let tune = |file: &[u8], event: &str| {
+            let kv = crate::kv3::read(crate::resource::data_block(file).unwrap()).unwrap();
+            format!("{:?}", kv.root.get(event).and_then(|e| e.get("vsnd_files")))
+        };
+        let stock = ix.read(home).unwrap().unwrap();
+        let mut silent = Vec::new();
+        for i in packs {
+            let look = UnitLook { slot: "music".into(), item_id: i.id.clone(), style: 0 };
+            let swaps = crate::courier_models::unit_sounds(&text, &look).unwrap();
+            let made = crate::item_sounds::sound_entries(&ix, &swaps, &[]);
+            let own = made.iter().find(|(p, _)| p == home).map(|(_, d)| d);
+            let differs = |e: &str| own.is_some_and(|d| tune(d, e) != tune(&stock, e));
+            let heard = ["ui_main", "laning_01_layer_01", "battle_01", "roshan"]
+                .iter()
+                .filter(|e| differs(&format!("valve_dota_001.music.{e}")))
+                .count();
+            if heard < 4 {
+                silent.push(format!("{} {} {heard}/4, {} swaps", i.id, i.name, swaps.len()));
+            }
+        }
+        assert!(silent.is_empty(), "{silent:#?}");
+    }
+
     /// Every courier and ward of the game goes in as files, and says what of it does not.
     #[test]
     fn every_courier_and_ward_goes_in_as_files() {
@@ -275,6 +334,16 @@ mod tests {
         let bells = UnitLook { slot: "tormentor".into(), item_id: "29588".into(), style: 0 };
         let bells = crate::courier_models::unit_sounds(&text, &bells).unwrap();
         assert!(bells.iter().any(|s| s.sound == "Miniboss.Tormenter.Reflect1" && s.as_ == "TormenterBells.1"));
+
+        // a screen before a match takes the place of the plain one's two sides; the game has not got
+        // the layout one of them names
+        let plain = "panorama/layout/hud/versus/dota_hud_versus_scene_default";
+        let screens: Vec<_> = items.iter().filter(|i| i.prefab == "versus_screen" && !i.baseitem).collect();
+        let whole = screens.iter().filter(|i| {
+            let paths: Vec<String> = look("versus_screen", &i.id, 0).entries.iter().map(|e| e.path()).collect();
+            paths == [format!("{plain}.vxml_c"), format!("{plain}_dire.vxml_c")]
+        });
+        assert!(screens.len() > 8 && whole.count() + 1 >= screens.len());
 
         // Cluckles has an effect for the flight and one for both: the walking model has one of them
         let made = look("courier", "10147", 0);
