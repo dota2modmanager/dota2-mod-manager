@@ -39,6 +39,8 @@ impl Hunt {
 pub struct Exit {
     seconds: u64,
     suspects: Vec<(String, String)>,
+    /// the one suspect is this mod of a pack, whose id the suspect has: it alone is switched off
+    member: Option<String>,
     foreign: Vec<String>,
     /// Dota's own message (mm-core game/fatal_error.rs): its words, and the library of the game it
     /// names when the install itself is damaged
@@ -57,6 +59,7 @@ impl Exit {
                 .iter()
                 .filter_map(|m| Some((m["id"].as_str()?.to_string(), m["name"].as_str().unwrap_or("").to_string())))
                 .collect(),
+            member: v["suspects"][0]["member"].as_str().map(str::to_string),
             foreign: list("foreignPaks").iter().filter_map(|f| f.as_str().map(str::to_string)).collect(),
             said: v["fatal"]["text"].as_str().map(str::to_string),
             broken: v["fatal"]["broken"].as_str().map(str::to_string),
@@ -261,13 +264,17 @@ impl Shell {
             Act::Off => {
                 let Some(Bar::Exit(e)) = &self.hunt.bar else { return };
                 let ids: Vec<&str> = e.suspects.iter().map(|(id, _)| id.as_str()).collect();
-                let args = vec![json!(ids), json!(false)];
+                let (channel, args) = match &e.member {
+                    Some(m) => ("packs:setMemberEnabled", vec![json!(ids[0]), json!(m), json!(false)]),
+                    None => ("mods:setEnabledMany", vec![json!(ids), json!(false)]),
+                };
                 self.hunt.pressed = true;
-                self.call("mods:setEnabledMany", args, cx, |this, r, cx| {
+                self.call(channel, args, cx, |this, r, cx| {
                     this.hunt.show(None);
                     match r {
                         Ok(v) => {
-                            let n = v["changed"].as_f64().unwrap_or(0.) as u64;
+                            // a pack does not count: it switched the one it was asked to
+                            let n = v["changed"].as_f64().unwrap_or(1.) as u64;
                             this.toast_for(L!("Выключено: {0}. Запусти Dota ещё раз", n), ToastKind::Ok, 6000, cx);
                         }
                         Err(e) => this.toast(e, ToastKind::Error, cx),

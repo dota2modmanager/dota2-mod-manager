@@ -129,7 +129,7 @@ pub fn turn(o: &Owner, open: bool) -> u64 {
             let said = c.watches.said.take().filter(|_| *open == Value::Bool(false));
             if let Some(said) = said {
                 let lang = c.installer.lang_folder().ok();
-                let fatal = crate::fatal_error::explain(&said, lang.as_deref(), &mods);
+                let fatal = crate::fatal_error::explain(&said, lang.as_deref(), &mods, &|p, m| c.installer.pack_member_file(p, m));
                 lines.push(format!("Dota said: {said}"));
                 // gone from the game's folder: the copy kept at the last patch lets Dota start
                 if fatal["broken"] == "gameinfo.gi" {
