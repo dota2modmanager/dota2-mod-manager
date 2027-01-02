@@ -160,3 +160,48 @@ fn stock_time_on_the_real_game() {
         eprintln!("the models alone in {:?}", t.elapsed());
     }
 }
+
+#[test]
+fn everybodys_item_becomes_the_players_own_and_the_picked_one_keeps_its_effects() {
+    let mine = [entry_at("models/heroes/axe/axe_weapon.vmdl_c", b"MINE".to_vec().into())];
+    let over = |picked: &[&str], budget| {
+        let picked = picked.iter().map(|p| p.to_string()).collect();
+        let order = ["axe".to_string(), "lina".to_string()];
+        let (made, left) = everyone_files(TABLE.as_bytes(), &read, &mine, &order, &picked, budget).unwrap();
+        (made.into_iter().map(|e| (e.path(), e.data.to_vec())).collect::<HashMap<_, _>>(), left)
+    };
+    let (blade, flame) = ("models/items/axe/paid_blade.vmdl_c", "particles/econ/items/axe/paid_flame.vpcf_c");
+    let (made, left) = over(&[], 100);
+    assert_eq!(made[blade], b"MINE");
+    assert_eq!(made[flame], read(EMPTY_PARTICLE).unwrap(), "its own fire does not burn on the player's");
+    assert!(left.is_empty() && !made.keys().any(|p| p.contains("lina")), "a hero nobody built is left alone");
+    assert!(!over(&["200"], 100).0.contains_key(flame), "the player wears that fire too");
+    assert_eq!(over(&[], 1).1, ["axe"]);
+}
+
+#[test]
+fn everybodys_ward_and_courier_become_the_games_own() {
+    let Some(game) = std::env::var_os("MM_TEST_GAME").map(std::path::PathBuf::from) else { return };
+    let (text, _) = crate::schema::read_game_schema(&game).unwrap();
+    let ix = crate::vpk_shared::shared_index(&game.join("dota").join("pak01_dir.vpk")).unwrap();
+    let game = |p: &str| ix.read(p).ok().flatten();
+    let plain = ["models/props_gameplay/default_ward.vmdl_c", "models/props_gameplay/donkey.vmdl_c"];
+    let of = |wards, couriers, taken: &[&str]| {
+        let taken = taken.iter().map(|t| t.to_string()).collect();
+        prop_files(&text, &game, wards, couriers, &taken).unwrap()
+    };
+    let models = |made: &[Entry], like: &str| {
+        let like = game(like).unwrap();
+        made.iter().filter(|e| e.data[..] == like[..]).map(Entry::path).collect::<Vec<_>>()
+    };
+    assert!(of(false, false, &[]).is_empty());
+    let (wards, both) = (of(true, false, &[]), of(true, true, &[]));
+    assert!(models(&wards, plain[0]).len() > 40 && models(&wards, plain[1]).is_empty());
+    assert!(models(&both, plain[1]).len() > 100);
+    // the plain ones themselves and what they show are left alone
+    assert!(!both.iter().any(|e| plain.contains(&e.path().as_str())));
+    assert!(!both.iter().any(|e| e.path() == "particles/items2_fx/ward_true_sight.vpcf_c"));
+    // the player's own courier, in a path of its own, is not put back
+    let own = models(&both, plain[1])[0].clone();
+    assert!(!of(false, true, &[&own]).iter().any(|e| e.path() == own));
+}

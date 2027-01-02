@@ -12,7 +12,9 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use regex::bytes::Regex;
 
-use crate::item_builder_everyone::{over_worn, stock_on_everyone, SchemaPatch};
+use crate::item_builder_everyone::{everyone_wears_by_hero, over_worn, stock_on_everyone, SchemaPatch};
+use crate::item_builder_everyone_budget::within_budget;
+use crate::stock_props::{stock_couriers, stock_wards};
 use crate::item_builder_slots::{is_persona_item, item_heroes};
 use crate::kv::latin1;
 use crate::schema::{items_of, SchemaItem};
@@ -148,6 +150,46 @@ pub fn worn_files(
     let models = over_worn(text, &[], &[], read, ids).map_err(|e| e.to_string())?;
     let dressed = |i: &SchemaItem| Ok(ids.contains(&i.id) && !picked.contains(&i.id));
     Ok(laid_over(text, read, taken, models.into_iter(), &dressed, &|i| picked.contains(&i.id))?.entries)
+}
+
+/// Everybody's item of the player's heroes laid over by the player's own look, `mine` its files:
+/// with the heroes `order` names as far as `budget` goes, and who did not fit.
+pub fn everyone_files(
+    text: &[u8],
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    mine: &[Entry],
+    order: &[String],
+    picked: &HashSet<String>,
+    budget: usize,
+) -> Result<(Vec<Entry>, Vec<String>), String> {
+    if order.is_empty() {
+        return Ok((vec![], vec![]));
+    }
+    let all = everyone_wears_by_hero(text, &[], mine, read, Some(order)).map_err(|e| e.to_string())?;
+    let kept = within_budget(all, &[], mine, order, budget);
+    let ids: HashSet<String> = kept.patches.iter().map(|p| p.id.clone()).collect();
+    let taken: HashSet<String> = mine.iter().map(|e| e.path().to_lowercase()).collect();
+    let dressed = |i: &SchemaItem| Ok(ids.contains(&i.id) && !picked.contains(&i.id));
+    let made =
+        laid_over(text, read, &taken, kept.patches.into_iter(), &dressed, &|i| picked.contains(&i.id))?;
+    Ok((made.entries, kept.left))
+}
+
+/// Everybody's ward and courier laid over by the game's default one, but for the paths `taken`.
+pub fn prop_files(
+    text: &[u8],
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+    wards: bool,
+    couriers: bool,
+    taken: &HashSet<String>,
+) -> Result<Vec<Entry>, String> {
+    let mut all = if wards { stock_wards(text, read).map_err(|e| e.to_string())? } else { vec![] };
+    if couriers {
+        all.extend(stock_couriers(text, read).map_err(|e| e.to_string())?);
+    }
+    let ids: HashSet<String> = all.iter().map(|p| p.id.clone()).collect();
+    let dressed = |i: &SchemaItem| Ok(ids.contains(&i.id));
+    Ok(laid_over(text, read, taken, all.into_iter(), &dressed, &|i| i.baseitem)?.entries)
 }
 
 /// The files of `models`, and those that turn off or swap back the effects of the items `dressed`

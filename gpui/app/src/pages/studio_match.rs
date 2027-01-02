@@ -9,7 +9,7 @@ use gpui::{div, prelude::*, px, AnyElement, Context, Entity, SharedString};
 use serde_json::{json, Value};
 
 use super::settings::{row, row_first, row_wide};
-use super::widgets::{btn, toggle_sw, Btn, Size};
+use super::widgets::toggle_sw;
 use crate::feel::Lit;
 use crate::chrome::ToastKind;
 use crate::icons::icon;
@@ -284,42 +284,13 @@ impl Shell {
             self.studio_match_reread(cx);
         }
         let s = self.studio.settings.clone();
-        let table_on = s["schemaPatch"] == true;
         let mut body = div().flex().flex_col();
-        if !table_on {
-            let note = L!("Чтобы менять вид героев, варды и курьера, нужна таблица предметов");
-            body = body.child(
-                div()
-                    .mb(px(4.))
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(12.))
-                    .py(px(12.))
-                    .px(px(16.))
-                    .rounded(px(RADIUS_SM))
-                    .bg(alpha(warning(), 0.10))
-                    .border_1()
-                    .border_color(alpha(warning(), 0.40))
-                    .text_size(px(TEXT_SM))
-                    .child(div().flex_1().min_w_0().child(note))
-                    .child(
-                        btn("openItemTableSettingsBtn", Btn::Primary, Size::Sm, None, L!("Включить"))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.allow_item_table(cx, |this, _, cx| {
-                                    this.studio.match_ui.refresh = true;
-                                    cx.notify();
-                                });
-                            })),
-                    ),
-            );
-        }
         let head = |t: String, first: bool| div().when(!first, |d| d.mt(px(20.))).font_family(HEAD).text_size(px(TEXT_MD)).font_weight(gpui::FontWeight::BOLD).child(t);
-        body = body.child(head(L!("Герои"), table_on));
+        body = body.child(head(L!("Герои"), true));
             let everyone_on = s["everyoneWearsMine"] == true;
             let built = &s["everyoneBuilt"];
-            body = body.child(self.match_row(true, "everyoneToggle", L!("Мой вид на всех, кто играет этим героем"), L!("Кто бы ни играл героем, которого ты собрал в конструкторе, союзник или враг, у тебя на экране он будет в твоих предметах. Видишь это только ты."), everyone_on, table_on, "everyoneWearsMine", cx));
-            if table_on && everyone_on && built.as_array().is_some_and(|b| !b.is_empty()) {
+            body = body.child(self.match_row(true, "everyoneToggle", L!("Мой вид на всех, кто играет этим героем"), L!("Кто бы ни играл героем, которого ты собрал в конструкторе, союзник или враг, у тебя на экране он будет в твоих предметах. Видишь это только ты."), everyone_on, true, "everyoneWearsMine", cx));
+            if everyone_on && built.as_array().is_some_and(|b| !b.is_empty()) {
                 body = body.child(self.excluded_heroes("everyoneExcluded", built, &ids(&s["everyoneExcluded"]), &ids(&s["everyoneLeftOut"]), L!("Кроме героев"), L!("Все собранные герои, начиная с тех, что ты собирал последними, сколько выдержит игра. Исключи тех, кто не нужен."), cx));
             }
             body = body.child(self.match_row(false, "replaceWornToggle", L!("Мой вид поверх надетого в Доте"), L!("Если на герое надета купленная вещь, на твоём экране вместо неё будет то, что ты выбрал здесь. Где ничего не выбрано, останется купленная. Другие игроки видят твои вещи из Доты."), s["replaceWorn"] == true, true, "replaceWorn", cx));
@@ -331,8 +302,8 @@ impl Shell {
             body = body.child(self.match_row(false, "stockPortraitsToggle", L!("Обычные портреты героев"), L!("Аркана в конструкторе меняет портрет героя на верхней панели и в таблице счёта, а личность ещё и в сетке выбора. Включи, и портреты останутся как у Valve, а сам образ в матче не изменится."), s["heroPortraitsStock"] == true, true, "heroPortraitsStock", cx));
         body = body.child(head(L!("Варды и курьеры"), false));
             body = body
-                .child(self.match_row(true, "stockWardsToggle", L!("Стандартные варды у всех"), L!("Только у тебя: каждый вард как обычный, той же модели и размера, без эффектов."), s["stockWards"] == true, table_on, "stockWards", cx))
-                .child(self.match_row(false, "stockCouriersToggle", L!("Стандартный курьер у всех"), L!("Только у тебя: каждый курьер как ослик по умолчанию, без эффектов."), s["stockCouriers"] == true, table_on, "stockCouriers", cx))
+                .child(self.match_row(true, "stockWardsToggle", L!("Стандартные варды у всех"), L!("Только у тебя: каждый вард как обычный, той же модели и размера, без эффектов."), s["stockWards"] == true, true, "stockWards", cx))
+                .child(self.match_row(false, "stockCouriersToggle", L!("Стандартный курьер у всех"), L!("Только у тебя: каждый курьер как ослик по умолчанию, без эффектов."), s["stockCouriers"] == true, true, "stockCouriers", cx))
                 .child(self.match_row(false, "wardRingsToggle", L!("Кольца обзора у вардов"), L!("Жёлтое кольцо - обзор Observer (1600), синее - где Sentry видит невидимых (1050). Видно у всех вардов, которые ты видишь."), s["wardRings"] == true, true, "wardRings", cx));
         body = body.child(head(L!("Dota Plus и чат"), false));
             body = body
