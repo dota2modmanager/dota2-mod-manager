@@ -55,7 +55,8 @@ pub fn roll_all(d: &mut Roll, only: Option<&str>) -> Result<usize, String> {
 }
 
 fn roll_slot(d: &mut Roll, id: &str, slot: &str, group: &mut Group) -> Result<bool, String> {
-    if d.settings.get("schemaPatch") != Some(&Value::Bool(true)) && !crate::schema::goes_as_files(slot) {
+    let table_on = d.settings.get("schemaPatch") == Some(&Value::Bool(true));
+    if !table_on && !crate::schema::goes_as_files(slot) {
         (d.log)(format!("shuffle: {id} skipped, the item table is off"));
         return Ok(false);
     }
@@ -77,7 +78,12 @@ fn roll_slot(d: &mut Roll, id: &str, slot: &str, group: &mut Group) -> Result<bo
         return Ok(false);
     }
     let worn = worn_by(d.library.list(), id);
-    let pool: Vec<&String> = group.ids.iter().filter(|x| **x != worn).collect();
+    let shown = |x: &&String| table_on || crate::schema::item_goes_as_files(slot, &names[*x]);
+    let pool: Vec<&String> = group.ids.iter().filter(|x| **x != worn).filter(shown).collect();
+    if pool.is_empty() {
+        (d.log)(format!("shuffle: {id} skipped, its other looks need the item table"));
+        return Ok(false);
+    }
     let next = pool[(d.random)(pool.len())].clone();
     put_on(d.library, slot, &next, &names[&next])?;
     group.last = Some(next);

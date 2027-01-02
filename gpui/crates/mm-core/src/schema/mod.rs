@@ -45,6 +45,13 @@ pub fn goes_as_files(slot: &str) -> bool {
         || crate::unit_look_files::is_unit_slot(slot)
 }
 
+/// [`goes_as_files`] for one item of the slot, by its name in the game's table: the pictures of the teams'
+/// and casters' wallpapers are not in the game's files, Dota fetches them as it loads.
+pub fn item_goes_as_files(slot: &str, name: &str) -> bool {
+    let fetched = ["Team Wallpaper", "Community Wallpaper"].iter().any(|w| name.starts_with(w));
+    goes_as_files(slot) && !(slot == "loading_screen" && fetched)
+}
+
 /// The slots with no free item of their own. Roshan is one of them: Default Roshan names "weapon"
 /// as its slot, where every Roshan look goes by its prefab.
 pub const OWNERLESS_SLOTS: [&str; 6] =

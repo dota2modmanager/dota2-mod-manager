@@ -421,7 +421,7 @@ fn style(rel: &str, search: &str, css: &str, made: &[Entry]) -> Result<Vec<u8>, 
 
 /// A Panorama layout: its parsed tree (LaCo), the pictures it names (RERL, and in DATA with
 /// their sizes when they were compiled beside it), version 3.
-fn layout(rel: &str, search: &str, source: &[u8], made: &[Entry]) -> Result<Vec<u8>, String> {
+pub(crate) fn layout(rel: &str, search: &str, source: &[u8], made: &[Entry]) -> Result<Vec<u8>, String> {
     let text = String::from_utf8_lossy(source);
     let (tree, refs) = crate::panorama_layout::tree(&crate::panorama_layout::parse_xml(&text)?)?;
     let mut b = crate::kv3::Block::made(tree);

@@ -631,7 +631,7 @@ impl Shell {
         }
         // terrain and the like are read from the item table: with it off, "equipped" on
         // the card would be all there is, so the question comes first and a refusal puts on nothing
-        if !self.settings.schema_patch && !mm_core::schema::goes_as_files(&slot.slot) {
+        if !self.settings.schema_patch && !mm_core::schema::item_goes_as_files(&slot.slot, &option.name) {
             self.allow_item_table(cx, move |this, yes, cx| {
                 if yes {
                     this.wear_in(slot_ix, id, style, cx);
@@ -1072,7 +1072,8 @@ impl Shell {
         let Some(slot) = self.items.as_ref().and_then(|d| d.slots.get(slot_ix)) else { return centered(String::new()) };
         let title = slot.label.to_string();
         let name = slot.slot.clone();
-        let table = !mm_core::schema::goes_as_files(&name);
+        let worn = slot.picked.as_deref().and_then(|id| slot.options.iter().find(|o| o.id == id));
+        let table = !mm_core::schema::item_goes_as_files(&name, worn.map_or("", |o| &o.name));
         let every: Vec<String> = slot.options.iter().map(|o| o.id.clone()).collect();
         let avail = f32::from(window.viewport_size().width) - crate::panels::rail_w() - 6. - 52. - 9.;
         let mut options = self.slot_options(slot_ix, &self.items_query);
@@ -1243,7 +1244,7 @@ impl Shell {
                                 let on = Worn::of(on, !o.id.is_empty() && this.match_now.held(&slot.slot));
                                 // the game does not read it with the item table off
                                 let unseen = !in_window && !o.id.is_empty() && !this.settings.schema_patch;
-                                let on = if on == Worn::On && unseen && !mm_core::schema::goes_as_files(&slot.slot) { Worn::Picked } else { on };
+                                let on = if on == Worn::On && unseen && !mm_core::schema::item_goes_as_files(&slot.slot, &o.name) { Worn::Picked } else { on };
                                 let chosen = in_window
                                     && o.id
                                         == *match tab {
