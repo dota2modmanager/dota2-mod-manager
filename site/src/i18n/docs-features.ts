@@ -191,7 +191,7 @@ export const featureDocs: Record<'en' | 'ru', { features: Doc }> = {
         },
         {
           k: 'note',
-          t: 'Hero looks, wards and couriers need the item table. Dota Plus and the emoticons are written into the game\'s <code>gameinfo.gi</code> and work after Dota restarts. <a href="~/docs/safe/">What the app writes into the game</a>.',
+          t: 'Hero looks, wards and couriers go in as ordinary files. Dota Plus and the emoticons are written into the game\'s <code>gameinfo.gi</code> and work after Dota restarts. <a href="~/docs/safe/">What the app writes into the game</a>.',
         },
 
         { k: 'h2', t: 'Effects editor', id: 'effects' },
@@ -470,7 +470,7 @@ export const featureDocs: Record<'en' | 'ru', { features: Doc }> = {
         },
         {
           k: 'note',
-          t: 'Виду героев, вардам и курьерам нужна таблица предметов. Dota Plus и смайлики приложение прописывает в <code>gameinfo.gi</code> игры, они заработают после перезапуска Доты. <a href="~/docs/safe/">Что приложение пишет в игру</a>.',
+          t: 'Облик героев, варды и курьеры ставятся обычными файлами. Dota Plus и смайлики приложение прописывает в <code>gameinfo.gi</code> игры, они заработают после перезапуска Доты. <a href="~/docs/safe/">Что приложение пишет в игру</a>.',
         },
 
         { k: 'h2', t: 'Редактор эффектов', id: 'effects' },

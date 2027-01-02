@@ -52,7 +52,7 @@ const en: Record<Slug, Doc> = {
       },
       {
         k: 'p',
-        t: 'A few picks need more than files: item size, kill effects and a few others. The window names them before you apply. They use the item table, which asks once and can be reverted byte for byte. <a href="~/docs/safe/">What the app writes into the game</a>.',
+        t: 'A few picks need more than files: kill effects, HUD skins, emblems and a few others. The window names them before you apply. They use the item table, which asks once and can be reverted byte for byte. <a href="~/docs/safe/">What the app writes into the game</a>.',
       },
 
       { k: 'h2', t: 'An unusual effect on an item', id: 'unusual' },
@@ -219,7 +219,7 @@ const ru: Record<Slug, Doc> = {
       },
       {
         k: 'p',
-        t: 'Некоторым выборам файлов мало: размеру предмета, эффектам убийства и ещё нескольким. Окно называет их до применения. Они работают через таблицу предметов: она один раз спрашивает разрешение и откатывается байт в байт. <a href="~/docs/safe/">Что приложение пишет в игру</a>.',
+        t: 'Некоторым выборам файлов мало: эффектам убийства, интерфейсу игры, эмблемам и ещё нескольким. Окно называет их до применения. Они работают через таблицу предметов: она один раз спрашивает разрешение и откатывается байт в байт. <a href="~/docs/safe/">Что приложение пишет в игру</a>.',
       },
 
       { k: 'h2', t: 'Необычный эффект на предмете', id: 'unusual' },
