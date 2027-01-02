@@ -35,7 +35,10 @@ pub fn named(message: &str) -> Option<Named> {
         return Some(Named::Layout(format!("panorama/{}.vxml_c", &m[1])));
     }
     let pak = PAK.get_or_init(|| {
-        Regex::new(r#"(?:vpk directory for|loaded packed store) ['"](?:[^'"]*/)?([^/'"]+)/([^/'"]+?)(?:_dir|_[0-9]{3})?\.vpk['"]"#).unwrap()
+        Regex::new(
+            r#"(?:vpk directory for|loaded packed store|content file) ['"]?(?:[^'"]*/)?([^/'"]+)/([^/'"]+?)(?:_dir|_[0-9]{3})?\.vpk(?:['"]| is corrupt)"#,
+        )
+        .unwrap()
     });
     if let Some(m) = pak.captures(&text) {
         return Some(Named::Pak(m[1].to_string(), format!("{}_dir.vpk", &m[2])));
@@ -219,6 +222,10 @@ mod tests {
             let told = explain(&corrupt(own), None, &mods);
             assert_eq!((&told["broken"], &told["foreignPaks"]), (&json!("pak01_dir.vpk"), &json!([])));
         }
+        // MPHV4B: the same of a file named with no quotes
+        let content = "FATAL ERROR: Content file d:\\steamlibrary\\steamapps\\common\\dota 2 beta\\game\\dota\\pak01.vpk is corrupt. Verify integrity of game files.";
+        assert_eq!(named(content), Some(Named::Pak("dota".into(), "pak01_dir.vpk".into())));
+        assert_eq!(explain(content, None, &mods)["broken"], json!("pak01_dir.vpk"));
     }
 
     /// A real message box, read the way Dota's is.

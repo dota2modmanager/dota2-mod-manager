@@ -336,7 +336,7 @@ impl Shell {
                 .child(self.match_row(false, "wardRingsToggle", L!("Кольца обзора у вардов"), L!("Жёлтое кольцо - обзор Observer (1600), синее - где Sentry видит невидимых (1050). Видно у всех вардов, которые ты видишь."), s["wardRings"] == true, true, "wardRings", cx));
         body = body.child(head(L!("Dota Plus и чат"), false));
             body = body
-                .child(self.match_row(true, "forceDotaPlusToggle", L!("Dota Plus принудительно"), L!("Игра показывает всё, что открывает Dota Plus, как при подписке. Но экран итогов после матча может остаться пустым: если он нужен, выключи. Приложение прописывает это в gameinfo.gi игры при каждом запуске. Заработает после перезапуска Dota."), s["forceDotaPlus"] == true, true, "forceDotaPlus", cx))
+                .child(self.match_row(true, "forceDotaPlusToggle", L!("Dota Plus принудительно"), L!("Игра показывает всё, что открывает Dota Plus, как при подписке. Но после матча экран итогов может остаться пустым, а Dota - закрыться: тогда выключи. Приложение прописывает это в gameinfo.gi игры при каждом запуске. Заработает после перезапуска Dota."), s["forceDotaPlus"] == true, true, "forceDotaPlus", cx))
                 .child(self.match_row(false, "allEmoticonsToggle", L!("Все смайлики в чате"), L!("Любой смайлик в чате, а не только твои. Приложение прописывает это в gameinfo.gi игры при каждом запуске. Заработает после перезапуска Dota."), s["allEmoticons"] == true, true, "allEmoticons", cx));
         body.into_any_element()
     }
