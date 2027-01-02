@@ -446,18 +446,23 @@ pub struct Summons {
 
 /// Each unit of npc_units.txt, lowercased, with the model it names.
 pub fn unit_models(text: &[u8]) -> IndexMap<String, Option<String>> {
+    unit_values(text, b"model")
+}
+
+/// Each unit of npc_units.txt, lowercased, with its value of this key.
+pub fn unit_values(text: &[u8], key: &[u8]) -> IndexMap<String, Option<String>> {
     let mut units = IndexMap::new();
     if let Ok(b) = kv::block_bounds(text, 0) {
         let _ = kv::each_child(text, b, |c| {
             if let Some(body) = c.body {
-                let mut model = None;
+                let mut value = None;
                 let _ = kv::each_child(text, body, |f| {
-                    if f.value.is_some() && f.key.eq_ignore_ascii_case(b"model") {
-                        model = f.value.map(kv::latin1);
+                    if f.value.is_some() && f.key.eq_ignore_ascii_case(key) {
+                        value = f.value.map(kv::latin1);
                     }
                     true
                 });
-                units.insert(kv::latin1(c.key).to_lowercase(), model);
+                units.insert(kv::latin1(c.key).to_lowercase(), value);
             }
             true
         });

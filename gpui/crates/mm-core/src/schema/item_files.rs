@@ -18,8 +18,7 @@ use crate::schema_build::{FilesShared, TablePatch};
 use crate::vpk::{entry_at, Entry};
 
 /// What of an item a file cannot say, by the type of its asset_modifier, with the word the log uses.
-const TABLE_ONLY: [(&str, &str); 7] = [
-    ("entity_scale", "its size"),
+const TABLE_ONLY: [(&str, &str); 6] = [
     ("hero_scale", "its size"),
     ("custom_kill_effect", "its kill effect"),
     ("particle_control_point", "its effect points"),
@@ -286,6 +285,32 @@ fn hexes_of(block: &[u8]) -> Result<Vec<(String, String)>, KvError> {
     Ok(of_type(&modifiers(block)?, "hex_model")
         .filter_map(|f| Some((plain(truthy(f.get("asset"))?)?, normalize_asset_path(truthy(f.get("modifier"))?))))
         .collect())
+}
+
+/// How many times bigger the item draws each unit its hero calls than the unit is, by the compiled
+/// path of the unit's model. The item's size takes the place of the unit's own, and its name may be a
+/// part of the unit's: Visage's "npc_dota_visage_familiar" is a familiar of any level.
+fn unit_sizes(block: &[u8], units: &[u8]) -> Result<IndexMap<String, f64>, KvError> {
+    let mods = modifiers(block)?;
+    let set = of_type(&mods, "entity_scale").filter_map(|f| {
+        let size = f.get("scale_size")?.trim().parse::<f64>().ok().filter(|s| *s > 0.0 && s.is_finite())?;
+        Some((truthy(f.get("asset"))?.to_lowercase(), size))
+    });
+    let set: Vec<(String, f64)> = set.filter(|(unit, _)| !unit.contains("loadout")).collect();
+    let mut out = IndexMap::new();
+    if set.is_empty() {
+        return Ok(out);
+    }
+    let own = crate::item_builder_assets::unit_values(units, b"modelscale");
+    for (unit, model) in crate::item_builder_assets::unit_models(units) {
+        let (Some(model), Some((_, size))) = (model, set.iter().find(|(part, _)| unit.contains(part))) else {
+            continue;
+        };
+        let own = own.get(&unit).cloned().flatten().and_then(|s| s.trim().parse::<f64>().ok()).filter(|s| *s > 0.0);
+        // two units of one model (a spiderling and a spiderite) take the first one's
+        out.entry(compiled(&normalize_asset_path(&model)).to_lowercase()).or_insert(size / own.unwrap_or(1.0));
+    }
+    Ok(out)
 }
 
 fn extras_of_mods(mods: &[Fields]) -> Vec<String> {
@@ -839,6 +864,8 @@ pub fn item_files(
         Some(set.unwrap_or(file))
     };
     let read: &dyn Fn(&str) -> Option<Vec<u8>> = &read;
+    let units = std::cell::OnceCell::new();
+    let units = || units.get_or_init(|| game("scripts/npc/npc_units.txt").unwrap_or_default()).as_slice();
     for patch in list {
         let source = if patch.source.is_empty() { patch.id.clone() } else { patch.source.clone() };
         // a persona, worn through the table; what is not a pick at all, a mod's block, the caller counts itself
@@ -1250,6 +1277,15 @@ pub fn item_files(
                 hidden.entry(at).or_default().insert(g.group.clone(), g.value);
             }
         }
+        for (at, size) in unit_sizes(&patch.block, units()).map_err(e)? {
+            // a unit the item only sizes keeps its plain model, which is everyone's
+            let brought = patch.assets.as_deref().unwrap_or(&[]).iter().any(|a| a.path().eq_ignore_ascii_case(&at));
+            let Some(en) = entries.get_mut(&at).filter(|_| brought) else { continue };
+            match crate::model_scale::scale_model(&en.data, size) {
+                Ok(sized) => en.data = sized.into(),
+                Err(_) => what.push("its size".into()),
+            }
+        }
         if !what.is_empty() {
             left.push(LeftBehind { source, what });
         }
@@ -1568,6 +1604,44 @@ mod tests {
         assert_eq!(made("shadow_shaman", "hex", fish), at("models/props_gameplay/chicken.vmdl"));
         assert_eq!(made("lion", frog, fish), at(frog));
         assert_eq!(made("lion", "hex", "models/items/hex/gone.vmdl"), (vec![], true));
+    }
+
+    /// Asked of Dota on 2027-01-02: Visage's familiar, 0.66 of its model, is 0.7 with Tolling Shadows on.
+    #[test]
+    fn a_unit_is_as_big_as_its_item_makes_it() {
+        let block = b"\"1\"\n{\n\"visuals\"\n{\n\"asset_modifier0\"\n{\n\"type\" \"entity_scale\"\n\"asset\" \"npc_dota_familiar\"\n\
+\"scale_size\" \"0.7\"\n}\n\"asset_modifier1\"\n{\n\"type\" \"entity_scale\"\n\"asset\" \"npc_dota_loadout_generic\"\n\"scale_size\" \"2\"\n}\n}\n}";
+        let units = b"\"DOTAUnits\" { \"npc_dota_familiar3\" { \"Model\" \"models/a.vmdl\" \"ModelScale\" \"0.5\" }\n\
+\"npc_dota_familiar_ward\" { \"Model\" \"models/b.vmdl\" } \"npc_dota_loadout_generic\" { \"Model\" \"models/c.vmdl\" } }";
+        let sizes = super::unit_sizes(block, units).unwrap();
+        assert_eq!(sizes.into_iter().collect::<Vec<_>>(), [("models/a.vmdl_c".to_string(), 1.4), ("models/b.vmdl_c".into(), 0.7)]);
+    }
+
+    /// On the game's own files: each of its items that sizes a unit goes in with the unit in that size.
+    #[test]
+    fn every_unit_an_item_sizes_goes_in_sized() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk_shared::shared_index(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let table = read(crate::schema::SCHEMA_REL).unwrap();
+        let units = read("scripts/npc/npc_units.txt").unwrap();
+        let game = std::path::Path::new(&pak).ancestors().nth(2).unwrap();
+        for id in ["4103", "5905", "7463", "7593", "9091", "13165", "13167", "18853"] {
+            let item = crate::schema::items_of(&table).unwrap().iter().find(|i| i.id == id).cloned().unwrap();
+            let pick = serde_json::json!({ "name": id, "categoryId": "cosmetic", "slot": "items", "itemId": id });
+            let built = crate::schema_build::TableBuild::new()
+                .build(&table, game, &[pick], &mut |_, _| {}, &mut |l| panic!("{l}"))
+                .unwrap();
+            let made = item_files(&built.list, &built.beneath, &read, Some(&built.files_shared)).unwrap();
+            let sizes = super::unit_sizes(&table[item.start..item.end], &units).unwrap();
+            let brought = built.list[0].assets.as_deref().unwrap();
+            let sized = sizes.iter().filter(|(at, _)| {
+                let of = |list: &[Entry]| list.iter().find(|e| e.path().eq_ignore_ascii_case(at)).map(|e| e.data.to_vec());
+                of(brought).is_some_and(|plain| of(&made.entries) != Some(plain))
+            });
+            assert!(sized.count() > 0, "{id} {}: {sizes:?}", item.name);
+            assert!(!made.left.iter().any(|l| l.what.iter().any(|w| w == "its size")), "{id} {:?}", made.left);
+        }
     }
 
     /// Mace of Aeons has a Chronosphere of its own and the arcana one for the two together. Without the
