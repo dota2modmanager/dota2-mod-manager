@@ -221,7 +221,7 @@ const en: Record<CoreSlug, Doc> = {
       { k: 'h2', t: 'A look on a default item takes one more step', id: 'schema' },
       {
         k: 'p',
-        t: 'A mod in a language folder can replace any ordinary asset and never the item list. Dota resolves its MOD search path to <code>game\\dota</code> alone, so <code>scripts/items/items_game.txt</code> stays out of reach from there. Unlocking couriers, wards or announcers means registering a second content folder in <code>gameinfo_branchspecific.gi</code> and writing the patched file\'s hash into <code>dota.signatures</code>, which the client verifies when it starts. <a href="~/docs/cosmetics/">How the item table works</a>.',
+        t: 'A mod in a language folder can replace any ordinary asset and never the item list. Dota resolves its MOD search path to <code>game\\dota</code> alone, so <code>scripts/items/items_game.txt</code> stays out of reach from there. Changing the list itself means registering a second content folder in <code>gameinfo_branchspecific.gi</code> and writing the patched file\'s hash into <code>dota.signatures</code>, which the client verifies when it starts. <a href="~/docs/cosmetics/">How the item table works</a>.',
       },
 
       { k: 'h2', t: 'Taking a mod back off', id: 'remove' },
@@ -385,7 +385,7 @@ const en: Record<CoreSlug, Doc> = {
       },
       {
         k: 'p',
-        t: 'Where this app sits: skins never need the second mechanism, and the app installs them without it. The schema patch runs only for putting a look on a default item, it copies both Valve files before its first write and puts them back byte for byte when you undo it, and the code that does it is <a href="https://github.com/dota2modmanager/dota2-mod-manager/blob/main/gpui/crates/mm-core/src/game/patcher.rs" rel="noopener">patcher.rs</a> and the two files beside it, about six hundred lines you can read end to end, rather than something you have to take on faith. Whether that is enough is your call to make. The app asks the first time something needs the item table, a look or a preset with looks in it, and says which two files it will change. If you say no, nothing changes and the rest of the app works as before. If you say yes and change your mind, the item table switch in <b>Settings → Game</b> puts both files back.',
+        t: 'Where this app sits: skins never need the second mechanism, and the app installs them without it. The schema patch runs only for looks that cannot go in as files, such as HUD skins and emblems, and for mods\' effects. It copies both Valve files before its first write and puts them back byte for byte when you undo it, and the code that does it is <a href="https://github.com/dota2modmanager/dota2-mod-manager/blob/main/gpui/crates/mm-core/src/game/patcher.rs" rel="noopener">patcher.rs</a> and the two files beside it, about six hundred lines you can read end to end, rather than something you have to take on faith. Whether that is enough is your call to make. The app asks the first time something needs the item table, a look or a preset with looks in it, and says which two files it will change. If you say no, nothing changes and the rest of the app works as before. If you say yes and change your mind, the item table switch in <b>Settings → Game</b> puts both files back.',
       },
 
       { k: 'h2', t: 'Will you get banned', id: 'ban' },
@@ -567,7 +567,7 @@ const en: Record<CoreSlug, Doc> = {
           '<b>A <code>-language</code> launch option.</b> Dota stopped reading mods through it, and a folder it names may never load. Remove it from the launch options in Steam.',
           '<b>Minify took the folder.</b> Minify and the app can share a game, but not when Minify rewrites the folder the game mounts. <a href="~/docs/minify/">How to run both</a>.',
           '<b>Too many separate mods.</b> Dota loads about 99 pak files. Past that the rest are ignored without a word. Combine mods into one pack from the banner.',
-          '<b>The item table is off.</b> Looks from the item builder and some effect mods need it. The banner says how many wait for it.',
+          '<b>The item table is off.</b> Some looks and some effect mods need it. The banner says how many wait for it.',
           '<b>Steam verified the game files.</b> Verification puts the original files back over fonts and cursors. Reinstall them from the banner.',
         ],
       },
@@ -772,7 +772,7 @@ const ru: Record<CoreSlug, Doc> = {
       { k: 'h2', t: 'Виду для стандартного предмета нужен ещё один шаг', id: 'schema' },
       {
         k: 'p',
-        t: 'Мод в языковой папке заменит любой обычный ассет и никогда - список предметов. Дота разрешает свой путь поиска MOD только в <code>game\\dota</code>, поэтому <code>scripts/items/items_game.txt</code> оттуда недосягаем. Чтобы открыть курьеров, варды или комментаторов, надо зарегистрировать вторую папку контента в <code>gameinfo_branchspecific.gi</code> и вписать хеш пропатченного файла в <code>dota.signatures</code>, который клиент проверяет при запуске. <a href="~/docs/cosmetics/">Как устроена таблица предметов</a>.',
+        t: 'Мод в языковой папке заменит любой обычный ассет и никогда - список предметов. Дота разрешает свой путь поиска MOD только в <code>game\\dota</code>, поэтому <code>scripts/items/items_game.txt</code> оттуда недосягаем. Чтобы поменять сам список, надо зарегистрировать вторую папку контента в <code>gameinfo_branchspecific.gi</code> и вписать хеш пропатченного файла в <code>dota.signatures</code>, который клиент проверяет при запуске. <a href="~/docs/cosmetics/">Как устроена таблица предметов</a>.',
       },
 
       { k: 'h2', t: 'Как снять мод', id: 'remove' },
@@ -936,7 +936,7 @@ const ru: Record<CoreSlug, Doc> = {
       },
       {
         k: 'p',
-        t: 'Где в этой картине приложение: скинам второй механизм не нужен вообще, и оно ставит их без него. Патч схемы работает только ради видов для стандартных предметов, оба валвовских файла копируются до первой записи и возвращаются побайтово при откате, а код, который это делает, - <a href="https://github.com/dota2modmanager/dota2-mod-manager/blob/main/gpui/crates/mm-core/src/game/patcher.rs" rel="noopener">patcher.rs</a> и два файла рядом, около шестисот строк, которые читаются целиком, а не то, что приходится принимать на веру. Достаточно этого или нет, решаешь ты. Приложение спрашивает в первый раз, когда таблица предметов правда нужна: вид из игры или пресет с видами, и называет оба файла, которые поменяет. Откажешься - ничего не изменится, остальное работает как раньше. Согласишься и передумаешь - переключатель таблицы предметов в <b>Настройки → Игра</b> вернёт оба файла.',
+        t: 'Где в этой картине приложение: скинам второй механизм не нужен вообще, и оно ставит их без него. Патч схемы работает только ради видов, которые не поставить файлами, вроде интерфейса и эмблем, и эффектов модов; оба валвовских файла копируются до первой записи и возвращаются побайтово при откате, а код, который это делает, - <a href="https://github.com/dota2modmanager/dota2-mod-manager/blob/main/gpui/crates/mm-core/src/game/patcher.rs" rel="noopener">patcher.rs</a> и два файла рядом, около шестисот строк, которые читаются целиком, а не то, что приходится принимать на веру. Достаточно этого или нет, решаешь ты. Приложение спрашивает в первый раз, когда таблица предметов правда нужна: вид из игры или пресет с видами, и называет оба файла, которые поменяет. Откажешься - ничего не изменится, остальное работает как раньше. Согласишься и передумаешь - переключатель таблицы предметов в <b>Настройки → Игра</b> вернёт оба файла.',
       },
 
       { k: 'h2', t: 'Забанят ли за моды в Доте 2', id: 'ban' },

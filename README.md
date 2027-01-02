@@ -107,8 +107,8 @@ Where two categories have a mod of the same name, write the category too: <code>
 
 > [!NOTE]
 > Not affiliated with Valve. Every mod is client-side: only you see it, and no other player's game is
-> touched. VPK mods and hero items never change Dota's own files. Looks for default items, item size and
-> mods' effects need the item table: the app asks once before it edits it and reverts it byte for byte.
+> touched. VPK mods, hero items, couriers, wards and announcers never change Dota's own files. Some looks for
+> default items, such as HUD skins and emblems, and mods' effects need the item table: the app asks once before it edits it and reverts it byte for byte.
 
 <h2><a name="install"></a><img src=".github/readme/head-install.svg" alt="Install" width="100%"></h2>
 
@@ -245,8 +245,8 @@ Nothing is injected into Dota's process, and the app opens no file of the game w
 - Everything that writes to the game folder is one transaction: if a step fails, the whole
   change rolls back, displaced files included
 - VPK mods and hero items from the builder go into a folder Dota reads by itself, and Dota's own
-  files stay as Valve shipped them. The item table (looks for default items, item size, kill
-  effects, mods' effects) adds one line to
+  files stay as Valve shipped them. The item table (HUD skins, emblems and some other looks for
+  default items, kill effects, mods' effects) adds one line to
   `gameinfo_branchspecific.gi` and a signature to `dota.signatures`. The app asks the first time
   something needs it, backs both files up first, and Settings, Game restores them byte for
   byte. [What that buys and costs](https://dota2modmanager.com/docs/safe/)
