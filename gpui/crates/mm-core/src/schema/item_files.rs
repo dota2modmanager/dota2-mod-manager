@@ -18,12 +18,11 @@ use crate::schema_build::{FilesShared, TablePatch};
 use crate::vpk::{entry_at, Entry};
 
 /// What of an item a file cannot say, by the type of its asset_modifier, with the word the log uses.
-const TABLE_ONLY: [(&str, &str); 8] = [
+const TABLE_ONLY: [(&str, &str); 7] = [
     ("entity_scale", "its size"),
     ("hero_scale", "its size"),
     ("custom_kill_effect", "its kill effect"),
     ("particle_control_point", "its effect points"),
-    ("hex_model", "its hex model"),
     ("buff_modifier", "its buff effect"),
     ("arcana_level", "its arcana levels"),
     ("pet", "its pet"),
@@ -267,6 +266,26 @@ pub fn pick_parts(block: &[u8], own: Option<&str>, unplaced: bool, level: f64) -
 /// The activity modifiers a block's visuals switch on for its hero.
 pub fn motions_of(block: &[u8]) -> Result<Vec<String>, KvError> {
     Ok(unique(of_type(&modifiers(block)?, "activity").filter_map(|f| truthy(f.get("modifier")).cloned())))
+}
+
+/// What the hex of each hero turns its target into; an item names the model in its place as "hex".
+const HEXES: [(&str, &str); 2] = [
+    ("npc_dota_hero_lion", "models/props_gameplay/frog.vmdl"),
+    ("npc_dota_hero_shadow_shaman", "models/props_gameplay/chicken.vmdl"),
+];
+
+/// The models a pick's hex turns its target into, each with the plain one it stands for.
+fn hexes_of(block: &[u8]) -> Result<Vec<(String, String)>, KvError> {
+    let heroes = crate::item_builder_slots::item_heroes(block, 0)?;
+    let plain = |asset: &str| {
+        if asset.eq_ignore_ascii_case("hex") {
+            return HEXES.iter().find(|(h, _)| heroes.iter().any(|x| x == h)).map(|(_, m)| (*m).to_string());
+        }
+        Some(normalize_asset_path(asset)).filter(|p| p.ends_with(".vmdl"))
+    };
+    Ok(of_type(&modifiers(block)?, "hex_model")
+        .filter_map(|f| Some((plain(truthy(f.get("asset"))?)?, normalize_asset_path(truthy(f.get("modifier"))?))))
+        .collect())
 }
 
 fn extras_of_mods(mods: &[Fields]) -> Vec<String> {
@@ -847,6 +866,16 @@ pub fn item_files(
         let level = level_of(&patch.block)?;
         let Parts { mut systems, mut skin, mut motions, mut groups, mut extras, left: mut what } =
             pick_parts(&patch.block, pick_own, patch.unplaced == Some(true), level).map_err(e)?;
+        for (plain, hex) in hexes_of(&patch.block).map_err(e)? {
+            let to = compiled(&plain);
+            match read(&compiled(&hex)) {
+                Some(data) => {
+                    let made = Entry { data: data.into(), ..entry_at(&to, crate::vpk::empty()) };
+                    entries.entry(to.to_lowercase()).or_insert(made);
+                }
+                None => what.push("its hex model".into()),
+            }
+        }
         // an arcana with its base here is the base's files, made with the arcana's material, motions
         // and paired effects in them: its block in items_game is not taken apart on top of them.
         // The effects it hangs on the hero are in the table alone, so those still go on.
@@ -1518,6 +1547,27 @@ mod tests {
         let paths: Vec<String> = based.entries.iter().map(|e| e.path()).collect();
         assert_eq!(paths, vec![body.to_string()]);
         assert_eq!(&*based.entries[0].data, b"the base's body");
+    }
+
+    /// Filmed in Dota on 2027-01-02: Lion's fish and Shadow Shaman's sheep as files look as the table has them.
+    #[test]
+    fn a_hex_of_its_own_stands_in_the_plain_ones_place() {
+        let made = |hero: &str, asset: &str, modifier: &str| {
+            let block = format!(
+                "\"1\"\n{{\n\"used_by_heroes\"\n{{\n\"npc_dota_hero_{hero}\" \"1\"\n}}\n\"visuals\"\n{{\n\"asset_modifier0\"\n{{\n\
+\"type\" \"hex_model\"\n\"asset\" \"{asset}\"\n\"modifier\" \"{modifier}\"\n}}\n}}\n}}"
+            );
+            let read = |p: &str| (p == "models/items/hex/fish.vmdl_c").then(|| b"FISH".to_vec());
+            let made = item_files(&[TablePatch::worn_pick("1", block.as_bytes(), false)], &[], &read, None).unwrap();
+            let files: Vec<String> = made.entries.iter().filter(|e| *e.data == b"FISH"[..]).map(Entry::path).collect();
+            (files, made.left.iter().any(|l| l.what.iter().any(|w| w == "its hex model")))
+        };
+        let (fish, frog) = ("models/items/hex/fish.vmdl", "models/props_gameplay/frog.vmdl");
+        let at = |p: &str| (vec![format!("{p}_c")], false);
+        assert_eq!(made("lion", "hex", fish), at(frog));
+        assert_eq!(made("shadow_shaman", "hex", fish), at("models/props_gameplay/chicken.vmdl"));
+        assert_eq!(made("lion", frog, fish), at(frog));
+        assert_eq!(made("lion", "hex", "models/items/hex/gone.vmdl"), (vec![], true));
     }
 
     /// Mace of Aeons has a Chronosphere of its own and the arcana one for the two together. Without the
