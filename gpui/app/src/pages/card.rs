@@ -533,7 +533,7 @@ impl Shell {
                             .text_size(px(14.5))
                             .line_height(px(19.))
                             .line_clamp(2).text_ellipsis()
-                            .child(m.name.clone()),
+                            .child(crate::words::catalog_name(&m.name)),
                     )
                     .children(meta_row),
             )

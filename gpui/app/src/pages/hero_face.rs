@@ -155,7 +155,7 @@ impl Shell {
     pub(super) fn hero_card(&self, id: &str, name: &str, still: Option<Arc<Image>>, tile: f32, edge: Option<f32>) -> crate::feel::Felt {
         let frame = self.hero_faces.frame_of(id);
         let shift = edge.map_or(0., |e| (e - tile * CARD_W / 2. - 6.).min(0.));
-        let name: SharedString = name.to_uppercase().into();
+        let name: SharedString = crate::words::catalog_label(name).to_uppercase().into();
         crate::feel::felt("card", move |t| {
             let over = div().absolute().top_0().left_0().size_full();
             if t == 0. {

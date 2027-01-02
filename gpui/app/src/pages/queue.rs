@@ -79,13 +79,21 @@ pub fn queue_entry(m: &ModCard, style_ix: usize) -> QueueEntry {
     }
 }
 
+fn translated_title(entry: &QueueEntry) -> String {
+    let name = crate::words::catalog_name(&entry.name);
+    match &entry.label {
+        Some(label) => format!("{name} · {}", crate::words::catalog_label(label)),
+        None => name,
+    }
+}
+
 /// ui/queue.ts matching: case-insensitive substring across title and category name.
 pub fn queue_matches(entry: &QueueEntry, query: &str) -> bool {
     let q = query.trim().to_lowercase();
     if q.is_empty() {
         return true;
     }
-    let hay = format!("{} {}", entry.title, entry.cat_label).to_lowercase();
+    let hay = format!("{} {} {}", entry.title, entry.cat_label, translated_title(entry)).to_lowercase();
     hay.contains(&q)
 }
 
@@ -520,7 +528,7 @@ impl Shell {
                                     .min_w_0()
                                     .flex()
                                     .flex_col()
-                                    .child(div().text_size(px(TEXT_SM)).font_weight(FontWeight::SEMIBOLD).truncate().child(it.title))
+                                    .child(div().text_size(px(TEXT_SM)).font_weight(FontWeight::SEMIBOLD).truncate().child(translated_title(&it)))
                                     .child(div().text_size(px(TEXT_XS)).text_color(faint()).truncate().child(it.cat_label))
                                     .when_some(err, |d, msg| {
                                         d.child(
