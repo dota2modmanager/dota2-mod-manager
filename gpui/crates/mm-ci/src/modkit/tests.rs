@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use mm_core::kv3::{self, Block};
 use mm_core::{kv3_text, resource, vpk};
 
-use super::clips::{restore_names, restore_weight_lists};
+use super::clips::{model_path, restore_names, restore_weight_lists};
 use super::parts::*;
 use super::pictures::{hero_pictures, minimap_cell, naming_sheet, Cell};
 use super::sounds::{event_for, files_of, kv_text, sound_spec, wav_channels, with_layer, Spec};
@@ -16,6 +16,19 @@ fn words(v: &[&str]) -> Vec<String> {
 }
 fn kv(text: &str) -> Block {
     kv3::read(&kv3_text::compile(text).unwrap()).unwrap()
+}
+
+#[test]
+fn a_model_by_a_hero_name_or_by_its_path() {
+    assert_eq!(model_path("razor"), "models/heroes/razor/razor.vmdl_c");
+    assert_eq!(
+        model_path("models/items/razor/razor_arcana/razor_arcana.vmdl"),
+        "models/items/razor/razor_arcana/razor_arcana.vmdl_c"
+    );
+    assert_eq!(
+        model_path("models/items/razor/razor_arcana/razor_arcana.vmdl_c"),
+        "models/items/razor/razor_arcana/razor_arcana.vmdl_c"
+    );
 }
 
 #[test]

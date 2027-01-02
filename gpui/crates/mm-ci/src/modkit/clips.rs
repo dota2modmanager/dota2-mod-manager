@@ -176,14 +176,29 @@ fn block(file: &[u8], name: &str) -> Result<Block, String> {
     kv3::read(resource::data(file, name, 0).map_err(|e| e.to_string())?).map_err(say)
 }
 
-/// `modkit model <hero> [--out model.json]`: what a hero's model holds for whoever makes clips for
+/// The game path of the model a word names: a word with a slash is already a path and only gets
+/// the compiled `_c` ending when it lacks it, so an arcana or an item can be opened; a word
+/// without one stays a hero's name.
+pub fn model_path(word: &str) -> String {
+    if word.contains('/') {
+        if word.ends_with(".vmdl") {
+            format!("{word}_c")
+        } else {
+            word.to_string()
+        }
+    } else {
+        format!("models/heroes/{word}/{word}.vmdl_c")
+    }
+}
+
+/// `modkit model <hero|path> [--out model.json]`: what a model holds for whoever makes clips for
 /// it. Bones in Valve's order (a clip's tracks go by bone number), and each sequence with the
 /// activity that plays it and its modifiers (the decompile drops modifiers;
 /// scripts/prepare_vmdl.py puts them back from this file).
 pub fn model(opts: &Opts, out: Out) -> Result<u8, String> {
-    let hero = opts.word(0).ok_or("usage: modkit model <hero> [--out model.json]")?;
+    let hero = opts.word(0).ok_or("usage: modkit model <hero|path> [--out model.json]")?;
     let (_, index) = pak01(opts.text("game"))?;
-    let rel = format!("models/heroes/{hero}/{hero}.vmdl_c");
+    let rel = model_path(hero);
     let file = read_game(&index, &rel)?.ok_or_else(|| format!("no {rel} in pak01"))?;
     let bones = strings(items(member(&block(&file, "DATA")?.root, "m_modelSkeleton")?, "m_boneName")?);
     let aseq = block(&file, "ASEQ")?;
