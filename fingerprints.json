@@ -1,5 +1,5 @@
 {
-  "count": 3116,
+  "count": 3114,
   "mods": {
     "0000ecb27ee7db1063087b627a7cdb94651a4655": [{"name":"Windranger Autumn Arcana","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "0026659d9bf34b19d2414d25793d34afe9cd92fe": [{"name":"Barcelona Cathedral","categoryId":"backgrounds","styleLabel":null,"type":"vpk"}],
@@ -677,7 +677,6 @@
     "35eb817c0799b7f6949b3de6e6597e0c1e3f082d": [{"name":"TI10 Teleport","categoryId":"item-effects","styleLabel":null,"type":"vpk"}],
     "3610d116a61637914e0f29a8f454d8a35a72a387": [{"name":"Shadow Fiend Neiroslop","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "363ac2d5ba9265699cebd1a4c8bdfa124a70521d": [{"name":"Tinker Miku X Teto Slippers","categoryId":"hero-items","styleLabel":null,"type":"vpk"}],
-    "365e4eecc62199a58bebc318a37d1e7e5bbce439": [{"name":"Mellstroy You Are Ready","categoryId":"sounds","styleLabel":null,"type":"vpk"}],
     "365ed521413d8f1a55d4cbdad49699d188a2223c": [{"name":"Mega-Kill Text","categoryId":"other","styleLabel":null,"type":"vpk"}],
     "369a1c2cde2df0c9e64e8a2874b0fee061d08cc8": [{"name":"Simple Minify Shader","categoryId":"shaders","styleLabel":null,"type":"vpk"}],
     "36ad673c99dabe6e97847ddb6225ec42e4604b6c": [{"name":"TI9 Shiva","categoryId":"item-effects","styleLabel":null,"type":"vpk"}],
@@ -2235,7 +2234,6 @@
     "bac56a0038b19db9c2edef55dbb2befc5ec23ba4": [{"name":"Windranger WR Winter Ranger","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "bb0cf7a9e9f9920ce7c8eed8165290b7116914db": [{"name":"Witch Doctor Avian Overseer","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "bb141ae2ce0db4efbb62ef67d51ff96dc3b880f2": [{"name":"BP 2022 Eul","categoryId":"item-effects","styleLabel":null,"type":"vpk"}],
-    "bb1ef8386606fdffb4b0c62aa58b198c1360b7fb": [{"name":"No Homo Largo","categoryId":"hero-sounds","styleLabel":null,"type":"vpk"}],
     "bb95c1264c25551361e9cd93f4cc4942f523988e": [{"name":"Underlord Abyssal Cuirass","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "bbbcebf61b60db7f006fce8bb0f84e3b34e1ff35": [{"name":"Troll Warlord Seregapirat Ult","categoryId":"hero-sounds","styleLabel":null,"type":"vpk"}],
     "bc1064eaffba58dce4c6a2c0bd971c9ac84c217b": [{"name":"TI8 Maelstrom Mjollnir","categoryId":"item-effects","styleLabel":null,"type":"vpk"}],
