@@ -39,10 +39,15 @@ pub fn without_cloth(model: &[u8]) -> Vec<u8> {
 /// hold, so these are named and not told by a rule. The chain of Ember Spirit's Cinder Sensei Off-Hand
 /// Weapon hung from the hero's feet and not from his hand, where the main hand's holds.
 /// The tail of Oracle's Fate Fiddler back folded up and showed its bare green lining.
-const TORN_WHEN_SEWN: [&str; 3] = [
+/// Tidehunter's ship hung upside down with its sails stretched behind it, the rope of his Swamp
+/// Terror weapon reached across him, and Alchemist's sack of gifts came off his back as he walked.
+const TORN_WHEN_SEWN: [&str; 6] = [
     "models/items/invoker/immortal_armor/immortal_armor.vmdl_c",
     "models/items/ember_spirit/ember_sindur_sensei_offhand/ember_sindur_sensei_offhand.vmdl_c",
     "models/items/oracle/oracle_the_fate_fiddler_back/oracle_the_fate_fiddler_back.vmdl_c",
+    "models/items/tidehunter/burning_shark_offhand/burning_shark_offhand.vmdl_c",
+    "models/items/tidehunter/swamp_monster_weapon/swamp_monster_weapon.vmdl_c",
+    "models/items/alchemist/new_years_gift_shoudler/new_years_gift_shoudler.vmdl_c",
 ];
 
 /// Whether the cloth of the model at the compiled path `from` comes off a hero under a stock path.
