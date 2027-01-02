@@ -2,6 +2,53 @@
 
 What changed in each release. The app updates itself, so you get all of this without reinstalling.
 
+## 6.14.0
+
+### Highlights
+
+- **The app no longer closes inside NVIDIA's driver.** Nearly half of the crash reports were one fault in that driver. The app now keeps the
+  driver off the thread it fell on.
+- **Most looks from the game work without the item table.** Creeps, siege, Roshan, the Tormentor, map effects, music, versus and loading
+  screens, and your look on everyone now go in as plain files. HUD skins, emblems and a few others still need the table.
+- **Change mods while Dota is open.** Press a switch, a delete or a pick, and the app keeps it until you close the game. The status bar says
+  how many changes wait.
+- **Mods that take turns.** Tick a few in My mods and press "Take turns": each time Dota closes, another one goes on.
+- **Find an item by what it does.** A hero's items can be filtered by effects and sounds, and one button dresses every hero in a random set.
+
+### New
+
+- **A Wallpaper Engine wallpaper in the main menu.** Paste its link in the Workshop. You need to own the program and be subscribed to the
+  wallpaper.
+- **Louder sounds.** A sound of your own can be up to three times louder than its file.
+- **My mods sorted** by name, date or category.
+- **Auto Shuffle switch.** Turn it off, and your looks stay put when Dota closes.
+- **Keys.** Arrows go through heroes and their parts, and Settings let you choose the keys.
+- **Mods from the command line.** Search the catalog, install, switch and remove.
+- **An empty slot in place of an item you wear in Dota.**
+- **A game terrain without the item table.** Pick one, and the app offers to install it as a map. A map built on such a terrain now has the
+  grid heroes walk by.
+
+### Fixed
+
+- **Dota no longer stops with "Failed to initialize event schema"** when the app changed the item table while the game was loading it.
+- **"Error reading from loaded packed store".** The app refuses a mod packed without its data, and it names the mod when Dota stops.
+- **The search for a mod that closes Dota** no longer clears the guilty half when the game falls in its second minute, and it names the mod
+  inside a pack.
+- **Overlays such as RivaTuner** no longer close the app during a 3D preview.
+- **A graphics driver that restarts** no longer leaves you without the app: it opens again by itself.
+- **Items without the item table.** Tinker's laser, Ember Spirit's second chain, Invoker's pauldrons, both of Legion Commander's arcana
+  swords, Crystal Maiden's arcana aura and the Oracle Automaton are where they should be. Oracle's cape, Tidehunter's ship and rope and
+  Alchemist's sack of gifts no longer fold or tear.
+- **Personas** lose the plain hero's flies, water and glow, and no longer bring a pedestal into the match.
+- **Colours.** Gems take the exact colour you pick, items that paint the hero's body do so, and Monkey King's arcana wears the style you
+  picked.
+- **Effects that cover an item** now show in Dota on items that move by themselves.
+- **An item's effect plays once.** The smoke of Chaos Knight's hounds and the orb of Underlord's helmets no longer show a second time at the
+  hero's feet.
+- **Earthshaker's Planetfall** says any of its Echo Slam lines, not one and the same.
+- **An emblem from Items** shows on your own hero too.
+- **Dota2SkinChanger's folder** no longer stays in the game's files when you switch mods off.
+
 ## 6.13.1
 
 ### Highlights
