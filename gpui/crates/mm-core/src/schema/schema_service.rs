@@ -316,6 +316,7 @@ enum Making {
     },
     Files {
         filled: HashSet<String>,
+        left_out: Option<Vec<String>>,
     },
     Table {
         ready: Box<schema_deploy::Prepared>,
@@ -336,6 +337,12 @@ impl SchemaService {
             heroes: None,
             epoch: 0,
         }
+    }
+
+    /// Whether the pak of files has something to carry with no pick in it: the default cosmetics, wards
+    /// or couriers of everybody.
+    fn dresses_others(ctx: &Ctx) -> bool {
+        stock_look_inputs(ctx.settings).0 || ctx.on("stockWards") || ctx.on("stockCouriers")
     }
 
     fn stamp_of(table: Option<&str>) -> Option<String> {
@@ -443,7 +450,7 @@ impl SchemaService {
                 // without the table the picks' pak also carries the default cosmetics (stock_files.rs)
                 let (worn, mods) = ctx.worn();
                 let nothing = ctx.looks_on() == 0
-                    && !stock_look_inputs(ctx.settings).0
+                    && !Self::dresses_others(ctx)
                     && (worn.is_empty() || mods.is_empty());
                 if self.files.is_none() || nothing {
                     if self.files.is_some() {
@@ -511,12 +518,33 @@ impl SchemaService {
             let pak_key = crate::vpk_shared::key_of(ix.dir_path()).map_err(|e| e.to_string())?;
             let files = files.as_mut().expect("begin keeps the pak only with picks to put in it");
             let said = std::cell::RefCell::new(None);
+            let others: Vec<String> = if inputs.everyone {
+                heroes_by_recency(records).into_iter().filter(|h| !inputs.excluded.contains(h)).collect()
+            } else {
+                vec![]
+            };
+            let left_out = std::cell::RefCell::new(None);
+            let props = |taken: &HashSet<String>| {
+                crate::schema::stock_files::prop_files(
+                    &base.0,
+                    &read,
+                    inputs.stock_wards,
+                    inputs.stock_couriers,
+                    taken,
+                )
+            };
             let stock = |taken: &HashSet<String>| -> Result<Vec<crate::vpk::Entry>, String> {
+                let props = props(taken)?;
                 if !inputs.stock_look {
-                    return Ok(Vec::new());
+                    return Ok(props);
                 }
-                let heroes: Vec<String> =
-                    heroes_in_table(&base.0).into_iter().filter(|h| !inputs.stock_excluded.contains(h)).collect();
+                // a hero in everybody's look is not put back in the default one
+                let out: HashSet<String> = left_out.borrow().iter().flatten().cloned().collect();
+                let mine = |h: &String| others.contains(h) && !out.contains(h);
+                let heroes: Vec<String> = heroes_in_table(&base.0)
+                    .into_iter()
+                    .filter(|h| !inputs.stock_excluded.contains(h) && !mine(h))
+                    .collect();
                 let made = crate::schema::stock_files::stock_files_kept(&pak_key, &base.0, &read, &heroes, taken)?;
                 *said.borrow_mut() = Some(format!(
                     "item files: default cosmetics on {} heroes without the table: {} models, {} effects off, {} effects swapped",
@@ -525,7 +553,7 @@ impl SchemaService {
                     made.effects_off,
                     made.effects_swapped
                 ));
-                Ok(made.entries)
+                Ok(props.into_iter().chain(made.entries).collect())
             };
             let over = inputs.over_worn(&base.0, &read, log)?;
             let picked: HashSet<String> = records
@@ -541,6 +569,20 @@ impl SchemaService {
                 let mut made = crate::schema::stock_files::worn_files(&base.0, &read, &over.ids, &picked, &taken)?;
                 // a mod with its own file for the worn item is what the player put there
                 made.retain(|e| !over.mods.has(&e.path().to_lowercase()));
+                if inputs.everyone {
+                    let all: Vec<crate::vpk::Entry> = mine.iter().cloned().chain(made.iter().cloned()).collect();
+                    let (more, left) = crate::schema::stock_files::everyone_files(
+                        &base.0,
+                        &read,
+                        &all,
+                        &others,
+                        &picked,
+                        // no limit in files: all 124 heroes, 19,687 of them, were seen working on 2027-01-02
+                        usize::MAX,
+                    )?;
+                    made.extend(more.into_iter().filter(|e| !over.mods.has(&e.path().to_lowercase())));
+                    left_out.replace(Some(left));
+                }
                 Ok(made)
             };
             let bodies = inputs.worn_bodies(&base.0, &over.ids)?;
@@ -548,7 +590,7 @@ impl SchemaService {
             if let Some(line) = said.take() {
                 log(line);
             }
-            return Ok(Making::Files { filled });
+            return Ok(Making::Files { filled, left_out: left_out.take() });
         }
         if built.list.iter().any(|p| p.unplaced == Some(true)) {
             let ix =
@@ -693,7 +735,10 @@ impl SchemaService {
             }
             match making {
                 Making::Superseded => Ok(Refreshed { ok: true, superseded: Some(true), ..Default::default() }),
-                Making::Files { filled } => {
+                Making::Files { filled, left_out } => {
+                    if let Some(left) = left_out {
+                        ctx.set("everyoneLeftOut", json!(left))?;
+                    }
                     // the table's, if one was up: the pak takes over after it
                     let out = Self::drop_table(ctx, &game)?;
                     if let Some(files) = self.files.as_mut() {
@@ -842,7 +887,7 @@ impl SchemaService {
             // every mod switched off asks for the same files as safe mode
             if !ctx.on("schemaPatch") || ctx.mods_off() {
                 // a Dota update reaches the picks' pak as it reaches the table
-                if self.files.is_some() && ctx.picks_on() > 0 && !ctx.mods_off() {
+                if self.files.is_some() && (ctx.picks_on() > 0 || Self::dresses_others(ctx)) && !ctx.mods_off() {
                     let stamp = Self::stamp_of(Some(&self.vanilla(&game)?.1));
                     if json!(stamp) != ctx.settings.get("schemaStamp").cloned().unwrap_or(Value::Null) {
                         out.rebuild = true;
