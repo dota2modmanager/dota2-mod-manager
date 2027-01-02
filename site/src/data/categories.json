@@ -4011,6 +4011,24 @@
       "id": "hero-sounds",
       "mods": [
         {
+          "name": "Beastmaster Opa Y Menya Toje",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/beastmaster-opa-y-menya-toje.webp","width":854,"height":480},
+          "author": "atleastasdeepasthepacificocean",
+          "authorUrl": "https://discord.com/users/1356244840882634943",
+          "date": 1798883205
+        },
+        {
+          "name": "Pudge Arcana Ru",
+          "styleLabel": null,
+          "group": null,
+          "image": {"src":"/mods/pudge-arcana-ru.webp","width":854,"height":480},
+          "author": "Swin-РукаBlood",
+          "authorUrl": "https://discord.gg/SCnUSB4j6S",
+          "date": 1798883205
+        },
+        {
           "name": "Alchemist Taunt Malo Polovin",
           "styleLabel": null,
           "group": null,

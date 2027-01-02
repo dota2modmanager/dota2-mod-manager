@@ -1,5 +1,5 @@
 {
-  "count": 3114,
+  "count": 3118,
   "mods": {
     "0000ecb27ee7db1063087b627a7cdb94651a4655": [{"name":"Windranger Autumn Arcana","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "0026659d9bf34b19d2414d25793d34afe9cd92fe": [{"name":"Barcelona Cathedral","categoryId":"backgrounds","styleLabel":null,"type":"vpk"}],
@@ -80,6 +80,7 @@
     "06ce75a877cc19830d20a8f95f95cfcd606284dc": [{"name":"Tanjiro Kez","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "06de4e676f46208229bf0549c3ededb9794bca61": [{"name":"Black Dagon","categoryId":"item-effects","styleLabel":null,"type":"vpk"}],
     "06fbe087e105127de1df12f49139f75699fc9790": [{"name":"Malrine Type Primal Beast","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
+    "0711a1fbf50ae77a41d7e3e241fa13b7a107cd15": [{"name":"Pudge Arcana Ru","categoryId":"hero-sounds","styleLabel":null,"type":"vpk"}],
     "07147ca14c19a071e50f38878643baffab78ca45": [{"name":"Warcraft 3 Lich","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "073126a6445f977b6a6d52a998ac93d25670e2c3": [{"name":"Taghmel Ix-Xita","categoryId":"backgrounds","styleLabel":null,"type":"vpk"}],
     "0739169dc88f23a287f0b9a2e4c89b3b56dc86c9": [{"name":"Lina Wyrmwrought Flame","categoryId":"hero-items","styleLabel":null,"type":"vpk"}],
@@ -1762,6 +1763,7 @@
     "922d85dba686428dbd7fb03d51bc728b1ba3b0ba": [{"name":"Kunkka Champion of Siltbreaker","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "92318ddbb629f2203a80e4f9f879bdac8aa453de": [{"name":"Field Grass","categoryId":"backgrounds","styleLabel":null,"type":"vpk"}],
     "923d81aec414d827a06b93108ebe85b5893783b2": [{"name":"Kakehashi Subaru","categoryId":"backgrounds","styleLabel":null,"type":"vpk"}],
+    "92624b6af84a03cdc3d0baea972b8de5f2b8167b": [{"name":"Verity Juggernaut","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "9267cc2d8ee7f39edd0b5d9ff663b31e9cb35b97": [{"name":"Endless Storm Chaos Knight","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "9269b99d99b0f2b5170e543b395efcb4a3b6044c": [{"name":"Razor Deny","categoryId":"creep-deny","styleLabel":"II","type":"vpk"}],
     "92855348afcbfd29d221fa39027e2c74d4de3f79": [{"name":"Ogre Magi Pyrexae Polymorph","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
@@ -2358,6 +2360,7 @@
     "c5c6fc666ca24a705afeee870f7acf34ce9e88a1": [{"name":"Wc3 Dota 1 Voice Classic Esp","categoryId":"sounds","styleLabel":null,"type":"vpk"}],
     "c5ec24aa895a9d34613d97e57bd1b1281c5505ed": [{"name":"Logo Banda Of The Cat Wife","categoryId":"other","styleLabel":null,"type":"vpk"}],
     "c5fe2c11509a8bd2d0ee4c4bd11222dc2df98ab6": [{"name":"Grid Blocks Trees v2","categoryId":"trees","styleLabel":"Blue","type":"vpk"}],
+    "c610f7bb19f26305ec24d2b66b20417c960082bf": [{"name":"Beastmaster Opa Y Menya Toje","categoryId":"hero-sounds","styleLabel":null,"type":"vpk"}],
     "c62ca4a4d5674f0d02526f59bf7689828958de1b": [{"name":"Zxc","categoryId":"backgrounds","styleLabel":null,"type":"vpk"}],
     "c63f4cdba715ca9324e01f8151eeaf4a67e9620c": [{"name":"Magnus Kirito","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "c6505edad5dca364384843c66319f3f5aa5ee17f": [{"name":"Grimstroke Gloom Shroud","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
@@ -2738,6 +2741,7 @@
     "e41a962d1898bb2e026782f214ce16c6312afdb5": [{"name":"BP 2022 Phase Boots","categoryId":"item-effects","styleLabel":null,"type":"vpk"}],
     "e4212b21ab114127d96025c34eb05577a0a7555a": [{"name":"Luna Sematary Rainbow Bridge III","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "e4342bd02cfb745956a856899d7d354cbbf94cab": [{"name":"Wraith King Unbroken Arcana","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
+    "e43baa29b42d4d0fc0eda5bdfb0022a53072acba": [{"name":"Void Spirit Cosmic Lord","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "e45ae3bffe2bc18ce5bddf47fa6f3c577e7f1a68": [{"name":"Hairu Ihei","categoryId":"backgrounds","styleLabel":null,"type":"vpk"}],
     "e497a7487b782028748955a005a365273e379457": [{"name":"Red Monkey King","categoryId":"heroes","styleLabel":null,"type":"vpk"}],
     "e4b93badd0a0810a4246de73ed6345454bf61f9d": [{"name":"Winter 2016 Teleport","categoryId":"item-effects","styleLabel":null,"type":"vpk"}],

@@ -1,6 +1,6 @@
 {
   "heroes": 154,
-  "mods": 2631,
+  "mods": 2633,
   "byHero": {
     "abaddon": {
       "name": "Abaddon",
@@ -1176,6 +1176,7 @@
         {"name":"Juggernaut Samurai of Wind","categoryId":"heroes","styleLabel":null,"slots":["misc","head","back","weapon","arms"]},
         {"name":"Juggernaut Vestments of the Yurneros path","categoryId":"heroes","styleLabel":null,"slots":["back","arms","weapon","head","misc","legs"]},
         {"name":"Lollipop Juggernaut","categoryId":"heroes","styleLabel":null,"slots":["misc","arms","back","head","weapon"]},
+        {"name":"Verity Juggernaut","categoryId":"heroes","styleLabel":null,"slots":["head"]},
         {"name":"Warcraft 3 Juggernaut","categoryId":"heroes","styleLabel":null,"slots":["arms","back","head","weapon","misc","legs"]}
       ]
     },
@@ -3111,6 +3112,7 @@
     "void_spirit": {
       "name": "Void Spirit",
       "mods": [
+        {"name":"Void Spirit Cosmic Lord","categoryId":"heroes","styleLabel":null,"slots":[]},
         {"name":"Void Spirit Dragon Soul","categoryId":"heroes","styleLabel":null,"slots":["arms","belt","head","weapon"]},
         {"name":"Void Spirit Ghoul","categoryId":"heroes","styleLabel":null,"slots":["misc","arms"]},
         {"name":"Void Spirit Hidden Vector","categoryId":"heroes","styleLabel":null,"slots":["arms","belt","head","weapon"]},
