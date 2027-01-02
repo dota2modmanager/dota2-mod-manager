@@ -214,10 +214,12 @@ impl Rng {
 /// The best look of each hero by its first hero id: the slots the builder offers (without
 /// personas and ability effects slots), its sets, and where the treasures put things. Among sets
 /// within a few points of the best, the draw picks one, so dressing again can give another look.
+/// With `any`, it picks among all of the hero's sets, and nothing goes over the one drawn.
 pub fn best_looks<'a>(
     slots: &[ItemSlot],
     sets: &'a [ItemSet],
     drops: &Drops,
+    any: bool,
     rng: &mut Rng,
 ) -> BTreeMap<String, Look<'a>> {
     let mut by_hero: BTreeMap<String, Vec<&ItemSlot>> = BTreeMap::new();
@@ -238,10 +240,12 @@ pub fn best_looks<'a>(
             let whole: Vec<&ItemSet> = all.iter().copied().filter(|s| s.pieces.len() >= 3).collect();
             let list = if whole.is_empty() { all } else { &whole };
             let best = list.iter().map(|s| set_worth(s, drops)).max().unwrap_or(0);
-            let top: Vec<&&ItemSet> = list.iter().filter(|s| set_worth(s, drops) + 3 >= best).collect();
+            let top: Vec<&&ItemSet> = list.iter().filter(|s| any || set_worth(s, drops) + 3 >= best).collect();
             look.set = Some(top[rng.below(top.len())]);
         }
-        look.over = top_pieces(&slots, drops);
+        if !any {
+            look.over = top_pieces(&slots, drops);
+        }
         out.insert(hero, look);
     }
     out

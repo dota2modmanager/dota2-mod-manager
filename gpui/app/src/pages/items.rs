@@ -752,7 +752,10 @@ impl Shell {
 
     fn ask_dress_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = L!("Каждый герой без надетых предметов получит лучшее, что есть в игре: набор из коллекционного сундука или редкий дроп сокровищницы, а поверх него аркану и имморталки, золотые и парами, где они есть. Кто уже что-то носит, останется как есть.");
-        self.open_dialog(Dialog::confirm(text, L!("Одеть всех"), false, |this, cx| this.dress_all(cx)), window, cx);
+        let d = Dialog::confirm(text, L!("Одеть всех"), false, |this, cx| this.dress_all(false, cx))
+            .under(L!("«Случайно» даст каждому любой из его наборов. Нажми ещё раз, и наборы сменятся."))
+            .with_extra(L!("Случайно"), "casino", |this, cx| this.dress_all(true, cx));
+        self.open_dialog(d, window, cx);
     }
 
     /// item-hub.ts undressAll: what "Одеть всех" put on comes off, the player's own picks stay.
@@ -776,13 +779,14 @@ impl Shell {
         self.open_dialog(Dialog::confirm(text, L!("Снять"), false, undress), window, cx);
     }
 
-    /// item-hub.ts dressAll: every hero who wears nothing gets the best the game has.
-    fn dress_all(&mut self, cx: &mut Context<Self>) {
+    /// item-hub.ts dressAll: every hero who wears nothing gets the best the game has, or
+    /// (`any`) one of their sets by chance.
+    fn dress_all(&mut self, any: bool, cx: &mut Context<Self>) {
         if self.items_ui.dressing {
             return;
         }
         self.items_ui.dressing = true;
-        self.call("cosmetics:dressAll", vec![json!(true)], cx, |this, r, cx| {
+        self.call("cosmetics:dressAll", vec![json!(true), json!(any)], cx, move |this, r, cx| {
             this.items_ui.dressing = false;
             match r {
                 Ok(v) if v["error"].is_string() => {
@@ -792,6 +796,8 @@ impl Shell {
                     let heroes = v["heroes"].as_u64().unwrap_or(0);
                     let text = if heroes == 0 {
                         L!("Все герои уже одеты")
+                    } else if any {
+                        L!("Одето героев: {0}", heroes)
                     } else {
                         L!(
                             "Одето героев: {0}, аркан: {1}, имморталок: {2}",
