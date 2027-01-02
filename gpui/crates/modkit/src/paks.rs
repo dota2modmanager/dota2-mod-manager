@@ -16,6 +16,7 @@ use crate::parts::walk_files;
 pub struct Game {
     pub dota: Arc<Index>,
     core: Option<Index>,
+    maps: Vec<Index>,
 }
 
 impl Game {
@@ -23,10 +24,20 @@ impl Game {
         let folder = game_folder(given)?;
         let dota = index_of(&folder)?;
         let core = Index::open(&Path::new(&folder).join("core").join("pak01_dir.vpk")).ok();
-        Ok(Game { dota, core })
+        Ok(Game { dota, core, maps: vec![] })
+    }
+    /// The game's maps too, each an archive of its own beside pak01: what a terrain mod is made of.
+    pub fn with_maps(mut self, given: Option<&str>) -> Result<Game, String> {
+        let folder = Path::new(&game_folder(given)?).join("dota").join("maps");
+        for (rel, abs) in walk_files(&folder)? {
+            if rel.ends_with(".vpk") && !rel.contains('/') {
+                self.maps.extend(Index::open(&abs).ok());
+            }
+        }
+        Ok(self)
     }
     fn paks(&self) -> impl Iterator<Item = &Index> {
-        std::iter::once(&*self.dota).chain(self.core.as_ref())
+        std::iter::once(&*self.dota).chain(self.core.as_ref()).chain(&self.maps)
     }
     pub fn read(&self, path: &str) -> Option<Vec<u8>> {
         self.paks().find_map(|p| p.read(path).ok().flatten())
@@ -57,6 +68,9 @@ pub struct ModFiles {
     pub files: Vec<(String, Vec<u8>)>,
     /// what the archive holds beside game files: fonts, cursors, a text
     pub beside: Vec<String>,
+    /// maps, which the game reads as archives of their own (`maps/dota.vpk`), and how many files each has
+    pub maps: Vec<(String, usize)>,
+    of_maps: Vec<(String, Vec<u8>)>,
 }
 
 impl ModFiles {
@@ -67,7 +81,7 @@ impl ModFiles {
     pub fn open(path: &str) -> Result<ModFiles, String> {
         let at = resolve(path);
         let file = Path::new(&at);
-        let mut out = ModFiles { files: vec![], beside: vec![] };
+        let mut out = ModFiles { files: vec![], beside: vec![], maps: vec![], of_maps: vec![] };
         if file.is_dir() {
             let mut paks = vec![];
             let mut loose = vec![];
@@ -111,6 +125,7 @@ impl ModFiles {
         } else {
             out.add_pak(file)?;
         }
+        out.settle();
         out.files.sort_by(|a, b| a.0.cmp(&b.0));
         out.files.dedup_by(|a, b| a.0 == b.0);
         Ok(out)
@@ -119,12 +134,26 @@ impl ModFiles {
     fn add_pak(&mut self, file: &Path) -> Result<(), String> {
         let say = |e: vpk::VpkError| format!("{}: {e}", file.display());
         let index = Index::open(file).map_err(say)?;
+        let name = file.file_stem().unwrap_or_default().to_string_lossy().to_lowercase();
+        let map = index.has(&format!("maps/{name}.vmap_c"));
+        if map {
+            self.maps.push((format!("{name}.vpk"), index.paths().count()));
+        }
+        let to = if map { &mut self.of_maps } else { &mut self.files };
         for p in index.paths() {
             if let Some(data) = index.read(p).map_err(say)? {
-                self.files.push((p.to_lowercase(), data));
+                to.push((p.to_lowercase(), data));
             }
         }
         Ok(())
+    }
+
+    /// A map's files are not the mod's: they are only looked at when the mod is nothing but a map.
+    fn settle(&mut self) {
+        let of_maps = std::mem::take(&mut self.of_maps);
+        if self.files.is_empty() {
+            self.files = of_maps;
+        }
     }
 }
 

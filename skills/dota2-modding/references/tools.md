@@ -47,8 +47,8 @@ display name in quotes.
 |---|---|
 | `pack <mod> --out <vpk> [--keep <path>]` | a VPK without the game's own files |
 | `doctor <vpk>` | what is wrong with it |
-| `look [<vpk>] --out a.png [--hero h] [--category c] [--clip name] [--turn 30] [--seconds 1] [--size 1280x720] [--zoom 1] [--stock]` | a picture of it. `--category` (`wards`, `couriers`, `towers`) for what is not a hero; `--clip` with a name it does not have lists the clips and their lengths; `--zoom 0.6` steps back |
-| `hear <sound.wav> <recording.wav>` | whether a sound is in a recording |
+| `look [<vpk>] --out a.png [--hero h] [--category c] [--clip name] [--turn 30] [--seconds 1] [--size 1280x720] [--zoom 1] [--stock] [--frames 120 [--fps 30]]` | a picture of it. `--category` (`wards`, `couriers`, `towers`) for what is not a hero; `--clip` with a name it does not have lists the clips and their lengths; `--zoom 0.6` steps back; with `--frames` the `--out` is a folder and gets a film's pictures |
+| `hear <sound.wav> <recording.wav>` | whether a sound is in a recording, at the game's pitch too |
 
 **Learn**
 

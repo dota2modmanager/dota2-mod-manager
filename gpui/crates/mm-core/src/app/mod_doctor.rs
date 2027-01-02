@@ -133,13 +133,28 @@ fn said(s: &Playable) -> String {
     }
 }
 
-fn check_model(path: &str, file: &[u8], game: Option<&[u8]>) -> Result<Vec<Finding>, String> {
+/// Units whose animation the server picks by number: heroes and what they wear, creeps, couriers. A ward, a
+/// tree, a tower or a hand in the air is animated by the player's own game, by name.
+fn picked_by_the_server(path: &str) -> bool {
+    let item = path.strip_prefix("models/items/").is_some_and(|p| !p.starts_with("wards/"));
+    item || ["models/heroes/", "models/creeps/", "models/courier/"].iter().any(|f| path.starts_with(f))
+}
+
+/// `game` is the game's model at this path, `of_game` reads the game's model at another one.
+fn check_model(
+    path: &str,
+    file: &[u8],
+    game: Option<&[u8]>,
+    of_game: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> Result<Vec<Finding>, String> {
     let mut out = Vec::new();
     let data = crate::resource::data_block(file).map_err(|e| e.to_string())?;
     let kv = kv3::read(data).map_err(|e| e.to_string())?;
     let name = text(kv.root.get("m_name"));
     let wanted = path.strip_suffix("_c").unwrap_or(path);
-    if !name.is_empty() && name != wanted {
+    // a model of the game under another path is how most mods are made, and it keeps its name
+    let origin = if name.is_empty() || name == wanted { None } else { of_game(&format!("{name}_c")) };
+    if !name.is_empty() && name != wanted && origin.is_none() {
         out.push(Finding {
             file: path.into(),
             level: "note",
@@ -149,7 +164,10 @@ fn check_model(path: &str, file: &[u8], game: Option<&[u8]>) -> Result<Vec<Findi
     let seqs = sequences_of(file)?;
     let clips = clips_of(file)?;
     // what the game's own model of this path does too is no fault of the mod
-    let valves: HashSet<(&str, String)> = match game {
+    // nor is what a courier or a ward of the game's did where it came from. A hero's model is another matter:
+    // an arcana's plays with the modifiers the item turns on, and under the plain hero's path nothing does
+    let copied = origin.as_deref().filter(|_| !path.starts_with("models/heroes/"));
+    let known: HashSet<(&str, String)> = match copied.or(game) {
         Some(g) => [("clips", clips_of(g)?), ("sequences", sequences_of(g)?)]
             .into_iter()
             .flat_map(|(kind, list)| {
@@ -170,7 +188,7 @@ fn check_model(path: &str, file: &[u8], game: Option<&[u8]>) -> Result<Vec<Findi
                 continue;
             }
             let need = unique(playing.iter().flat_map(|s| s.mods.iter().filter(|m| !game_modifier(m)).cloned()));
-            if need.is_empty() || valves.contains(&(kind, act.clone())) {
+            if need.is_empty() || known.contains(&(kind, act.clone())) {
                 continue;
             }
             let need: Vec<String> = need.iter().map(|m| format!("\"{m}\"")).collect();
@@ -184,10 +202,12 @@ fn check_model(path: &str, file: &[u8], game: Option<&[u8]>) -> Result<Vec<Findi
             });
         }
     }
-    if let Some(game) = game {
+    if let Some(game) = game.filter(|_| picked_by_the_server(path)) {
         let theirs = sequence_numbers_of(game)?;
         let ours = sequence_numbers_of(file)?;
-        if let Some(at) = theirs.iter().enumerate().position(|(i, n)| ours.get(i) != Some(n)) {
+        if let Some(at) =
+            theirs.iter().enumerate().position(|(i, n)| !ours.get(i).is_some_and(|o| o.eq_ignore_ascii_case(n)))
+        {
             out.push(Finding {
                 file: path.into(),
                 level: "warning",
@@ -299,7 +319,7 @@ fn check_particle(
     Ok(out)
 }
 
-/// What a model or a material names and nobody has: the game draws black and violet squares there.
+/// What a model, a material or an effect names and nobody has: the game draws violet squares there.
 /// What the game's own file at that path names as well is Valve's slip and stays out.
 fn check_names(
     path: &str,
@@ -311,7 +331,7 @@ fn check_names(
     let old: HashSet<String> = stock.map(named).transpose()?.unwrap_or_default().into_iter().collect();
     Ok(unique(named(file)?)
         .into_iter()
-        .filter(|n| [".vtex", ".vmat", ".vmesh"].iter().any(|e| n.ends_with(e)))
+        .filter(|n| [".vtex", ".vmat", ".vmesh", ".vmdl"].iter().any(|e| n.ends_with(e)))
         .filter(|n| !old.contains(n) && !exists(&format!("{}_c", n.to_lowercase())))
         .map(|n| Finding {
             file: path.into(),
@@ -357,13 +377,15 @@ pub fn examine(module: &Path, pak01: &Path) -> Result<Vec<Finding>, String> {
             };
             if p.ends_with(".vmdl_c") {
                 let stock = stock()?;
-                let mut found = check_model(p, &file, stock.as_deref())?;
+                let mut found = check_model(p, &file, stock.as_deref(), &|p| game.read(p).ok().flatten())?;
                 found.extend(check_names(p, &file, stock.as_deref(), &exists)?);
                 Ok(found)
             } else if p.ends_with(".vmat_c") {
                 check_names(p, &file, stock()?.as_deref(), &exists)
             } else if p.ends_with(".vpcf_c") {
-                check_particle(p, &file, &exists, &read)
+                let mut found = check_particle(p, &file, &exists, &read)?;
+                found.extend(check_names(p, &file, stock()?.as_deref(), &exists)?);
+                Ok(found)
             } else {
                 Ok(vec![])
             }
@@ -387,6 +409,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_units_the_server_animates_are_held_to_the_games_order() {
+        for p in
+            ["models/heroes/axe/axe.vmdl_c", "models/items/courier/a/a.vmdl_c", "models/creeps/lane_creeps/a.vmdl_c"]
+        {
+            assert!(picked_by_the_server(p), "{p}");
+        }
+        for p in ["models/items/wards/a/a.vmdl_c", "models/props_structures/tower.vmdl_c", "models/props_tree/a.vmdl_c"]
+        {
+            assert!(!picked_by_the_server(p), "{p}");
+        }
+    }
+
+    #[test]
     fn a_picture_nobody_has_is_an_error_unless_the_game_names_it_too() {
         // RERL: an offset to the list and its length, then each name's number and offset
         let names = ["materials/mine.vtex", "materials/there.vtex", "materials/valves_slip.vtex"];
@@ -402,8 +437,10 @@ mod tests {
             crate::resource::made(&[("RERL", list)])
         };
         assert_eq!(crate::resource::references(&file(&names)).unwrap(), names);
-        let found =
-            check_names("materials/a.vmat_c", &file(&names), Some(&file(&names[2..])), &|p| p == "materials/there.vtex_c").unwrap();
+        let found = check_names("materials/a.vmat_c", &file(&names), Some(&file(&names[2..])), &|p| {
+            p == "materials/there.vtex_c"
+        })
+        .unwrap();
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].level == "error" && found[0].what.contains("materials/mine.vtex"));
     }

@@ -238,8 +238,11 @@ pub fn about(path: &str, file: &[u8]) -> String {
 /// modkit explain <mod.vpk|zip|folder> [--full] [--copies <list>] [--diff <path>]
 pub fn explain(opts: &Opts, out: Out) -> Result<u8, String> {
     let file = opts.word(0).ok_or("missing a mod: a .vpk, a .zip of the catalog or a folder")?;
-    let game = Game::open(opts.text("game"))?;
+    let mut game = Game::open(opts.text("game"))?;
     let m = ModFiles::open(file)?;
+    if !m.maps.is_empty() {
+        game = game.with_maps(opts.text("game"))?;
+    }
     if let Some(one) = opts.text("diff") {
         return diff(&game, &m, one, out);
     }
@@ -300,6 +303,14 @@ pub fn explain(opts: &Opts, out: Out) -> Result<u8, String> {
         for p in unused.iter().take(most.min(8)) {
             tell!(out, "  {p}");
         }
+    }
+    for (name, files) in &m.maps {
+        let also = if m.maps.iter().map(|(_, n)| n).sum::<usize>() == m.files.len() {
+            "the files above"
+        } else {
+            "not listed"
+        };
+        tell!(out, "\na map, which goes to maps/{name}: {files} files, {also}");
     }
     if !m.beside.is_empty() {
         tell!(out, "\nbeside the VPK: {}", m.beside.iter().take(12).cloned().collect::<Vec<_>>().join(", "));

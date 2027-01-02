@@ -1,6 +1,6 @@
 use std::f64::consts::PI;
 
-use super::{best_match, read_wav, resample, HEARD, RATE};
+use super::{best_match, best_pitch, pitched, read_wav, resample, HEARD, HEARD_AT_A_PITCH, RATE};
 
 fn chirp(seconds: usize, from: f64, to: f64) -> Vec<f32> {
     (0..seconds * RATE)
@@ -91,4 +91,20 @@ fn wav_formats_resample_to_same_rate() {
     assert_eq!(rs_mono.len(), RATE);
     assert!(best_match(&rs_mono[..RATE / 2], &rs_stereo).score > 0.95);
     assert!(read_wav(b"not a wav at all, not even close").unwrap_err().contains("not a WAV"));
+}
+
+#[test]
+fn a_sound_the_game_played_higher_is_found_with_its_pitch() {
+    let mut seed = 7u64;
+    let sound = chirp(1, 300.0, 1800.0);
+    let mut recording = noise(4 * RATE, 0.1, &mut seed);
+    for (i, v) in pitched(&sound, 1.045).into_iter().enumerate() {
+        recording[RATE + i] += v * 0.5;
+    }
+    assert!(best_match(&sound, &recording).score < HEARD);
+    let (m, pitch) = best_pitch(&sound, &recording);
+    assert!(m.score >= HEARD_AT_A_PITCH && (pitch - 1.045).abs() < 0.003, "{m:?} at {pitch}");
+    assert!((m.at - 1.0).abs() < 0.01);
+    let other = best_pitch(&chirp(1, 2500.0, 900.0), &recording).0;
+    assert!(other.score < HEARD_AT_A_PITCH, "{other:?}");
 }

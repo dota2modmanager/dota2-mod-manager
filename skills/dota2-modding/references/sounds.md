@@ -106,4 +106,6 @@ Ears first: ask the user. Without them, the lab films the game with its sound ([
 `modkit hear <your.wav> <recording.wav>` looks for yours in it. Play the event by name from a step,
 `EmitGlobalSound('<event>')`, and film. The sample has to be shorter than the recording: cut three seconds
 out of a piece of music. We found music, announcers and hero sounds this way with 0.8 to 0.99, and the same
-recording without the mod gave 0.05. Sounds with `pitch_rand` or from a place in the world score lower.
+recording without the mod gave 0.05. The game
+plays many events a little higher or lower each time; `hear` tries that and names the pitch it found. A sound from a
+place in the world scores lower, 0.35 to 0.6.

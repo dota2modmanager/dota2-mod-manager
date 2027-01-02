@@ -12,7 +12,7 @@ models and motion of your own. Valve's Workshop Tools are not needed.
 The recipes come from taking apart 78 mods of the community catalog and building them again, and
 from three built from their picture alone: a tractor for Disruptor, a dragon rifle for Sniper and
 Skywrath Mage as a winged reaper in armour ([examples/](examples)). The catalog's categories were built
-this way too and seen or heard in the game itself, except ranks and the versus screen.
+this way too, and we looked at each or listened to it in the game itself.
 
 ## First, every session
 

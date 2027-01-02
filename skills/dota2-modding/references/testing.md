@@ -6,8 +6,9 @@ Cheapest first. Each launch of the game costs the user a minute, so find what yo
 
 `modkit doctor x.vpk` reads the mod against the game: animations that need an item's modifier, sequence numbers
 that differ from the game's (online, each animation after that is wrong), particle children on the wrong
-control point, files named by nobody. Fix what it reports. A swapped ward always gets the
-warning about sequence names, and so do the catalog's own ward mods; on a hero take it seriously.
+control point, textures and models an effect, a material or a model names and nobody has (the game draws
+violet checks there). Fix what it reports. A courier or a creep made from another one often keeps the warning
+about sequence numbers, and so do the catalog's own; on a hero take it seriously.
 
 ## 2. A picture
 
@@ -48,7 +49,17 @@ work there. What we learnt by checking a mod of each category:
 - Several mods that share no file go into one VPK, and one start shows them all.
 - `fow_client_visibility 1` lifts the fog of war, and with it the shader mods, whose work is the fog's edge.
 - The Tormentor shows itself to a hero beside it: move him there.
-- Ranks need a signed-in account and the versus screen a real match. Leave those two to the user.
+- **Pictures of the menu** (ranks, hover videos) need no account. In a copy of the mod made for the test, `open`
+  `panorama/layout/dashboard.vxml_c`, put a panel with them before the end of the root panel, `make` it and call
+  `loadout("axe")`. For a medal: `<DOTAAvatarRankTier class="RankTier5"><Image id="RankImage" /></DOTAAvatarRankTier>`
+  with `s2r://panorama/styles/avatar_rank_tier.vcss_c` among the styles. For a video: `<DOTAHeroMovie heroid="2"
+  autoplay="onload" />`. Never ship that layout.
+- **The versus screen** comes up in a local match with bots. Load `map dota`, wait for `HERO_SELECTION`, then set
+  `dota_test_teamshowcase 1`, `dota_strategy_time 3` and `r_drawpanorama 1`, and say `jointeam good`,
+  `dota_bot_populate`, `dota_select_hero axe`. Set before the map loads, `dota_test_teamshowcase` crashed the game. Take
+  pictures for ten seconds from `TEAM_SHOWCASE` on. The second team's half stays black there, with and without a mod.
+- **Items**: `thisEntity:AddItemByName('item_cyclone')`, then `thisEntity:CastAbilityOnTarget(thisEntity, item, -1)`. A
+  creep's small effect is easy to miss, so cast on the hero and bring the camera to 650.
 - A Lua line to the console has room for about 500 letters. Keep the rest for the next one.
 
 Run a scene without `--mod` once, or Valve's own errors count as yours.

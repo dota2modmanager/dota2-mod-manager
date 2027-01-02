@@ -55,10 +55,16 @@ name plate and its sides are cut.
 Render with the mod's textures. With Valve's body texture under your mask, the Scream icons showed
 the green Necrophos head through the mask's eyes.
 
-The hover video: 120 frames of the menu pose (the end of `loadout_spawn` or the `loadout` clip),
-composited the same way, encoded as WebM VP9 with Blender's FFmpeg output (Blender 5: set the
-output's media type to video first; view transform "Standard" so the frames are not tone-mapped).
-The game takes the `.webm` as it is; `modkit pictures` copies it into the mod.
+The hover video is a film of the menu pose, four seconds long:
+
+```
+modkit look x.vpk --hero skywrath_mage --clip ? --out a.png                       # the pose's name and length
+modkit look x.vpk --hero skywrath_mage --clip skywrath_mage_loadout --seconds 0 --zoom 1.6 --size 512x512 --frames 120 --out work/frames
+blender -b --factory-startup --python scripts/film.py -- work/frames work/src/panorama/videos/heroes/npc_dota_hero_skywrath_mage.webm 256x256
+```
+
+`make` copies the `.webm` as it is. The game keeps its own videos as loose files beside the VPKs, and the one in your
+mod still wins. Look at a frame of the film before you pack it: at 256 pixels the head has to fill a third of it.
 
 ## The hero page's backdrop
 
