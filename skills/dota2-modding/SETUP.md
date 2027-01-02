@@ -5,7 +5,7 @@ Tell the person what you did after each step, and ask before you install anythin
 ## 1. modkit
 
 One program, no installer. Download the file for their system from
-https://github.com/dota2modmanager/dota2-mod-manager/releases/tag/modkit-v2.0.0 :
+https://github.com/dota2modmanager/dota2-mod-manager/releases/tag/modkit-v2.0.1 :
 
 | System | File |
 |---|---|
@@ -17,7 +17,7 @@ Windows, in PowerShell:
 
 ```powershell
 $to = "$HOME\.dota2-modding"; New-Item -ItemType Directory -Force $to | Out-Null
-Invoke-WebRequest https://github.com/dota2modmanager/dota2-mod-manager/releases/download/modkit-v2.0.0/modkit-windows-x64.zip -OutFile "$to\modkit.zip"
+Invoke-WebRequest https://github.com/dota2modmanager/dota2-mod-manager/releases/download/modkit-v2.0.1/modkit-windows-x64.zip -OutFile "$to\modkit.zip"
 Expand-Archive -Force "$to\modkit.zip" $to; & "$to\modkit.exe" check
 ```
 
@@ -25,7 +25,7 @@ Linux and macOS:
 
 ```sh
 mkdir -p ~/.dota2-modding && cd ~/.dota2-modding
-curl -fL https://github.com/dota2modmanager/dota2-mod-manager/releases/download/modkit-v2.0.0/modkit-linux-x64.tar.gz | tar xz
+curl -fL https://github.com/dota2modmanager/dota2-mod-manager/releases/download/modkit-v2.0.1/modkit-linux-x64.tar.gz | tar xz
 ./modkit check
 ```
 

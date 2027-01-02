@@ -10,6 +10,7 @@ use mm_core::particle_spec::particle_def;
 use mm_core::{resource, vtex_decode};
 use mm_render::assembly::Files;
 use mm_render::library::Library;
+use mm_render::stage::Camera;
 use mm_render::viewer::{Shot, Viewer};
 use mm_render::{prop, Gpu};
 use serde_json::{json, Value};
@@ -21,6 +22,7 @@ use crate::parts::{find_paths, Opts};
 use crate::Out;
 
 const CELL: (usize, usize) = (320, 240);
+const GROUND: [u8; 4] = [24, 26, 32, 255];
 /// 3x5 digits, a row a number of three bits.
 const DIGITS: [[u8; 5]; 10] = [
     [7, 5, 5, 5, 7],
@@ -46,7 +48,7 @@ impl Grid {
     fn new(n: usize) -> Grid {
         let cols = n.clamp(1, 5);
         let wide = cols * CELL.0;
-        Grid { cols, wide, px: [24, 26, 32, 255].repeat(wide * CELL.1 * n.div_ceil(cols)) }
+        Grid { cols, wide, px: GROUND.repeat(wide * CELL.1 * n.div_ceil(cols)) }
     }
     fn put(&mut self, x: usize, y: usize, rgba: [u8; 4]) {
         let at = (y * self.wide + x) * 4;
@@ -78,6 +80,51 @@ impl Grid {
             }
         }
     }
+}
+
+/// A drawn frame on the sheet's ground. Its colours are multiplied by alpha already, and a glow adds light
+/// with no alpha at all, so it is added here and not blended. What is faint is made brighter.
+fn on_ground(px: &[u8]) -> Vec<u8> {
+    let most = px.iter().enumerate().filter(|(i, _)| i % 4 != 3).map(|(_, v)| *v).max().unwrap_or(0);
+    let gain = if most == 0 { 1.0 } else { (150.0 / f32::from(most)).clamp(1.0, 6.0) };
+    let mut out = px.to_vec();
+    for p in out.as_chunks_mut::<4>().0 {
+        let through = 1.0 - f32::from(p[3]) / 255.0;
+        *p = std::array::from_fn(|i| {
+            if i == 3 {
+                255
+            } else {
+                (f32::from(p[i]) * gain + f32::from(GROUND[i]) * through).min(255.0) as u8
+            }
+        });
+    }
+    out
+}
+
+/// How much of a frame something is drawn on, and how much of its edge: a good picture has much of the
+/// first and nothing of the second.
+fn seen(px: &[u8], wide: usize) -> (usize, usize) {
+    let (mut all, mut edge) = (0, 0);
+    let high = px.len() / 4 / wide;
+    for (i, p) in px.as_chunks::<4>().0.iter().enumerate() {
+        if p[..3].iter().any(|v| *v > 10) {
+            let (x, y) = (i % wide, i / wide);
+            all += 1;
+            edge += usize::from(x == 0 || y == 0 || x + 1 == wide || y + 1 == high);
+        }
+    }
+    (all, edge)
+}
+
+/// Cameras that look down at the ground from nearer and farther: a ring lying there is a line from the side.
+fn from_above(side: &Camera) -> [Camera; 4] {
+    let (sin, cos) = 50f32.to_radians().sin_cos();
+    [180.0, 450.0, 1100.0, 2800.0].map(|far| Camera {
+        position: [far * cos, 0.0, far * sin],
+        angles: [50.0, 180.0, 0.0],
+        fov: side.fov,
+        far: side.far.max(far * 4.0),
+    })
 }
 
 /// Of effects found together, those that no other of them starts: the ones the game asks for.
@@ -231,7 +278,32 @@ pub fn sheet(opts: &Opts, out: Out) -> Result<u8, String> {
                             best = (light, px);
                         }
                     }
-                    Ok(best.1)
+                    // little to see from the side: the same moments again, from above
+                    if kind == "effect" && seen(&best.1, CELL.0).0 < CELL.0 * CELL.1 / 50 {
+                        let mut first = (0, vec![]);
+                        for camera in from_above(v.camera()) {
+                            let shot = Shot { camera, ..shot.clone() };
+                            for _ in 0..3 {
+                                v.run(seconds / 6.0);
+                                let px = v.frame(&shot).map_err(|e| e.to_string())?;
+                                let (all, edge) = seen(&px, CELL.0);
+                                // cut off by the edge is worth little
+                                let worth = if edge > 6 { all / 20 } else { all };
+                                if worth > first.0 {
+                                    first = (worth, px);
+                                }
+                            }
+                        }
+                        if first.0 > seen(&best.1, CELL.0).0 {
+                            best.1 = first.1;
+                        }
+                    }
+                    if seen(&best.1, CELL.0).0 == 0 {
+                        return Err(
+                            "nothing seen: it may wait for a control point (--cp) or last a moment (--seconds)".into(),
+                        );
+                    }
+                    Ok(on_ground(&best.1))
                 },
             );
             drawn.push(match shot {
@@ -256,4 +328,18 @@ pub fn sheet(opts: &Opts, out: Out) -> Result<u8, String> {
     write_png(&file, grid.wide as u32, high as u32, &grid.px)?;
     tell!(out, "{}", file.display());
     Ok(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_glow_without_alpha_shows_on_the_sheet() {
+        let made = on_ground(&[0, 0, 0, 0, 100, 50, 0, 0, 200, 200, 200, 255]);
+        assert_eq!(made[..4], GROUND);
+        assert!(made[4] > 120 && made[7] == 255);
+        assert_eq!(made[8..], [200, 200, 200, 255]);
+        assert_eq!(seen(&[0, 0, 0, 0, 100, 50, 0, 0], 2), (1, 1));
+    }
 }

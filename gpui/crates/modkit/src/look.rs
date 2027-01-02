@@ -105,6 +105,7 @@ fn clips(model: &str, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Vec<String> {
 
 /// modkit look [<mod>] --out <png> [--hero <hero>] [--category <c>] [--clip <name>] [--turn 0]
 ///   [--seconds 1] [--size 1280x720] [--zoom 1] [--stock]
+///   [--frames 120 [--fps 30]]: a film's pictures, into the folder `--out`
 pub fn look(opts: &Opts, out: Out) -> Result<u8, String> {
     let file = PathBuf::from(resolve(opts.text("out").ok_or("missing --out <picture.png>")?));
     let game = PathBuf::from(game_folder(opts.text("game"))?);
@@ -188,8 +189,17 @@ pub fn look(opts: &Opts, out: Out) -> Result<u8, String> {
         width: w,
         height: h,
     };
-    let px = viewer.frame(&shot).map_err(|e| e.to_string())?;
-    write_png(&file, w, h, &px)?;
+    // a film for a hover video: --out is a folder, a picture a frame
+    let frames = num("frames", 0.0) as u32;
+    let fps = num("fps", 30.0).clamp(1.0, 60.0);
+    for i in 0..frames.max(1) {
+        let passed = if i == 0 { 0.0 } else { 1.0 / fps };
+        let px = viewer
+            .frame(&Shot { seconds: seconds + i as f32 / fps, passed, ..shot.clone() })
+            .map_err(|e| e.to_string())?;
+        let to = if frames > 0 { file.join(format!("{i:04}.png")) } else { file.clone() };
+        write_png(&to, w, h, &px)?;
+    }
     for m in viewer.missing() {
         tell!(out, "missing: {m}");
     }

@@ -7,6 +7,7 @@ before trying a fix.
 
 | What you see | Cause | Fix |
 |---|---|---|
+| Violet checked squares in an effect | It names a texture the game does not have, often a path written from memory | `modkit doctor` names it; take the path from `modkit find <words> vtex` |
 | Recoloured effects come out purple and orange | One recolour pass with a fixed `from` turns every hue by the same angle; Necrophos' greens run from yellow-green to teal | Two passes: to the target hue at full saturation, then from that hue at half saturation ([recolor.md](recolor.md)) |
 | Red turns pink | The pass kept the source's low saturation | The second pass with `from` doubles saturation |
 | One part stays the old colour | The colour is in a texture or a colour warp, not in the particle | Recolour the texture under Valve's name; swap a shared warp for an existing one in your colour |

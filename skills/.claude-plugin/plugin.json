@@ -1,6 +1,6 @@
 {
   "name": "dota2-modding",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Make Dota 2 cosmetic mods with an AI assistant: models of your own, items and arcanas from the game's files, effects, animations, sounds, voices, icons, HUDs, cursors and fonts, built, checked and packed into a VPK.",
   "author": {
     "name": "TheFleece",

@@ -1,6 +1,6 @@
 [package]
 name = "modkit"
-version = "2.0.0"
+version = "2.0.1"
 description = "Making a Dota 2 mod from the command line: read the game's files, build, check and look at a mod"
 publish = false
 edition.workspace = true

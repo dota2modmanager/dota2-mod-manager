@@ -39,11 +39,13 @@ pub struct HearResult {
     pub score: f64,
     pub at: f64,
     pub heard: bool,
+    /// 1 as it is in the file; a sound event may play it a little higher or lower
+    pub pitch: f64,
 }
 
 impl HearResult {
     pub fn to_json(&self) -> Value {
-        json!({ "score": self.score, "at": self.at, "heard": self.heard })
+        json!({ "score": self.score, "at": self.at, "heard": self.heard, "pitch": self.pitch })
     }
 }
 
@@ -277,12 +279,50 @@ pub fn best_match(sound: &[f32], recording: &[f32]) -> Match {
     best
 }
 
+/// A match found by trying pitches has had hundreds of chances to come out well by luck, so it has to be better.
+pub const HEARD_AT_A_PITCH: f64 = 0.5;
+
+/// The sound played faster or slower, which is what a pitch is to the game.
+fn pitched(sound: &[f32], pitch: f64) -> Vec<f32> {
+    let len = (sound.len() as f64 / pitch) as usize;
+    let at = |i: usize| {
+        let x = i as f64 * pitch;
+        let (a, part) = (x as usize, x.fract() as f32);
+        sound[a] * (1.0 - part) + sound.get(a + 1).copied().unwrap_or(0.0) * part
+    };
+    (0..len).map(at).collect()
+}
+
+/// The best match over the pitches a sound event picks from (`pitch_rand_min`, up to 8% either way). The
+/// first half second is enough to find it by, and a longer piece would need finer steps.
+fn best_pitch(sound: &[f32], recording: &[f32]) -> (Match, f64) {
+    let start = &sound[..sound.len().min(RATE / 2)];
+    let tried: Vec<f64> = (-80..=80).map(|n| 1.0 + f64::from(n) / 1000.0).collect();
+    let threads = std::thread::available_parallelism().map_or(2, |n| n.get()).min(8);
+    let all = std::thread::scope(|s| {
+        let parts = tried.chunks(tried.len().div_ceil(threads)).map(|part| {
+            s.spawn(move || part.iter().map(|p| (best_match(&pitched(start, *p), recording), *p)).collect::<Vec<_>>())
+        });
+        let parts: Vec<_> = parts.collect();
+        parts.into_iter().flat_map(|t| t.join().unwrap_or_default()).collect::<Vec<_>>()
+    });
+    all.into_iter().max_by(|a, b| a.0.score.total_cmp(&b.0.score)).unwrap_or((Match { score: 0.0, at: 0.0 }, 1.0))
+}
+
 /// The verdict: the sound's best match in a recording, and whether it was heard.
 pub fn hear(sound_file: &Path, recording_file: &Path) -> Result<HearResult, String> {
     let sound = resample(&read_wav(&read_file(sound_file)?)?);
     let recording = resample(&read_wav(&read_file(recording_file)?)?);
-    let m = best_match(&sound, &recording);
+    let mut m = best_match(&sound, &recording);
+    let mut pitch = 1.0;
+    if m.score < HEARD {
+        let (other, at) = best_pitch(&sound, &recording);
+        if other.score >= HEARD_AT_A_PITCH {
+            (m, pitch) = (other, at);
+        }
+    }
     Ok(HearResult {
+        pitch,
         score: js::round(m.score * 1000.0) / 1000.0,
         at: js::round(m.at * 100.0) / 100.0,
         heard: m.score >= HEARD,
