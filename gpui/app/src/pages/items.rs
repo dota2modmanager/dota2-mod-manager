@@ -88,6 +88,8 @@ pub struct ItemsUi {
     pub dressing: bool,
     /// the open slot's tab: its items, the chosen one's styles, the effects
     pub slot_tab: SlotTab,
+    /// the hero's window lists only the items with an effect, and only those with a sound
+    pub only: [bool; 2],
     pub tabs_scroll: gpui::ScrollHandle,
     /// the cards of the slot open, for MM_GPUI_SCROLL_TEST
     pub grid_scroll: gpui::UniformListScrollHandle,
@@ -129,6 +131,7 @@ impl Default for ItemsUi {
             settling: false,
             dressing: false,
             slot_tab: SlotTab::Items,
+            only: [false; 2],
             tabs_scroll: Default::default(),
             grid_scroll: gpui::UniformListScrollHandle::new(),
             targets: Default::default(),

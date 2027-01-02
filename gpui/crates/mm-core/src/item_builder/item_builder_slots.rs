@@ -24,7 +24,7 @@ use crate::hero_names::display_name;
 use crate::i18n::t;
 use crate::item_builder_ability_fx::{fx_slot_of, fx_slots_of, fx_target};
 use crate::item_builder_details::item_facts;
-use crate::item_builder_donor::has_own_effect;
+use crate::item_builder_donor::{has_own_effect, has_own_sound};
 use crate::item_builder_styles::style_tokens;
 use crate::js::locale_compare;
 use crate::kv::{self, KvError};
@@ -45,6 +45,9 @@ pub struct SlotOption {
     pub note: Option<ItemNote>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fx: Option<bool>,
+    /// it changes a sound of the hero's, or his voice
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sound: Option<bool>,
     /// it changes the hero's portrait or icon (an arcana), which can be taken without its model
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pictures: Option<bool>,
@@ -370,6 +373,7 @@ fn option_of(text: &[u8], item: &SchemaItem) -> SlotOption {
         styles: None,
         note: None,
         fx: None,
+        sound: None,
         pictures: None,
     }
 }
@@ -801,6 +805,7 @@ fn slots_of(text: &[u8], bare_too: bool) -> Result<Vec<ItemSlot>, KvError> {
         o.styles = (!styles.is_empty()).then_some(styles);
         o.note = note;
         o.fx = fx.then_some(true);
+        o.sound = has_own_sound(block).then_some(true);
         let swaps = b"\"icon_replacement_hero";
         o.pictures = block.windows(swaps.len()).any(|w| w.eq_ignore_ascii_case(swaps)).then_some(true);
         if let Some(target) = slots.get_mut(&key) {
