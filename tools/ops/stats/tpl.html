@@ -140,7 +140,7 @@ for(const[l,v,d,u,inv,nt]of KP){const b=el("div");b.append(el("div","l",l),el("d
 const marks={};[["2026-12-09","4.9"],["2026-12-14","5.0"],["2026-12-25","6.4–6.7"],["2026-12-28","6.13"]].forEach(([d,t])=>{const i=D.dau.findIndex(x=>x.d===d);if(i>=0)marks[i]=t});
 $("dausub").textContent=`Всего с 4 декабря видели ${n0(D.unique)} установок. Пунктиром отмечены крупные релизы`;
 chart("c-dau",{h:300,x:D.dau.map(x=>dl(x.d)),stack:1,band,marks,s:[{n:"Вернулись",c:"var(--a)",v:D.dau.map(x=>x.u==null||x.n==null?null:x.u-x.n)},{n:"Без разбивки",c:"var(--gray)",v:D.dau.map(x=>x.n==null?x.u:null)},{n:"Впервые",c:"var(--warn)",v:D.dau.map(x=>x.n)}],tx:i=>dl(D.dau[i].d)+", всего "+n0(D.dau[i].u)});
-if(!F.length){const f=$("find");f.previousElementSibling.remove();f.previousElementSibling.remove();f.remove()};else for(const[b,s]of F){const l=el("li");l.append(el("b","",b),el("span","",s));$("find").append(l)};
+if(!F.length){const f=$("find");f.previousElementSibling.remove();f.previousElementSibling.remove();f.remove()}else for(const[b,s]of F){const l=el("li");l.append(el("b","",b),el("span","",s));$("find").append(l)};
 
 const mxd=Math.max(...D.cohorts.map(c=>c.v.length)),ret=[...Array(mxd).keys()].map(k=>{let a=0,b=0;for(const c of D.cohorts)if(c.v[k]!=null){a+=c.v[k];b+=c.n}return b>1000?a/b*100:null});
 chart("c-ret",{x:ret.map((_,i)=>i),max:100,f:v=>n0(v)+"%",tf:v=>n1(v)+"%",tx:i=>"День "+i,lw:34,s:[{t:"line",n:"Активны",c:"var(--a)",v:ret}]});
