@@ -627,6 +627,8 @@ pub struct Installed {
     pub zone_priority: bool,
     /// the author published a newer version (mods:list updateAvailable)
     pub update_available: bool,
+    /// the mods this one takes turns with (mods:list "turns")
+    pub turns: Vec<String>,
     /// a patch changed or removed the mod's files (mods:list prePatch)
     pub pre_patch: bool,
     /// heroes in one file (record.subjects)
@@ -862,6 +864,7 @@ pub fn installed_from(list: &Value, catalog: &CatalogData) -> (Vec<Installed>, V
                 tags: record_tags(m, enabled),
                 zone_priority: m["zone"] == "priority",
                 update_available: m["updateAvailable"] == true,
+                turns: m["turns"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_string)).collect(),
                 pre_patch: m["prePatch"].is_object(),
                 subjects: m["subjects"].as_u64().unwrap_or(0),
                 no_item_icons: m["noItemIcons"] == true,

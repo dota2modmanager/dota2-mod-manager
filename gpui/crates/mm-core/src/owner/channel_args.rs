@@ -654,6 +654,8 @@ pub fn channel_args() -> &'static HashMap<&'static str, Vec<Check>> {
             ("shuffle:setSwitch", vec![str_(200, 1), bool_(), optional(list(str_(200, 1), 20000))]),
             ("mods:setEnabled", vec![ID(), bool_()]),
             ("mods:setEnabledMany", vec![IDS(), bool_()]),
+            ("turns:set", vec![IDS()]),
+            ("turns:drop", vec![IDS()]),
             ("mods:remove", vec![ID()]),
             ("mods:removeMany", vec![IDS()]),
             ("mods:move", vec![ID(), num(-1.0, 1.0)]),

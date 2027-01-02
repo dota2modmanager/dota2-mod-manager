@@ -899,6 +899,7 @@ pub fn on_running(o: &Owner, open: bool) {
     // asked before the returns below, so that Restart & play's close ends what was seen open too. The
     // roll changes the library only: the build below writes it, so a close is one build
     let mid_match = mid_match && is_on(o);
+    let played = o.core().shuffle.saw_open;
     let rolled = crate::owner::owner_shuffle::closed(o, !own && step.is_none(), mid_match);
     // a close while the pill offered Force close: Dota took its time, or the player closed it. Either
     // way it is Restart & play that goes on
@@ -910,6 +911,9 @@ pub fn on_running(o: &Owner, open: bool) {
     // under way or already done when the game watch tells of the close
     if own || step.is_some() {
         return;
+    }
+    if played && !mid_match {
+        crate::owner::owner_turns::closed(o);
     }
     // a Dota that started and closed again within the wait is a close like any other
     disarm_revert(&mut o.core().match_watch);

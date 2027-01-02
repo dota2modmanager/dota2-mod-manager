@@ -331,7 +331,7 @@ pub const BY_FEATURE: &[(&str, &[&str])] = &[
         ],
     ),
     ("match_mode", &["match:state", "match:setEnabled", "match:restart", "match:plan", "match:setPlanStock", "match:setNotify"]),
-    ("shuffle", &["shuffle:state", "shuffle:member", "shuffle:setSwitch", "shuffle:roll", "shuffle:setOnClose"]),
+    ("shuffle", &["shuffle:state", "shuffle:member", "shuffle:setSwitch", "shuffle:roll", "shuffle:setOnClose", "turns:set", "turns:drop"]),
     ("presence", &["presence:view"]),
 ];
 

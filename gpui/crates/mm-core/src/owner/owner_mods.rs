@@ -569,7 +569,7 @@ fn list(o: &Owner) -> Value {
         crate::update_impact::impact_mods(lib.list(), &|r| inst.lang_file_on_disk(r).unwrap_or_default())
     };
     let marked = |lib: &Library| Ok(marks.marked(&mods_of(lib)));
-    let (answer, after) = {
+    let (mut answer, after) = {
         let mut diag = |m: String| lines.borrow_mut().push(m);
         crate::mods_listing::list_mods(
             inst,
@@ -618,6 +618,7 @@ fn list(o: &Owner) -> Value {
             Err(e) => lines.borrow_mut().push(format!("autoexec not written: {e}")),
         }
     }
+    crate::owner::owner_turns::tell_list(&c, &mut answer);
     drop(c);
     for l in lines.into_inner() {
         o.diag(&l);

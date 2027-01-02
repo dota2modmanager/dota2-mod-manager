@@ -41,6 +41,7 @@ pub fn defaults() -> Map<String, Value> {
         "itemLooks": [],
         "shuffle": {},
         "shuffleOnClose": true,
+        "modTurns": [],
         "schemaStamp": null,
         "lastPreset": null,
         "everyoneWearsMine": false,
