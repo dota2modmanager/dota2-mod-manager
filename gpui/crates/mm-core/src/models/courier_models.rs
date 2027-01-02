@@ -12,7 +12,8 @@ use crate::item_builder_assets::AssetCopy;
 use crate::item_builder_everyone::SchemaPatch;
 use crate::kv::{block_bounds, each_child, latin1, KvError};
 use crate::schema::{list_items, SchemaItem, OWNERLESS_SLOTS};
-use crate::unit_look_files::{look_files, LookFiles};
+use crate::item_sounds::SoundSwap;
+use crate::unit_look_files::{has_plain_item, look_files, look_sounds, LookFiles};
 use crate::vpk::Entry;
 
 const MODEL_TYPES: [&str; 2] = ["courier", "courier_flying"];
@@ -191,11 +192,20 @@ pub fn unit_look(text: &[u8], read: &dyn Fn(&str) -> Option<Vec<u8>>, look: &Uni
     let styled = in_style(text, &look.item_id, look.style).map_err(|e| e.to_string())?;
     let text = styled.as_ref().map_or(text, |(t, _)| &t[..]);
     let items = list_items(text).map_err(|e| e.to_string())?;
-    let plain = items.iter().find(|i| i.baseitem && slot_of(i) == look.slot);
+    let plain = items.iter().find(|i| i.baseitem && slot_of(i) == look.slot).map(|i| &text[i.start..i.end]);
+    let plain = if has_plain_item(&look.slot) { plain } else { Some(&b""[..]) };
     let (Some(plain), Some(item)) = (plain, items.iter().find(|i| i.id == look.item_id)) else {
         return Ok(LookFiles::default());
     };
-    look_files(&look.slot, &text[plain.start..plain.end], &text[item.start..item.end], read)
+    look_files(&look.slot, plain, &text[item.start..item.end], read)
+}
+
+/// The sounds a unit's look brings.
+pub fn unit_sounds(text: &[u8], look: &UnitLook) -> Result<Vec<SoundSwap>, String> {
+    let styled = in_style(text, &look.item_id, look.style).map_err(|e| e.to_string())?;
+    let text = styled.as_ref().map_or(text, |(t, _)| &t[..]);
+    let items = list_items(text).map_err(|e| e.to_string())?;
+    items.iter().find(|i| i.id == look.item_id).map_or(Ok(vec![]), |i| look_sounds(&text[i.start..i.end]))
 }
 
 /// A look's patch: its slot's base item dressed in the picked item's visuals, and for a courier

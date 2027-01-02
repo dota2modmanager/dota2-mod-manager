@@ -2,10 +2,18 @@
 //! server knows the plain unit and names its model; under that model's path lies the picked one, in
 //! its material set and at its size, with the effects the item hangs on the unit. The donkey has a
 //! model for each team, on foot and flying, so an effect of one of them alone goes on that one.
+//!
+//! The same way go the looks of creeps, siege engines, Roshan and the Tormentor. Their item
+//! names the units, not the models under them: those are in npc_units.txt.
+//!
+//! Not the towers and the Ancients: under the plain building's path the look stands still, in the pose
+//! it was made in, whichever of its sequences is the first, the self-playing or the constant one
+//! (filmed 2027-01-02). The game sets them in motion through its own table alone.
 
 use indexmap::{IndexMap, IndexSet};
 
 use crate::item_builder_assets::{compiled_asset_path, game_asset_entries, AssetCopy};
+use crate::item_sounds::SoundSwap;
 use crate::item_files::{modifiers, skin_of, truthy, worn_model, Fields};
 use crate::vpk::{entry_at, Entry};
 
@@ -24,9 +32,47 @@ fn is(f: &Fields, ty: &str) -> bool {
     field(f, "type").eq_ignore_ascii_case(ty)
 }
 
+/// The slots whose item gives each of the game's units a model by the unit's name.
+const BY_UNIT: [&str; 6] = [
+    "radiantcreeps",
+    "direcreeps",
+    "radiantsiegecreeps",
+    "diresiegecreeps",
+    "roshan",
+    "tormentor",
+];
+
+/// What the game draws the map with when no item says otherwise (its name is in client.dll).
+const MAP_SHADER: &str = "materials/dev/deferred_post_process.vmat";
+
 /// Whether the slot's looks go in this way.
 pub fn is_unit_slot(slot: &str) -> bool {
+    matches!(slot, "courier" | "ward" | "map_effect") || BY_UNIT.contains(&slot)
+}
+
+/// Whether the slot has to have a free item that names the plain models.
+pub fn has_plain_item(slot: &str) -> bool {
     matches!(slot, "courier" | "ward")
+}
+
+/// The sounds of the game the item plays as its own: a hit on the Tormentor.
+pub fn look_sounds(source: &[u8]) -> Result<Vec<SoundSwap>, String> {
+    let own = modifiers(source).map_err(|e| e.to_string())?;
+    let swaps = own.iter().filter(|f| is(f, "sound_clientside") || is(f, "sound"));
+    Ok(swaps
+        .map(|f| SoundSwap { sound: field(f, "asset").into(), as_: field(f, "modifier").into() })
+        .filter(|s| !s.sound.is_empty() && !s.as_.is_empty())
+        .collect())
+}
+
+/// The plain models of the units of `models`, by the same keys.
+fn plain_models(
+    models: &IndexMap<String, String>,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> IndexMap<String, String> {
+    let units = crate::item_builder_assets::unit_models(&read("scripts/npc/npc_units.txt").unwrap_or_default());
+    let model = |key: &String| units.get(key.split('|').nth(1)?)?.clone().filter(|m| !m.is_empty());
+    models.keys().filter_map(|key| Some((key.clone(), model(key)?))).collect()
 }
 
 /// The unit models a block names, by "type|asset": a courier's by team and flight, a ward's by unit.
@@ -35,7 +81,8 @@ fn unit_models(mods: &[Fields], slot: &str) -> IndexMap<String, String> {
     for f in mods {
         let named = match slot {
             "courier" => is(f, "courier") || is(f, "courier_flying"),
-            _ => is(f, "entity_model"),
+            "ward" => is(f, "entity_model"),
+            _ => is(f, "entity_clientside_model"),
         };
         if named && !field(f, "modifier").is_empty() {
             let key = format!("{}|{}", field(f, "type"), field(f, "asset")).to_lowercase();
@@ -58,13 +105,29 @@ fn shows_on(f: &Fields, key: &str) -> bool {
 
 /// The size the item gives its unit, 1 for its model's own. A size set for another unit (couriers
 /// name Nature's Prophet's treant) is not this one's.
-fn size_of(mods: &[Fields], slot: &str) -> f64 {
+fn size_of(mods: &[Fields], slot: &str, key: &str) -> f64 {
     let own = |f: &&Fields| {
         let unit = field(f, "asset").to_lowercase();
-        unit.is_empty() || unit.contains(slot)
+        match has_plain_item(slot) {
+            true => unit.is_empty() || unit.contains(slot),
+            false => key.split('|').nth(1) == Some(&unit),
+        }
     };
     let set = mods.iter().filter(|f| is(f, "entity_scale")).find(own);
     set.and_then(|f| field(f, "scale_size").parse::<f64>().ok()).filter(|s| *s > 0.0).unwrap_or(1.0)
+}
+
+/// A map effect is the material the whole map is drawn with, under the plain one's path.
+fn map_effect(own: &[Fields], read: &dyn Fn(&str) -> Option<Vec<u8>>) -> LookFiles {
+    let mut out = LookFiles::default();
+    for f in own.iter().filter(|f| is(f, "map_effect")) {
+        let made = (field(f, "asset") == "map_shader").then(|| read(&compiled_asset_path(field(f, "modifier"))));
+        match made.flatten() {
+            Some(d) => out.entries.push(entry_at(&compiled_asset_path(MAP_SHADER), d.into())),
+            None => out.left.push("one of its effects".into()),
+        }
+    }
+    out
 }
 
 /// The look `source` (an item block in the style worn) puts on the unit `plain` dresses. Two units
@@ -76,10 +139,15 @@ pub fn look_files(
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
 ) -> Result<LookFiles, String> {
     let own = modifiers(source).map_err(|e| e.to_string())?;
-    let under = unit_models(&modifiers(plain).map_err(|e| e.to_string())?, slot);
+    if slot == "map_effect" {
+        return Ok(map_effect(&own, read));
+    }
     let models = unit_models(&own, slot);
+    let under = match has_plain_item(slot) {
+        true => unit_models(&modifiers(plain).map_err(|e| e.to_string())?, slot),
+        false => plain_models(&models, read),
+    };
     let skin = skin_of(source).map_err(|e| e.to_string())? as u64;
-    let size = size_of(&own, slot);
     let mut out = LookFiles::default();
     let mut left: IndexSet<&str> = IndexSet::new();
     let mut filled: IndexMap<String, &String> = IndexMap::new();
@@ -88,11 +156,12 @@ pub fn look_files(
         let at = compiled_asset_path(to).to_lowercase();
         if let Some(first) = filled.get(&at) {
             if !first.eq_ignore_ascii_case(from) {
-                left.insert("the sentry ward's own model");
+                left.insert(if slot == "ward" { "the sentry ward's own model" } else { "one of its models" });
             }
             continue;
         }
         filled.insert(at.clone(), from);
+        let size = size_of(&own, slot, key);
         // the table names models the game has not got (the Capy courier)
         if read(&compiled_asset_path(from)).is_none() {
             left.insert("its model");
@@ -146,7 +215,7 @@ pub fn look_files(
     }
     // the effects of the game it swaps for its own: the eye over a ward
     let mut swapped: IndexSet<String> = IndexSet::new();
-    for f in own.iter().filter(|f| is(f, "particle")) {
+    for f in own.iter().filter(|f| is(f, "particle") || is(f, "particle_clientside")) {
         let (stock, new) = (compiled_asset_path(field(f, "asset")), compiled_asset_path(field(f, "modifier")));
         if stock.is_empty() || new.is_empty() || !swapped.insert(stock.to_lowercase()) || read(&stock).is_none() {
             continue;
@@ -195,6 +264,17 @@ mod tests {
             .collect();
         eprintln!("{}", said.join("\n"));
         assert!(said.len() < 10, "{} looks left something behind", said.len());
+
+        let of: Vec<_> = items.iter().filter(|i| super::BY_UNIT.contains(&&*i.prefab) && !i.baseitem).collect();
+        assert!(of.len() > 20);
+        let short = of.iter().filter(|i| !look(&i.prefab, &i.id, 0).left.is_empty()).count();
+        assert!(short < 5, "{short} looks of creeps and bosses left something behind");
+        let has = |id: &str, slot: &str, p: &str| look(slot, id, 0).entries.iter().any(|e| e.path() == p);
+        assert!(has("34488", "roshan", "models/creeps/roshan/roshan.vmdl_c"));
+        assert!(has("24892", "map_effect", "materials/dev/deferred_post_process.vmat_c"));
+        let bells = UnitLook { slot: "tormentor".into(), item_id: "29588".into(), style: 0 };
+        let bells = crate::courier_models::unit_sounds(&text, &bells).unwrap();
+        assert!(bells.iter().any(|s| s.sound == "Miniboss.Tormenter.Reflect1" && s.as_ == "TormenterBells.1"));
 
         // Cluckles has an effect for the flight and one for both: the walking model has one of them
         let made = look("courier", "10147", 0);
