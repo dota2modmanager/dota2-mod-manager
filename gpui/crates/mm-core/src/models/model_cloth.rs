@@ -38,9 +38,11 @@ pub fn without_cloth(model: &[u8]) -> Vec<u8> {
 /// behind him as he walked (report WS8Z52). Filmed in Dota: six other items with cloth as loose
 /// hold, so these are named and not told by a rule. The chain of Ember Spirit's Cinder Sensei Off-Hand
 /// Weapon hung from the hero's feet and not from his hand, where the main hand's holds.
-const TORN_WHEN_SEWN: [&str; 2] = [
+/// The tail of Oracle's Fate Fiddler back folded up and showed its bare green lining.
+const TORN_WHEN_SEWN: [&str; 3] = [
     "models/items/invoker/immortal_armor/immortal_armor.vmdl_c",
     "models/items/ember_spirit/ember_sindur_sensei_offhand/ember_sindur_sensei_offhand.vmdl_c",
+    "models/items/oracle/oracle_the_fate_fiddler_back/oracle_the_fate_fiddler_back.vmdl_c",
 ];
 
 /// Whether the cloth of the model at the compiled path `from` comes off a hero under a stock path.
