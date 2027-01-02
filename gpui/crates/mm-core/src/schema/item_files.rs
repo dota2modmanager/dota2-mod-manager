@@ -668,8 +668,8 @@ fn played(systems: impl Iterator<Item = String>, read: &dyn Fn(&str) -> Option<V
     out
 }
 
-/// The effects of the stock items the picks stand in for, silent. The hero goes on wearing the stock
-/// item, with the pick's model under its path, and the item played its effects there: the blue glow
+/// The effects of the items the picks stand in for, silent. The hero goes on wearing the stock item,
+/// or the bought one the pick was told to go over (Span of Sorrow's wisps behind other wings), with the pick's model under its path, and the item played its effects there: the blue glow
 /// of Skywrath Mage's staff on every other staff, Shadow Shaman's lamp at his feet. One the pick
 /// plays too stays, and so does one that another stock item plays or that `made` has a file for.
 /// A stock item with no model of its own goes as quiet: a persona's piece takes the place of Pudge's
@@ -691,7 +691,8 @@ fn quieted(
     };
     let (mut gone, mut kept) = (Vec::new(), Vec::new());
     for item in crate::schema::items_of(table).map_err(e)?.iter() {
-        if !(item.baseitem || item.prefab.eq_ignore_ascii_case("default_item")) || !item.has_visuals {
+        let stock = item.baseitem || item.prefab.eq_ignore_ascii_case("default_item");
+        if !(stock || in_place.contains(item.id.as_str())) || !item.has_visuals {
             continue;
         }
         let own = systems(&table[item.start..item.end])?;
@@ -1685,6 +1686,31 @@ mod tests {
         assert_eq!(kept, None);
         assert!(!crate::resource::references(&model).unwrap().iter().any(|r| r == glow), "listed twice");
         assert!(shaped);
+    }
+
+    /// YSXAF8, 2027-01-01: Foulfell wings put over the Span of Sorrow a player wears, and the Span's
+    /// white wisps stayed behind his back. On the game's own files (MM_TEST_PAK01).
+    #[test]
+    fn a_bought_items_effects_go_when_another_is_put_over_it() {
+        let Ok(pak) = std::env::var("MM_TEST_PAK01") else { return };
+        let ix = crate::vpk::Index::open(std::path::Path::new(&pak)).unwrap();
+        let read = |p: &str| ix.read(p).ok().flatten();
+        let table = read(crate::schema::SCHEMA_REL).unwrap();
+        let (span, wings) = ("9750", "9499");
+        let model = |id: &str| compiled(&crate::schema::items_of(&table).unwrap().iter().find(|i| i.id == id).unwrap().model);
+        let (start, end) = crate::schema::find_item(&table, wings, None).unwrap().unwrap();
+        let mut pick = TablePatch::of(&table[start..end], vec![entry_at(&model(span), read(&model(wings)).unwrap().into())]);
+        pick.id = span.into();
+        pick.item_id = Some(wings.into());
+        pick.own = Some(model(span));
+        pick.item = Some(true);
+        let made = item_files(&[pick], &[], &read, None).unwrap().entries;
+        let systems = stock_systems(&table, span).unwrap();
+        assert!(!systems.is_empty());
+        for s in systems {
+            let file = made.iter().find(|e| e.path() == compiled(&s)).unwrap_or_else(|| panic!("{s} goes on playing"));
+            assert_eq!(crate::particle_check::classes_in(&file.data), Some(vec![]));
+        }
     }
 
     /// On the game's own files (MM_TEST_PAK01): what a persona takes off its hero is silent without the
